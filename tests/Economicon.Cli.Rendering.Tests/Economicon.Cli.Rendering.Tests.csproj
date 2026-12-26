@@ -28,6 +28,10 @@
     <Compile Include="../Economicon.Cli.Tests/ServeOnTheMainThread.cs" Link="ServeOnTheMainThread.cs" />
     <Compile Include="../Economicon.Cli.Tests/ServeThread.cs" Link="ServeThread.cs" />
     <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
+    <!-- The mod's drawn benchmark is judged here through 'econ bench' as the bench tests judge a scene. -->
+    <Compile Include="../Economicon.Cli.Tests/BaselinesFolder.cs" Link="BaselinesFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/StandingClock.cs" Link="StandingClock.cs" />
+    <Compile Include="../Economicon.Cli.Tests/TestBench.cs" Link="TestBench.cs" />
     <!-- The atlas pictures a scenario writes are read back here the way the other tests of them read them:
          the PNG reader that trusts nothing the encoder wrote, and the folder that refuses to delete anything
          but a page picture. -->

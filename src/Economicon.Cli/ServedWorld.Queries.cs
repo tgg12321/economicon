@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.HotReload;
 using Economicon.Sim;
 

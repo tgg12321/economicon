@@ -66,7 +66,8 @@ internal sealed unsafe partial class SpriteQueue
                 DrawnKind.Line => DrawLineRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
                 _ => DrawSpriteRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
             };
-            counted.Add((DrawnKind)_kinds[drawn[batch]], after - batch);
+            var kind = (DrawnKind)_kinds[drawn[batch]];
+            counted.Add(kind, kind == DrawnKind.Line ? SegmentsOf(drawn[batch..after]) : after - batch);
             batch = after;
         }
 
@@ -125,7 +126,7 @@ internal sealed unsafe partial class SpriteQueue
         return after;
     }
 
-    // Every neighbouring segment of the pass is one draw call: all lines go through the one pipeline, and the
+    // Every neighbouring line of the pass is one draw call: all lines go through the one pipeline, and the
     // clip travels in each segment's own record, so nothing but another kind of item ends the run.
     private int DrawLineRun(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip,
@@ -143,8 +144,20 @@ internal sealed unsafe partial class SpriteQueue
             after++;
         }
 
-        _drawCallTicks += DrawLineBatch(pass, _places[batch], after - batch);
+        _drawCallTicks += DrawLineBatch(pass, _places[batch], SegmentsOf(drawn[batch..after]));
         return after;
+    }
+
+    // How many segments the lines of one batch hold between them.
+    private int SegmentsOf(ReadOnlySpan<int> lines)
+    {
+        var segments = 0;
+        foreach (var line in lines)
+        {
+            segments += _lineRuns[_slots[line]].Segments;
+        }
+
+        return segments;
     }
 
     private int DrawSpriteRun(

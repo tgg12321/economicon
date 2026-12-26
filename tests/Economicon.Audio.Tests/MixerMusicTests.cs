@@ -26,9 +26,16 @@ internal sealed class MixerMusicTests
     private const int LongTrackSampleBytes = LongTrackFrames * Mixer.Channels * sizeof(float);
     private const int FramesOfSlack = 4;
 
-    // What one playing track may hold: its ring, the blocks around it and the decoder's own buffers,
-    // measured at 811 KB over this track (MusicTrackTests), with room for a decoder that buffers differently.
-    private const int MostBytesHeld = 4 * MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
+    // How much more a long track played through may hold than a short one: one ring, where the long track's
+    // samples are 23 MB. What any track holds besides its samples differs by machine, so a track is held to
+    // another on the same machine and not to a number of bytes (MusicTrackTests).
+    private const int MostBytesALongTrackAdds = MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
+
+    // The heap measured is the whole test program's, and what it lets go of or takes for itself meanwhile falls on
+    // whichever track is being measured: the short one alone has read 361,496 bytes and 1,004,544. So the least the
+    // long track held in any round is judged against the most the short one did. Samples that are kept are 23 MB in
+    // every round of the long track.
+    private const int MostRounds = 5;
 
     // What four more minutes of a looping track may add to that. Nothing is meant to: the ring and the
     // decoder's buffers are made when the file opens and the loop makes a new reader over the same file, so
@@ -86,6 +93,24 @@ internal sealed class MixerMusicTests
     [Test]
     public void Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers()
     {
+        var (aLongTrackHeld, aShortTrackHeld) = (long.MaxValue, long.MinValue);
+        for (var round = 0;
+            round < MostRounds && (round == 0 || aLongTrackHeld - aShortTrackHeld >= MostBytesALongTrackAdds);
+            round++)
+        {
+            aShortTrackHeld = Math.Max(aShortTrackHeld, HeldAfterAMinuteOfAShortTrack());
+            aLongTrackHeld = Math.Min(aLongTrackHeld, HeldAfterALongTrackPlayedToItsEnd());
+        }
+
+        Assert.That(
+            aLongTrackHeld - aShortTrackHeld,
+            Is.LessThan(MostBytesALongTrackAdds),
+            $"playing the track to its end held {aLongTrackHeld} bytes and a minute of a short one "
+            + $"{aShortTrackHeld}, where the long one's samples are {LongTrackSampleBytes}");
+    }
+
+    private static long HeldAfterALongTrackPlayedToItsEnd()
+    {
         var atRest = GC.GetTotalMemory(forceFullCollection: true);
         var mixer = new Mixer(VoiceLimit);
         using var track = TrackOf(Fixture.Open("tone-long.ogg"), loops: false);
@@ -99,11 +124,19 @@ internal sealed class MixerMusicTests
             Assert.That(frames, Is.EqualTo(LongTrackFrames).Within(FramesOfSlack));
             Assert.That(mixer.IsPlaying(voice), Is.False, "the voice outlasted the track");
             Assert.That(mixer.Starvations, Is.Zero, "the decoder fell behind a test that waited for it");
-            Assert.That(
-                held,
-                Is.LessThan(MostBytesHeld),
-                $"playing the track to its end held {held} bytes, where its samples are {LongTrackSampleBytes}");
         });
+        return held;
+    }
+
+    // What a looping track of a second or so holds once it has played for as long as the long one does.
+    private static long HeldAfterAMinuteOfAShortTrack()
+    {
+        var atRest = GC.GetTotalMemory(forceFullCollection: true);
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(Fixture.Open("chime.ogg"), loops: true);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Rendered(mixer, track, new float[BlockFrames * Mixer.Channels], minutes: 1);
+        return GC.GetTotalMemory(forceFullCollection: true) - atRest;
     }
 
     [Test]

@@ -43,7 +43,7 @@ internal sealed class ScreenReloadAllocationTests
         Assert.That(_scene.FramesUntilItSwitches(60), Is.GreaterThan(0), "the first look is in use");
 
         _face = new FixedAdvanceFontFace();
-        _tree = new WidgetTree(_scene.Screens.Kinds);
+        _tree = new WidgetTree(_scene.Screens.Types);
         _tree.Restyle(_scene.Switching.InUse!.Theme);
         _scene.Screens.Open(_tree, Panel, _face, PixelSize);
         _tree.LayOut(80, 80);

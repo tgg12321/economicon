@@ -15,6 +15,7 @@ namespace Economicon.UI;
 public class TextFieldWidget
 {
     private readonly LaidOutGlyph[] _glyphs;
+    private readonly IFontFace _ownFace;
 
     private int _glyphCount;
     private int _laidOutRevision = -1;
@@ -39,6 +40,7 @@ public class TextFieldWidget
         ArgumentNullException.ThrowIfNull(face);
         ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
+        _ownFace = face;
         Face = face;
         PixelSize = pixelSize;
         Editable = new EditableText(mostCharacters);
@@ -48,7 +50,7 @@ public class TextFieldWidget
     /// <summary>The text the field holds, the caret, the selection and every edit the keyboard makes.</summary>
     public EditableText Editable { get; }
 
-    public IFontFace Face { get; }
+    public IFontFace Face { get; private set; }
 
     public int PixelSize { get; }
 
@@ -96,8 +98,19 @@ public class TextFieldWidget
         || _laidOutCaret != Editable.Caret
         || _laidOutWidth != width;
 
-    internal void LayOut(int width)
+    /// <summary>
+    /// Lays the text out in the face its screen is drawn in, or in the field's own where there is none, and
+    /// brings the caret into view.
+    /// </summary>
+    internal void LayOut(int width, IFontFace? face)
     {
+        var drawnIn = face ?? _ownFace;
+        if (!ReferenceEquals(drawnIn, Face))
+        {
+            Face = drawnIn;
+            MakeStale();
+        }
+
         if (_laidOutRevision != Editable.Revision)
         {
             // A field is one line: it is laid out at exactly the width its text comes to, which is a width no

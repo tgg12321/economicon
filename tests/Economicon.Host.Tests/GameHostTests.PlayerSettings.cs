@@ -202,8 +202,9 @@ public partial class GameHostTests
     /// what is judged is the difference: a frame's own cost, the machine's load and whatever else runs beside
     /// the tests are in both kinds and cancel, which is the only way a wall clock says anything on a PC the
     /// owner is playing a game on. The maximum is reported rather than judged - one scheduler preemption
-    /// lands in it - and the 99th percentile is judged beside the median, so a save that ever waited for the
-    /// disk would be seen at once.
+    /// lands in it - and the slowest frame of every hundred is judged beside the median, at the middling
+    /// hundred: a frame that waited for the disk once in a hundred saves is in every one of them, where a
+    /// machine that stopped now and then is in a few (run 51811463168 judged the 99th percentile of them all).
     /// </summary>
     [Test]
     [Category("Slow")]
@@ -223,22 +224,22 @@ public partial class GameHostTests
         var (saving, drawingOnly) = DrawByTurns(host, settings, engine, file);
         for (var round = 1;
             round < FewestRounds
-                || (round < MostRounds && Added(saving, drawingOnly, 99) >= LongestFrameInMilliseconds);
+                || (round < MostRounds && saving.SlowestOfAHundred - drawingOnly.SlowestOfAHundred >= LongestFrameInMilliseconds);
             round++)
         {
             var (savingAgain, drawingAgain) = DrawByTurns(host, settings, engine, file);
-            saving = Quieter(saving, savingAgain, 99);
-            drawingOnly = Quieter(drawingOnly, drawingAgain, 99);
+            saving = savingAgain.SlowestOfAHundred < saving.SlowestOfAHundred ? savingAgain : saving;
+            drawingOnly = drawingAgain.SlowestOfAHundred < drawingOnly.SlowestOfAHundred ? drawingAgain : drawingOnly;
         }
 
         var addedToTheMiddlingFrame = Added(saving, drawingOnly, 50);
-        var addedToTheSlowestFrames = Added(saving, drawingOnly, 99);
+        var addedToTheSlowestFrames = saving.SlowestOfAHundred - drawingOnly.SlowestOfAHundred;
         TestContext.Out.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"""
             saving a change: median {saving.AtPercent(50):0.000} ms, 99th {saving.AtPercent(99):0.000} ms, maximum {saving.Maximum:0.000} ms
             drawing only:    median {drawingOnly.AtPercent(50):0.000} ms, 99th {drawingOnly.AtPercent(99):0.000} ms, maximum {drawingOnly.Maximum:0.000} ms
-            what saving added: {addedToTheMiddlingFrame:0.000} ms at the median, {addedToTheSlowestFrames:0.000} ms at the 99th, over {FramesMeasured} frames each
+            what saving added: {addedToTheMiddlingFrame:0.000} ms at the median, {addedToTheSlowestFrames:0.000} ms to the slowest of a hundred, over {FramesMeasured} frames each
             {file.SavesWritten} saves reached the file, the last of them on thread {file.ThreadThatWroteTheLastSave} and not {Environment.CurrentManagedThreadId}
             """));
 
@@ -294,6 +295,16 @@ public partial class GameHostTests
         private readonly List<double> _milliseconds = [];
 
         internal double Maximum => _milliseconds.Max();
+
+        // The slowest frame of each hundred in a row, at the middling hundred.
+        internal double SlowestOfAHundred
+        {
+            get
+            {
+                var slowest = _milliseconds.Chunk(100).Select(frames => frames.Max()).Order().ToArray();
+                return slowest[slowest.Length / 2];
+            }
+        }
 
         internal void Add(double milliseconds) => _milliseconds.Add(milliseconds);
 

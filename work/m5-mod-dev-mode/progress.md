@@ -1031,3 +1031,17 @@ is the arbiter for the gate as a whole.
   T9 follow-up.
 - All twelve lines under "Notes for review" predate round 1 and each has its reason in this file. Nothing in
   `edd463e6..HEAD` adds a suppression, a skip, a loosened budget, a re-recorded baseline or a package.
+
+## 2026-12-25 - Orchestrator: merged with the inspector, two joins that were not lines
+
+`m5-inspector-profiler` was merged in before the pull request. Two things of the two goals met:
+
+- The tools' input now goes through `ScreenInput`, which held one tree for good, and a reload puts another tree on
+  view, so the tools would have gone dead to the keyboard and the pointer from the first saved layout on.
+  `ScreenInput.Screen` can now be set, and `DevelopmentTools` hands it the tree on view each frame. A game that reloads
+  screens of its own does the same.
+- The plots draw into the charts of the tree on view, so `PutOnViewWhatWasBuiltAgain` hands them the new tree's.
+
+Each has a test that was red without it: `Run_ALineTypedAndClickedWithTheRealPointerAfterTheLayoutWasReadAgain_...` and
+`Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints`. `ScreenLibrary.Kinds` was the inspector's `ScreenLibrary.Types`
+under another name, so only `Types` stays. The reload members of `ToolsScreen` are in `ToolsScreen.Reload.cs`.

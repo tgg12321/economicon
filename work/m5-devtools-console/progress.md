@@ -1396,3 +1396,11 @@ and every crash left its report, its log and the save to go back to.
 Linux ARM64 and 19.4 ms on Windows, run 51767945175). It now passes on one clean round of 40 out of at most five. The limit is
 unchanged. A control that waits on the tick in flight is slow on about half of every round's clicks: with each frame made to wait on
 it the test was red, at 31 and 33 ms. **For review: more tries, same limit.**
+
+The test beside it, `Step_BeforeTheRunHasFinishedIt_...`, read one click at 14.5 ms on hosted Windows. It takes up to five clicks now, and
+one inside 13.9 ms passes: a step that waited for its tick holds back every click, since the tick starts with it (red at 30 ms).
+**For review: more tries, same limit.**
+
+## 2026-12-25 - After the goal: the tests wait a minute, not two seconds
+A hosted Linux machine did not publish a tick within 2 seconds (run of d3b070be, inside a nested gate). Every wait of this test project for
+the run to answer now gives up after 60 seconds. A wait ends as soon as the event comes, so nothing is slower and nothing is weaker.

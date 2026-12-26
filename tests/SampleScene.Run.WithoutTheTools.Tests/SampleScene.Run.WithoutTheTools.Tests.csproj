@@ -20,7 +20,10 @@
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>

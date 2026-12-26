@@ -35,7 +35,16 @@
     <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <!-- The switch of a look a mod's own kinds are on screen for (WarmthBarTests). -->
+    <Compile Include="../Economicon.UI.Tests/SwitchScene.cs" Link="SwitchScene.cs" />
+    <Compile Include="../Economicon.UI.Tests/SwitchDefs.cs" Link="SwitchDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the fault a layout test
          here reads is the fault a modder's own pack would get. Shared with Economicon.Content.Tests rather
          than written twice, as Economicon.UI.Tests shares it. -->

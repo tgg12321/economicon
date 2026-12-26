@@ -560,7 +560,10 @@ internal static class SampleSceneRun
                 session.TryAdvance,
                 jobs,
                 () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
-        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow, afterTick);
+        return new SessionPort(
+            advance, session.Submit, () => session.Tick, world.StateHashNow, afterTick,
+            writeState: (query, page, output) =>
+                WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
     // The session the run's one player plays through: a loopback of one peer, because a sample run is one

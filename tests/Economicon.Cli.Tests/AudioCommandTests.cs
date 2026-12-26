@@ -31,6 +31,11 @@ internal sealed class AudioCommandTests
     private const int FramesToHearCount = 4_800;
     private const string FramesToHear = "4800";
 
+    // The silent device takes samples in real time, so a machine that stops this program for a few hundredths of
+    // a second leaves a gap in the sound (a three-core macOS runner, run 51842444397). A run that falls behind the
+    // device by itself does so every time, so one run with no gap tells the two apart.
+    private const int MostRuns = 5;
+
     private static string TheEnginesAudioPack =>
         Path.Combine(AppContext.BaseDirectory, "packs", "economicon.audio");
 
@@ -246,8 +251,11 @@ internal sealed class AudioCommandTests
         using var packs = PackFolder.Create();
         var pack = SoundsPack(packs);
 
-        var device = Ran(["--play", Rain, "--device", Silent, "--render", FramesToHear], pack)
-            .Report.GetProperty("device");
+        var device = PlayedOnTheSilentDevice(pack);
+        for (var run = 1; run < MostRuns && device.GetProperty("underruns").GetInt64() > 0; run++)
+        {
+            device = PlayedOnTheSilentDevice(pack);
+        }
 
         Assert.Multiple(() =>
         {
@@ -274,6 +282,9 @@ internal sealed class AudioCommandTests
 
         Assert.That(answer.TryGetProperty("device", out _), Is.False);
     }
+
+    private static JsonElement PlayedOnTheSilentDevice(string pack) =>
+        Ran(["--play", Rain, "--device", Silent, "--render", FramesToHear], pack).Report.GetProperty("device");
 
     private static (int ExitCode, JsonElement Report) Ran(string[] options, params string[] packs)
     {

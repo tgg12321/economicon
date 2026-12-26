@@ -95,6 +95,12 @@ public readonly record struct UiScale
     /// </summary>
     public int PixelsOf(int logical)
     {
+        // A whole number of pixels to the unit, which most displays have: nothing to round and nothing to divide.
+        if (Denominator == 1)
+        {
+            return logical * Numerator;
+        }
+
         ThrowIfNoFactoryBuiltIt();
         return (int)DMath.FloorDivide(((long)logical * Numerator) + (Denominator / 2), Denominator);
     }

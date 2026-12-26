@@ -39,8 +39,8 @@ public sealed class Mesh : IDisposable
     /// Replaces both streams. Positions, normals and UVs must have equal counts and finite components.
     /// Each group of three zero-based indices references positions in this replacement.
     /// Keep inputs unchanged until the task finishes preparing a private copy. Never wait inside a frame.
-    /// Run frames until IsPending clears before replacing again or disposing. Finish preparation before
-    /// shutting down the renderer. Invalid input faults the task and leaves the previous version intact.
+    /// Run frames until IsPending clears before replacing again or disposing. Shutting down the renderer waits
+    /// for the preparation. Invalid input faults the task and leaves the previous version intact.
     /// </summary>
     public Task UpdateAsync(ReadOnlyMemory<Vector3> positions, ReadOnlyMemory<Vector3> normals,
         ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices)
@@ -49,6 +49,12 @@ public sealed class Mesh : IDisposable
         if (Interlocked.Exchange(ref _pending, true))
         {
             throw new InvalidOperationException("A mesh replacement is still pending.");
+        }
+
+        if (!Owner.TryStartPreparingAMesh())
+        {
+            Volatile.Write(ref _pending, false);
+            throw new ObjectDisposedException(nameof(Renderer));
         }
 
         Interlocked.Increment(ref Owner.PendingMeshes);
@@ -80,6 +86,8 @@ public sealed class Mesh : IDisposable
                 {
                     FinishReplacement();
                 }
+
+                Owner.FinishedPreparingAMesh();
             }
         });
     }

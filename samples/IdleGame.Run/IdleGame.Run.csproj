@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>IdleGame.Run</AssemblyName>
+    <RootNamespace>IdleGame.Run</RootNamespace>
+    <!-- No EconomiconSimTier: the program composes the game's drawing side, where the floating point a frame
+         draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
+    <!-- The report says how far a run got, read from the host's own frame report. While a background
+         collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
+         The program is a composition, not an API: nothing outside it consumes a type of its own, so those
+         files stay empty and anything that leaks out of the composition fails the build. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- Its own tests drive its command line and its failures from inside, as econ's tests drive econ's. -->
+    <InternalsVisibleTo Include="IdleGame.Run.Tests" />
+    <!-- And the tests that start the run itself, which need a real GPU device and so live in a project of
+         their own, as the engine's other device tests do. -->
+    <InternalsVisibleTo Include="IdleGame.Rendering.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
+         (src/DrivenHost/DrivenTicks.cs says why): the ticks, pictures and stop of a run, and the screen it
+         shows read and driven by widget ID. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
+         sim is advanced through, the packs its content comes out of, the renderer's own settings, and the
+         game's two sides. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
+    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../IdleGame/IdleGame.csproj" />
+    <ProjectReference Include="../IdleGame.Presentation/IdleGame.Presentation.csproj" />
+  </ItemGroup>
+</Project>

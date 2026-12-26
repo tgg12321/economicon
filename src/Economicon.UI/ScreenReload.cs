@@ -89,7 +89,7 @@ public sealed class ScreenReload
         }
 
         var kept = KeptWidgets.Of(showing);
-        var tree = new WidgetTree(_screens.Kinds);
+        var tree = new WidgetTree(_screens.Types);
         Volatile.Write(ref _building, 1);
         _inTheBackground(() => BuildItAgain(tree, kept, face, pixelSize));
         return true;

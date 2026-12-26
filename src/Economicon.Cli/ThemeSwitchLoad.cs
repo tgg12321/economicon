@@ -36,6 +36,8 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
     private readonly PresentationSwitch _switching;
     private readonly TableLoad _load;
     private readonly int _line;
+    private readonly TextWidget _lineText;
+    private readonly TableWidget _table;
     private readonly SwitchLoadView _view = new();
     private readonly BoundValues<SwitchLoadView> _bound;
     private readonly int _frameThread = Environment.CurrentManagedThreadId;
@@ -45,6 +47,7 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
 
     private PresentationSet? _drawnWith;
     private int _font = UiScene.Font;
+    private IFontFace _face;
     private long _frame;
 
     // No switch is due until the setup frames are over.
@@ -66,8 +69,11 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
                 _pack.Texts, _scene.Fonts, _scene.Glyphs, MostFramesAWarmingTakes, logger);
             _load = new TableLoad(
                 TimeProvider.System, size, _scene.Face, warmUpFrames, measuredFrames, sortEveryFrames);
+            _face = _scene.Face;
+            _table = _load.Tree.StateOf<TableWidget>(_load.Tree.WidgetOf("table"));
             _bound = new BoundValues<SwitchLoadView>(_view);
             _line = AddTheLine();
+            _lineText = _load.Tree.StateOf<TextWidget>(_line);
             DrawTheFirstLook();
         }
         catch
@@ -120,12 +126,13 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
     /// </summary>
     internal void RunTick()
     {
-        var switching = TakeWhateverSetIsInUse();
-        switching |= StartTheSwitchThatIsDue();
+        var restyled = TakeWhateverSetIsInUse();
+        var switching = restyled | StartTheSwitchThatIsDue();
         _linesFilled += _bound.Refresh(tick: -1);
         _load.RunFrame(_frame);
         _scene.DrawOneFrame(_load.DrawList, UiScale.One, _font);
         switching |= _switching.Advance();
+        CountAFrameInAnotherFace(restyled);
         Count(switching);
         _frame++;
     }
@@ -198,12 +205,12 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
     private void Begin(int number)
     {
         var load = _pack.Switch(number);
-        _switching.Begin(faults => Loaded(load, faults), UiScale.One);
+        _switching.Begin(faults => Loaded(load, faults), UiScale.One, _load.Tree);
     }
 
-    // What a game writes to put a new look and wording on the screen, before the frame draws anything. The
-    // widgets go on laying out in the face they were made with, which is why both looks name one font file: a
-    // widget has no way to be given another face, and another file's glyphs have other numbers.
+    // What a game writes to put a new look and wording on the screen, before the frame draws anything: the
+    // font the frames draw the screen in from now on, and the theme with that font's face, so the widgets lay
+    // their text out in the font it is drawn in.
     private bool TakeWhateverSetIsInUse()
     {
         if (_switching.InUse is not { } set || ReferenceEquals(set, _drawnWith))
@@ -213,8 +220,14 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
 
         CountTheSwitchDrawn(_drawnWith, set);
         _drawnWith = set;
-        _load.Tree.Restyle(set.Theme);
-        _font = set.Art.FontOf(_load.Tree.StyleNumberOf(_line));
+        _font = set.Art.FontOf(set.Theme.StyleOf(WidgetTree.Text, null));
+        if (!_scene.Fonts.TryFace(_font, out var face))
+        {
+            throw new InvalidOperationException($"The font of '{set.Theme.Theme}' was put in use unread.");
+        }
+
+        _face = face;
+        _load.Tree.Restyle(set.Theme, face);
         _linesFilled += _bound.Reword();
         return true;
     }

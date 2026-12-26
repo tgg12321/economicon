@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.UI;
@@ -19,7 +20,7 @@ namespace Economicon.DevTools;
 /// libraries' own stages to it - the same path a mod's pack goes down, which is what lets a data mod restyle
 /// the tools. Opening, closing and refreshing happen between frames, on the thread that owns the tree.
 /// </remarks>
-public sealed class ToolsScreen
+public sealed partial class ToolsScreen
 {
     /// <summary>
     /// How many characters one line of the console holds, in the transcript and in the buffer a game's own
@@ -28,6 +29,12 @@ public sealed class ToolsScreen
     /// which is where a typed line comes from, so nothing that can be typed is cut.
     /// </summary>
     public const int MostCharactersALineHolds = EditableText.MostCharactersAFieldHolds;
+
+    /// <summary>
+    /// How many plots of a metric series the tools hold at once, which is how many line chart widgets their
+    /// pack declares. A pack that declares fewer has fewer.
+    /// </summary>
+    public const int MostPlots = MetricPlots.MostPlots;
 
     /// <summary>The screen the three tools share, which opens and closes as one.</summary>
     public static NamespacedId Screen => new("economicon.devtools:tools");
@@ -47,6 +54,17 @@ public sealed class ToolsScreen
     private const string ConsoleTranscript = "economicon.devtools:console-transcript";
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
+    private const string InspectorQuery = "economicon.devtools:inspector-query";
+    private const string PlotSeries = "economicon.devtools:plot-series";
+
+    // The profiler's own frame-pass widget, told its characters rather than bound because the frame's passes
+    // move every frame and a frame of the tools allocates nothing, exactly as the transcript is.
+    private const string FramePasses = "economicon.devtools:profiler-frame-passes";
+
+    // What a plot's own chart widget is declared as, the plot's number after it from 1: the tools take each
+    // plot's series off the widget of that name when the screen opens, so a pack that declares fewer plots
+    // has fewer and one that renames a plot renames what the tools draw into (.claude/rules/moddability.md).
+    private const string Plot = "economicon.devtools:plot-";
 
     // A presentation assembly keeps no static field of its own (PresentationArchitectureTests), so the
     // screen's own ID is the instance's.
@@ -60,6 +78,7 @@ public sealed class ToolsScreen
     private ContentError? _showing;
     private int _textKind;
     private int _fieldKind;
+    private int _chartKind;
 
     /// <summary>
     /// The tools over <paramref name="time"/>'s host, read from the screens and the theme
@@ -71,6 +90,7 @@ public sealed class ToolsScreen
     /// <param name="time">The time controls the tools' buttons go through.</param>
     /// <param name="run">What a line typed into the console is run by.</param>
     /// <param name="change">What a tunable changed from the panel is submitted through.</param>
+    /// <param name="state">What the inspector asks the run for the state it shows through.</param>
     /// <param name="inTheBackground">
     /// How a build of the screen again (<see cref="BuildItAgain"/>) is run off the frame thread, or null for a
     /// thread of the pool. A game with a loading thread of its own hands that in, and so does a test that waits
@@ -82,6 +102,7 @@ public sealed class ToolsScreen
         TimeControls time,
         ConsoleRun run,
         TunableChange change,
+        StateQueries state,
         Action<Action>? inTheBackground = null)
     {
         ArgumentNullException.ThrowIfNull(screens);
@@ -89,15 +110,17 @@ public sealed class ToolsScreen
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(state);
         _screens = screens;
         _themes = themes;
-        _view = new ToolsView(time, run, change);
+
+        // Over the library's own widget kinds, not the engine's alone: a widget carries the kind its load
+        // resolved against that registry, so a mod's kind in the tools' screen is a kind of this tree too
+        // (work/m5-inspector-profiler/progress.md, T9).
+        this.Tree = new WidgetTree(screens.Types);
+        _view = new ToolsView(time, run, change, state);
         _bound = new BoundValues<ToolsView>(_view);
         _reload = new ScreenReload(screens, Screen, inTheBackground);
-
-        // Of the library's own kinds, because the kind a layout's widget holds is an index into those and
-        // means nothing in another set: a pack that registered a kind of its own numbers them from there.
-        this.Tree = new WidgetTree(screens.Kinds);
         this.ReadTheKindsOffTheTree();
     }
 
@@ -142,46 +165,10 @@ public sealed class ToolsScreen
     {
         ArgumentNullException.ThrowIfNull(face);
         _bound = new BoundValues<ToolsView>(_view);
+        _view.ForgetThePlotsCharts();
         _screens.Open(Tree, Screen, face, pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));
-    }
-
-    /// <summary>
-    /// Starts building the tools' screen again out of the layout files their pack was read into again, off the
-    /// frame thread, and answers whether it started one. A game in mod-development mode calls this on the frame
-    /// a read of its packs went into use. Nothing is started while the tools are closed, while a build is under
-    /// way, or when the read left no screen of theirs to build - a layout that took it away leaves what is on
-    /// view on view.
-    /// </summary>
-    /// <param name="face">The font the tools are measured and drawn in.</param>
-    /// <param name="pixelSize">That font's size, in logical pixels.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
-    public bool BuildItAgain(IFontFace face, int pixelSize) =>
-        this.IsOpen && _reload.Begin(this.Tree, face, pixelSize);
-
-    /// <summary>
-    /// Puts the tools' screen built again on view and answers whether this frame did. From then on
-    /// <see cref="Tree"/> is the tree built again, in the theme their pack gives them, with the focus, the
-    /// scroll positions and the typed lines of the widgets the edit left alone put back into it. Allocates
-    /// nothing on a frame with nothing waiting.
-    /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The layout read again names another view model than the tools', or no pack declares their theme any
-    /// more.
-    /// </exception>
-    public bool PutOnViewWhatWasBuiltAgain()
-    {
-        if (!_reload.IsWaitingToGoOnView)
-        {
-            return false;
-        }
-
-        // A new one for each screen built, because one keeps every widget ever bound through it (BoundValues).
-        _bound = new BoundValues<ToolsView>(_view);
-        this.Tree = _reload.PutOnViewWhatWasBuilt(this.Bindings())!;
-        this.ReadTheKindsOffTheTree();
-        this.Tree.Restyle(_themes.Resolve(Theme));
-        return true;
+        TheChartsThePlotsDrawInto();
     }
 
     /// <summary>
@@ -200,8 +187,15 @@ public sealed class ToolsScreen
     /// </summary>
     public int Refresh(long tick)
     {
+        // Before the answers are read, because reading them is also what writes what the profiler shows into
+        // its values: a frame that captured a hitch shows it on this frame and not the next one.
+        _view.ReadWhatWentOverTheBudget();
         _view.ReadWhatTheRunAnswered();
-        return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
+        _view.ReadWhatTheStateChannelAnswered();
+        _view.ReadTheFramesPasses();
+        return _bound.Refresh(tick)
+            + (TheTranscriptSaid() ? 1 : 0)
+            + (TheFramePassesSaid() ? 1 : 0);
     }
 
     /// <summary>
@@ -225,67 +219,26 @@ public sealed class ToolsScreen
     }
 
     /// <summary>
-    /// Tells the tools what the pointer did over one frame and gives whatever command the widget a click
-    /// landed on was bound to, answering that widget or <see cref="WidgetTree.NoWidget"/> when no click
-    /// landed. This is the pointer's whole way into the tools: hit testing, the focus a press takes and each
+    /// Gives whatever command the widget a click landed on was bound to, which is what the tools do with a
+    /// click once the engine's own connection from the window's input has reported it to their tree
+    /// (<see cref="ScreenInput.WidgetTheClickLandedOn"/>). Hit testing, the focus a press takes and each
     /// widget's own answer are the tree's, exactly as they are for a click driven by widget ID. Allocates
     /// nothing on a frame no click landed in.
     /// </summary>
-    /// <param name="frame">What the pointer did, as the host's own frame saw it.</param>
-    /// <exception cref="InvalidOperationException">The tools have not been laid out.</exception>
-    public int ReportPointerAndGiveWhatIsBound(PointerFrame frame)
+    /// <param name="clicked">
+    /// The widget the click landed on, or <see cref="WidgetTree.NoWidget"/> where none did.
+    /// </param>
+    public void GiveWhatIsBoundTo(int clicked)
     {
-        var clicked = Tree.ReportPointer(frame);
-        if (clicked != WidgetTree.NoWidget)
+        if (clicked == WidgetTree.NoWidget)
         {
-            // After the click and not before it: a click moves the focus and the caret and never the
-            // characters standing in a field, and a frame that answered no click pays nothing for this.
-            ReadWhatWasTyped();
-            _bound.Clicked(Tree, clicked);
+            return;
         }
 
-        return clicked;
-    }
-
-    /// <summary>
-    /// Shows what a reload of the packs was refused for - its pack, file and line - or clears the message
-    /// where <paramref name="fault"/> is null, which is what a reload that reached the screen leaves behind
-    /// (<c>PresentationReload.TheLastFault</c>). Answers whether the message changed. A game calls it on the
-    /// frames the reload says it moved; told the fault it is already showing, it writes nothing and allocates
-    /// nothing.
-    /// </summary>
-    public bool ShowWhatAReloadReported(ContentError? fault)
-    {
-        if (fault == _showing)
-        {
-            return false;
-        }
-
-        _showing = fault;
-
-        // The one string a mistake costs, which is paid once per mistake and not once per frame: the whole
-        // line is what the pack, the file, the line and the reason read as (ContentError.ToString).
-        _view.Fault = fault?.ToString() ?? string.Empty;
-        return true;
-    }
-
-    /// <summary>
-    /// Shows why the world is still running on the content it had, as a reload of the packs' defs that never
-    /// came into use put it (<c>PackReloads.WhyTheWorldKeptItsContent</c>), or clears the message where
-    /// <paramref name="reason"/> is null, which is what a reload the world took leaves behind. Answers
-    /// whether the message changed. A game tells it every frame: told the reason it is already showing, it
-    /// writes nothing and allocates nothing.
-    /// </summary>
-    public bool ShowWhyTheWorldKeptItsContent(string? reason)
-    {
-        var shown = reason ?? string.Empty;
-        if (string.Equals(shown, _view.Kept, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        _view.Kept = shown;
-        return true;
+        // After the click and not before it: a click moves the focus and the caret and never the characters
+        // standing in a field, and a frame that answered no click pays nothing for this.
+        ReadWhatWasTyped();
+        _bound.Clicked(Tree, clicked);
     }
 
     /// <summary>
@@ -301,6 +254,7 @@ public sealed class ToolsScreen
     {
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
+        _chartKind = this.Tree.KindFor(WidgetTree.LineChart);
     }
 
     private void ReadWhatWasTyped()
@@ -308,6 +262,30 @@ public sealed class ToolsScreen
         _view.TypedIntoTheConsole(WhatIsStandingIn(ConsoleEntry));
         _view.TypedAsTheTunable(WhatIsStandingIn(TunableName));
         _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
+        _view.TypedAsTheQuery(WhatIsStandingIn(InspectorQuery));
+        _view.TypedAsTheSeries(WhatIsStandingIn(PlotSeries));
+    }
+
+    // Each plot's own chart series, taken off the widget the pack declared for that plot. A pack that
+    // declared no widget for a plot, or made it another kind, leaves that plot with nothing to draw into:
+    // the tools still open and adding a plot then says every plot the screen holds is taken.
+    private void TheChartsThePlotsDrawInto()
+    {
+        for (var plot = 0; plot < MetricPlots.MostPlots; plot++)
+        {
+            var widget = Tree.WidgetOf(
+                string.Create(CultureInfo.InvariantCulture, $"{Plot}{plot + 1}"));
+            if (widget == WidgetTree.NoWidget || Tree.KindOf(widget) != _chartKind)
+            {
+                continue;
+            }
+
+            var chart = Tree.StateOf<LineChartWidget>(widget);
+            if (chart.SeriesCount > 0)
+            {
+                _view.PlotDrawsInto(plot, chart.SeriesAt(0));
+            }
+        }
     }
 
     // A pack that removed one of the three fields, or made it another kind, leaves nothing standing in it
@@ -330,6 +308,17 @@ public sealed class ToolsScreen
         return widget != WidgetTree.NoWidget
             && Tree.KindOf(widget) == _textKind
             && Tree.StateOf<TextWidget>(widget).Say(_view.Transcript);
+    }
+
+    // Tells the profiler's own widget the passes of the frame last submitted, and answers whether they
+    // differ from what it was saying. A pack with no such widget is told nothing: the profiler still reads
+    // the passes and whoever asks still reads them off the view.
+    private bool TheFramePassesSaid()
+    {
+        var widget = Tree.WidgetOf(FramePasses);
+        return widget != WidgetTree.NoWidget
+            && Tree.KindOf(widget) == _textKind
+            && Tree.StateOf<TextWidget>(widget).Say(_view.FramePasses);
     }
 
     private ScreenBindings Bindings() => ScreenBindings.Of(

@@ -267,44 +267,66 @@ public sealed unsafe partial class Renderer
     }
 
     // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
-    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
-    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
+    // frame's sprite records first, then the passes that draw something, in the order RenderPass declares them
+    // (design section 10). The shadow pass draws nothing until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
         // Everything before this was queued by the caller's own draw calls and by the clear passes the frame
         // began with; the trace splits the rest by the SDL calls that record it.
         var queued = Stopwatch.GetTimestamp();
-        int uploadedBytes;
+        var uploadedBytes = UploadMeshes(commands);
+        var uploaded = Stopwatch.GetTimestamp();
+        _sprites.Upload(commands);
+        var drawn = Stopwatch.GetTimestamp();
+        var beginning = 0L;
+        var drawing = 0L;
+
+        // The reading that ends one pass is the reading that starts the next, so timing every pass in full -
+        // begun, drawn and ended - costs the frame one clock reading more than the trace's two already did
+        // (progress.md, T7, the decision record). A pass that draws nothing takes no reading: it reports no time,
+        // and the look at whether it draws falls to the next pass that does.
+        var before = drawn;
+        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+        {
+            // A pass that draws nothing leaves the picture as it was, and beginning one still costs the GPU a
+            // change of the target's state both ways, and the scene's a clear of its depth.
+            if (!_sprites.Draws((RenderPass)pass))
+            {
+                passes[pass] = new PassReport((RenderPass)pass, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
+                continue;
+            }
+
+            var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            var begun = Stopwatch.GetTimestamp();
+            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
+            var drew = Stopwatch.GetTimestamp();
+            SDL_EndGPURenderPass(recording);
+            var ended = Stopwatch.GetTimestamp();
+            passes[pass] = passes[pass] with
+            {
+                CpuTimeToRecord = Stopwatch.GetElapsedTime(before, ended),
+            };
+            beginning += begun - before;
+            drawing += drew - begun;
+            before = ended;
+        }
+
+        Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
+        ReportMeshes(passes);
+        return uploadedBytes;
+    }
+
+    private int UploadMeshes(SDL_GPUCommandBuffer* commands)
+    {
         try
         {
-            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+            return _uploads.UploadedBytesOf(commands, Index(_submitted));
         }
         catch (PlatformException error)
         {
             MeshFailed(error.Message);
             throw;
         }
-
-        var uploaded = Stopwatch.GetTimestamp();
-        _sprites.Upload(commands);
-        var drawn = Stopwatch.GetTimestamp();
-        var beginning = 0L;
-        var drawing = 0L;
-        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
-        {
-            var before = Stopwatch.GetTimestamp();
-            var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
-            var begun = Stopwatch.GetTimestamp();
-            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
-            var drew = Stopwatch.GetTimestamp();
-            SDL_EndGPURenderPass(recording);
-            beginning += begun - before;
-            drawing += drew - begun;
-        }
-
-        Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
-        ReportMeshes(passes);
-        return uploadedBytes;
     }
 
     internal FrameReport EndFrame(SubmitFrame submit)

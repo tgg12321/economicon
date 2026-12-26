@@ -139,8 +139,25 @@ public sealed partial class ChartSeries
     /// </summary>
     /// <param name="history">The points, oldest first, each at a tick after the one before it.</param>
     /// <exception cref="ArgumentException">Two points share a tick, or they are not in tick order.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A value is not a finite number. The series is left as it was, as it is for a history out of order.
+    /// </exception>
     public void Fill(ReadOnlySpan<ChartPoint> history)
     {
+        foreach (var point in history)
+        {
+            if (!double.IsFinite(point.Value))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(history),
+                    point.Value,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "A charted value is a finite number, and the one at tick {0} is not.",
+                        point.Tick));
+            }
+        }
+
         for (var i = 1; i < history.Length; i++)
         {
             if (history[i].Tick <= history[i - 1].Tick)

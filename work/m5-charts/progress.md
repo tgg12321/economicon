@@ -1299,3 +1299,33 @@ Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 1
 with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
 
 `presentation:chart-load`: median 3.166, 3.165, 3.164 ms against 1 ms; 99th 3.32, 3.25, 3.27 against 6.9; maximum 4.19, 3.77, 3.75 against 13.9; 0 bytes. **The median misses, so the task stays open and no baseline is recorded.**
+
+## 2026-12-25 - chart-load: where the time went, and what changed (branch `goal/speed-scenes`)
+
+**It was bound by the frame thread.** Timed apart on the baseline (`76b5f4a3`, Release, 2560x1440, medians, a
+throwaway build): laying out and writing the draw list 2.5 to 2.6 ms, queueing 0.6 to 0.7, ordering, gathering and
+submitting 0.75 to 0.9, waiting for a frame in flight 0. Draining after every frame, the GPU took 0.27 ms from the
+submission. So the pixels a line covers were left alone, and no picture changed.
+
+| Change | Before | After |
+|---|---|---|
+| A chart axis works its two ends out once; `PixelOf` did it three times a coordinate, with loops up a power of ten | layout and list 2.64 ms | 0.64 |
+| A line is one item to order and gather, not one a segment: 16 instead of 80,496 | queue 0.58, end of frame 0.35 | 0.16, 0.14 |
+| The range of the reduced points is taken in locals, its ticks from the ends of the run | 0.20 ms | 0.04 |
+
+Tried and left out, because neither moved the row: stepping the reduction's slot and column instead of dividing
+(0.61 to 0.61 ms), and rounding a pixel without `Math.Round` (0.61 to 0.60).
+
+Against the old build in alternation, five pairs on the PC other agents were using, medians in ms: old 3.753,
+3.422, 3.325, 3.276, 3.240; new 0.824, 0.823, 0.767, 0.765, 0.757. **3.33 to 0.77 against 1**, 0 bytes. The quiet-PC
+number is still to be taken, so T10 stays open.
+
+## 2026-12-25 - Review of the drawing speedups: one fault fixed
+An independent review drew the same random frames with the old and the new build: every picture matched but two kinds.
+- **A history holding a value that is no number** was refused when its axis was made, and the cheaper range scan drew it as a dip that
+  never happened. `ChartSeries.Fill` now refuses it, as `Append` does, and names its tick (three cases, the series left as it was).
+- **A line past the frame's segment limit** is left out whole, where the old build kept the segments that fitted. The exception is
+  the same, so this stays; `IRenderer.DrawLine` says so and a test holds it.
+
+Follow-ups: when the sprite limit is reached inside a run of glyphs, `GlyphsDrawn` leaves out the part of the run that was drawn; the
+picture is right. A run with both an unregistered font and a bad size now names the size.

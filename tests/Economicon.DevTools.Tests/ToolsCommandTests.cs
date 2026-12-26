@@ -151,7 +151,8 @@ public class ToolsCommandTests
                 var tunables = new ListedTunables();
                 var time = new TimeControls(host);
                 var screen = new ToolsScreen(
-                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change);
+                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change,
+                    new StateQueries(host));
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
                 screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
                 return new DrivenTools(log, host, screen, time);
@@ -198,7 +199,7 @@ public class ToolsCommandTests
                         this.Screen.Refresh(-1);
                         return !this.Time.Waiting;
                     },
-                    5000),
+                    60_000),
                 Is.True,
                 $"the run answered what the click on {id} asked it");
             this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);

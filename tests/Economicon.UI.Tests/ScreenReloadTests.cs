@@ -210,7 +210,7 @@ public class ScreenReloadTests
         {
             _scene = scene;
             Face = new FixedAdvanceFontFace();
-            Tree = new WidgetTree(scene.Screens.Kinds);
+            Tree = new WidgetTree(scene.Screens.Types);
             Tree.Restyle(scene.Switching.InUse!.Theme);
             scene.Screens.Open(Tree, Panel, Face, PixelSize);
             Tree.LayOut(80, 80);

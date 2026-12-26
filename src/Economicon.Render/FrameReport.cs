@@ -242,6 +242,7 @@ public sealed class FrameReport
         {
             json.WriteStartObject();
             json.WriteString("pass", NameOf(pass.Pass));
+            json.WriteNumber("cpuTimeToRecordMilliseconds", pass.CpuTimeToRecord.TotalMilliseconds);
             json.WriteNumber("drawCalls", pass.DrawCalls);
             json.WriteNumber("batches", pass.Batches);
             WriteMesh(json, pass);

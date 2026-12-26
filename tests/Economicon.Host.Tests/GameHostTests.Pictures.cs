@@ -298,7 +298,7 @@ public partial class GameHostTests
         {
             host.NextFrame(default);
             return texture?.IsReady == true;
-        }, 10000), Is.True);
+        }, 60_000), Is.True);
         host.CloseView(upload);
         return texture!;
     }

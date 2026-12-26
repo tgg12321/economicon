@@ -109,8 +109,23 @@ public sealed class WarmthBarType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<WarmthBar>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var bar = tree.StateOf<WarmthBar>(widget);
+        bar.DrawIn(tree.Face);
+        bar.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
+    }
+
+    /// <summary>
+    /// Adds the bar's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
+    /// </summary>
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var bar = tree.StateOf<WarmthBar>(widget);
+        into.Add(ShownText.NumberCharacters, bar.PixelSize, theStyleSizesIt: false);
     }
 
     /// <summary>

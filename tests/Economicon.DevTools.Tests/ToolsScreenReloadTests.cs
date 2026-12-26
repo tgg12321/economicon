@@ -134,6 +134,7 @@ public class ToolsScreenReloadTests
                 new TimeControls(host),
                 new ConsoleOfKnownLines().Run,
                 new ListedTunables().Change,
+                new StateQueries(host),
                 work =>
                 {
                     _background = new Thread(() => work()) { IsBackground = true };

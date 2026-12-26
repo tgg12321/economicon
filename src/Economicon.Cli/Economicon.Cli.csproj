@@ -52,12 +52,15 @@
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
     <!-- The looks and wordings the theme-switch scene changes between, as a data pack of their own. Its
-         font is the one above, linked onto the path its ID names so the bytes exist once, with the Apache-2.0
-         licence and notice that have to travel with them. -->
+         two looks' fonts are Syncopate and Ultra, each linked onto the path its ID names so the binary's folder
+         is all it needs, with the Apache-2.0 licence and notice that have to travel with them. -->
     <Content Include="packs/**/*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/syncopate/Syncopate-Regular.ttf" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/syncopate/LICENSE.txt" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/syncopate/README.md" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-README.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/Ultra-Regular.ttf" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/LICENSE.txt" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/README.md" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra-README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- For the test assembly alone: the verb's own parts - the scenario it read, the report it writes, the
@@ -94,6 +97,10 @@
          answers in the same shapes, from one piece of code rather than two
          (work/m5-ui-control/progress.md, T8). -->
     <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <!-- The printer a tool reads a store's decimal numbers through, compiled in the same way: the CLI and
+         every program that serves a game host answer a state query, and all of them print its numbers the
+         same way (work/m5-inspector-profiler/progress.md, T3). -->
+    <Compile Include="../DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
     <Compile Include="../DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
     <Compile Include="../DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />

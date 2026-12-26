@@ -29,6 +29,16 @@ public class DotnetBuildTests
         Start-Sleep -Seconds 30
         """;
 
+    private const string SaysHowManyHelpersItMayStart = """
+        <Project DefaultTargets="Build">
+          <Target Name="Restore" />
+          <Target Name="Build"><Error Code="HELPERS" Text="$(MSBuildNodeCount)" /></Target>
+        </Project>
+        """;
+
+    // Far longer than a build that compiles nothing takes, and reached only by one that hangs.
+    private static readonly TimeSpan TimeToSayANumber = TimeSpan.FromMinutes(5);
+
     [Test]
     public void Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning()
     {
@@ -41,6 +51,22 @@ public class DotnetBuildTests
         Assert.That(folder.PathOf("script.pid"), Does.Exist, "The build did not reach its script before the timeout.");
         var script = int.Parse(File.ReadAllText(folder.PathOf("script.pid")), CultureInfo.InvariantCulture);
         Assert.That(() => IsRunning(script), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
+    }
+
+    [Test]
+    public async Task Run_OnAnyMachine_LetsTheBuildStartNoMoreHelpersThanAllowed()
+    {
+        // The build says how many MSBuild was told it may start: the number that wins over dotnet's own.
+        using var folder = ScratchFolder.Create();
+        var project = folder.Write("Helpers.proj", SaysHowManyHelpersItMayStart);
+
+        var build = await DotnetBuild.RunAsync(project, TimeToSayANumber);
+
+        Assert.That(build.Errors, Has.Count.EqualTo(1), build.Output);
+        Assert.That(
+            build.Errors[0].Message,
+            Is.EqualTo($"{Math.Min(DotnetBuild.MostHelpers, Environment.ProcessorCount)}"),
+            build.Output);
     }
 
     private static bool IsRunning(int processId)

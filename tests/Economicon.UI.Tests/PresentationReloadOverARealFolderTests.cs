@@ -81,7 +81,7 @@ public class PresentationReloadOverARealFolderTests
         Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first look is in use");
         var reload = scene.Reloading();
         var face = new FixedAdvanceFontFace();
-        var tree = new WidgetTree(scene.Screens.Kinds);
+        var tree = new WidgetTree(scene.Screens.Types);
         tree.Restyle(scene.Switching.InUse!.Theme);
         scene.Screens.Open(tree, Panel, face, PixelSize);
         tree.LayOut(80, 80);

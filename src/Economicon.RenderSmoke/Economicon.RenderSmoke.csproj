@@ -14,7 +14,10 @@
     <!-- The control wiring both this program and the sample serve a game host with, compiled into each of
          them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
     <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
     <!-- And the screen half of that serve, with the face its test screen is laid out in: a game host showing

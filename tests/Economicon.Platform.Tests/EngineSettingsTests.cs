@@ -128,11 +128,11 @@ internal sealed class EngineSettingsTests
     // left undeclared on purpose, so a player's saved choice of screen is kept as it stands rather than
     // falling back to a stand-in this process made up (work/window-settings/progress.md, T7).
     [Test]
-    public void DeclareWhereThereIsNoScreen_OverAFreshRegistry_DeclaresTheWindowModeAndTheInterfaceScaleAndNoDisplay()
+    public void WhereThereIsNoScreen_OverAFreshRegistry_DeclaresTheWindowModeAndTheInterfaceScaleAndNoDisplay()
     {
         var settings = new PlayerSettings();
 
-        EngineSettings.DeclareWhereThereIsNoScreen(settings);
+        _ = EngineSettings.WhereThereIsNoScreen(settings);
 
         Assert.That(
             settings.List().Select(static setting => setting.Id.ToString()),
@@ -140,11 +140,11 @@ internal sealed class EngineSettingsTests
     }
 
     [Test]
-    public void DeclareWhereThereIsNoScreen_TheTwoItDeclares_AreTheSameAsTheOnesAWindowGets()
+    public void WhereThereIsNoScreen_TheTwoItDeclares_AreTheSameAsTheOnesAWindowGets()
     {
         var screenless = new PlayerSettings();
 
-        EngineSettings.DeclareWhereThereIsNoScreen(screenless);
+        _ = EngineSettings.WhereThereIsNoScreen(screenless);
 
         var withAScreen = _settings.List().Where(static setting => setting.Id != EngineSettings.DisplayId);
         Assert.That(
@@ -153,8 +153,37 @@ internal sealed class EngineSettingsTests
     }
 
     [Test]
-    public void DeclareWhereThereIsNoScreen_OverARegistryThatAlreadyHasThem_IsRefusedBecauseOneIdIsOneSetting() =>
-        Assert.Throws<ArgumentException>(() => EngineSettings.DeclareWhereThereIsNoScreen(_settings));
+    public void WhereThereIsNoScreen_OverARegistryThatAlreadyHasThem_IsRefusedBecauseOneIdIsOneSetting() =>
+        Assert.Throws<ArgumentException>(() => EngineSettings.WhereThereIsNoScreen(_settings));
+
+    // A screenless run reads its own settings through the instance, exactly as a run with a window does:
+    // that is what carries the player's interface scale onto the frames of a game drawing offscreen
+    // (work/m7-idle-game/plan.json, T8).
+    [Test]
+    public void WhereThereIsNoScreen_TheSettingsItAnswers_AreTheModeAndTheScaleThePlayerChose()
+    {
+        var settings = new PlayerSettings();
+        var engine = EngineSettings.WhereThereIsNoScreen(settings);
+
+        settings.SetChoice(EngineSettings.WindowModeId, "maximized");
+        settings.SetWhole(EngineSettings.InterfaceScaleId, 175);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(engine.Mode, Is.EqualTo(WindowMode.Maximized));
+            Assert.That(engine.InterfaceScalePercent, Is.EqualTo(175));
+        });
+    }
+
+    [Test]
+    public void Display_WhereThereIsNoScreen_SaysNothingDeclaredOne()
+    {
+        var engine = EngineSettings.WhereThereIsNoScreen(new PlayerSettings());
+
+        var refused = Assert.Throws<InvalidOperationException>(() => _ = engine.Display);
+
+        Assert.That(refused!.Message, Does.Contain("display"));
+    }
 
     // Everything a declaration fixes, so the two paths are compared by what they declared and not by name.
     private static string Described(DeclaredSetting setting) => string.Join(

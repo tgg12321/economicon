@@ -10,9 +10,11 @@ namespace Economicon.Sim;
 public sealed partial class WorldBuilder
 {
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's
-    // load errors. The console commands they registered come back as the world's own list: nothing else a
-    // module registers is read here, and they are in name order only once every module has had its turn.
-    private WorldConsoleCommands RegisterEveryModule(
+    // load errors. The console commands they registered come back as the world's own list, in name order
+    // only once every module has had its turn; the inspector views come back as the list they registered
+    // into, because the engine adds its own tunables view to it after the modules and before it is ordered.
+    // Nothing else a module registers is read here.
+    private (WorldConsoleCommands Console, List<InspectorViewRegistration> InspectorViews) RegisterEveryModule(
         IReadOnlyList<IModule> ordered,
         List<SystemRegistration> systems, List<PartRegistration> parts,
         List<InvariantRegistration> invariants, List<StoreRegistration> stores,
@@ -25,17 +27,19 @@ public sealed partial class WorldBuilder
         WorldRules rules)
     {
         var consoleCommands = new List<ConsoleCommandRegistration>();
+        var inspectorViews = new List<InspectorViewRegistration>();
         foreach (var module in ordered)
         {
             var builder = new ModuleBuilder(
                 module.Id, systems, parts, invariants, stores, publications, hashIntervals,
-                storeVersions, storeMigrations, consoleCommands, commands, events, tunables, entities, Defs,
+                storeVersions, storeMigrations, consoleCommands, inspectorViews, commands, events, tunables,
+                entities, Defs,
                 rules, Log,
                 Metrics, Profiler);
             Register(module, builder);
         }
 
-        return WorldConsoleCommands.Of(consoleCommands);
+        return (WorldConsoleCommands.Of(consoleCommands), inspectorViews);
     }
 
     // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the
