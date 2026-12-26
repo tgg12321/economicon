@@ -91,6 +91,39 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_AskedForItsFrame_SaysWhyItsLateFramesWereLate()
+    {
+        // An agent with no window to look at reads the cause of a late frame and what the run's frames were
+        // put down to off the frame it is served, and nothing has to be switched on for it
+        // (work/even-frames/goal.md, *A late frame says why*; docs/formats/late-frames.md).
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        _ = client.Call("world:step");
+        var frame = Result(client.Call("host:frame"));
+
+        var late = frame.GetProperty("lateFrames");
+        var went = frame.GetProperty("whereTheFrameWent");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                late.GetProperty("budgetMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "the counting is armed, with the budget a frame has to stay inside");
+            Assert.That(late.GetProperty("total").GetInt32(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(late.GetProperty("latestCause").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(
+                late.GetProperty("causes").EnumerateObject().Sum(cause => cause.Value.GetInt32()),
+                Is.EqualTo(late.GetProperty("total").GetInt32()),
+                "every late frame is under exactly one cause");
+            Assert.That(
+                went.GetProperty("cpuTimeMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "and the numbers the cause is judged from are there beside it");
+        });
+    }
+
+    [Test]
     public void ControlledRun_DrivenByTheClientThatShips_StepsTheWorldAndPicturesBothWays()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);
