@@ -308,7 +308,8 @@ read or written: the whole check ran against a scratch file, which was then remo
 
 **Routine choices.** `--for-a-suite-run` is given to every child and not only to an acceptance one: it states
 a true fact about the run, and one shape of child command line is easier to read than two. It is in the usage
-line and in `econ help bench`, so a reader of a child's failure can run the same line by hand.
+line and in the verb's options under `econ help` (and `econ help --json`), so a reader of a child's
+failure can run the same line by hand. There is no `econ help <verb>`: the one help verb lists every verb.
 
 **Still open from T2's list.** T5 (a limit that names another scenario, read across processes) is the one gap
 left; T4 and T7 are untouched by this task.
@@ -381,7 +382,8 @@ what that scenario measured earlier in the pass, whether the pair shared a proce
   written by the parent and read by the child. It owns both directions of the format, so the two can never
   drift apart.
 - `econ bench` takes `--measured-earlier <word>` (repeatable), documented in the usage line and in
-  `econ help bench`. A run seeds the pass's measurements with what it was handed before its first scenario
+  the verb's options under `econ help`, read back from `econ help --json` with its argument and meaning.
+  A run seeds the pass's measurements with what it was handed before its first scenario
   runs (`WhatThePassHasMeasuredAlready`), so the judging code is the code a pass in one process uses, with
   nothing added to it.
 - The parent keeps what each child measured (`WhatTheChildMeasured`, read off the row the child reported) and
