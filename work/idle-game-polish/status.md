@@ -1,3 +1,3 @@
-**Now:** The screen is whole again at every size from half to three times; next is naming each table's rows
+**Now:** A table's rows can carry a name from content; next is naming the goods, workshops and upgrades
 **Health:** on-track
-**Updated:** 2026-12-26T06:48:54Z
+**Updated:** 2026-12-26T07:29:13Z

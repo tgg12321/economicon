@@ -139,3 +139,53 @@ written with. That kind reads none of a widget's own fields.
 Both a normal load and `econ content validate` report it the same way, and it holds for a kind a mod brings
 as well as for the engine's own: a kind says which fields it reads, and whatever a layout writes past that is
 named.
+
+## A table's columns, and a column of text
+
+A table widget writes one entry under `columns` per column, each with the `header` a click on sorts by and the
+`width` in logical pixels. The header and the width are all the layout file says: **what kind of value a
+column holds comes from the rows the table is bound to**, one column per field of the row, in the order the
+fields are declared.
+
+```json
+// example: a table of two columns, named and sorted from the layout file
+[
+  { "type": "engine:view", "id": "sample:market",
+    "shows": [ { "name": "Goods", "holds": "rows", "columns": { "count": 2 } } ] },
+  { "type": "engine:widget", "id": "sample:goods-table",
+    "screen": "sample:goods", "kind": "engine:table", "holder": "sample:goods-panel",
+    "binding": "Goods", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
+    "columns": [ { "header": "Good", "width": 190 }, { "header": "Stock", "width": 190 } ] }
+]
+```
+
+The `columns` written on the widget must be as many as the view declares it `shows`, and as many as the bound
+row has fields; a load that finds otherwise is refused.
+
+A row is a plain struct copied as bytes, so a field of it is one of three types:
+
+| Field of the row | The column it is |
+|------------------|------------------|
+| `long` | A whole number: a count, a stock, an amount of money. |
+| `Fixed64` | A fixed-point number: a price, a rate, a ratio. |
+| `CellWords` | **Text**: the characters the cell says, carried in the row itself. |
+
+`CellWords` is how a name content gives reaches a column, so a pack's own goods and a mod's are named the same
+way and no name is written in the game's code:
+
+```csharp
+internal struct GoodRow
+{
+    public CellWords Name;
+    public long Stock;
+}
+
+// Where the rows are filled, from whatever the content says:
+rows[at] = new GoodRow { Name = CellWords.Of(good.Label), Stock = good.Stock };
+```
+
+`CellWords.Of` cuts a name longer than `CellWords.CharactersPerCell` to that many characters, which is as many
+as a cell of a table shows, so a long name can never be drawn over the cell beside it. Two rows whose words
+differ compare as changed, so a row that was renamed between two publications shows its new name on the next
+frame. A field of any other type is refused by the build (`ECON0133`), naming the row, the field, its type and
+what to write instead.

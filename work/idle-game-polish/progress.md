@@ -142,3 +142,78 @@ scan's base holds `work/panel-look/goal.md` and the one violation this branch co
 fast check is green: build, fast tests and guard scan. Q1 needed no answer in the end. The notes the scan
 lists (the declared public API of several projects, one golden file, the build settings) all came with the
 same merge and have their reasons in panel-look's own progress.md; nothing in this goal has touched them.
+
+## 2026-12-26 - T2: a bound row carries a cell of text
+
+### Decision: how a text cell reaches a table's bound rows (T2, 2026-12-26)
+**Context.** `ColumnKind.Text` already existed in the engine's `RowSource`, in the cell formatter and in the
+sort, and hand-written sources already serve it (`src/Economicon.Cli/TableLoadRows.cs:54`). What refused text
+was the *bound* path: `RowsOf<TRow>` constrains `TRow : unmanaged`
+(`src/Economicon.UI/RowsOf.cs:11`), so a row cannot hold a `string`, and the generator accepted only `long`
+and `Fixed64` row fields (`src/Economicon.Analyzers/ViewModelMembers.cs:218`).
+
+**Options:**
+- *The text in the row itself.* A row field of a fixed-size struct that carries the characters inline, as many
+  as a cell of a table shows. Keeps the row unmanaged with no new seam; the row grows by the buffer and each
+  take copies and compares it. C# has first-class support for exactly this shape: an inline array is "a safe-code
+  equivalent of the fixed buffer declaration available only in unsafe code", declared as a struct that "contains
+  a single field" whose type "can be any reference type, or any value type" but "can't be a pointer type"
+  (https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/struct#inline-arrays). The
+  same shape is what Unity's DOTS ecosystem ships for the same reason: a `FixedString` is "an unmanaged,
+  non-allocated struct with no pointers" and "Unlike managed string types, these strings can be put in any
+  unmanaged ECS components, FixedList, or any other unmanaged structs"
+  (https://docs.unity3d.com/Packages/com.unity.collections@2.6/api/Unity.Collections.FixedString32Bytes.html).
+  Unity's throws on text past its capacity ("Thrown if the string to copy's length exceeds the capacity");
+  the engine's cell formatter already cuts instead (`CellText.CharactersPerCell`), so cutting is what matches.
+- *The row carries an identity something else words.* A row field of a dense content handle (`ContentRef`),
+  with the cell's characters looked up at read time. The row stays 4 bytes wider rather than 64, the
+  comparison stays one integer, and a wording could change language without a new publication. Against it:
+  the generated row source has no text source to ask, so this needs a new seam on every view model (a resolver
+  per list) with one consumer; the engine's `TextLibrary` words `pack:name` texts, not a def's label, and its
+  `NumberOf` takes a dictionary lookup and a lock on first miss (`src/Economicon.UI/TextLibrary.cs:155,205`);
+  and a mod that wants a name no def carries would have to write a def first.
+
+**Measured** (this PC, Release, `Take` of 10,000 rows, mean of 2,000 runs after 200 warm-up):
+
+| Row | Size | Cost of one take |
+|-----|------|------------------|
+| Two numbers (`Reading`) | 16 bytes | 13.8 us |
+| Words and a number (`Offer`) | 80 bytes | 56.2 us |
+
+So carrying the characters costs 42 us more a frame at 10,000 rows, 0.6 per cent of a 6.9 ms frame, and about
+0.2 us at the size the idle game's tables are (tens of rows). The identity option's take is the numbers-only
+figure, since it is one more integer column.
+
+**Chosen:** the text in the row itself, as `CellWords` (`src/Economicon.UI/CellWords.cs`): an inline array of
+`CellText.CharactersPerCell` characters and a length, with `Of(ReadOnlySpan<char>)` cutting at that length and
+`==` comparing the characters said, so the generated `MarkRowsThatMoved` needs no special case. At the sizes
+this engine's tables are the copy is nothing against a frame, and it needs no seam, no resolver and no def for
+a name. It is also cheap to reverse: the engine's own `ColumnKind.Text` contract does not change, so an
+identity column could be added later beside it.
+
+**What changed.** `CellWords` is new and public. The generator maps a row field of it to a text column
+(`KindOfRowField`), and writes `Rows[row].Field.Characters` for a text cell; `ECON0133` and `ECON0137` now
+name `CellWords` and say what to write instead. `Characters` is marked `[UnscopedRef]` so a readonly struct may
+hand back a span over its own room: without it the member is CS8170, "Struct members cannot return 'this' or
+other instance members by reference"
+(https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs8170). The span points
+into the rows' own array, which is what `RowSource.TextOf` already promises.
+
+**Tests.** `CellWordsTests` (7) over the characters said, the cut and the comparison;
+`BoundTextColumnTests` (5): a bound table shows the name each row carries, sorts by the text column, shows a
+name that changed when no number did (and reports exactly one row changed), cuts a name longer than a cell,
+and carries every name into a copy of the screen. `RowsOfAllocationTests` gained two: a take of 10,000 rows
+with a text column, and a whole frame of take, refresh and layout over them, both 0 bytes.
+`ViewModelRefusalTests` gained a `CellWords` row that is written and asserts the refusal names what to write.
+
+**Looked at.** The rows of a copied screen, which is the form the CLI and the control API serve to an agent:
+a table bound to two offers reads back as `0:Grain,12 1:Iron,4`, the name in the cell and not a blank.
+
+**Notes for review.** `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` changed by
+one line: the doc comment the generator writes above a rows class no longer says a row holds no text. The
+generated code itself is unchanged for that view model. `src/Economicon.UI/PublicAPI.Unshipped.txt` gained
+`CellWords` and its members, which is the new engine API this task adds.
+
+**Follow-up.** A row field of `CellWords` makes the row 64 bytes wider than the names in it usually need. If a
+game ever binds a table of many thousands of named rows, the identity column above is the thing to add, and
+nothing in `ColumnKind` has to change for it.
