@@ -56,7 +56,7 @@
         "A fast test runs a short version of both rows and holds the three edits taking effect on screen, the watcher being present in the one row and absent in the other, and 0 bytes per frame with the mode off."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

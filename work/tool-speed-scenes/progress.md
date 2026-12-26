@@ -297,3 +297,111 @@ arrays rather than measure anything. The goal's own budget line calls this readi
   a field keeps what was typed into it and thirty-two series names would land on the end of one another. A
   developer's select-all-and-retype comes to the same thing; typing with a clear between would need a way to
   clear a field by widget ID, which nothing in the engine has yet.
+
+## 2026-12-26, T4: mod-development mode reloading a layout, a theme and a text file under a running screen
+
+Two rows of `econ bench presentation`, `presentation:mod-dev-mode-off` and `presentation:mod-dev-mode`
+(`ModDevModeLoad` with `.Setup.cs`, `.Edits.cs`, `.Report.cs`; `ModDevModePack`, `ModDevModeView`;
+`PresentationSuite.ModDevMode.cs`). The scene draws a screen out of an unpacked pack folder frame after
+frame, and on the row with the mode on an editor saves that pack's layout file, its theme file and its text
+file in turn. Each save travels the whole way the mode carries it - the watcher, the read off the frame
+thread, the switch and the screen built again - and the row reports the time from each write to the frame
+that first drew what it said, against the 1 second the measurement allows, and the slowest frame of the pass
+against 13.9 ms. The wiring is the sample program's (`SampleScene.Run.PresentationReloadOverTheScene`): the
+game owns the watcher, the engine owns everything hard. The mode itself is the engine's own switch
+(`ModDevelopmentMode` over a `PlayerSettings` of the scene's own), read once where a game's program reads it,
+so the two rows differ by the switch and not by a flag of the scene's.
+
+The row with the mode off composes none of it: no watch is made, no read begun and no save written, and the
+bench holds its frame thread to no byte at all (`MayAllocate` is false for that row alone).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 107.6s`. The tests:
+`ModDevModeLoadTests` (7) and `ModDevModeOffLoadTests` (4) in `Economicon.Cli.Rendering.Tests`, which hold the
+three saves each drawn on the screen, each timed from its own write and inside its second, the watcher
+present in the one row and absent in the other, the screen built again once per save with no read refused, 0
+bytes a frame with the mode off, and both rows' faults empty;
+`InterfaceSceneBudgetTests.ModDevMode_IsHeldToItsGoalsFrameTimeAndToNoByteWithTheModeOff` (2 cases) and
+`ModDevMode_RunsTheRowWithTheModeOffBeforeTheRowWithItOn`; and
+`PresentationSuiteTests.Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem` gained the
+two rows (a test the task changes by adding rows to the suite). The whole 11-test fast fixture runs in about
+0.7 s of assertions over one pass per row; the pass itself waits out three of the watcher's own 250 ms quiet
+windows, which is the one wait here that cannot be made shorter without settling a burst the editor had not
+finished writing.
+
+**What I looked at, not only the tests.**
+`econ bench presentation --only presentation:mod-dev-mode-off --only presentation:mod-dev-mode --json` in
+Release on this PC, which the owner was using. Both rows drew the 20-widget screen at 2560x1440 on
+direct3d12, 1 interface draw call:
+
+| Row | Median | 99th percentile | Maximum | Hitches | Frames | Frame-thread bytes |
+|-----|--------|-----------------|---------|---------|--------|--------------------|
+| mode off | 0.031 ms | 0.062 ms | 0.724 ms | 0 | 1,061 | **0** |
+| mode on | 0.030 ms | 0.087 ms | 6.406 ms | 0 | 23,384 | 0 outside a save, 74,992 over the three saves |
+
+**The three saves, and whether each held.** The mode-on row saved all three files and drew all three:
+**the layout in 280.0 ms, the theme in 252.9 ms and the text in 252.6 ms, against the 1 second allowed - each
+held**, with 3 saves seen, 3 reads begun, 3 reads put in use, 3 screens built again and **0 refused**. The
+slowest frame of the pass was 6.41 ms against the 13.9 ms allowed, and no frame passed the threshold, so
+**the frame limit held too**. Roughly 250 ms of each timing is the watcher's own quiet window, which matches
+what the mode's own goal measured by hand (297 to 300 ms, `work/m5-mod-dev-mode/progress.md`, T2 and T3). The
+mode-off row's last frame reads the label, the wording and the panel colour the pack's files were read with,
+and the mode-on row's reads the three the saves put there. The only failure either row reports is the missing
+baseline, which is T9's to record on a quiet PC. These numbers are not the quiet-PC measurement: they say the
+rows work and sit inside their limits on a busy machine.
+
+**Where the mode-off row's claim stops.** The row shows that this scene starts no watch, reads nothing again
+and allocates nothing - what a scene can show about itself. That no assembly of the mode is even loaded in a
+build that ships is proved where it can be, on a Release run of the sample
+(`tests/SampleScene.Run.WithTheModeOff.Tests/ModeOffCostsNothingTests.cs`, `work/m5-mod-dev-mode`, T9). A
+`FileSystemWatcher` on Windows is served by the thread pool and starts no thread of its own, so "no watcher
+thread" is shown by no watch being made at all.
+
+### Decision: what screen the reload scene runs, and out of which pack (T4, 2026-12-26)
+
+**Options:** (a) a pack of the scene's own, generated as the other bench scenes generate theirs, shaped like
+the sample screen; (b) a copy of `samples/SampleScreenPack`; (c) a copy of `packs/economicon.devtools`, the
+screen the mode's own goal reloaded.
+**Sources:** read this session - `samples/SampleScreenPack/pack/defs` holds `look.json` and `screens.json`
+and no text file at all; `packs/economicon.devtools/defs/texts.json` declares one `engine:ui-language` and
+not one `engine:ui-text`, and the tools' labels stand in their layout files; `src/Economicon.UI/TextType.cs`
+and `ScreenLibrary.Load.cs:253` show that a widget reaches a wording through its `says` field, which neither
+pack uses. `BenchPackFixture` is how `ScreenOpenUnderLoad` and `ReloadUnderLoad` keep a generated pack on the
+disk and put it back pristine for every pass.
+**Chosen:** (a). The measurement names three files and each one's change has to show on the screen for its
+timing to mean anything; with no wording in either shipped pack, a text edit to them could not reach a
+screen. A pass also saves over these files, and nothing committed may be saved over. The engine path measured
+is identical either way (questions.md, A5).
+
+### Decision: which frames of a reloading pass are held to no byte (T4, 2026-12-26)
+
+**Options:** (a) hold only the frame that swaps the screen apart, as a first cut did; (b) hold apart every
+frame while a save of the pass is on its way to the screen; (c) report the bytes and judge nothing, as the
+inspector row does.
+**Sources:** the experiment itself. With (a) the fast test reported 30,640 bytes on "the other frames",
+because a read runs in the background over many frames and the warming over the last of them, and
+`PresentationSwitch.Advance` allocates on those - frames that belong to the reload and not to the steady
+state. With (b) the Release pass reports **0 bytes on the frame thread outside a save** over 23,384 frames
+and 74,992 over the three saves together, about 25 KB a save, which is what binding a 20-widget screen costs
+and is paid once a save rather than once a frame.
+**Chosen:** (b). It is the promise worth making and the stronger one: a game in this mode that is not being
+edited allocates nothing at all, and the row faults on the first byte of such a frame
+(`ModDevModeLoad.Faults`). (c) would have given the owner a number with nothing judging it when the goal's
+own budget for the mode off is a byte count.
+
+### Notes for review this change adds
+
+- None of this change's own. The one note the scan reports, `src/Economicon.UI/PublicAPI.Unshipped.txt`, is
+  T1's and has its reason in that task's entry.
+
+### Follow-ups noticed
+
+- A refused read - a modder saving a mistake - is reported by the scene (`readsRefused`, `lastFault`) and
+  faults the row, but no test of this goal saves a mistake: that behaviour is the mode's own goal's and is
+  tested there (`PresentationReloadOverARealFolderTests`, `ToolsScreenReloadTests`). A row that saved a
+  mistake and then fixed it would measure what a modder's wrong edit costs; nothing in this goal asks for it.
+- The scene's `_readsOnTheFrameThread` can only fire if this scene's own `OnAThreadOfItsOwn` were changed to
+  run the read inline. It is a guard on the wiring rather than on the engine, as `ThemeSwitchLoad`'s is.
+- `FillTheAtlas` is now copied in a seventh scene, as T1 and T3 both noted; a shared piece for "an interface
+  drawn until its glyphs settle" would delete six copies. Still out of scope.
+- The two fast fixtures leave their pack folders under the machine's temporary folder, as every other bench
+  scene with a generated pack does; nothing cleans them up and the next pass rewrites them.
