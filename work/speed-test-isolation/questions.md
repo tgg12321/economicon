@@ -13,7 +13,7 @@ session built, and nothing can be handed to you as finished.
   are not allowed to do.
 **Recommendation:** The first keeps the check watching the goal statement, so nothing can change it unnoticed
 later; the second switches that watch off for the whole goal.
-**Answer:**
+**Answer:** The first (owner, 2026-12-26): the statement is on `main` as `4717ec27`, and this branch has merged it.
 
 **Question:** The guard scan fails with `work/speed-test-isolation/goal.md : owner-controlled file changed`.
 `Test-OwnGoalStatement` (`scripts/check.ps1`) allows a goal branch to hold the owner's goal.md only when the
@@ -170,4 +170,5 @@ their budgets, and `benchmarks/README.md` already records schedule-load as a pos
 - Record again only `engine:schedule-load` and `engine:screen-open-under-load`: cheapest, but the set keeps
   mixing engines.
 
-**Answer:** _(owner)_
+**Answer:** Measure them all again on the owner's quiet PC once this is merged (owner, 2026-12-26). It is done after
+the merge, as a change of its own, not in this goal.
