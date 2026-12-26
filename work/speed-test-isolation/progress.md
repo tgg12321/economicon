@@ -119,3 +119,15 @@ of it changed.
 
 **Follow-ups noticed.** `ScenarioPass.Report()` does not yet answer for a child that cannot be started or that
 outstays its timeout; that is T6, which owns both. `EconLaunch.OfThisBuild()` has no caller until T2.
+
+## 2026-12-26 - The session cannot end green, for Q1's reason alone
+
+After T1 the fast check is green on the build and the fast tests and red on the guard scan alone, on the one
+line it was red on before this session started: `work/speed-test-isolation/goal.md : owner-controlled file
+changed`. `Test-OwnGoalStatement` (`scripts/check.ps1:324`) allows a goal branch to hold the owner's goal.md
+only while the branch's commits hold one version of it, and `42176fd1` and `087dfd37` hold two. Nothing of
+this session touched the file (`git log 42176fd1..HEAD -- work/speed-test-isolation/goal.md` names only
+`087dfd37`), the working tree is clean, and all three ways out are the owner's: a commit of the statement onto
+`main`, a line in `quality/approved-exceptions.txt`, or a force push, which is blocked outright. So there is
+nothing to revert and nothing an agent may do. status.md now says `stuck` rather than `slowed`, because the
+repo cannot be made green until Q1 is answered; T2 to T7 can still be built and committed meanwhile.

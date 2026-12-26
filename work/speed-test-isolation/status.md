@@ -1,3 +1,3 @@
-**Now:** Reading a scenario's whole result back out of its own run; 1 of 8 steps done
-**Health:** slowed
-**Updated:** 2026-12-26T11:48:38Z
+**Now:** Waiting on your answer about the goal statement; the check cannot pass until it is settled
+**Health:** stuck
+**Updated:** 2026-12-26T11:52:23Z
