@@ -121,7 +121,14 @@ internal sealed partial class Inspector
         Showing = ThePlaybackMoved;
         Next = null;
         Moved = true;
-        Wants(_asked, _from);
+
+        // A click still waiting its turn over the one channel is left standing: it was made for the world
+        // the playback holds now, so asking it is what a developer is waiting for, and asking the page the
+        // inspector had instead would lose the click (<see cref="AskWhatWasClicked"/>).
+        if (_wanted is null)
+        {
+            Wants(_asked, _from);
+        }
     }
 
     /// <summary>

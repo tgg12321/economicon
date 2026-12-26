@@ -77,6 +77,7 @@ public class ToolsFollowingAPlaybackTests
         game.TypeTheQuery(WorldUnderTheTools.Ledger);
         game.ClickAndWaitForTheAnswer(TheQueryTyped);
         var showedBefore = game.WhatItShows(InspectorState);
+        var answeredBefore = game.AnswersTheRunHasWritten;
 
         ThePlaybackJumped(game, to: 40);
         game.FramesUntilTheRunHasAnswered();
@@ -86,6 +87,10 @@ public class ToolsFollowingAPlaybackTests
         {
             Assert.That(showedBefore, Does.StartWith("Showing the world at tick "), "a page was on show");
             Assert.That(
+                game.AnswersTheRunHasWritten,
+                Is.GreaterThan(answeredBefore),
+                "the run was asked for that page again, with nobody clicking anything");
+            Assert.That(
                 game.WhatItShows(InspectorRows),
                 Is.Not.EqualTo(NothingShown),
                 "the page the inspector was showing is asked for again and shown of the world it now holds");
@@ -94,6 +99,28 @@ public class ToolsFollowingAPlaybackTests
                 Does.StartWith("Showing the world at tick "),
                 "with the tick that answer came from");
         });
+    }
+
+    [Test]
+    public void TheInspector_WithAClickWaitingItsTurnWhenThePlaybackMoved_AsksWhatWasClickedAndNotThePageItHeld()
+    {
+        using var game = WorldUnderTheTools.StartedScrubbing(plotting: true);
+        game.TypeTheSeries(CountingModule.Series(1));
+        game.Click(AddThePlot);
+        game.TypeTheQuery(WorldUnderTheTools.Ledger);
+        _ = game.ClickAndWaitForWhatItShowsMoves(TheQueryTyped, InspectorRows);
+        game.HoldTheRunWithAQueryInFlight();
+        game.TypeTheQuery(WorldUnderTheTools.TheEntity);
+        game.Click(TheQueryTyped);
+
+        ThePlaybackJumped(game, to: 40);
+        game.LetTheRunAnswer();
+        _ = game.FramesUntilWhatItShowsMoves(InspectorEntity, NothingShown);
+
+        Assert.That(
+            game.WhatItShows(InspectorEntity),
+            Does.Contain(WorldUnderTheTools.WhatTheEntityHolds.ToString(null as IFormatProvider)),
+            "the click waiting its turn is the one asked, and not the page the jump dropped");
     }
 
     [Test]
