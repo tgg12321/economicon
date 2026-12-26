@@ -400,4 +400,74 @@ public sealed class SampleSceneArgumentsTests
         Assert.That(error, Is.Empty);
         Assert.That(arguments?.Content, Is.Null);
     }
+
+    /// <summary>
+    /// The option a developer scrubs with: the run records a run of its own into that folder and opens the
+    /// recording it wrote, which is what the scrubber panel then drives
+    /// (work/m5-replay-scrubber/plan.json, T7).
+    /// </summary>
+    [Test]
+    public void Parse_AskedToScrubARunFolder_TakesTheFolderItRecordsIntoAndOpensFrom()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--window", ModDevelopmentMode.LaunchOption, "--scrub", "runs/the-run"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Scrub, Is.EqualTo("runs/the-run"));
+    }
+
+    [Test]
+    public void Parse_WithoutTheScrubOption_PlaysAWorldOfItsOwn()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Scrub, Is.Null, "a run scrubs only where the line asked it to");
+    }
+
+    /// <summary>
+    /// Mod-development mode is what composes the development tools, and their scrubber panel is the only
+    /// thing that drives a playback: a run that scrubbed without them could never be taken anywhere.
+    /// </summary>
+    [Test]
+    public void Parse_AskedToScrubWithoutModDevelopmentMode_IsRefusedBecauseNothingWouldDriveThePlayback()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--scrub", "runs/the-run"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--scrub").And.Contains(ModDevelopmentMode.LaunchOption));
+    }
+
+    /// <summary>
+    /// A moment report and a run that fails on purpose are both of a world the run plays itself: a playback
+    /// has no session of its own for either to reach, so the line is refused rather than the run failing at
+    /// a point the owner cannot read.
+    /// </summary>
+    [Test]
+    public void Parse_AskedToScrubAndReportAMoment_IsRefusedBecauseAPlaybackPlaysNoWorldOfItsOwn()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            [
+                "--window", ModDevelopmentMode.LaunchOption, "--scrub", "runs/the-run",
+                "--reports", "reports", "--report-a-moment", "the figures went red",
+            ],
+            out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--scrub").And.Contains("--report-a-moment"));
+    }
+
+    [Test]
+    public void Parse_AskedToScrubAndFailOnPurpose_IsRefusedBecauseAPlaybackPlaysNoWorldOfItsOwn()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            [
+                "--window", ModDevelopmentMode.LaunchOption, "--scrub", "runs/the-run",
+                "--reports", "reports", "--crash", CrashOnPurpose.OnTheFrame,
+            ],
+            out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--scrub").And.Contains("--crash"));
+    }
 }

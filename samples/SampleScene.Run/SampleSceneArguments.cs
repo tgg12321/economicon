@@ -53,6 +53,11 @@ namespace SampleScene.Run;
 /// control, which is the whole flow a player's own press takes; <see cref="Reports"/> is where the bundle
 /// goes.
 /// </param>
+/// <param name="Scrub">
+/// The run folder a scrubbing run records a run of its own into and then plays back, or null for a run that
+/// plays a world of its own. The recording is written under that folder's own two names and opened on the
+/// playback the host's simulation is, which the development tools' scrubber panel drives.
+/// </param>
 internal sealed record SampleSceneArguments(
     string? Capture,
     int Seed,
@@ -69,14 +74,15 @@ internal sealed record SampleSceneArguments(
     string? Crash = null,
     string? Content = null,
     bool Sound = false,
-    string? ReportAMoment = null)
+    string? ReportAMoment = null,
+    string? Scrub = null)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
-        + " [--mod-development] [--content <folder>]"
+        + " [--mod-development [--scrub <run folder>]] [--content <folder>]"
         + " [--reports <folder> [--crash frame|simulation|job-worker] [--report-a-moment <note>]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
@@ -170,6 +176,11 @@ internal sealed record SampleSceneArguments(
             return "A run reports a moment only where --reports names where its report goes.";
         }
 
+        if (WhatIsWrongWithScrubbing(arguments) is { } scrubbing)
+        {
+            return scrubbing;
+        }
+
         if (arguments.Capture is not null && arguments.Control is not null)
         {
             return "A run writes a picture with --capture or serves control with --control, not both.";
@@ -183,6 +194,35 @@ internal sealed record SampleSceneArguments(
 
         return arguments.Crash is not null && arguments.Reports is null
             ? "A run fails on purpose only where --reports names where its report goes."
+            : null;
+    }
+
+    // What a line that asked to scrub a recording can be wrong about, and null for one that asked for none.
+    private static string? WhatIsWrongWithScrubbing(SampleSceneArguments arguments)
+    {
+        if (arguments.Scrub is null)
+        {
+            return null;
+        }
+
+        // The development tools are what mod-development mode composes, and their scrubber panel is the only
+        // thing that takes a playback anywhere: a run that scrubbed without them could never be moved.
+        if (!arguments.ModDevelopment)
+        {
+            return $"A run scrubs a recording with --scrub only in {ModDevelopmentMode.LaunchOption}, "
+                + "which is what composes the tools whose panel drives it.";
+        }
+
+        // Both of the rest are of a world the run plays itself: a playback plays the commands a recording
+        // logged and holds no session of the run's own, so neither has anything here to reach.
+        if (arguments.ReportAMoment is not null)
+        {
+            return "A run scrubs a recording with --scrub or reports a moment of its own with "
+                + "--report-a-moment, not both.";
+        }
+
+        return arguments.Crash is not null
+            ? "A run scrubs a recording with --scrub or fails on purpose with --crash, not both."
             : null;
     }
 
@@ -235,6 +275,9 @@ internal sealed record SampleSceneArguments(
                 return null;
             case "--report-a-moment":
                 arguments = arguments with { ReportAMoment = value };
+                return null;
+            case "--scrub":
+                arguments = arguments with { Scrub = value };
                 return null;
             default:
                 return ReadANumberOrAWord(option, value, ref arguments);
