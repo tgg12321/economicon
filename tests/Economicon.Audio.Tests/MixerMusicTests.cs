@@ -292,11 +292,10 @@ internal sealed class MixerMusicTests
         using var held = new HeldStream(Fixture.Open("chime.ogg"));
         using var track = TrackOf(held, loops: true);
         mixer.PlayMusic(track, OnNoBus, FullVolume);
-        Decoded(track, MusicTrack.RingFrames);
-        held.Hold();
 
         // The ring plays as the track until it runs dry; the blocks after that have nothing to play at all.
         var starved = new float[BlockFrames * Mixer.Channels];
+        DryTrack.AboutToStarve(mixer, track, held, starved);
         while (mixer.Starvations == 0)
         {
             mixer.Render(starved);
@@ -419,8 +418,7 @@ internal sealed class MixerMusicTests
     // Holds the decoder until the track runs dry, then lets it catch up again: one stretch of silence.
     private static void Starve(Mixer mixer, MusicTrack track, HeldStream held, float[] mixed)
     {
-        Decoded(track, BlockFrames);
-        held.Hold();
+        DryTrack.AboutToStarve(mixer, track, held, mixed);
         var starvations = mixer.Starvations;
         while (mixer.Starvations == starvations)
         {
