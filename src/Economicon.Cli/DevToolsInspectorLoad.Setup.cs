@@ -45,7 +45,6 @@ internal sealed partial class DevToolsInspectorLoad
     // Everything between a built host and the first frame a caller runs.
     private void StartTheFrames()
     {
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, _size.AreaWidth, _size.AreaHeight);
         _host.InputStep = TakeTheFramesInput;
         _host.OpenView(TableViewId, DrawTheTable);
         _host.OpenView(ToolsViewId, DrawTheTools);

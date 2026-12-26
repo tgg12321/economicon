@@ -118,13 +118,11 @@ internal sealed partial class ReplayScrubLoad
         return written.Length;
     }
 
-    // Everything between a built host and the first frame a caller runs: the renderer's own rectangle texel
-    // carried to the GPU, the host's simulation started over the playback and held there, the panel's view
-    // opened, the tools opened on the key their pack binds, the recording opened, and setup frames enough to
-    // fill the glyph atlas.
+    // Everything between a built host and the first frame a caller runs: the host's simulation started over
+    // the playback and held there, the panel's view opened, the tools opened on the key their pack binds, the
+    // recording opened, and setup frames enough to fill the glyph atlas.
     private void StartTheFrames()
     {
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, _shape.Width, _shape.Height);
         _host.InputStep = this.TakeTheFramesInput;
         _host.OpenView(PanelViewId, this.DrawThePanel);
         _host.StartSimulation(

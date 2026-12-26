@@ -39,12 +39,11 @@ internal sealed partial class DevToolsConsoleLoad
         return written.Length;
     }
 
-    // Everything between a built host and the first frame a caller runs: the renderer's own rectangle texel
-    // carried to the GPU, the views opened, the tools opened on the key their pack binds, the line typed into
-    // the console's entry, and setup frames enough to fill the glyph atlas and the console's transcript.
+    // Everything between a built host and the first frame a caller runs: the views opened, the tools
+    // opened on the key their pack binds, the line typed into the console's entry, and setup frames enough to
+    // fill the glyph atlas and the console's transcript.
     private void StartTheFrames(bool toolsOpen)
     {
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, _size.AreaWidth, _size.AreaHeight);
         _host.InputStep = TakeTheFramesInput;
         _host.OpenView(TableViewId, DrawTheTable);
         _host.OpenView(ToolsViewId, DrawTheTools);

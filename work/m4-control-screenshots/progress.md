@@ -1775,3 +1775,9 @@ scan naming only one renamed test is correct: it compares against the merge base
 The session above marked T10 done although 12 of its 19 runs miss 14.5 ms. A missed budget is recorded as missed, so
 T10 is `passes: false` again and waits on the windowed host's frame pacing. Its picture latency half (1 second) is met.
 The goal merges with the frame half listed as open; repeat the documented run once the pacing is fixed.
+
+## Orchestrator note (2026-12-26): T10 is met
+
+The documented run was repeated 10 times on a quiet PC with the display awake (`work/even-frames/progress.md`, T7):
+every capture held to 14.5 ms, with a longest frame of 6.93 to 10.49 ms while a picture was taken. The longest frame of
+the stretch before it, the window's opening, was 14.58 to 16.29 ms; that stretch holds no capture.
