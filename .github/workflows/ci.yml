@@ -42,6 +42,8 @@ jobs:
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
       codetrails: ${{ steps.choose.outputs.codetrails }}
+      release: ${{ steps.choose.outputs.release }}
+      builds: ${{ steps.choose.outputs.builds }}
     steps:
       - uses: actions/checkout@v4
       - name: Choose the machines
@@ -790,6 +792,38 @@ jobs:
           grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-aot/*/report.json > "$RUNNER_TEMP/core-load-trail-aot.txt"
           wc -c "$RUNNER_TEMP/core-load-trail-aot.txt"
           cmp "$RUNNER_TEMP/core-load-trail-jit.txt" "$RUNNER_TEMP/core-load-trail-aot.txt"
+      # The headless game itself under the build games ship as (work/m7-release-build/goal.md, Done when,
+      # "Native build checked"). The desktop download is JIT, because a C# mod needs a JIT, so this job is the
+      # only place the game is ever compiled ahead of time: a path the trimmer took away, or code generated
+      # differently ahead of time, would show up in a player's game and nowhere else. Two of the shipped
+      # scenarios, because they reach different parts of the game: one straight run of it with its data mod,
+      # and one that restarts the game, which clears and rebuilds every store a run has filled. Named here
+      # rather than globbed, so a scenario of another game added later does not silently join this check. Two
+      # worker threads and not the eight the files ask for, as every other scenario of this job: a hosted
+      # runner has four logical CPUs, and a thread count never reaches a result. Each scenario and build gets
+      # a runs folder of its own, so each folder holds exactly one run and the paths need no run id. No pipe
+      # after either command: the step must fail on the program's own exit code.
+      - name: Play the idle game's scenarios with both builds
+        run: |
+          for scenario in idle-mod idle-restart; do
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-jit" --threads 2 --json
+            "$RUNNER_TEMP/econ-aot/econ" run "$GITHUB_WORKSPACE/scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-aot" --threads 2 --json
+          done
+      # The state hashes alone, and not the whole report, which also carries the times the run measured. The
+      # trail is one flat array of a tick and a hash per entry, so the one line each grep writes is the whole
+      # of it; test -s refuses a trail that came out empty, because two reports a grep found no trail in are
+      # identical files and would otherwise be compared without comparing anything. A difference between the
+      # two builds of one commit reddens the job here.
+      - name: The two builds' idle hash trails are byte-identical
+        run: |
+          for scenario in idle-mod idle-restart; do
+            for build in jit aot; do
+              grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP/$scenario-$build"/*/report.json > "$RUNNER_TEMP/$scenario-trail-$build.txt"
+              test -s "$RUNNER_TEMP/$scenario-trail-$build.txt"
+            done
+            cat "$RUNNER_TEMP/$scenario-trail-aot.txt"
+            cmp "$RUNNER_TEMP/$scenario-trail-jit.txt" "$RUNNER_TEMP/$scenario-trail-aot.txt"
+          done
       # Every scenario the engine ships, recorded by the regular build and played back by the build games
       # ship as (work/m2-replays/goal.md, Done when, "A recording plays back under the shipping build"). A
       # replay is only worth writing if another binary reads it, so the recording and the playback are two
@@ -1149,6 +1183,229 @@ jobs:
             ${{ runner.temp }}/screen-captures/screen-linux-x64-aot-fullhd.*
             ${{ runner.temp }}/screen-captures/screen-linux-x64-fullhd.*
           if-no-files-found: error
+
+  # The download itself: the game packed into a self-contained folder by the shared packing step, archived,
+  # expanded somewhere else, and started and played there with no .NET SDK on the path
+  # (work/m7-release-build/goal.md, *Three builds from CI* and *Each one runs*). Every other job of this
+  # workflow runs the game where the SDK that built it is still on the path and the project's own build
+  # folders are still beside it, so this is the only one that says anything about what a player gets.
+  release:
+    needs: machines
+    strategy:
+      # One system's failure hides no other's: a build that cannot start is a finding about that system.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.release) }}
+    runs-on: ${{ matrix.os }}
+    # Two self-contained publishes, an archive of 90 MB and four runs of the game: about twenty minutes. The
+    # limit only stops a job that hangs.
+    timeout-minutes: 60
+    defaults:
+      run:
+        # The same steps on every system this packs for, so a row added to the matrix needs no shell of its own.
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The shared packing step, handed the game's project and the system and nothing else: this job knows no
+      # more about this game than a game repo's own job would (work/m7-release-build/questions.md, A1). The
+      # project's whole path, because a relative one is read against the targets file's own folder and not the
+      # folder msbuild was started in.
+      - name: Pack the game
+        run: >
+          dotnet msbuild quality/Economicon.Pack.targets
+          -p:EconomiconPackProject="${{ github.workspace }}/samples/IdleGame.Run/IdleGame.Run.csproj"
+          -p:EconomiconPackSystem=${{ matrix.system }}
+          -p:EconomiconPackFolder="$env:RUNNER_TEMP/release"
+          -p:EconomiconPackSymbolsFolder="$env:RUNNER_TEMP/symbols"
+      # The client the driven play goes through, self-contained for the same reason the game is: the steps
+      # below have no SDK on the path, and a framework-dependent econ could not start there at all.
+      - name: Publish the control client
+        run: >
+          dotnet publish src/Economicon.Cli -c Release -r ${{ matrix.system }} --self-contained
+          -o "$env:RUNNER_TEMP/release-econ"
+      # What a player downloads and unpacks. The archive stays inside the job: the artifact upload zips the
+      # folder itself, so the owner unpacks once (the decision record in work/m7-release-build/progress.md,
+      # T1). tar and not Compress-Archive, because the same line has to carry the executable bit on the other
+      # two systems, which neither a zip nor a GitHub artifact does.
+      #
+      # Both tar steps run in the runner's temp folder and name nothing outside it, because a Windows runner
+      # may resolve tar to either the system's own or the one Git ships, and the second reads a path beginning
+      # with a drive letter as a machine to connect to.
+      - name: Archive the build
+        working-directory: ${{ runner.temp }}
+        run: tar -czf release.tar.gz -C release .
+      # Into a folder of its own, which must be empty: a build expanded over anything else would be read as
+      # carrying whatever was already there.
+      - name: Unpack the archive into an empty folder
+        working-directory: ${{ runner.temp }}
+        run: |
+          $null = New-Item -ItemType Directory -Force -Path unpacked
+          if (Get-ChildItem -LiteralPath unpacked -Force) {
+            throw "The folder the build is unpacked into already holds something."
+          }
+          tar -xzf release.tar.gz -C unpacked
+      # A Linux runner carries no GPU driver and no display server, and the game draws a window into one.
+      # Both belong to the machine a player would already have and not to the download, so they are installed
+      # here rather than packed, as the gate action installs them for the tests that draw. Mesa's Vulkan
+      # driver renders in software; DISPLAY reaches the steps after this one, not this one.
+      - name: Install a GPU driver and start a display (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          Xvfb :99 -screen 0 1280x720x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
+      # A second copy of the same archive with both of the game's sample mods installed beside the program,
+      # which is the game as a player who installed them has it (goal.md, *Mods work in it*). A copy of its
+      # own, so the runs above and below it are of the download exactly as it is uploaded. The C# mod is built
+      # from the kit here, while there is still an SDK on this machine.
+      - name: Unpack a second copy and install both mods beside it
+        run: |
+          $null = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/unpacked-mods"
+          tar -xzf release.tar.gz -C unpacked-mods
+          pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/.github/release-mods.ps1" `
+            -Build "$env:RUNNER_TEMP/unpacked-mods" -Work "$env:RUNNER_TEMP/release-mod-build"
+        working-directory: ${{ runner.temp }}
+      # Everything after this step runs the way a player's machine does. The SDK's folder is moved aside rather
+      # than taken off the path: the runner puts what setup-dotnet added back on the path at every step, and a
+      # build that is not self-contained looks in the system's own dotnet folder without asking the path. The
+      # step that starts the build refuses to run if a dotnet is within reach even so.
+      - name: Take the .NET SDK off this machine
+        run: |
+          # The compiler and build servers the packing step left running hold that folder open on Windows.
+          Get-Process dotnet, VBCSCompiler, MSBuild -ErrorAction SilentlyContinue | Stop-Process -Force
+          $found = @(Get-Command dotnet -CommandType Application -All -ErrorAction SilentlyContinue).Source
+          foreach ($program in $found) {
+            # A link in a folder of its own (/usr/bin/dotnet) goes; the folder it leads to is moved.
+            # Gone already where two names on the path are one folder: /bin is /usr/bin on Ubuntu.
+            $item = Get-Item -LiteralPath $program -Force -ErrorAction SilentlyContinue
+            if (-not $item) { continue }
+            $folder = Split-Path -Parent ($item.ResolvedTarget ?? $item.FullName)
+            if ($IsWindows) {
+              if (Test-Path -LiteralPath $folder) { Rename-Item -LiteralPath $folder -NewName 'dotnet-moved-aside' }
+              continue
+            }
+            if ($item.LinkType) { sudo rm -- $program }
+            if (Test-Path -LiteralPath $folder) { sudo mv -- $folder "$folder-moved-aside" }
+          }
+          "DOTNET_ROOT=" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # The build started where the archive was expanded, which is what says the folder carries everything it
+      # needs: how big the download is and how long it took from being started to the frame it drew are
+      # printed here and left beside the driven runs.
+      - name: Start the unpacked build
+        run: >
+          pwsh -NoProfile -File .github/release-start.ps1
+          -Build "$env:RUNNER_TEMP/unpacked"
+          -Program "IdleGame.Run${{ matrix.extension }}"
+          -Into "$env:RUNNER_TEMP/release-run"
+          -Saves "$env:RUNNER_TEMP/release-start-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-start-player"
+      # The same build started with both mods installed beside it, which is what says a download a player
+      # modded still plays: the run has to report having loaded each of the four packs the two mods are, so a
+      # build that quietly played the game alone fails here.
+      - name: Start the unpacked build with both mods installed
+        run: >
+          pwsh -NoProfile -File .github/release-start.ps1
+          -Build "$env:RUNNER_TEMP/unpacked-mods"
+          -Program "IdleGame.Run${{ matrix.extension }}"
+          -Into "$env:RUNNER_TEMP/release-mods-run"
+          -Saves "$env:RUNNER_TEMP/release-mods-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-mods-player"
+          -Mods idle.mod,idle.mod.screens,idle.code,idle.code.screens
+      # The same three runs the gate drives on a built game, driven here on the unpacked build by the packed
+      # client: a new game played by widget ID, the slot it saved carried on by a program of its own, and the
+      # same slot played live to the tick the carried-on run was held at. The helper stops a run that hangs
+      # after five minutes; the step bound ends a job that never got that far.
+      - name: Play the unpacked build over the control API
+        timeout-minutes: 30
+        run: >
+          pwsh -NoProfile -File .github/idle-control.ps1
+          -Game "$env:RUNNER_TEMP/unpacked/IdleGame.Run${{ matrix.extension }}"
+          -Econ "$env:RUNNER_TEMP/release-econ/econ${{ matrix.extension }}"
+          -Into "$env:RUNNER_TEMP/release-run"
+          -RunFolder "$env:RUNNER_TEMP/release-runs"
+          -Saves "$env:RUNNER_TEMP/release-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-player"
+      # What the modded run played, under a name of its own so the job that gathers the download's numbers
+      # reads one report per system and not two.
+      - name: Upload what the modded release build played
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-mods
+          path: ${{ runner.temp }}/release-mods-run
+          if-no-files-found: error
+      # The download the owner checks the goal with, uploaded after a failed run too: a build nobody can
+      # download is a goal item nobody can check. The folder and not the archive, so unpacking the artifact
+      # leaves a folder ready to run.
+      - name: Upload the build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+      # The symbols of that same build, which the packing step kept out of the download: an artifact of its
+      # own, named for the build it belongs to, with a report among the files saying which system and which
+      # version those symbols are of. Nothing in the job reads them; they are kept because a crash report
+      # from a player cannot be read back to a line of the game without them.
+      - name: Upload the symbols of the build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-symbols
+          path: ${{ runner.temp }}/symbols
+          if-no-files-found: error
+      # The numbers the start printed and everything the driven runs left: a picture of the frame each run was
+      # holding, the report each printed, every request with the reply it got, and both streams. This is where
+      # a failure on a system the owner has no copy of is read.
+      - name: Upload what the release build played
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-run
+          path: ${{ runner.temp }}/release-run
+          if-no-files-found: error
+
+  # How big each download is and how long each took to draw its first frame, for every system of the run in
+  # one place (work/m7-release-build/goal.md, *Performance*). Each packing job prints its own two numbers in a
+  # log of its own, so without this job comparing three systems means reading three logs.
+  release-numbers:
+    needs: [machines, release]
+    # Not a skip, and the step is allowed no failure of its own: a packing job that failed still has numbers
+    # to report, and a system that reported none is what this job is for.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Every packing job's run folder into one folder, by pattern and not by name: a system joining or
+      # leaving the matrix needs no change here.
+      - name: Download what every build reported
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/release-numbers
+          pattern: release-*-run
+          merge-multiple: true
+      # The machines job says how many must arrive, so a system that packed nothing is a red report rather
+      # than a table with a row missing. It runs whatever the download did: a download that brought back
+      # nothing is the case the report has most to say about.
+      - name: The size and the start time of every build
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/release-numbers.ps1
+          -Folder "$env:RUNNER_TEMP/release-numbers" -Expected ${{ needs.machines.outputs.builds }}
 
   # The idle game's two sample mods run together, on every machine of the run: the data mod and the C# mod
   # over the game's pack, from the scenario the C# mod ships beside it. A job of its own because the C# mod is

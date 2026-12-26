@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json.Nodes;
 using NUnit.Framework;
 
@@ -45,13 +46,27 @@ public class CiMachinesTests
     /// <summary>The three systems the engine is built and tested on (design section 5).</summary>
     private static readonly string[] EverySystem = ["windows-latest", "ubuntu-latest", "macos-latest"];
 
+    // The systems a run packs a download for, with the extension that system puts on a program: the Mac joins
+    // on the same events it joins the gate on, because a hosted Mac is what runs waited for
+    // (work/m7-release-build/progress.md, T5). The extension and not the program's name: what a game's
+    // program is called is the workflow's, which names the project too, and what a program is called on a
+    // system is this script's.
+    private static readonly string[] BranchBuilds =
+    [
+        """{"os":"windows-latest","system":"win-x64","extension":".exe"}""",
+        """{"os":"ubuntu-latest","system":"linux-x64","extension":""}""",
+    ];
+
+    private static readonly string[] NightlyBuilds =
+        [.. BranchBuilds, """{"os":"macos-latest","system":"osx-arm64","extension":""}"""];
+
     [TestCase("pull_request")]
     [TestCase("push")]
     public async Task CiMachines_OnAPullRequestOrAPush_AreWindowsAndBothLinuxProcessors(string eventName)
     {
         var chosen = await CiMachines.ChooseAsync(eventName);
 
-        AssertChosen(chosen, BranchMachines, trails: "4", codeTrails: "3");
+        AssertChosen(chosen, BranchMachines, trails: "4", codeTrails: "3", builds: BranchBuilds);
     }
 
     [TestCase("schedule")]
@@ -60,7 +75,7 @@ public class CiMachinesTests
     {
         var chosen = await CiMachines.ChooseAsync(eventName);
 
-        AssertChosen(chosen, NightlyMachines, trails: "5", codeTrails: "4");
+        AssertChosen(chosen, NightlyMachines, trails: "5", codeTrails: "4", builds: NightlyBuilds);
     }
 
     [Test]
@@ -104,7 +119,7 @@ public class CiMachinesTests
     }
 
     private static void AssertChosen(
-        Dictionary<string, string> chosen, string[] machines, string trails, string codeTrails)
+        Dictionary<string, string> chosen, string[] machines, string trails, string codeTrails, string[] builds)
     {
         var systems = machines.Select(machine => machine.Split(' ')[0]);
         Assert.Multiple(() =>
@@ -117,8 +132,19 @@ public class CiMachinesTests
             // One file per machine here and none from the native build: it refuses a pack that carries code,
             // so counting it would wait for a file nobody writes.
             Assert.That(chosen["codetrails"], Is.EqualTo(codeTrails));
+
+            // The downloads of the run, and how many reports the job that puts their numbers in one place
+            // waits for: a system packed with nothing counting it would leave that report a table of two.
+            Assert.That(Builds(chosen["release"]), Is.EqualTo(builds));
+            Assert.That(
+                chosen["builds"],
+                Is.EqualTo(builds.Length.ToString(CultureInfo.InvariantCulture)));
         });
     }
+
+    /// <summary>Each build of the run as the script writes it, so an empty extension is read as one.</summary>
+    private static IEnumerable<string> Builds(string json) =>
+        JsonNode.Parse(json)!.AsArray().Select(build => build!.ToJsonString());
 
     /// <summary>Each machine as its values in the order the script writes them.</summary>
     private static IEnumerable<string> Machines(string json) =>

@@ -1,0 +1,20 @@
+<Project>
+  <!-- One target, injected into the publish the packing step drives (through
+       CustomAfterMicrosoftCommonTargets, which only that step sets), so the step can ask the project itself
+       which packages the build it is about to hand a player ships. No ordinary build imports this file.
+
+       What a publish resolves out of packages is the answer, in the three lists it keeps them in: the
+       managed assemblies and the native libraries a package reference brought, and the .NET runtime pack the
+       self-contained build carries. Every one of those items names the package it came from.
+
+       Not the publish's resolved files as a whole: a project reference to a project this repository also
+       ships as a package carries that package's id too, so reading those would ask for a licence record for
+       the repository's own code. -->
+  <Target Name="EconomiconPackDependencies" DependsOnTargets="ComputeResolvedFilesToPublishList"
+          Returns="@(_EconomiconPackDependency)">
+    <ItemGroup>
+      <_EconomiconPackPackaged Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(RuntimePackAsset)" />
+      <_EconomiconPackDependency Include="@(_EconomiconPackPackaged->'%(NuGetPackageId)'->Distinct())" />
+    </ItemGroup>
+  </Target>
+</Project>

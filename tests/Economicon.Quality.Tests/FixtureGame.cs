@@ -88,6 +88,51 @@ internal static class FixtureGame
         </Project>
         """;
 
+    /// <summary>The pack this game's own content travels in, as its manifest names it.</summary>
+    public const string ItsPackId = "little.game";
+
+    /// <summary>
+    /// What the packed game prints: the engine it was compiled against, loaded from the folder it was
+    /// unpacked into, and the one content pack that travelled with it.
+    /// </summary>
+    public const string PackedGameLine = "Economicon beside its 1 pack";
+
+    // A game small enough for a test to pack and start: the engine's platform layer, which is what brings the
+    // native library every build of a game on this engine ships, and a content pack of its own. Nothing of
+    // the idle game and nothing of this solution - the packing step's only input is the project.
+    private const string TheGameToPack = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <OutputType>Exe</OutputType>
+          </PropertyGroup>
+          <ItemGroup>
+            <ProjectReference Include="$(EngineRoot)src/Economicon.Platform/Economicon.Platform.csproj" />
+            <Content Include="pack/**/*" CopyToOutputDirectory="PreserveNewest" />
+          </ItemGroup>
+        </Project>
+        """;
+
+    // Reads the engine out of the assembly the publish put beside it and counts the pack manifests that
+    // travelled with it, so a run says the build carries both and not only that a program started.
+    private const string TheProgramToPack = """
+        namespace Game;
+
+        public static class Program
+        {
+            public static int Main()
+            {
+                var packs = Directory.GetFiles(
+                    AppContext.BaseDirectory, "pack.json", SearchOption.AllDirectories);
+                Console.WriteLine($"{Economicon.Core.EngineInfo.Name} beside its {packs.Length} pack");
+                return packs.Length == 1 ? 0 : 1;
+            }
+        }
+        """;
+
+    private static readonly string ItsPack = $$"""
+        { "id": "{{ItsPackId}}", "version": "1.0.0", "gameVersions": "(,)" }
+        """;
+
     /// <summary>
     /// Writes the game to <paramref name="folder"/> and returns its solution file. The game looks for the
     /// engine in <paramref name="engineRoot"/> unless -p:EngineRoot gives it another.
@@ -96,17 +141,35 @@ internal static class FixtureGame
     {
         folder.Write("Program.cs", TheGame);
         folder.Write("Game.csproj", TheProject);
+        WriteTheSettingsAGameRepoImports(folder, engineRoot);
+        return folder.Write("Game.slnx", TheSolution);
+    }
 
-        // MSBuild walks up only as far as the first Directory.Build.props, so these two stop it inside the
-        // scratch folder and the worktree's own settings never reach the game.
-        //
-        // EngineRoot is set unconditionally, unlike ../tradegame-game, which guards it with
-        // Condition="'$(EngineRoot)' == ''". MSBuild reads the environment as properties, and this repo's own
-        // way of building a game against a worktree is the EngineRoot *environment variable*
-        // (work/m1-measurement/progress.md), so the guarded form would let an ambient value replace the
-        // engine under test and build some other checkout. Measured this session: with the guard and
-        // EngineRoot in the environment the build succeeds against the environment's engine; without the
-        // guard it fails, and -p:EngineRoot still wins, because a global property beats a project assignment.
+    /// <summary>
+    /// Writes a game the packing step can turn into a download - a program, the engine's platform layer and a
+    /// content pack of its own - to <paramref name="folder"/>, and returns its project file. The same shape a
+    /// game repo has: its own settings importing the engine's, and no solution the packing step reads.
+    /// </summary>
+    public static string WriteOneToPack(ScratchFolder folder, string engineRoot)
+    {
+        folder.Write("Program.cs", TheProgramToPack);
+        folder.Write("pack/pack.json", ItsPack);
+        WriteTheSettingsAGameRepoImports(folder, engineRoot);
+        return folder.Write("Game.csproj", TheGameToPack);
+    }
+
+    // MSBuild walks up only as far as the first Directory.Build.props, so these two stop it inside the
+    // scratch folder and the worktree's own settings never reach the game.
+    //
+    // EngineRoot is set unconditionally, unlike ../tradegame-game, which guards it with
+    // Condition="'$(EngineRoot)' == ''". MSBuild reads the environment as properties, and this repo's own
+    // way of building a game against a worktree is the EngineRoot *environment variable*
+    // (work/m1-measurement/progress.md), so the guarded form would let an ambient value replace the
+    // engine under test and build some other checkout. Measured this session: with the guard and
+    // EngineRoot in the environment the build succeeds against the environment's engine; without the
+    // guard it fails, and -p:EngineRoot still wins, because a global property beats a project assignment.
+    private static void WriteTheSettingsAGameRepoImports(ScratchFolder folder, string engineRoot)
+    {
         folder.Write("Directory.Build.props", $"""
             <Project>
               <PropertyGroup>
@@ -116,7 +179,6 @@ internal static class FixtureGame
             </Project>
             """);
         folder.Write("Directory.Packages.props", ThePackages);
-        return folder.Write("Game.slnx", TheSolution);
     }
 
     /// <summary>Where the game's build output lands, in <paramref name="configuration"/>.</summary>

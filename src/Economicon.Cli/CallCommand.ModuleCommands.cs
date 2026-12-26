@@ -77,7 +77,7 @@ internal static partial class CallCommand
                 ServedMethods.Console.Name,
                 arguments: string.Create(
                     CultureInfo.InvariantCulture,
-                    $$"""{"{{ServedMethods.CommandToStartAt.Name}}":{{start}}}""")));
+                    $$"""{"{{ServedArguments.CommandToStartAt.Name}}":{{start}}}""")));
             if (!answer.RootElement.TryGetProperty("result", out var page))
             {
                 break;

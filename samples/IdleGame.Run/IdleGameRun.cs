@@ -189,6 +189,15 @@ internal sealed class IdleGameRun : IDisposable
     public IdleGameArguments Arguments { get; }
 
     /// <summary>
+    /// Every mod installed beside the program this run would not load, each the fault that says why: one a
+    /// player should not have installed is left out and named rather than stopping the game from starting,
+    /// which on a player's machine is a game that does nothing when it is double-clicked
+    /// (<see cref="InstalledMods"/>). Empty for a run with no mods folder beside it, which is every build as
+    /// it is downloaded.
+    /// </summary>
+    public ImmutableArray<ContentError> RefusedMods { get; private init; } = [];
+
+    /// <summary>
     /// What the game's screens show and what a bound button of them gives: the purse, the goods, the kinds
     /// of workshop and the upgrades as the newest publication left them, and the five player commands.
     /// </summary>
@@ -250,6 +259,17 @@ internal sealed class IdleGameRun : IDisposable
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(contentRoot);
+        return Open(arguments, contentRoot, InstalledMods.Beside(AppContext.BaseDirectory));
+    }
+
+    /// <summary>
+    /// The same, with the mods a player installed handed in rather than read from beside the program, which
+    /// is what lets a test put a mods folder of its own in front of the game.
+    /// </summary>
+    /// <remarks>What a caller hands in is checked by the overload above, which is every run's way in.</remarks>
+    internal static IdleGameRun Open(
+        IdleGameArguments arguments, string contentRoot, InstalledMods installed)
+    {
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(capacity: 8);
 
@@ -257,7 +277,7 @@ internal sealed class IdleGameRun : IDisposable
         // give way to the keys the player moved them onto.
         var (choices, settings) = ThePlayersChoices(log, arguments);
 
-        var packs = OpenThePacks(contentRoot, arguments.Mods);
+        var (packs, refusedMods) = OpenThePacksAndTheModsInstalled(contentRoot, arguments.Mods, installed);
         var host = TheHost(log, packs, arguments, choices);
         var content = TheContent(packs, log, host.Bindings);
 
@@ -295,7 +315,10 @@ internal sealed class IdleGameRun : IDisposable
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
             log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!, choices,
-            settings, TheContentRootUnder(contentRoot), arguments, carriedOn, content.Screens);
+            settings, TheContentRootUnder(contentRoot), arguments, carriedOn, content.Screens)
+        {
+            RefusedMods = refusedMods,
+        };
     }
 
     /// <summary>
@@ -478,7 +501,13 @@ internal sealed class IdleGameRun : IDisposable
                 _screenDrawCalls,
                 _screens.TreeAsJson(this.Frames)),
             Saves(),
-            Away());
+            Away())
+        {
+            // Where each was found and what was wrong with it, which is the engine's own sentence about the
+            // pack: an agent reads the mods a build left out without a window and without the log
+            // (.claude/rules/visibility.md).
+            RefusedMods = [.. this.RefusedMods.Select(fault => $"{fault.Where}: {fault.Message}")],
+        };
 
     // The world the game plays in, built on the thread that owns it.
     // The language the player chose, over the languages the packs brought: a pack that adds one adds an
@@ -724,35 +753,98 @@ internal sealed class IdleGameRun : IDisposable
     private static string TheNavigationRootUnder(string contentRoot) =>
         Path.Combine(contentRoot, "economicon.ui");
 
-    // The packs the game plays out of, or a failure naming where they were looked for and what was wrong
-    // with them: nothing else the run does makes sense without its content. The look and the screens are
-    // packs of their own over the game's, because a load that runs the simulation alone registers neither a
-    // material nor a screen def type (samples/IdleGameLook/pack.json,
-    // samples/IdleGameScreens/pack.json). The engine's navigation keys come first, under everything, so the
-    // game's own keys and a player's rebinding both land over them.
+    // The packs named here and nothing else, or a failure naming where they were looked for and what was
+    // wrong with them: nothing else the run does makes sense without its content. The look and the screens
+    // are packs of their own over the game's, because a load that runs the simulation alone registers
+    // neither a material nor a screen def type (samples/IdleGameLook/pack.json,
+    // samples/IdleGameScreens/pack.json). A run of the game as a player has it goes through
+    // OpenThePacksAndTheModsInstalled, which adds whatever the player installed beside the program.
     internal static PackSet OpenThePacks(string contentRoot, ImmutableArray<string> mods)
     {
-        ImmutableArray<string> roots =
-        [
-            TheNavigationRootUnder(contentRoot),
-            TheContentRootUnder(contentRoot),
-            TheLookRootUnder(contentRoot),
-            TheScreensRootUnder(contentRoot),
-            TheKeysRootUnder(contentRoot),
-
-            // After the game's own, because a pack that patches another loads after it. Which folders these
-            // are is the line's to say and the game knows nothing of them: they are packs like any other.
-            .. mods,
-        ];
+        var roots = TheRootsOf(contentRoot, mods);
         var packs = PackSet.Open(roots);
-        if (packs.Ok)
-        {
-            return packs;
-        }
+        return packs.Ok ? packs : throw TheLoadRefused(packs, roots);
+    }
 
+    /// <summary>
+    /// The packs a player's machine plays out of: the game's own, then the mods installed beside the program
+    /// in the order <see cref="InstalledMods"/> found them, then the folders the line named. A mod the load
+    /// itself refuses - one built for another version of the game, or one needing a mod the player has not
+    /// got - is left out and handed back with the fault that says why, and the game plays on without it. A
+    /// fault about the game's own content, or about a folder the line named, stops the run: a run was asked
+    /// for exactly that content.
+    /// </summary>
+    /// <returns>The packs, and every installed mod that is not among them with the fault about it.</returns>
+    internal static (PackSet Packs, ImmutableArray<ContentError> RefusedMods) OpenThePacksAndTheModsInstalled(
+        string contentRoot, ImmutableArray<string> mods, InstalledMods installed)
+    {
+        var carried = installed.Packs;
+        var refused = installed.Refused;
+        while (true)
+        {
+            var roots = TheRootsOf(contentRoot, [.. carried.Select(pack => pack.Folder), .. mods]);
+            var packs = PackSet.Open(roots);
+            if (packs.Ok)
+            {
+                return (packs, refused);
+            }
+
+            // Every installed mod a fault blames, by the ID its manifest declares, which is what a fault
+            // of the ordering stage names a pack by. Each round leaves out at least one, so a load that
+            // keeps refusing mods ends with none installed rather than going round for ever.
+            var blamed = carried
+                .Where(pack => packs.Errors.Any(fault => BlamesThePack(fault, pack.Id)))
+                .Select(pack => pack.Id)
+                .ToImmutableArray();
+
+            if (blamed.IsEmpty)
+            {
+                throw TheLoadRefused(packs, roots);
+            }
+
+            refused = refused.AddRange(
+                packs.Errors.Where(fault => blamed.Any(id => BlamesThePack(fault, id))));
+            carried = [.. carried.Where(pack => !blamed.Contains(pack.Id, StringComparer.Ordinal))];
+            packs.Dispose();
+        }
+    }
+
+    // Where every pack of one load is looked for, in the order they load in. The engine's navigation keys
+    // come first, under everything, so the game's own keys and a player's rebinding both land over them; the
+    // mods come last, because a pack that patches another loads after it.
+    private static ImmutableArray<string> TheRootsOf(string contentRoot, ImmutableArray<string> mods) =>
+    [
+        TheNavigationRootUnder(contentRoot),
+        TheContentRootUnder(contentRoot),
+        TheLookRootUnder(contentRoot),
+        TheScreensRootUnder(contentRoot),
+        TheKeysRootUnder(contentRoot),
+        .. mods,
+    ];
+
+    // Whether a fault is one to leave the pack of this ID out of the load for: the manifest it is written
+    // in, the second place it has, or - for a fault about several packs at once, one ID claimed twice or a
+    // circle none of whose packs can load first - any pack it is about. A dependency fault is about two
+    // packs as well, but only the one declaring the entry got anything wrong: the pack it asked for loads
+    // on, so a mod a player installed is never taken out for being named by somebody else's dependency
+    // entry (work/m7-release-build/progress.md, adversary round 3).
+    private static bool BlamesThePack(ContentError fault, string id) =>
+        string.Equals(fault.Where.Pack, id, StringComparison.Ordinal)
+        || string.Equals(fault.Also?.Pack, id, StringComparison.Ordinal)
+        || (!IsADependencyEntrysOwnFault(fault) && fault.Ids.Contains(id, StringComparer.Ordinal));
+
+    // Whether a fault is one pack's dependency entry gone wrong, which names the pack asked for beside the
+    // pack that asked: a dependency the set has not, or one it has at a version outside the entry's range.
+    private static bool IsADependencyEntrysOwnFault(ContentError fault) =>
+        fault.Kind is ContentErrorKind.MissingDependency or ContentErrorKind.DependencyVersionMismatch;
+
+    // What a load nobody can make says: where every pack was looked for and what was wrong with them. The
+    // set is closed here, because a set with a fault holds nothing open and is never handed on.
+    private static InvalidOperationException TheLoadRefused(PackSet packs, ImmutableArray<string> roots)
+    {
         var errors = string.Join("; ", packs.Errors.Select(error => error.Message));
         packs.Dispose();
-        throw new InvalidOperationException(
+        return new InvalidOperationException(
             $"The idle game's packs under '{string.Join("', '", roots)}' could not be loaded: {errors}");
     }
 

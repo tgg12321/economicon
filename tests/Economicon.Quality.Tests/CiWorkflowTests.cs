@@ -387,6 +387,32 @@ public class CiWorkflowTests
             Is.EqualTo("push: branches: [main] pull_request: schedule: - cron: '40 7 * * *' workflow_dispatch:"));
     }
 
+    // A job reads another's output through a name the producing job has to declare, and an undeclared one is
+    // not an error anywhere: the reader is handed an empty string, so a matrix built from one runs no job at
+    // all and a count taken from one is a step called with no value. Every name read of the machines job must
+    // be a name it declares.
+    [Test]
+    public void CheckWorkflow_ReadsNoOutputOfTheMachinesJobThatItDoesNotDeclare()
+    {
+        const string reading = "needs.machines.outputs.";
+        var declared = JobNamed("machines");
+        var read = CiWorkflow.Lines()
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .SelectMany(line => line.Text.Split(reading).Skip(1))
+            .Select(text => new string([.. text.TakeWhile(char.IsLetterOrDigit)]))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.That(read, Is.Not.Empty, "the workflow reads what machines chose");
+        Assert.Multiple(() =>
+        {
+            foreach (var name in read)
+            {
+                Assert.That(declared, Does.Contain($"{name}: ${{{{ steps.choose.outputs.{name} }}}}"));
+            }
+        });
+    }
+
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's
     // code, so a content error would leave the step green with the problems printed and nobody reading them.
     [Test]
