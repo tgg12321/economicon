@@ -1,3 +1,3 @@
-**Now:** The new game now opens a window on its one screen, or draws it to a picture; 3 of 8 steps done
+**Now:** A new game now comes with its own checks, automatic checks and a licence note; 4 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T04:25:00Z
+**Updated:** 2026-12-26T05:12:00Z

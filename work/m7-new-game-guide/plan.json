@@ -60,7 +60,7 @@
         "A test asserts each of those files is among what the verb writes, and that the workflow names both checkouts and reads the pinned engine commit from the file that holds it."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

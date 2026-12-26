@@ -6,10 +6,11 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// What <c>econ new-game</c> really leaves behind: a folder that builds in Release against a copy of the
-/// engine beside it, ships that engine with the game, passes its own tests, plays a world whose state can be
-/// read with no window open, and draws its screen to a picture. The built econ writes the folder as a process, so the starter is read out of
-/// the binary a developer would run and not out of this checkout (work/m7-new-game-guide/progress.md, T1).
+/// What <c>econ new-game</c> really leaves behind: a folder that is green under its own gate against a copy
+/// of the engine beside it - built in Release, its tests run, its guard scan clean - ships that engine with
+/// the game, plays a world whose state can be read with no window open, and draws its screen to a picture.
+/// The built econ writes the folder as a process, so the starter is read out of the binary a developer would
+/// run and not out of this checkout (work/m7-new-game-guide/progress.md, T1).
 /// </summary>
 [Category("Slow")]
 public class NewGameBuildsTests
@@ -23,13 +24,13 @@ public class NewGameBuildsTests
     private static readonly TimeSpan WriteTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
-    /// The game, its tests and the engine's simulation half in Release take about two minutes; eight means
-    /// something is stuck.
+    /// The created game's whole gate - the game, its tests and the engine's simulation half built in
+    /// Release, then run - takes about three minutes; ten means something is stuck.
     /// </summary>
-    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(8));
+    private static readonly TimeSpan GateTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(10));
 
-    /// <summary>The created game has a handful of tests; five minutes means something is stuck.</summary>
-    private static readonly TimeSpan TestTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(5));
+    /// <summary>Making a repository of the created folder is three git calls; half a minute is plenty.</summary>
+    private static readonly TimeSpan GitTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Drawing a frame opens a graphics device, reads a font and rasterizes its glyphs; two minutes means
@@ -49,7 +50,7 @@ public class NewGameBuildsTests
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
     [Test]
-    public async Task TheFolderItWrote_BuiltInRelease_ShipsTheEngine_PassesItsTests_PlaysAWorld_AndDrawsItsScreen()
+    public async Task TheFolderItWrote_BuiltInRelease_ShipsTheEngine_PassesItsOwnGate_PlaysAWorld_AndDrawsItsScreen()
     {
         using var engine = await RepoCopy.CreateFilesOnlyAsync();
         using var beside = ScratchFolder.CreateOutsideTheRepository();
@@ -73,12 +74,27 @@ public class NewGameBuildsTests
                 files.Where(file => !File.Exists(Path.Combine(game, file))), Is.Empty,
                 "econ named a file it did not write.");
 
-            var solution = Path.Combine(game, "Game.slnx");
-            var build = await DotnetBuild.RunAsync(
-                solution, BuildTimeout, ["-c", Configuration, FixtureGame.BuiltRules]);
+            // A repository of its own, which is what the guide's first step makes of the folder: the gate
+            // reads the repository it is run in, and the created game's CI checks a repository too.
+            await Git(game, "init", "--quiet", "--initial-branch", "main");
+            await Git(game, "add", "--all");
+            await Git(
+                game, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "--quiet", "--message", "the game as econ new-game wrote it");
 
-            Assert.That(build.Errors, Is.Empty, build.Output);
-            Assert.That(build.ExitCode, Is.Zero, build.Output);
+            // The created game's own gate, which is the whole of what the game asks of a build: it forwards
+            // to the engine's, so this is the engine's build, tests and guard scan run over the game as its
+            // author would run them. Full, because that is what the game's CI workflow runs.
+            var gate = await Command.RunAsync(
+                game, GateTimeout, "pwsh", "-NoProfile", "-File", Path.Combine("scripts", "check.ps1"), "-Full");
+
+            Assert.That(gate.ExitCode, Is.Zero, gate.Output);
+            Assert.That(
+                gate.Output,
+                Does.Contain("GREEN"),
+                "the created game's own gate did not finish green.");
+            Assert.That(
+                gate.Output, Does.Contain("tests (all)"), "the created game's gate ran no tests at all.");
             var output = Path.Combine(
                 game, "src", "Game.Run", "bin", Configuration, FixtureProject.TargetFramework);
             Assert.Multiple(() =>
@@ -96,18 +112,6 @@ public class NewGameBuildsTests
                     Does.Exist,
                     "The game's own content pack does not travel beside its binaries.");
             });
-
-            // The game's own tests, which a reader runs before changing anything: the starter ships a test
-            // project that really runs, and the system it tests really gains what the pack says.
-            var tested = await Command.RunAsync(
-                game,
-                TestTimeout,
-                "dotnet",
-                ["test", solution, "-c", Configuration, "--no-build", "--nologo",
-                 DotnetBuild.AtMostTheHelpersAllowed]);
-
-            Assert.That(tested.ExitCode, Is.Zero, tested.Output);
-            Assert.That(tested.Output, Does.Contain("Passed!"));
 
             // The game it wrote runs, which is the first thing the guide asks a reader to do: it plays its
             // world with no window and prints what the world came to.
@@ -228,5 +232,13 @@ public class NewGameBuildsTests
             // engine copy, which has its own disposal.
             LinkedFolder.Delete(asTheGameLooksForIt);
         }
+    }
+
+    // The author is named on the commit rather than taken from this machine's git configuration, which a CI
+    // runner has none of.
+    private static async Task Git(string folder, params string[] arguments)
+    {
+        var git = await Command.RunAsync(folder, GitTimeout, "git", arguments);
+        Assert.That(git.ExitCode, Is.Zero, git.Output);
     }
 }

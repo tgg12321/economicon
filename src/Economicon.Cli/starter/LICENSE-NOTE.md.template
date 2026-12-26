@@ -1,0 +1,41 @@
+# What the engine's licence asks of this game
+
+This game is built on Economicon, which is published under the **GNU Affero General Public License, version 3
+only** (AGPL-3.0-only). The engine's own `LICENSE` file is the licence itself; this note is the short version
+of what it asks of a game built on it. It is not legal advice.
+
+## While the game is yours alone
+
+Nothing. The licence is about distribution. Build, play and test the game on your own machines as much as you
+like: no obligation starts until you give the game to somebody else.
+
+## When you give the game to anybody
+
+A game that is compiled against the engine and ships with it is one combined work with it, so the whole of it
+goes out under AGPL-3.0-only. In practice:
+
+- **Your source goes with it.** Everyone you give a build to can ask you for the complete source of that
+  build - your game's code, its content pack and the engine's - and you must give it, under AGPL-3.0-only.
+  Publishing the repository is the easy way to be done with this.
+- **Over a network counts as giving it out.** This is the part that is not in the ordinary GPL: if players
+  reach the game over a network (a server, a browser build, a hosted session), they too can ask for the
+  source of what they are talking to.
+- **They may change it and pass it on**, under the same licence. You cannot forbid that, and you cannot add
+  terms that take it back.
+- **Keep the notices.** Leave the engine's copyright and licence notices in place, say that the game is built
+  on Economicon, and say what you changed if you changed the engine.
+- **Everything you ship must fit.** Any other library, font, sound or piece of art in the build needs a
+  licence that AGPL-3.0-only can be combined with. A permissive one (MIT, Apache-2.0, BSD, CC0, OFL for
+  fonts) fits; another copyleft one often does not.
+
+## If that does not suit you
+
+Closed-source or storefront-only releases, and consoles whose terms the AGPL cannot meet, need other terms
+from the engine's copyright holder. Ask: the engine is published under this licence by choice, not because
+nothing else is possible.
+
+## Your own licence
+
+Put your game's own `LICENSE` file beside this note once you have decided, and mark your source files with it
+(`// SPDX-License-Identifier: AGPL-3.0-only` at the top of each `.cs` file is what the engine does). Until
+then the starter's files carry no licence header at all, which is deliberate: the choice is yours.

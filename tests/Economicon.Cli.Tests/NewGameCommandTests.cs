@@ -18,11 +18,17 @@ public class NewGameCommandTests
     /// <summary>What a created game holds, as paths from its folder: the starter's whole manifest.</summary>
     private static readonly string[] TheStartersFiles =
     [
+        ".github/workflows/check.yml",
+        ".gitignore",
+        "CLAUDE.md",
         "Directory.Build.props",
         "Directory.Build.targets",
         "Directory.Packages.props",
         "Game.slnx",
+        "LICENSE-NOTE.md",
         "README.md",
+        "engine-version.txt",
+        "scripts/check.ps1",
         "src/Game.Run/Game.Run.csproj",
         "src/Game.Run/GameJson.cs",
         "src/Game.Run/GameLook.cs",

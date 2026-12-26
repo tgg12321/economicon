@@ -386,3 +386,116 @@ back `ok: true, defsChecked: true`, and a drawn frame held every widget the layo
 - `MusicTrackTests.Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack` failed once in the
   fast check while other programs used 78% of this PC, and passed alone and in the next whole run. Nothing in
   this task touches audio; worth watching for a flake on a busy machine.
+
+## 2026-12-26 - T4: the created repo's own checks, CI, agent instructions and licence note
+
+`econ new-game` now writes six more files, and a created game is a repository that checks itself.
+
+- **`scripts/check.ps1`** forwards to the engine's own gate, walking up for the engine checkout beside the
+  game and passing `@args` through, holding no copy of it, so a check the engine gains reaches every game
+  built on it.
+- **`.github/workflows/check.yml`** checks the game out at `game` and the engine at `economicon` beside it,
+  chooses the engine commit (the pin, `main` on the nightly schedule, or a commit given by hand), names both
+  commits it got, takes the SDK from the engine's own `global.json`, and runs the game's full gate.
+- **`engine-version.txt`**, the pin: the commit of the engine checkout beside the new game, read with git at
+  creation time, or `main` where there is no such checkout, it carries no history, or git is not installed.
+- **`CLAUDE.md`** imports the engine's workflow document and its seven rule files by path rather than copying
+  any of them, and names the game's commands, layout and engine boundary. It carries no game design: the
+  starter has none.
+- **`LICENSE-NOTE.md`**: what AGPL-3.0-only asks of a game built on the engine - nothing until the game is
+  given out, then the complete source of that build under the same licence, the network clause, the right to
+  pass it on, the notices, and that everything else in the build has to fit. It says it is not legal advice
+  and that the game's own licence file is the author's to add.
+- **`.gitignore`**: build output, test results, benchmark artifacts, run folders, IDE files, `*.user`,
+  `.claude/settings.local.json` and `CLAUDE.local.md`.
+
+The starter's README gained a *Check it* section, an *Its own repository* section (git init, what CI does,
+what the pin means and that the pinned commit has to be pushed) and the six files in its table.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 200.5s (build 25.6s, fast tests 170.4s,
+guard scan 4.6s; the fast-test time limit was not judged, other programs used 78% of this PC).
+`NewGameRepositoryTests` (11 tests, fast tier but for the last) covers each file:
+`TheCheckScriptItWrites_ForwardsToTheEnginesOwnGate_AndRunsNoGateOfItsOwn`,
+`TheWorkflowItWrites_ChecksOutTheGameAndTheEngine_AtTheCommitThePinnedFileHolds`,
+`TheAgentInstructionsItWrites_ImportTheEnginesSharedGuidance_RatherThanCopyingIt`,
+`TheLicenceNoteItWrites_NamesTheEnginesLicence_AndWhatItAsksOfAGameBuiltOnIt`,
+`TheIgnoreFileItWrites_Covers` (five cases) and the two pin tests.
+`NewGameCommandTests` holds the whole 41-file manifest.
+`NewGameBuildsTests.TheFolderItWrote_BuiltInRelease_ShipsTheEngine_PassesItsOwnGate_PlaysAWorld_AndDrawsItsScreen`
+(slow) passed in 1m41s: it makes a repository of the created folder and runs the game's own gate in full,
+which came back `GREEN` with `tests (all)` green, then the same run, pack validation, picture and click
+assertions as before.
+
+**Looked at:** created a game by hand beside the real engine checkout and read what it wrote.
+`econ new-game ... --json` named all 41 files in ordinal order; `engine-version.txt` held
+`32dc98e0e5b2dc6d0138a101f51ecb226e5b48fe`, which is exactly what git answers for the engine checkout beside
+it; the workflow parsed as YAML with one job and six steps, naming both checkout paths and reading the pin
+from the file that holds it.
+
+### Decision: where a created game's engine commit comes from (T4, 2026-12-26)
+
+**Question:** the pin file has to hold something the game's CI can check the engine out at. Where does it come
+from at creation time?
+
+**Options:**
+- *A template holding `main`.* Every starter file is written byte for byte from a template, so this keeps the
+  one mechanism and needs nothing new. But a game created this way is not pinned at all: its CI builds against
+  the engine's newest main, which is the surprise the pin exists to prevent, until its author thinks to change
+  the file. tradegame-game's own pin file holds a bare sha, and its workflow's comment says why ("an engine
+  change never turns the game red by surprise").
+- *Embedded in the `econ` binary at build time.* The exact engine the binary was built from, with no git call
+  at creation. But the engine's build embeds no commit today (nothing in `quality/` sets `SourceRevisionId`),
+  so this would make every build of the engine call git, and an incremental build would carry a stale one.
+- *Read off the engine checkout beside the new game (chosen).* The game's own `Directory.Build.props` walks up
+  for the engine's solution under a folder named `economicon`; the same walk finds the checkout whose `HEAD` is
+  the engine the game is being built against from its first minute. Where there is none to read, the pin falls
+  back to `main`.
+
+**Sources:** tradegame-game's pin file, its CI workflow (the one this one follows, nightly run against the
+engine's newest included) and its check script; `src/Economicon.Cli/BaseBuildCache.cs:57-74` (how this repo
+already runs git as a child process and reads a sha for being one); `quality/protected-paths.txt` (why the
+templates are named apart from the paths they are written to). Experiment: created a game beside the real
+engine checkout and compared the pin with what git answers there - equal, quoted above.
+
+**Chosen:** read it off the engine beside the game. It is the only option that leaves a created game really
+pinned, it costs one git call in a verb that already runs child processes, and it is cheap to reverse: the
+file is one line and the fallback already covers every machine where git cannot answer.
+
+### Other choices
+
+- Chose to give `StarterFile.Template` a nullable type over a sentinel template name: the pin is the one file
+  of the starter that is no template, and with nullable on the compiler forces every reader to handle it.
+  `GameStarter.Files` stays the one place a starter file is declared.
+- Chose to ask git only where the engine folder really holds a `.git` of its own (a folder or, for a worktree,
+  a file). Asked inside a folder with no history git walks up and answers for whatever repository holds it,
+  which would pin a commit of something else entirely.
+- Chose `path: game` and `path: economicon` in the workflow over the repository's real name: the game finds
+  the engine by walking up for a folder named `economicon`, and a starter cannot know what the game is called.
+- Chose the engine's own `global.json` for the workflow's SDK over one of the game's: the SDK then moves with
+  the engine pin, and the starter has one fewer file to keep in step.
+- Chose to name the licence note `LICENSE-NOTE.md` rather than `LICENSE`: the game's own licence is its
+  author's to choose, and a file called `LICENSE` would look like that choice had been made for them.
+- Chose to replace the slow test's separate Release build and `dotnet test` with one run of the created game's
+  own gate in full: the gate does both and adds the guard scan, so the acceptance item ("running that script
+  inside the created folder is green") is proven with no second build. It cost about 50 seconds (48s to
+  1m41s), all of it the analyzer project the gate builds that `FixtureGame.BuiltRules` used to skip.
+- `tests/Economicon.Quality.Tests/FolderRemoval.cs` now clears the read-only attribute before its last delete
+  attempt: git writes a checkout's objects read-only and Windows will not delete one, which is new because no
+  test made a repository in a scratch folder before. Only after the waiting is over, so a folder that was free
+  on the first try is still never walked.
+
+### Notes for review this change adds
+
+- The slow test is renamed (`..._PassesItsTests_...` to `..._PassesItsOwnGate_...`) because the task changes
+  what it proves: the created game is now green under its own gate rather than merely built and tested by the
+  test itself. Nothing it asserted before was dropped. (The test was added on this branch, so the guard scan
+  raised no note for it.)
+
+### Follow-ups
+
+- The workflow runs one job on `ubuntu-latest`. The engine's own CI checks three systems; a game that wants
+  the same would add a matrix. Left to the guide's own steps rather than guessed at here.
+- The pin is written from the engine checkout's `HEAD` whether or not that commit has been pushed. The README
+  says to make sure it is; nothing checks it, because a created game has no remote yet to check against.
+- `CLAUDE.md` names the starter's solution and test project in its command table, so renaming the starter's
+  projects means editing it too. The README's *Renaming it* section does not yet mention it.

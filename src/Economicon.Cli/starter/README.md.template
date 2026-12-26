@@ -47,11 +47,45 @@ without looking at it, and the only way an agent can.
 its ID before the picture is taken - `--click game:things` clicks the table - and the line says whether the
 screen took it. That is how you, or an agent, play the game without a window.
 
+## Check it
+
+```
+pwsh -NoProfile -File scripts/check.ps1          # build, the fast tests, the guard scan
+pwsh -NoProfile -File scripts/check.ps1 -Full    # Release, slow tests too; this is what CI runs
+```
+
+One command says green or red, and it is the engine's own gate: the script forwards to it rather than holding
+a copy, so your game is checked the way the engine checks itself. Run it from a repository - `git init` first
+if you have not yet - because the gate reads the repository it is run in.
+
+## Its own repository
+
+```
+git init
+git add --all
+git commit -m "a game on the Economicon engine"
+```
+
+`.github/workflows/check.yml` then runs the full gate on every push, with the engine checked out beside the
+game. `engine-version.txt` holds the engine commit it checks out: it was written with the commit of the
+engine beside this folder when the game was created, or `main` where there was none to read. Make sure that
+commit is pushed to the engine's own repository, or CI cannot reach it. Moving to a newer engine is a change
+to that one file - run the gate, fix what broke, commit.
+
+Read `LICENSE-NOTE.md` before you give the game to anybody: the engine is published under a licence that asks
+something of a game built on it.
+
 ## What is here
 
 | File | What it is |
 |------|------------|
 | `Game.slnx` | The solution, holding this game's projects and none of the engine's. |
+| `scripts/check.ps1` | The gate: build, tests and guard scan, forwarded to the engine's own. |
+| `.github/workflows/check.yml` | CI: the full gate on every push, against the pinned engine. |
+| `engine-version.txt` | The engine commit this game is checked against. |
+| `CLAUDE.md` | What an agent reads first. It imports the engine's shared agent guidance. |
+| `LICENSE-NOTE.md` | What the engine's licence asks of a game built on it. |
+| `.gitignore` | Build output, test results and local settings, kept out of the repository. |
 | `Directory.Build.props` | Finds the engine and imports its shared build and quality settings. |
 | `Directory.Build.targets` | Puts the game's own code inside its pack, so any tool can read the pack. |
 | `Directory.Packages.props` | Takes the engine's package versions. |

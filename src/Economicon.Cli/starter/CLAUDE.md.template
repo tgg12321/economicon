@@ -1,0 +1,56 @@
+# Game
+
+A game on the Economicon engine (the `economicon` checkout beside this repo). Say here what the game is: what
+it simulates, who plays it and what the pillars of its design are. An agent reads this file first.
+
+**Engine boundary:** use only the engine's public API. Anything the game needs from the engine is built in the
+engine repo as its own goal, never patched in here.
+
+**Engine version:** `engine-version.txt` holds the engine commit this game is checked against. Moving to a
+newer engine is a commit to that file, run the gate, fix what broke.
+
+## Commands
+
+| What | Command |
+|------|---------|
+| The gate (fast: build, fast tests, guard scan) | `pwsh -NoProfile -File scripts/check.ps1` |
+| The full gate (Release, slow tests too; CI runs this) | `pwsh -NoProfile -File scripts/check.ps1 -Full` |
+| One test while iterating | `dotnet test tests/Game.Tests --filter "FullyQualifiedName~<Name>"` |
+| Fix formatting | `dotnet format Game.slnx` |
+| Run it | `dotnet run --project src/Game.Run -- --window` |
+| See it without a window | `dotnet run --project src/Game.Run -- --picture screen.png` |
+| The engine's own tool | `dotnet run --project ../economicon/src/Economicon.Cli -- <verb>` |
+
+Build, analyzer, formatting and determinism settings come from the engine (`../economicon/quality/`), and
+`scripts/check.ps1` forwards to the engine's gate. Analyzers, naming, complexity and banned APIs are build
+errors: read the error and fix the code.
+
+## How work happens here
+
+The engine's agent workflow holds in this repo too, unchanged. It is imported below rather than copied, so
+there is one copy of it and the engine's own improvements reach this game.
+
+@../economicon/docs/agents/workflow.md
+
+@../economicon/.claude/rules/code-quality.md
+
+@../economicon/.claude/rules/tests.md
+
+@../economicon/.claude/rules/determinism.md
+
+@../economicon/.claude/rules/performance.md
+
+@../economicon/.claude/rules/moddability.md
+
+@../economicon/.claude/rules/visibility.md
+
+## Repository rules
+
+- Licensing: read `LICENSE-NOTE.md` before you publish anything. It says what the engine's licence asks of
+  this game.
+- Commits: `<type>: <summary>` (feat, fix, refactor, perf, test, chore, docs), imperative, under 72 chars.
+
+## Layout
+
+`src/Game` the simulation, `src/Game.Run` the program that hosts and draws it, `src/Game/pack` the game's own
+content pack, `tests/Game.Tests` its tests. `README.md` says how the pieces fit.

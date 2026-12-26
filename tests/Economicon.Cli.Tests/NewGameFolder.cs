@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
+using NUnit.Framework;
+
 namespace Economicon.Cli.Tests;
 
 /// <summary>
@@ -27,6 +30,47 @@ internal sealed class NewGameFolder : IDisposable
     /// <summary>A path inside the holding folder, which the verb may be told to write into instead.</summary>
     public string PathOf(string name) => Path.Combine(Root, name);
 
+    /// <summary>
+    /// Puts a checkout named as the game's build props expect beside the game's folder, with one commit of
+    /// its own, and answers that commit. It holds the engine's solution file and nothing else: what a
+    /// created game reads off it is the commit its history is at.
+    /// </summary>
+    public string AnEngineCheckoutBeside()
+    {
+        var engine = PathOf("economicon");
+        Directory.CreateDirectory(engine);
+        File.WriteAllText(Path.Combine(engine, "Economicon.slnx"), "<Solution />");
+        Git(engine, "init", "--quiet", "--initial-branch", "main");
+
+        // A commit of its own, named here rather than taken from this machine's git configuration, which a
+        // CI runner has none of.
+        Git(engine, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit",
+            "--quiet", "--allow-empty", "--message", "the engine beside the game");
+        return Git(engine, "rev-parse", "HEAD");
+    }
+
+    private static string Git(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var git = Process.Start(start)!;
+        var said = git.StandardOutput.ReadToEnd();
+        var complained = git.StandardError.ReadToEnd();
+        git.WaitForExit();
+        Assert.That(git.ExitCode, Is.Zero, $"git {string.Join(' ', arguments)} said {said}{complained}");
+        return said.Trim();
+    }
+
     /// <summary>Everything under the holding folder, as paths from it with forward slashes.</summary>
     public string[] Everything() =>
         [.. Directory.GetFileSystemEntries(Root, "*", SearchOption.AllDirectories)
@@ -45,5 +89,15 @@ internal sealed class NewGameFolder : IDisposable
 
     // Root is only ever the absolute path Create made under a name of its own under the temporary folder, so
     // this deletes nothing a test did not make.
-    public void Dispose() => Directory.Delete(Root, recursive: true);
+    public void Dispose()
+    {
+        // git writes its objects read-only, and Windows will not delete a read-only file: a folder holding a
+        // checkout this test made has to be cleared of that before it can go.
+        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(Root, recursive: true);
+    }
 }

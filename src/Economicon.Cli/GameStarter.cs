@@ -22,11 +22,20 @@ internal static class GameStarter
     /// <summary>Every file of the starter, in ordinal order of the path it takes in the game.</summary>
     public static ImmutableArray<StarterFile> Files { get; } =
     [
+        new("check.yml.template", ".github/workflows/check.yml"),
+        new("gitignore.template", ".gitignore"),
+        new("CLAUDE.md.template", "CLAUDE.md"),
         new("Directory.Build.props.template", "Directory.Build.props"),
         new("Directory.Build.targets.template", "Directory.Build.targets"),
         new("Directory.Packages.props.template", "Directory.Packages.props"),
         new("Game.slnx.template", "Game.slnx"),
+        new("LICENSE-NOTE.md.template", "LICENSE-NOTE.md"),
         new("README.md.template", "README.md"),
+
+        // The one file of the starter that is no template: the engine commit the game pins, read off the
+        // engine checkout beside it where there is one (EnginePin).
+        new(Template: null, "engine-version.txt"),
+        new("check.ps1.template", "scripts/check.ps1"),
         new("Game.Run.csproj.template", "src/Game.Run/Game.Run.csproj"),
         new("GameJson.cs.template", "src/Game.Run/GameJson.cs"),
         new("GameLook.cs.template", "src/Game.Run/GameLook.cs"),
@@ -83,12 +92,15 @@ internal static class GameStarter
     /// </summary>
     public static ImmutableArray<string> WriteInto(string folder)
     {
+        // Asked once, before anything is written: every file is written from one reading of the engine
+        // beside the game, and a game whose pin could not be read is written all the same (EnginePin).
+        var pin = EnginePin.OfTheEngineBeside(folder);
         Directory.CreateDirectory(folder);
         foreach (var file in Files)
         {
             var path = Path.Combine(folder, file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, file.Text());
+            File.WriteAllText(path, file.Text(pin));
         }
 
         return [.. Files.Select(static file => file.Path)];
