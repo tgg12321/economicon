@@ -252,8 +252,8 @@ The panel has to grow with it, because another table does not fit in the height 
 
 ```json change=src/Game/pack/defs/screens.json
      "screen": "game:screen", "kind": "engine:column",
--    "width": { "pixels": 420 }, "height": { "pixels": 220 },
-+    "width": { "pixels": 420 }, "height": { "pixels": 320 },
+-    "width": { "pixels": 420 }, "height": { "pixels": 220 }
++    "width": { "pixels": 420 }, "height": { "pixels": 320 }
 ```
 
 ```json change=src/Game/pack/defs/screens.json

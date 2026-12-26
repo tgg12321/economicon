@@ -13,7 +13,8 @@
     "background": "#141820", "surface": "#1e242e", "foreground": "#e2e6ec",
     "accent": "#7fb0d4", "hoveredSurface": "#2a323e",
     "font": "game:body", "fontSize": { "pixels": 14 },
-    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch",
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 }
   },
   {
     "type": "engine:ui-style", "id": "game:look-text",

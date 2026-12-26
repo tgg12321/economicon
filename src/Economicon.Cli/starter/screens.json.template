@@ -20,13 +20,13 @@
 
   { "type": "engine:screen", "id": "game:screen", "view": "game:screen-view" },
 
-  // The panel everything sits in. The font the whole screen is drawn in comes from the style of this widget
-  // (src/Game/pack/defs/look.json).
+  // The panel everything sits in. The font the whole screen is drawn in, and the space it keeps round what
+  // it holds, come from the style of this widget (src/Game/pack/defs/look.json): a widget file says what is
+  // on the screen and how large it is, and a look file says how it is spaced and coloured.
   {
     "type": "engine:widget", "id": "game:panel",
     "screen": "game:screen", "kind": "engine:column",
-    "width": { "pixels": 420 }, "height": { "pixels": 220 },
-    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 }
+    "width": { "pixels": 420 }, "height": { "pixels": 220 }
   },
 
   // What the screen says, worded in src/Game/pack/defs/words.json: a heading, and one line whose {Held} is
