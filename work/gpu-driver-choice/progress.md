@@ -303,3 +303,60 @@ both, and a benchmark's named backend must win over whatever a player happens to
 `chosenGpuDriver` parameter and `GpuStart.AskedForByTheEnvironment`, both of which T4 hands through `GameHost`.
 
 **Follow-ups noticed.** None.
+
+## 2026-12-26: T4, the choice and the record through GameHost, and the start-up in the log
+
+`GameHost` takes the player's choice as a last optional `chosenGpuDriver` and hands it to the `App` it builds,
+surfaces the record as `GameHost.GpuStart` and the drivers this system offers as the static
+`GameHost.GpuDrivers`, and writes one line of its own log when the device is up:
+
+```
+GPU device on direct3d12, asked for direct3d12
+GPU device on direct3d12, asked for no-such-driver, after no-such-driver failed: SDL_HINT_GPU_DRIVER no-such-driver unsupported!
+```
+
+The line is written before the renderer rather than beside "Host started": a driver that comes up and then
+misbehaves breaks the renderer first, and the log of such a run still has to say which driver it was.
+`GpuDrivers` is static because a game picks the driver before any host exists, which is also what T5 needs.
+
+**Evidence.** `GREEN in 162.1s` (build 46.7s, fast tests 109.7s, guard scan 5.6s). Five tests in
+`GameHostTests.GpuDriver.cs`: `GpuDrivers_ReadThroughTheHost_AreTheOnesSdlOffers`,
+`GameHost_WithAChosenGpuDriverThisSystemOffers_ComesUpOnItAndLogsWhatItAskedForAndUsed`,
+`GameHost_WithAChosenGpuDriverThisSystemDoesNotOffer_StartsOnAnotherAndLogsTheFallback` and
+`GameHost_WithNoChosenGpuDriver_StillLogsTheDriverItCameUpOn`. Each was seen red before it was green: with the
+choice not handed to the `App`, the "does not offer" test fails; with the asked-for driver and the fallback
+taken out of the template, all three log tests fail. Every existing host test is untouched and green, which is
+how a host built with no choice is shown to come up as it did before.
+
+**What I looked at besides the tests.** `dotnet run --project src/Economicon.RenderSmoke -- --host`, a real
+program that builds a `GameHost`, draws and writes this log to standard output:
+`"message":"GPU device on direct3d12, asked for direct3d12"`, and
+`"message":"GPU device on vulkan, asked for vulkan"` with `SDL_GPU_DRIVER=vulkan` in the shell. So the line
+reaches a running game's log and not only a test's stream.
+
+**How the chosen driver is proven, and why not by driving a host onto Vulkan.** The task's wording asks for a
+host driven onto vulkan. Hard-coding vulkan would fail on CI: the hosted Windows runner has no GPU and no
+Vulkan driver installed (`.github/workflows/ci.yml` installs Mesa's software Vulkan on Linux alone), so the
+host there would fall back to Direct3D 12 and the test would be red for the machine and not for the code.
+Instead the two tests together prove the same thing on every machine: the chosen driver is `App.GpuDrivers[0]`
+in one, which the host must come up on, and a name SDL has no backend for in the other, where `AskedFor` can
+only read `no-such-driver` if the choice reached SDL through the host - the test that goes red when the
+handover is removed, on Windows and on Linux alike. Driving a host onto Vulkan by hand is covered by the
+RenderSmoke run above.
+
+**A choice worth a line.** *`GameHost.GpuStart` is not nullable* though `App.GpuStart` is: every host creates a
+GPU device, so the record is always there, and a nullable property would make every caller - the CLI in T6
+among them - check for a null that cannot happen. Cheap to reverse if a host without a device ever exists.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt`: three lines, for the constructor's new
+`chosenGpuDriver` parameter, `GameHost.GpuStart` and `GameHost.GpuDrivers`, which are what acceptance asks a
+game to reach the choice and the record through. `src/Economicon.Platform/PublicAPI.Unshipped.txt` is T2's and
+T3's note, already given its reason above.
+
+Also in this change, forced by the build: the constructor's two display-scale checks moved into
+`CheckTheDisplayScale`, because three more lines put the constructor one line over the 50-line limit
+(MA0051). A pure move, no behaviour changed.
+
+**Follow-ups noticed.** The test helpers that read and set SDL's own copy of `SDL_GPU_DRIVER` now exist twice,
+in `AppLifetimeTests` and in `GameHostTests.GpuDriver.cs`. Ten lines in two test projects that cannot see each
+other's internals; worth linking into one file if a third suite needs them.

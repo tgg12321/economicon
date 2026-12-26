@@ -1,3 +1,3 @@
-**Now:** A player's pick now beats the default and never blocks the start; 3 of 7 steps done
+**Now:** A game can now pass the pick in and read it back, and the log says it; 4 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T19:41:00Z
+**Updated:** 2026-12-26T20:02:00Z

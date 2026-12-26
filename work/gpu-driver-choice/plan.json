@@ -65,7 +65,7 @@
         "New public members are declared in src/Economicon.Host/PublicAPI.Unshipped.txt, with the reason in progress.md."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "GameHost creates the App at src/Economicon.Host/GameHost.cs:102 and already logs through _logger; App takes no logger, so the host logs what the App's record holds. GpuBackend and GpuDevice are already surfaced on GameHost (src/Economicon.Host/PublicAPI.Unshipped.txt)."
     },
