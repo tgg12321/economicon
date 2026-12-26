@@ -1,0 +1,46 @@
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+using Economicon.UI;
+
+namespace Game.Run;
+
+/// <summary>
+/// Says what fields a screen, a widget, a view, a theme, a style, a language and a wording have, so the
+/// pack's screen files can be read at all. The seven def types live in the engine's interface library, which
+/// a simulation assembly may not reference, so the host registers them and not <see cref="Game.GameModule"/>.
+/// One module for all seven, because a layout names the styles and the wordings the other five declare and a
+/// load that knew one without the others could not check that.
+/// </summary>
+/// <remarks>
+/// The module registers nothing with the world: a screen is drawn, not simulated.
+/// </remarks>
+internal sealed class GameScreensModule : IModule
+{
+    /// <inheritdoc />
+    public NamespacedId Id { get; } = new("game:screens");
+
+    /// <inheritdoc />
+    public ModuleVersion Version { get; } = new(1, 0, 0);
+
+    /// <inheritdoc />
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <inheritdoc />
+    public void Register(ModuleBuilder builder)
+    {
+    }
+
+    /// <inheritdoc />
+    public void RegisterDefTypes(DefTypeRegistry defTypes)
+    {
+        ArgumentNullException.ThrowIfNull(defTypes);
+        defTypes.Add<ThemeDef>(ThemeLibrary.ThemeDefType, GameScreensJson.Default);
+        defTypes.Add<StyleDef>(ThemeLibrary.StyleDefType, GameScreensJson.Default);
+        defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, GameScreensJson.Default);
+        defTypes.Add<TextDef>(TextLibrary.TextDefType, GameScreensJson.Default);
+        defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, GameScreensJson.Default);
+        defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, GameScreensJson.Default);
+        defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, GameScreensJson.Default);
+    }
+}

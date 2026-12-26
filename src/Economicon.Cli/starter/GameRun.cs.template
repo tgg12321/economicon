@@ -1,0 +1,322 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Text.Json;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.Render;
+using Economicon.Sim;
+using Economicon.UI;
+using Microsoft.Extensions.Logging;
+
+namespace Game.Run;
+
+/// <summary>
+/// The game as a window or a picture: the host that owns the frames, the world running on its own thread
+/// behind them, the publication the screen reads and the screen itself. Everything is composed here, which is
+/// what a game's program is for; the engine owns no composition of its own.
+/// </summary>
+/// <remarks>
+/// The same run draws a window and an offscreen picture. Only one line differs - whether the host is given a
+/// window title - so whatever an agent sees in a picture is what a player sees in the window.
+/// </remarks>
+public sealed class GameRun : IDisposable
+{
+    /// <summary>What the window is called.</summary>
+    public const string WindowTitle = "Your game";
+
+    /// <summary>How long a picture waits for the world, the look and the glyphs before it gives up.</summary>
+    public static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>What the frame starts as behind the screen.</summary>
+    private static readonly Rgba Background = new(16, 18, 24, 255);
+
+    /// <summary>The first tick the world publishes at, which is the earliest a frame can show the game.</summary>
+    private const long FirstPublishedTick = 1;
+
+    // The simulation's own thread pool and the room its orders are given. A game with no commands of its own
+    // needs no room at all; this leaves enough for the first few a reader adds.
+    private const int Workers = 1;
+    private const int OrderCapacity = 8;
+    private const int OrderPayloadBytes = 64;
+
+    /// <summary>
+    /// How many ticks a second the world plays at. Said here rather than left to the host's own default, so
+    /// the one place the game's pace is decided is in the game.
+    /// </summary>
+    private const int TicksPerSecond = 20;
+
+    private readonly JsonLinesLog _log;
+    private readonly GameHost _host;
+    private readonly GameWorld _world;
+    private readonly GameReadings _readings;
+    private readonly GameScreen _screen;
+    private readonly ScreenLoading _loading;
+    private readonly InMemoryClipboard _clipboard = new();
+    private readonly Stopwatch _since = Stopwatch.StartNew();
+
+    private GameRun(
+        JsonLinesLog log,
+        GameHost host,
+        GameWorld world,
+        GameReadings readings,
+        GameScreen screen)
+    {
+        _log = log;
+        _host = host;
+        _world = world;
+        _readings = readings;
+        _screen = screen;
+        _loading = new ScreenLoading(() => screen.SendGlyphsToTheGpu());
+    }
+
+    /// <summary>How many frames the run has drawn.</summary>
+    public long Frames { get; private set; }
+
+    /// <summary>
+    /// How many ticks the world has played, read through the host. The screen may be showing the tick before
+    /// it: a publication is handed over at the end of a tick and read by the next frame, so what the game
+    /// holds can be a tick ahead of what the picture shows.
+    /// </summary>
+    public long Tick => _host.Tick;
+
+    /// <summary>Whether the run has been asked to stop, by its window closing or by a request.</summary>
+    public bool StopRequested => _host.StopRequested;
+
+    /// <summary>
+    /// Opens the game: the host, the world on the simulation's own thread, the publication the screen reads
+    /// and the screen built out of the pack. Nothing is drawn until <see cref="Frame"/> is called.
+    /// </summary>
+    /// <param name="logTo">Where the run's log lines go.</param>
+    /// <param name="seed">The world's random root: one number here is one game.</param>
+    /// <param name="width">How wide the window or the picture is, in pixels.</param>
+    /// <param name="height">How tall it is.</param>
+    /// <param name="inAWindow">Whether a window opens. Without one the frames are drawn offscreen.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The game's own content has a fault, or the screen's font could not be read.
+    /// </exception>
+    public static GameRun Open(Stream logTo, ulong seed, int width, int height, bool inAWindow)
+    {
+        var log = new JsonLinesLog(logTo, world: 1, LogLevel.Information);
+        var host = new GameHost(
+            log,
+            new RendererSettings(
+                FramesInFlight: 2, GameScreen.MostSprites, RendererSettings.DefaultUploadBytesPerFrame),
+            width,
+            height,
+            windowTitle: inAWindow ? WindowTitle : null,
+            visible: inAWindow,
+            focusable: inAWindow);
+
+        // The world is built inside the host's own build step, on the thread that will own it: a module's
+        // connect hook runs there, and a view is subscribed there, before the world's first publication.
+        GameWorld? world = null;
+        GameReadings? readings = null;
+        host.StartSimulation(
+            Workers,
+            OrderCapacity,
+            OrderPayloadBytes,
+            jobs => TheGame(log, seed, host, jobs, out world, out readings));
+
+        // Back on this thread, where the packs may be read: the look reads the font file the theme names and
+        // the screen reads the loaded defs, neither of which may happen on the thread that draws.
+        host.QueueSpeed(TicksPerSecond);
+
+        var look = world!.OpenTheLook();
+        var screen = new GameScreen(look, readings!);
+        screen.Show();
+        screen.Open(host);
+        look.Switching.Begin(look.Content.Switching(GameLook.Theme, GameLook.Language), UiScale.One);
+        var run = new GameRun(log, host, world, readings!, screen);
+
+        // Whether or not a window opened: a pointer and a keyboard reach the screen over the engine's own
+        // input step either way, so what an agent drives is the path a player's hand takes.
+        screen.TakeTheHostsInput(host, run._clipboard, run.Milliseconds);
+        return run;
+    }
+
+    /// <summary>
+    /// Draws one frame and gives what it drew. The frame pumps the window's own events, so a window that was
+    /// closed asks the run to stop here.
+    /// </summary>
+    public FrameReport Frame()
+    {
+        var drawn = _host.NextFrame(Background);
+        this.Frames++;
+
+        // Asked for, never waited for: the glyphs this frame wanted are rasterized and carried to the GPU on
+        // the loading thread, and a later frame draws them. A frame costs what it draws and nothing else.
+        _loading.Wake();
+        return drawn;
+    }
+
+    /// <summary>
+    /// Draws frames until the world has reached <paramref name="ticks"/> and a frame has drawn the whole
+    /// screen - its look is on it and every glyph its words asked for has reached the GPU - then writes that
+    /// frame to <paramref name="path"/> and answers what it drew.
+    /// </summary>
+    /// <remarks>
+    /// Waiting on the tick alone would write a picture whose words had not been rasterized yet: the look and
+    /// the glyphs arrive in the background and no frame waits for them (design section 4.2).
+    /// </remarks>
+    /// <param name="path">Where the PNG is written.</param>
+    /// <param name="ticks">How far the world must have played before the picture is taken.</param>
+    /// <param name="clickOn">
+    /// A widget to click first, by the ID its layout entry names, or null to click nothing. This is how an
+    /// agent plays the game with no window (the visibility rule).
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The screen was not whole within <see cref="LongestWait"/>, the loading thread failed, or the picture
+    /// could not be written.
+    /// </exception>
+    public ScreenShown Picture(string path, long ticks, string? clickOn)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        this.DrawUntilTheWholeScreenIsOnIt(ticks);
+
+        // Clicked before the picture is taken and drawn once after, so the file shows what the click did:
+        // the row it picked, the button it pressed, the screen it opened.
+        var refused = clickOn is null ? null : _screen.Click(clickOn, this.Milliseconds()).ToString();
+        if (clickOn is not null)
+        {
+            _ = this.Frame();
+        }
+
+        Exception? failed = null;
+        if (!_host.TryCaptureFrame(path, taken => failed = taken.Failure, out var frame))
+        {
+            throw new InvalidOperationException($"No capture was free to write the frame to '{path}'.");
+        }
+
+        _host.WaitForEveryPicture();
+        if (failed is { } problem)
+        {
+            throw new InvalidOperationException($"The frame could not be written to '{path}'.", problem);
+        }
+
+        var (width, height) = _host.Size;
+        return new ScreenShown(
+            GameScreen.Screen.ToString(),
+            path,
+            width,
+            height,
+            frame,
+            _screen.Widgets,
+            _screen.GlyphsDrawn,
+            _screen.Focused,
+            clickOn,
+            refused,
+            JsonDocument.Parse(
+                _screen.TreeAsJson(this.Frames)
+                ?? throw new InvalidOperationException("No frame laid the screen out.")).RootElement.Clone());
+    }
+
+    /// <summary>
+    /// How many of each thing the screen last showed, in the order the content declares them. The numbers
+    /// come from the publication the screen was drawn from and the names from the loaded content, so nothing
+    /// here touches the running world.
+    /// </summary>
+    public ImmutableArray<ThingHeld> Holdings()
+    {
+        var things = _world.Defs.AllOf<ThingDef>();
+        var held = _readings.HeldPerThing;
+        var shown = ImmutableArray.CreateBuilder<ThingHeld>(things.Length);
+        for (var row = 0; row < things.Length; row++)
+        {
+            shown.Add(new ThingHeld(things[row].Id.ToString(), things[row].Def.Label, held[row]));
+        }
+
+        return shown.DrainToImmutable();
+    }
+
+    /// <summary>Asks the run to stop. The frame loop leaves at the frame it is on.</summary>
+    public void RequestStop() => _host.RequestStop();
+
+    public void Dispose()
+    {
+        // The loading thread first: it holds the atlas pages the drawing below gives up.
+        _loading.Dispose();
+        this.DrawUntilTheAtlasPagesHaveLanded();
+        _screen.Dispose();
+        _host.Dispose();
+        _world.Dispose();
+        _log.Dispose();
+    }
+
+    // The world and the view the screen reads, built on the thread that owns the world. The readings are
+    // made here because how many rows they keep is how many things the content declares, which is known only
+    // once the content is loaded.
+    private static SessionPort TheGame(
+        JsonLinesLog log,
+        ulong seed,
+        GameHost host,
+        JobScheduler jobs,
+        out GameWorld world,
+        out GameReadings readings)
+    {
+        world = new GameWorld(log, seed, jobs);
+        readings = new GameReadings(PublicationHandover<ThingRow>.MinimumBufferCount, world.Things);
+
+        // Here, and not after this returns: the subscription has to be in place before the world's first
+        // publication, and the view reads the buffers it is handed and never the world itself.
+        readings.Open(host, world.World);
+        var playing = world.World;
+        return new SessionPort(
+            () =>
+            {
+                playing.Advance();
+                return true;
+            },
+            static (_, _, _) => 0,
+            () => playing.Tick,
+            playing.StateHashNow);
+    }
+
+    // A monotonic count of milliseconds for the screen's own hovers and double clicks. The run's clock, so
+    // no world's time reaches a screen.
+    private long Milliseconds() => _since.ElapsedMilliseconds;
+
+    private void DrawUntilTheWholeScreenIsOnIt(long ticks)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!this.HasDrawnTheWholeScreen(ticks))
+        {
+            if (_loading.Failure is { } failed)
+            {
+                throw new InvalidOperationException("The screen's glyphs never reached the GPU.", failed);
+            }
+
+            if (waited.Elapsed >= LongestWait)
+            {
+                throw new InvalidOperationException(
+                    $"The screen was not whole within {LongestWait}: tick {_host.Tick}, {this.Frames} frames "
+                    + $"drawn, {_screen.GlyphsPending} glyphs still wanted.");
+            }
+
+            this.Frame();
+        }
+    }
+
+    // Whether a frame has drawn the whole screen: the world has published at least the ticks asked for, the
+    // look is on the screen and every glyph its words asked for has been drawn. Costs nothing and waits for
+    // nothing.
+    private bool HasDrawnTheWholeScreen(long ticks) =>
+        _host.Tick >= ticks
+        && _readings.ShownTick >= FirstPublishedTick
+        && _screen.LookInUse is not null
+        && _screen.GlyphsPending == 0
+        && _screen.GlyphsDrawn > 0;
+
+    // An atlas page the GPU may still be reading refuses to be given up, so the frames go on until none is
+    // in flight. Nothing is drawn where no frame ever was.
+    private void DrawUntilTheAtlasPagesHaveLanded()
+    {
+        var waited = Stopwatch.StartNew();
+        while (_screen.PagesWaitingForTheGpu > 0 && waited.Elapsed < LongestWait)
+        {
+            _ = _host.NextFrame(Background);
+        }
+    }
+}

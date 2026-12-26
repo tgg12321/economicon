@@ -1,0 +1,31 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+BenchmarkDotNet.Artifacts/
+
+# What a run leaves behind
+runs/
+tmp/
+*.trx
+*.coverage
+/screen.png
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Local settings, which can switch the hooks or the build off unseen
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
+.autopilot/
+
+# OS
+Thumbs.db
+.DS_Store

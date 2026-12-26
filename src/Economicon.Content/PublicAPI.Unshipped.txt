@@ -95,26 +95,28 @@ Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.AssemblyDeclaresNoModule = 63 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.AssemblyDeclaresNoScreens = 87 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.AssemblyNamedWithoutCode = 66 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.DuplicateModuleId = 67 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.CodeFromAnUndeclaredPack = 68 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ModuleIdOutsideItsPack = 69 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.FileIsNotAnAssembly = 70 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.CodeNeedsAMissingMember = 71 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ModuleThrewWhenMade = 72 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.AssemblyNotStampedWithTier = 62 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.BindingOfAnotherKind = 83 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeFromAnUndeclaredPack = 68 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CodeNeedsAMissingMember = 71 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CodeWithNoAssemblyNamed = 65 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.CompressesTooWell = 37 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DeclaredModuleUnusable = 64 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DeclaredScreensUnusable = 88 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DependencyCycle = 40 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DependencyVersionMismatch = 51 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.DuplicateModuleId = 67 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.DuplicatePackId = 33 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.EmptyDocument = 1 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FieldOutOfRange = 59 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FieldTheWidgetKindHasNot = 84 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FileIsNotAnAssembly = 70 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileTooLarge = 24 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileUnreadable = 60 -> Economicon.Content.ContentErrorKind
@@ -127,6 +129,7 @@ Economicon.Content.ContentErrorKind.MalformedDependencyVersions = 50 -> Economic
 Economicon.Content.ContentErrorKind.MalformedGameVersions = 31 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedNumber = 15 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedPackId = 29 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MalformedPlaceholder = 74 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedVersion = 30 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ManifestMissing = 25 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingColon = 5 -> Economicon.Content.ContentErrorKind
@@ -136,6 +139,8 @@ Economicon.Content.ContentErrorKind.MissingField = 28 -> Economicon.Content.Cont
 Economicon.Content.ContentErrorKind.MissingParent = 53 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingReference = 52 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ModuleIdOutsideItsPack = 69 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ModuleThrewWhenMade = 72 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.OperationOnMissingDef = 56 -> Economicon.Content.ContentErrorKind
@@ -147,23 +152,36 @@ Economicon.Content.ContentErrorKind.PathNotInsidePack = 21 -> Economicon.Content
 Economicon.Content.ContentErrorKind.PathTwiceInPack = 38 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PathsDifferOnlyInCase = 23 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PictureUnreadable = 58 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PlaceholderTheFallbackLacks = 75 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PlayerOrderBreaksDependency = 42 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RepeatedKey = 18 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ReservedFieldName = 45 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ReservedPackId = 32 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RuleSyntax = 48 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RuleType = 49 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ScreenNotDeclared = 78 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ScreensIdOutsideItsPack = 90 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ScreensThrewWhenMade = 89 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.StrayCharacter = 3 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.StyleClassNothingStyles = 85 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.TextNothingWords = 86 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.TextTooLong = 47 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.TextWordedTwiceInOneLanguage = 73 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.TooManyEntries = 36 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.TwoTopLevelValues = 2 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnclosedArray = 9 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnclosedComment = 11 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnclosedObject = 8 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnclosedString = 10 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnknownBinding = 82 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnknownDefType = 43 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnknownField = 26 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnknownViewModel = 77 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnknownWidgetKind = 76 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.UnpairedSurrogate = 13 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetNestedTooDeep = 81 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetNotOnTheScreen = 79 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetsHoldEachOther = 80 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.WrongFieldType = 27 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentException
 Economicon.Content.ContentException.ContentException(Economicon.Content.ContentError! error) -> void
@@ -265,6 +283,7 @@ Economicon.Content.ContentValueKind.Record = 1 -> Economicon.Content.ContentValu
 Economicon.Content.ContentValueKind.Text = 4 -> Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.True = 6 -> Economicon.Content.ContentValueKind
 Economicon.Content.DefDatabase
+Economicon.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Economicon.Core.NamespacedId Id, TDef! Def)>
 Economicon.Content.DefDatabase.Count.get -> int
 Economicon.Content.DefDatabase.FillContentSection(Economicon.Content.IdTableBuilder! ids) -> void
 Economicon.Content.DefDatabase.Get<TDef>(Economicon.Content.ContentRef reference) -> TDef!
@@ -352,6 +371,18 @@ Economicon.Content.IdTableSection.Id.get -> Economicon.Core.NamespacedId
 Economicon.Content.IdTableSection.NameAt(int entry) -> Economicon.Core.NamespacedId
 Economicon.Content.IdTableSection.TryGetDenseId(Economicon.Core.NamespacedId name, out int denseId) -> bool
 Economicon.Content.IdTableSection.TryGetName(int denseId, out Economicon.Core.NamespacedId name) -> bool
+Economicon.Content.InstalledMods
+Economicon.Content.InstalledMods.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.InstalledPack>
+Economicon.Content.InstalledMods.Refused.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.InstalledPack
+Economicon.Content.InstalledPack.Deconstruct(out string! Folder, out string! Id) -> void
+Economicon.Content.InstalledPack.Equals(Economicon.Content.InstalledPack other) -> bool
+Economicon.Content.InstalledPack.Folder.get -> string!
+Economicon.Content.InstalledPack.Folder.init -> void
+Economicon.Content.InstalledPack.Id.get -> string!
+Economicon.Content.InstalledPack.Id.init -> void
+Economicon.Content.InstalledPack.InstalledPack() -> void
+Economicon.Content.InstalledPack.InstalledPack(string! Folder, string! Id) -> void
 Economicon.Content.LayeredFileResult
 Economicon.Content.LayeredFileResult.Deconstruct(out Economicon.Content.PackFile? File, out System.Collections.Immutable.ImmutableArray<string!> Overrides, out Economicon.Content.ContentError? Error) -> void
 Economicon.Content.LayeredFileResult.Equals(Economicon.Content.LayeredFileResult other) -> bool
@@ -416,13 +447,13 @@ Economicon.Content.PackDependency.Where.init -> void
 Economicon.Content.PackFile
 Economicon.Content.PackFile.Deconstruct(out Economicon.Content.ContentPack! Pack, out string! Path) -> void
 Economicon.Content.PackFile.Equals(Economicon.Content.PackFile other) -> bool
+Economicon.Content.PackFile.OpenRead() -> Economicon.Content.PackFileOpen
 Economicon.Content.PackFile.Pack.get -> Economicon.Content.ContentPack!
 Economicon.Content.PackFile.Pack.init -> void
 Economicon.Content.PackFile.PackFile() -> void
 Economicon.Content.PackFile.PackFile(Economicon.Content.ContentPack! Pack, string! Path) -> void
 Economicon.Content.PackFile.Path.get -> string!
 Economicon.Content.PackFile.Path.init -> void
-Economicon.Content.PackFile.OpenRead() -> Economicon.Content.PackFileOpen
 Economicon.Content.PackFile.Read() -> Economicon.Content.PackFileResult
 Economicon.Content.PackFileOpen
 Economicon.Content.PackFileOpen.Deconstruct(out System.IO.Stream? Stream, out Economicon.Content.ContentError? Error) -> void
@@ -743,6 +774,7 @@ const Economicon.Content.DefSchema.Draft = "http://json-schema.org/draft-07/sche
 const Economicon.Content.DefSet.Folder = "defs/" -> string!
 const Economicon.Content.DefSet.MaxListLength = 4096 -> int
 const Economicon.Content.DefSet.MaxTextBytes = 8192 -> int
+const Economicon.Content.InstalledMods.FolderName = "mods" -> string!
 const Economicon.Content.PackManifest.FileName = "pack.json" -> string!
 const Economicon.Content.PackManifest.ReservedId = "engine" -> string!
 const Economicon.Content.PackVersion.MaxPart = 999999999 -> int
@@ -775,6 +807,7 @@ override Economicon.Content.DefRule.Equals(object? obj) -> bool
 override Economicon.Content.DefRule.GetHashCode() -> int
 override Economicon.Content.DefRule.ToString() -> string!
 override Economicon.Content.EffectFailure.GetHashCode() -> int
+override Economicon.Content.InstalledPack.GetHashCode() -> int
 override Economicon.Content.LayeredFileResult.GetHashCode() -> int
 override Economicon.Content.ModifierFailure.GetHashCode() -> int
 override Economicon.Content.OrderedPack.GetHashCode() -> int
@@ -856,6 +889,9 @@ static Economicon.Content.FolderPack.Open(string! pack, string! root, Economicon
 static Economicon.Content.IdTable.ContentSection.get -> Economicon.Core.NamespacedId
 static Economicon.Content.IdTable.Read(ref Economicon.Core.ByteReader reader, int maxSections, int maxEntriesPerSection) -> Economicon.Content.IdTable!
 static Economicon.Content.IdTable.StoreSection.get -> Economicon.Core.NamespacedId
+static Economicon.Content.InstalledMods.Beside(string! programFolder) -> Economicon.Content.InstalledMods!
+static Economicon.Content.InstalledPack.operator !=(Economicon.Content.InstalledPack left, Economicon.Content.InstalledPack right) -> bool
+static Economicon.Content.InstalledPack.operator ==(Economicon.Content.InstalledPack left, Economicon.Content.InstalledPack right) -> bool
 static Economicon.Content.LayeredFileResult.operator !=(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
 static Economicon.Content.LayeredFileResult.operator ==(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
 static Economicon.Content.ModifierFailure.operator !=(Economicon.Content.ModifierFailure left, Economicon.Content.ModifierFailure right) -> bool
@@ -933,6 +969,8 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.ContentValue.Equals(object obj) -> bool
 ~override Economicon.Content.EffectFailure.Equals(object obj) -> bool
 ~override Economicon.Content.EffectFailure.ToString() -> string
+~override Economicon.Content.InstalledPack.Equals(object obj) -> bool
+~override Economicon.Content.InstalledPack.ToString() -> string
 ~override Economicon.Content.LayeredFileResult.Equals(object obj) -> bool
 ~override Economicon.Content.LayeredFileResult.ToString() -> string
 ~override Economicon.Content.ModifierFailure.Equals(object obj) -> bool
@@ -961,22 +999,3 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.RuleFailure.ToString() -> string
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
-Economicon.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Economicon.Core.NamespacedId Id, TDef! Def)>
-Economicon.Content.ContentErrorKind.UnknownWidgetKind = 76 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.UnknownViewModel = 77 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ScreenNotDeclared = 78 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.WidgetNotOnTheScreen = 79 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.WidgetsHoldEachOther = 80 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.WidgetNestedTooDeep = 81 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.UnknownBinding = 82 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.BindingOfAnotherKind = 83 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.FieldTheWidgetKindHasNot = 84 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.StyleClassNothingStyles = 85 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.TextNothingWords = 86 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.AssemblyDeclaresNoScreens = 87 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.DeclaredScreensUnusable = 88 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ScreensThrewWhenMade = 89 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.ScreensIdOutsideItsPack = 90 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.TextWordedTwiceInOneLanguage = 73 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.MalformedPlaceholder = 74 -> Economicon.Content.ContentErrorKind
-Economicon.Content.ContentErrorKind.PlaceholderTheFallbackLacks = 75 -> Economicon.Content.ContentErrorKind

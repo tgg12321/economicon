@@ -15,9 +15,16 @@ internal static class LinkedFolder
     /// Makes a link beside <paramref name="folder"/> that leads to it, and answers the link's path. Delete it
     /// with <see cref="Delete"/>: deleting the folder leaves the link behind.
     /// </summary>
-    public static async Task<string> ToAsync(string folder)
+    public static Task<string> ToAsync(string folder) => AtAsync(folder + "-through-a-link", folder);
+
+    /// <summary>
+    /// Makes the link at <paramref name="link"/> instead of beside the folder, for a test that needs it under
+    /// a name of its own: a game created by <c>econ new-game</c> finds the engine by walking up for a folder
+    /// named <c>economicon</c>, so only a link of that name puts a copy of the engine where the game looks
+    /// (<see cref="NewGameBuildsTests"/>).
+    /// </summary>
+    public static async Task<string> AtAsync(string link, string folder)
     {
-        var link = folder + "-through-a-link";
         if (!OperatingSystem.IsWindows())
         {
             Directory.CreateSymbolicLink(link, folder);
@@ -28,7 +35,7 @@ internal static class LinkedFolder
         // none; both are reparse points and a path through either resolves the same way. .NET has no junction
         // API, so this is mklink's one job.
         var made = await Command.RunAsync(
-            Path.GetDirectoryName(folder)!, LinkTimeout, "cmd", "/c", "mklink", "/J", link, folder);
+            Path.GetDirectoryName(link)!, LinkTimeout, "cmd", "/c", "mklink", "/J", link, folder);
         return made.ExitCode == 0 && Directory.Exists(link)
             ? link
             : throw new InvalidOperationException($"No junction at '{link}' leading to '{folder}': {made.Output}");

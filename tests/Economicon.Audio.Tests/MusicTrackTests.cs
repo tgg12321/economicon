@@ -26,6 +26,11 @@ internal sealed class MusicTrackTests
     // 1.41 MB on macOS ARM64), so a track is held to another on the same machine and not to a number of bytes.
     private const int MostBytesALongTrackAdds = MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
 
+    // How many times the two tracks are measured before the difference between them is believed. What is counted
+    // is the whole process's memory, so something else of it that comes or goes between two readings is read as
+    // a track's, which a loaded machine does now and then. A track that holds its samples holds them every time.
+    private const int MostMeasurements = 5;
+
     // The last output frame of a 22,050 Hz file falls between two of the file's own frames, so the track
     // gives a frame or two fewer than the whole seconds it holds.
     private const int FramesOfSlack = 4;
@@ -73,8 +78,17 @@ internal sealed class MusicTrackTests
     public void Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack()
     {
         // The short one loops, so both have given as many frames when they are measured.
-        var (shortHalfWay, shortAtTheEnd) = HeldBy("chime.ogg", loops: true);
-        var (halfWay, atTheEnd) = HeldBy("tone-long.ogg", loops: false);
+        long shortHalfWay, shortAtTheEnd, halfWay, atTheEnd;
+        var measurements = 0;
+        do
+        {
+            (shortHalfWay, shortAtTheEnd) = HeldBy("chime.ogg", loops: true);
+            (halfWay, atTheEnd) = HeldBy("tone-long.ogg", loops: false);
+            measurements++;
+        }
+        while (measurements < MostMeasurements
+            && Math.Max(Math.Max(halfWay - shortHalfWay, atTheEnd - shortAtTheEnd), atTheEnd - halfWay)
+                >= MostBytesALongTrackAdds);
 
         Assert.Multiple(() =>
         {

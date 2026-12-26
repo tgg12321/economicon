@@ -113,8 +113,19 @@ to one run:
 IdleGame.Run --mod samples/IdleGameMod/pack --mod samples/IdleGameMod/screens --screen idle.screens:market
 ```
 
-The packs load after the game's own, in the order the line names them, and the run reports the screen it drew
-as a widget tree, so what the restyle and the wording did can be read without a window.
+The packs load after the game's own, because that is what this one says it needs, and the run reports the
+screen it drew as a widget tree, so what the restyle and the wording did can be read without a window.
+
+## Install it the way a player would
+
+A player never types an option. The mod goes in a `mods` folder beside the game's program, one folder per mod,
+and the game finds it the next time it starts: a folder named for the mod, holding this mod's two pack folders
+side by side under the names they are committed as.
+
+Both shapes work: a mod folder of several packs, as this one is, or a mod folder holding a `pack.json` of its
+own when the mod is one pack. A mod the game cannot load leaves a message naming it and the game plays on
+without it; a build with no `mods` folder plays exactly as it did before. The release build's own format note
+has the whole convention.
 
 ## Make it your own
 

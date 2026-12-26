@@ -1,0 +1,291 @@
+using System.Numerics;
+using System.Text;
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.Render;
+using Economicon.UI;
+
+namespace Game.Run;
+
+/// <summary>
+/// The game's one screen as a window shows it: the widget tree the pack's layout was built into, the look
+/// and wording a theme and a language gave it, and the frame that draws it. Nothing of the screen is built
+/// here - every widget, binding, colour and line of text comes out of the pack
+/// (<c>src/Game/pack/defs</c>) - and this opens it by ID and draws it.
+/// </summary>
+/// <remarks>
+/// Every widget carries the ID its layout entry was written under, so <see cref="Click"/> and
+/// <see cref="TreeAsJson"/> name the same widgets a modder patches by.
+/// </remarks>
+public sealed class GameScreen : IDisposable
+{
+    /// <summary>The screen the pack declares, which is the one this game opens.</summary>
+    public static readonly NamespacedId Screen = new("game:screen");
+
+    /// <summary>The ID the game registers its view model under, which the layout names as its view.</summary>
+    public static readonly NamespacedId View = new("game:screen-view");
+
+    /// <summary>The host's view the screen is drawn in.</summary>
+    public static readonly NamespacedId Drawn = new("game:drawn");
+
+    /// <summary>
+    /// The most sprites one frame of the screen puts before the renderer: every quad it fills and every
+    /// glyph it draws reaches the GPU as a sprite, so a host sizes its renderer with room for them.
+    /// </summary>
+    public const int MostSprites = MostQuads + MostGlyphs;
+
+    // How much one frame of interface may draw. The screen is a panel of a few widgets; these leave room for
+    // a reader to add many more before they have to be raised.
+    private const int MostQuads = 256;
+    private const int MostGlyphRuns = 128;
+    private const int MostGlyphs = 2_048;
+    private const int MostLines = 8;
+    private const int MostLinePoints = 1_024;
+
+    /// <summary>The widget whose wording counts the first thing, which the game fills with that number.</summary>
+    private const string TheLineThatCounts = "game:held";
+
+    private readonly GameLook _look;
+    private readonly GameReadings _readings;
+    private readonly ViewModelType _view = ViewModelType.Of<GameReadings>(View);
+    private readonly WidgetTree _tree = new();
+
+    private readonly UiDrawList _list = new(
+        new DrawQuad[MostQuads],
+        new DrawGlyphRun[MostGlyphRuns],
+        new LaidOutGlyph[MostGlyphs],
+        new DrawPolyline[MostLines],
+        new Vector2[MostLinePoints]);
+
+    // The engine's own connection from a window's input to the tree above, or null until a run gives the
+    // screen the window's input.
+    private ScreenInput? _input;
+
+    private BoundValues<GameReadings>? _bound;
+    private TextDrawer? _text;
+    private UiDrawer? _drawer;
+    private PresentationSet? _drawnWith;
+    private int _font = PackFontResult.NoFont;
+    private bool _laidOut;
+
+    /// <summary>
+    /// Shows the readings of <paramref name="readings"/> out of <paramref name="look"/>. Nothing is on screen
+    /// until <see cref="Show"/> is called.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    public GameScreen(GameLook look, GameReadings readings)
+    {
+        ArgumentNullException.ThrowIfNull(look);
+        ArgumentNullException.ThrowIfNull(readings);
+        _look = look;
+        _readings = readings;
+    }
+
+    /// <summary>How many widgets the screen holds, the root among them.</summary>
+    public int Widgets => _tree.Count;
+
+    /// <summary>
+    /// The ID of the widget the keyboard belongs to, or null when none does. Read every frame, so an agent
+    /// playing by the keyboard alone sees where the focus is without a window.
+    /// </summary>
+    public string? Focused => _tree.Focused == WidgetTree.NoWidget ? null : _tree.IdOf(_tree.Focused);
+
+    /// <summary>The theme the screen is drawn in, or null before a switch put one on it.</summary>
+    public NamespacedId? LookInUse => _drawnWith?.Theme.Theme;
+
+    /// <summary>How many glyphs of the screen the last frame drew.</summary>
+    public int GlyphsDrawn => _text?.Report.GlyphsDrawn ?? 0;
+
+    /// <summary>How many glyphs the last frame wanted and the atlas did not hold yet.</summary>
+    public int GlyphsPending => _text?.Report.GlyphsPending ?? 0;
+
+    /// <summary>
+    /// How many atlas pages are still carrying rows to the GPU. A page in flight refuses to be given up,
+    /// because a frame the GPU has not finished may be reading those pixels, so whoever owns the frames draws
+    /// until this is zero before disposing the screen.
+    /// </summary>
+    public int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
+
+    /// <summary>
+    /// Builds the screen out of the pack's layout and puts it on view. Heavy one-off work that reads the
+    /// loaded defs, so it runs before the frame that shows the screen and never on the thread that draws.
+    /// </summary>
+    /// <exception cref="ArgumentException">No load published a screen of that ID.</exception>
+    public void Show()
+    {
+        var bound = new BoundValues<GameReadings>(_readings);
+        _look.Screens.Open(
+            _tree,
+            Screen,
+            _look.Face,
+            GameLook.PixelSize,
+            ScreenBindings.Of(
+                _view,
+                bound,
+                rows: _readings.Rows,
+                whole: _readings.Whole,
+                texts: _look.Texts));
+
+        // Which reading fills the {Held} of the line that counts. A layout names the text a widget says and
+        // this file's wording words it, but nothing in the pack says what fills a placeholder, so the game
+        // says it here.
+        if (_tree.WidgetOf(TheLineThatCounts) is var widget && widget != WidgetTree.NoWidget)
+        {
+            bound.Fills(_tree.StateOf<TextWidget>(widget), nameof(GameReadings.Held), _readings.Whole);
+        }
+
+        _bound = bound;
+
+        // The widgets are new, so no look has reached them and none of them has a place yet: the next frame
+        // styles, words and lays out the whole screen.
+        _drawnWith = null;
+        _laidOut = false;
+    }
+
+    /// <summary>
+    /// Opens the screen's own view of <paramref name="host"/>, which draws whatever <see cref="Show"/> put on
+    /// view. It is opened after the view that reads the game's publication, so a frame draws the numbers that
+    /// publication has just handed over.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="host"/> is null.</exception>
+    public void Open(GameHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        host.OpenView(Drawn, this.Draw);
+    }
+
+    /// <summary>
+    /// Gives the screen the host's own input: the pointer, the keyboard through the player's bindings and the
+    /// characters the system made of the keys all reach it over the engine's one connection, and a press or a
+    /// key the screen used never also reaches the game behind it. A host with no window takes injected input
+    /// through the same step, so an agent drives what a player would.
+    /// </summary>
+    /// <param name="host">The host whose window the input comes from and whose bindings name the keys.</param>
+    /// <param name="clipboard">Where the screen's copying, cutting and pasting go.</param>
+    /// <param name="milliseconds">
+    /// A monotonic count of milliseconds, which is what a hover and a double click are measured against. The
+    /// caller's own clock, so no world's time reaches a screen.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public void TakeTheHostsInput(GameHost host, Clipboard clipboard, Func<long> milliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _input = new ScreenInput(_tree, host.Bindings, clipboard, milliseconds);
+        host.InputStep = this.WhatTheScreenTookOfTheWindowsInput;
+    }
+
+    /// <summary>
+    /// Clicks the widget <paramref name="id"/> names, as a player's pointer would: the press and the release
+    /// both land on it. This is how an agent drives the screen with no window (the visibility rule).
+    /// </summary>
+    /// <param name="id">The ID the layout gave the widget.</param>
+    /// <param name="atMilliseconds">When the click happened, on the clock the screen is driven by.</param>
+    /// <returns>Why the screen refused it, or <see cref="InputRefusal.None"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    public InputRefusal Click(string id, long atMilliseconds) => _tree.Click(id, atMilliseconds);
+
+    /// <summary>
+    /// The screen as one JSON object in the engine's own shape: every widget with its ID, its kind, what it
+    /// says, where it was laid out and the rows it carries, so an agent reads the whole tree without a window
+    /// (the visibility rule). Null until a frame has laid the screen out, because a widget has no place
+    /// before then. Called between frames.
+    /// </summary>
+    /// <param name="frame">The frame the copy is of, which the copy carries.</param>
+    public string? TreeAsJson(long frame)
+    {
+        if (!_laidOut)
+        {
+            return null;
+        }
+
+        var copy = new ScreenCopy();
+        copy.Take(_tree, frame);
+        using var bytes = new MemoryStream();
+        ScreenCopyJson.Write(copy, bytes);
+        return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
+    }
+
+    /// <summary>
+    /// Rasterizes the glyphs the frames asked for and carries them to the GPU, answering how many it
+    /// rasterized. Heavy one-off work, so it runs on <see cref="ScreenLoading"/>'s thread and never on the
+    /// one that draws: a frame that finds a glyph missing draws without it rather than waiting.
+    /// </summary>
+    public int SendGlyphsToTheGpu() => _text?.SendGlyphsToTheGpu() ?? 0;
+
+    /// <summary>
+    /// Drops the atlas pages the screen's text was drawn from. They are textures of the host's own renderer,
+    /// so this goes before the host is disposed, and after frames have been drawn until
+    /// <see cref="PagesWaitingForTheGpu"/> is zero.
+    /// </summary>
+    public void Dispose() => _text?.Dispose();
+
+    // One frame of the window's input on the screen, which is the host's interface step. Allocates nothing.
+    private TakenInput WhatTheScreenTookOfTheWindowsInput(InputState input)
+    {
+        // A screen built afresh has no widget's place until a frame has laid it out, and the pointer is
+        // reported against the boxes a layout gave: until then the screen is not yet in front of the player.
+        _input!.Showing = _laidOut;
+        return _input.WhatTheScreenTook(input);
+    }
+
+    // One frame of the screen: take whatever look the switch has put in use, refresh the bound values from
+    // the publication the readings took, lay the screen out for this frame's pixels at the player's own
+    // interface scale, write its draw list and draw it. Allocates nothing.
+    private void Draw(ViewFrame frame)
+    {
+        var (width, height) = frame.SizeInPixels;
+        _text ??= new TextDrawer(frame.Renderer, _look.Glyphs);
+        _drawer ??= new UiDrawer(frame.Renderer, _text);
+
+        // Laid out from the frame it is handed, never from the host's own size, so the same screen draws a
+        // window's frame and an offscreen picture of whatever size was asked for.
+        frame.Renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));
+        _text.StartFrame();
+        var changed = this.TookANewLook();
+        if (_bound is { } bound && _readings.ShownTick > GameReadings.NothingPublished)
+        {
+            changed += bound.Refresh(_readings.ShownTick);
+        }
+
+        // The player's own scale multiplies the display's. The draw list is written in logical units and the
+        // drawer turns them into pixels, so the layout and the draw are given the same scale.
+        var scale = UiScale.Of(frame.DisplayScale, frame.InterfaceScalePercent);
+        _tree.LayOut(scale.LogicalAt(width), scale.LogicalAt(height), scale);
+        _laidOut = true;
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list);
+        if (_font != PackFontResult.NoFont)
+        {
+            _drawer.Draw(_list, scale, _font);
+        }
+
+        // Last, which is where this frame's own glyphs have already been asked for: the switch warms the
+        // glyphs of the look it is bringing without refilling the atlas under the frame.
+        _look.Switching.Advance();
+        frame.ReportBinding(changed, rowsCompared: 0, rowsRebuilt: 0);
+    }
+
+    // What a game writes to put a new look and wording on screen: one comparison a frame, and when the switch
+    // has published a set the screen is not drawn in, every widget's style is resolved again and every text it
+    // says is filled again, both before this frame draws anything.
+    private int TookANewLook()
+    {
+        if (_look.Switching.InUse is not { } set || ReferenceEquals(set, _drawnWith))
+        {
+            return 0;
+        }
+
+        _drawnWith = set;
+        _tree.Restyle(set.Theme);
+        var reworded = _bound?.Reword() ?? 0;
+
+        // One font for the whole screen: a draw list is drawn from one font's pages, and every style of the
+        // theme names the same font. It is read from the style of the panel, which is the one widget the
+        // layout puts under the root.
+        _font = _tree.ChildCountOf(WidgetTree.Root) > 0
+            ? set.Art.FontOf(_tree.StyleNumberOf(_tree.ChildOf(WidgetTree.Root, 0)))
+            : PackFontResult.NoFont;
+        return reworded;
+    }
+}

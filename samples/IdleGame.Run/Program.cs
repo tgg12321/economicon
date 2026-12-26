@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Content;
 using Economicon.Platform;
 using IdleGame.Presentation;
 
@@ -75,10 +76,19 @@ internal static class Program
 
     // The report, written where it was asked for as well as to the program's own output, and the code the
     // run exits with. A run that drew no frame or ticked no world exits nonzero, so a game that never
-    // started cannot be read as one that happened to do nothing.
-    private static int Written(
+    // started cannot be read as one that happened to do nothing. Internal, not private, because what a
+    // player is told about a mod the game left out is tested here without a GPU device
+    // (work/m7-release-build/progress.md, T13).
+    internal static int Written(
         IdleGameReport report, IdleGameArguments arguments, TextWriter output, TextWriter error)
     {
+        // Before the report, so a player watching a console sees what the game would not load before the
+        // wall of JSON: a mod left out is never passed over in silence (.claude/rules/moddability.md).
+        foreach (var refused in report.RefusedMods)
+        {
+            error.WriteLine($"This mod in the {InstalledMods.FolderName} folder was not loaded: {refused}");
+        }
+
         output.WriteLine(report.ToJson());
         if (arguments.Report is { } file)
         {

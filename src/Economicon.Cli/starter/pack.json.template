@@ -1,0 +1,14 @@
+{
+  // This game's own content pack. The base game is a pack like any other, so everything below is something a
+  // mod may add to, patch or replace.
+  "id": "game",
+  "version": "1.0.0",
+  // The versions of this game the pack works with. "(,)" is every version, which is what a game's own pack
+  // says: it ships with the game.
+  "gameVersions": "(,)",
+  // The pack carries the game's own simulation assembly, which is what declares the def types its files are
+  // read against. A tool handed this pack can load the code, make the module and check every def in it -
+  // which is how `econ content validate` and `econ content def` read a game's content without the game.
+  "carriesCode": true,
+  "assemblies": [{ "path": "code/game.dll", "runs": "simulation" }]
+}

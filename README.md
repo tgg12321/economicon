@@ -6,6 +6,10 @@ and built to be driven, tested and debugged entirely from the command line. For 
 
 Early development. Design: [`docs/design/2026-12-04-engine-design.md`](docs/design/2026-12-04-engine-design.md).
 
+Starting a game on it: [the guide](docs/guide/1-your-first-game.md), from an empty folder to a game
+with a screen of its own, and [the map of the engine](docs/guide/parts-of-the-engine.md), which says
+what each part of it is for.
+
 ```
 dotnet test Economicon.slnx
 dotnet run --project src/Economicon.Cli -c Release -- info

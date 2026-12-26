@@ -1,0 +1,7 @@
+namespace Game.Run;
+
+/// <summary>How many of one thing the world holds.</summary>
+/// <param name="Id">The thing's content ID, which means the same in every run, save and tool.</param>
+/// <param name="Label">What the thing's def calls it.</param>
+/// <param name="Count">How many of it the world holds.</param>
+public sealed record ThingHeld(string Id, string Label, long Count);

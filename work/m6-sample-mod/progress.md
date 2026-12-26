@@ -1022,3 +1022,6 @@ covers Windows and Linux, a nightly covers the Mac.
 **Still on disk for the owner:** round 1's scratch folder `C:\Users\Trenton\AppData\Local\Temp\econ-adv`
 (about 288 MB, a feed-built copy of the mod and its captures). No session may write outside the repository, so
 neither review round could remove it. The round 2 worktree removed itself.
+
+## 2026-12-26 - Orchestrator: combined with goal/m7-new-game-guide
+- Both goals taught `econ content` to read a pack against the modules its own code declares. This goal's shape stands (the host hands in modules, not def types); from the guide it takes that the printed fingerprint counts the packs' modules, and that the assemblies are loaded once for the whole verb.

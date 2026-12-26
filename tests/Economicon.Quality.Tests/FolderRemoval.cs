@@ -22,6 +22,14 @@ internal static class FolderRemoval
             return;
         }
 
+        // A read-only file is no transient hold: git writes the objects of a checkout read-only, and Windows
+        // will not delete one however long it is waited on. The attribute is cleared only once the waiting is
+        // over, so a folder that was free on the first try is never walked.
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
         // The window is over, so nothing was swallowed: this attempt is the one whose exception the caller
         // sees, and a folder held for good still fails.
         Directory.Delete(folder, recursive: true);

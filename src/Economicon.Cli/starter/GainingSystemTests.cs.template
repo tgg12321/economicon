@@ -1,0 +1,61 @@
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Game.Tests;
+
+/// <summary>
+/// What this game's one system does: every tick, the world gains what each thing's def says. The numbers
+/// come from the pack, so this test would fail if the system stopped reading them or stopped running.
+/// </summary>
+public class GainingSystemTests
+{
+    /// <summary>The thing the game's own pack declares.</summary>
+    private static readonly NamespacedId FirstThing = new("game:first-thing");
+
+    [Test]
+    public void AWorldThatHasNotTicked_HoldsNothing()
+    {
+        using var game = GameUnderTest.Create();
+
+        Assert.That(game.Held(FirstThing), Is.Zero);
+    }
+
+    [TestCase(1)]
+    [TestCase(7)]
+    public void EveryTick_GainsWhatTheThingsDefSays(int ticks)
+    {
+        using var game = GameUnderTest.Create();
+
+        game.Advance(ticks);
+
+        Assert.That(game.Held(FirstThing), Is.EqualTo(game.GainedPerTick(FirstThing) * ticks));
+    }
+
+    // A system runs every tick for as long as the game does, so it must allocate nothing: a collection is a
+    // hitch a player sees. Every per-tick path of your game gets a test like this one.
+    [Test]
+    public void AdvancingTheWorld_OnceItHasWarmedUp_AllocatesNothing()
+    {
+        using var game = GameUnderTest.Create();
+        game.Advance(ticks: 50);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        game.Advance(ticks: 100);
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    // Two runs of the same seed over the same content are the same run: this is the property every
+    // simulation assembly of this game has to keep, and the one a change to a system is most likely to break.
+    [Test]
+    public void TwoRunsOfTheSameSeed_EndOnTheSameStateHash()
+    {
+        using var once = GameUnderTest.Create();
+        using var again = GameUnderTest.Create();
+
+        once.Advance(ticks: 20);
+        again.Advance(ticks: 20);
+
+        Assert.That(once.StateHash(), Is.EqualTo(again.StateHash()));
+    }
+}

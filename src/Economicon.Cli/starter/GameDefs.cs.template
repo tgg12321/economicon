@@ -1,0 +1,10 @@
+using System.Text.Json.Serialization;
+
+namespace Game;
+
+/// <summary>
+/// The def types this game brings, so the compiler writes their metadata and a def file is read without
+/// reflection - which is what lets the game run as the build it ships as. One line per def type.
+/// </summary>
+[JsonSerializable(typeof(ThingDef))]
+public sealed partial class GameDefs : JsonSerializerContext;

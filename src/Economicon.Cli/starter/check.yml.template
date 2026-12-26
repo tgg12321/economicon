@@ -1,0 +1,57 @@
+name: check
+
+# The game runs its own checks. A push or a pull request builds against the engine commit pinned in
+# engine-version.txt, so a change in the engine never turns the game red by surprise: moving to a newer
+# engine is a commit to that one file. The nightly run builds against the engine's newest main instead, so a
+# break that is coming shows up before the pin is moved.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      engine-ref:
+        description: Engine commit or branch to check against (empty means the pinned one)
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The game finds the engine by walking up for a folder named economicon, exactly as it does on a
+      # developer's machine, so both repositories are checked out side by side in the workspace.
+      - uses: actions/checkout@v4
+        with:
+          path: game
+      - name: Choose the engine commit
+        id: engine
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then ref=main
+          elif [ -n "${{ inputs.engine-ref }}" ]; then ref="${{ inputs.engine-ref }}"
+          else ref="$(tr -d '[:space:]' < game/engine-version.txt)"; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: tgg12321/economicon
+          ref: ${{ steps.engine.outputs.ref }}
+          path: economicon
+      - name: Name both commits
+        shell: bash
+        run: |
+          echo "game:   $(git -C game rev-parse HEAD)"
+          echo "engine: $(git -C economicon rev-parse HEAD) (asked for ${{ steps.engine.outputs.ref }})"
+      # The SDK the engine itself is built with, so the game and the engine are always compiled by one.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: economicon/global.json
+      - name: Full gate
+        working-directory: game
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check.ps1 -Full

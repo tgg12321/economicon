@@ -84,17 +84,17 @@ internal static partial class ContentCommand
         // The host's modules and the ones the packs' own code brings, which is where a pack that carries a
         // mod gets its def types from: a modder checking their own pack has the mod in no catalog, and a run
         // over the same packs reads them against exactly this list (NamedPacks).
-        var withTheirs = ModulesOf(hostModules, packs, asked.Verb);
-        var defTypes = ModuleDefTypes.Of([.. withTheirs]);
+        var with = ModulesOf(hostModules, modules, packs, asked.Verb);
+        var defTypes = ModuleDefTypes.Of([.. with.Modules]);
 
         // The values a rule may name come from the same modules the def types do.
-        var load = TheDefsOf(asked, packs, defTypes, ModuleRuleValues.Of([.. withTheirs]));
+        var load = TheDefsOf(asked, packs, defTypes, ModuleRuleValues.Of([.. with.Modules]));
 
-        var code = TheCodeOf(asked, packs, load);
+        var code = TheCodeOf(asked, packs, load, with.Loaded);
 
         return ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why
             ? AnEngineError(error, why)
-            : Reported(asked, Report(asked, packs, load, code, defTypes, wrote, modules), output, error);
+            : Reported(asked, Report(asked, packs, load, code, defTypes, wrote, with.Fingerprinted), output, error);
     }
 
     /// <summary>
@@ -139,12 +139,14 @@ internal static partial class ContentCommand
     /// and so only where one is taken: the number it prints has to be the number a run over these packs
     /// takes, and that covers the bytes every assembly was loaded from (progress.md, T6).
     /// </summary>
-    private static LoadedCode? TheCodeOf(ContentOptions asked, PackSet packs, ContentLoad? load) => asked.Verb switch
-    {
-        ContentVerb.Code when packs.Ok => LoadedCode.Of(packs),
-        ContentVerb.Validate when load is { Ok: true } => LoadedCode.Of(packs),
-        _ => null,
-    };
+    private static LoadedCode? TheCodeOf(
+        ContentOptions asked, PackSet packs, ContentLoad? load, LoadedCode? loaded) =>
+        asked.Verb switch
+        {
+            ContentVerb.Code when packs.Ok => loaded ?? LoadedCode.Of(packs),
+            ContentVerb.Validate when load is { Ok: true } => loaded ?? LoadedCode.Of(packs),
+            _ => null,
+        };
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
     private static int Reported(

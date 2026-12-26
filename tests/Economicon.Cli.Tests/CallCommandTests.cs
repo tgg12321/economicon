@@ -419,30 +419,30 @@ public class CallCommandTests
     // one. A method whose argument is not here fails the listing test rather than going untested.
     private static readonly Dictionary<string, string> AValueFor = new(StringComparer.Ordinal)
     {
-        [ServedMethods.TickToRunTo.Name] = "1",
-        [ServedMethods.StoreToDraw.Name] = FloorModule.Floor.ToString(),
-        [ServedMethods.ColumnToDraw.Name] = "0",
-        [ServedMethods.TunableToSet.Name] = "testmod:crates-a-tick",
-        [ServedMethods.ValueTypeToSet.Name] = "whole",
-        [ServedMethods.ValueToSet.Name] = "1",
-        [ServedMethods.CommandToSubmit.Name] = "testmod:dispatch",
-        [ServedMethods.PayloadToSubmit.Name] = "000000000100000000000000",
+        [ServedArguments.TickToRunTo.Name] = "1",
+        [ServedArguments.StoreToDraw.Name] = FloorModule.Floor.ToString(),
+        [ServedArguments.ColumnToDraw.Name] = "0",
+        [ServedArguments.TunableToSet.Name] = "testmod:crates-a-tick",
+        [ServedArguments.ValueTypeToSet.Name] = "whole",
+        [ServedArguments.ValueToSet.Name] = "1",
+        [ServedArguments.CommandToSubmit.Name] = "testmod:dispatch",
+        [ServedArguments.PayloadToSubmit.Name] = "000000000100000000000000",
 
         // The one value the desk's store holds, which is a query to read and a value to watch alike; the
         // watch and the read name their argument the same, so one value here answers for both.
-        [ServedMethods.StateToQuery.Name] = "testmod:desk/0/0",
-        [ServedMethods.RowToStartAt.Name] = "0",
-        [ServedMethods.RowsInThePage.Name] = "1",
+        [ServedArguments.StateToQuery.Name] = "testmod:desk/0/0",
+        [ServedArguments.RowToStartAt.Name] = "0",
+        [ServedArguments.RowsInThePage.Name] = "1",
 
         // A player setting of the engine's own that a run with no screen declares.
-        [ServedMethods.SettingToWorkOn.Name] = "economicon:interface-scale",
+        [ServedArguments.SettingToWorkOn.Name] = "economicon:interface-scale",
     };
 
     // Where two methods name an argument the same and no one value answers for both, the value for that one
     // method: a tunable of this world holds 0 to 3, and the interface scale holds 50 to 300.
     private static readonly Dictionary<string, string> AValueForTheArgumentOf = new(StringComparer.Ordinal)
     {
-        [$"{ServedMethods.SetSetting.Name} {ServedMethods.SettingValueToSet.Name}"] = "150",
+        [$"{ServedMethods.SetSetting.Name} {ServedArguments.SettingValueToSet.Name}"] = "150",
     };
 
     // What the answer to a method must hold for it to count as answered. Most answer where the world now is,
