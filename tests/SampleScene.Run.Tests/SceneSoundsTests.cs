@@ -118,7 +118,7 @@ internal sealed class SceneSoundsTests
     private static PackSounds SoundsOf(PackSet packs, Mixer mixer)
     {
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith(inModDevelopment: false);
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
         Assert.That(load.Ok, Is.True, Faults(load));
@@ -127,7 +127,7 @@ internal sealed class SceneSoundsTests
 
     private static ContentLoad Load(PackSet packs, SceneSounds sounds)
     {
-        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith(inModDevelopment: false);
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
         return ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
     }

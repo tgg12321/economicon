@@ -12,7 +12,7 @@ namespace Economicon.Reports.Tests;
 /// </summary>
 public class RunMarkerTests
 {
-    private static readonly CrashFacts WhatTheRunHadLoaded = new()
+    private static readonly RunFacts WhatTheRunHadLoaded = new()
     {
         Game = "1.4.0",
         Mods = [new VersionedId("till", "2.0.0")],
@@ -61,7 +61,7 @@ public class RunMarkerTests
     [Test]
     public void Parse_OfAMarkerOfARunThatHadLoadedNothing_ReadsItAllTheSame()
     {
-        var written = RunMarker.OfThisRun(new CrashedRun(new CrashFacts()), logFile: null);
+        var written = RunMarker.OfThisRun(new CrashedRun(new RunFacts()), logFile: null);
 
         var read = RunMarker.Parse(Rendered(written));
 

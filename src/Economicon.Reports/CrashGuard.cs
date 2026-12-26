@@ -37,7 +37,7 @@ public sealed class CrashGuard : IDisposable
     // Never set. A second failure waits on it while the first is being reported, because the process is
     // about to end and a thread that returns from the runtime's handler lets the runtime end it instead.
     private readonly ManualResetEventSlim _processEnding = new(initialState: false);
-    private CrashFacts _facts = new();
+    private RunFacts _facts = new();
     private ImmutableArray<ModInTheRun> _mods = [];
     private MachineFacts _machine = new();
     private string? _lastGoodSave;
@@ -59,7 +59,7 @@ public sealed class CrashGuard : IDisposable
     /// when its content is loaded, when a mod is added - and the guard holds it as text until a crash needs
     /// it, because a dying process cannot be asked. A run with nothing loaded leaves it as it is.
     /// </summary>
-    public CrashFacts Facts
+    public RunFacts Facts
     {
         // One reference, written and read: a crash on any thread sees whatever the run published last.
         get => Volatile.Read(ref _facts);

@@ -48,7 +48,7 @@ public class RecordedRunTests
 
         var written = new CrashReport(_reports, TimeProvider.System, () => Takings.Length - 1, recentLog: null, ReportTimeLimit.Default)
             .Write(
-                new CrashedRun(new CrashFacts()) { CommandLog = new CommandLogBeingWritten(recorded, flush) },
+                new CrashedRun(new RunFacts()) { CommandLog = new CommandLogBeingWritten(recorded, flush) },
                 "simulation",
                 crashed);
 

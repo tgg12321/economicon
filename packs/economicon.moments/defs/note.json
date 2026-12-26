@@ -1,0 +1,51 @@
+[
+  // What the note box reads, said in data so `econ content validate` checks every binding of the layout
+  // below without a game behind it. The running box registers the same view model in code and that
+  // registration is what its own load goes by; this says the same shape for whoever only reads the files.
+  { "type": "engine:view", "id": "economicon.moments:note-view",
+    "shows": [
+      { "name": "said", "holds": "text" }
+    ],
+    "gives": [ "submit", "cancel" ] },
+
+  // The box a moment's note is typed into, opened over whatever the game is drawing and closed again once
+  // the report has ended. One screen, so it opens and closes in one step, and every widget of it is a def
+  // here: a pack that patches these moves, renames or restyles the box without touching any code
+  // (goal.md, "Moddability").
+  { "type": "engine:screen", "id": "economicon.moments:note",
+    "view": "economicon.moments:note-view" },
+
+  // The panel itself, which the theme centres in the window. Wide enough for a sentence at the size the
+  // theme sets and tall enough for the line it says, the field and the two controls.
+  { "type": "engine:widget", "id": "economicon.moments:note-box",
+    "screen": "economicon.moments:note", "kind": "engine:column", "styleClass": "box",
+    "width": { "pixels": 520 }, "height": { "pixels": 160 } },
+
+  // What the box says: the line asking for the note while one is being typed, and where the report went or
+  // why there is none once it has ended. The box writes it; this only shows it.
+  { "type": "engine:widget", "id": "economicon.moments:note-said",
+    "screen": "economicon.moments:note", "kind": "engine:text",
+    "holder": "economicon.moments:note-box", "binding": "said",
+    "height": { "pixels": 72 } },
+
+  // The one line the note is typed on. It holds exactly as many characters as a report's note does, so
+  // nothing that can be typed here is cut when the report is written.
+  { "type": "engine:widget", "id": "economicon.moments:note-field",
+    "screen": "economicon.moments:note", "kind": "engine:text-field",
+    "holder": "economicon.moments:note-box",
+    "height": { "pixels": 26 } },
+
+  // The two controls, side by side under the field: one finishes the report with what was typed, the other
+  // gives the moment up and publishes nothing.
+  { "type": "engine:widget", "id": "economicon.moments:note-controls",
+    "screen": "economicon.moments:note", "kind": "engine:row",
+    "holder": "economicon.moments:note-box", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.moments:note-submit",
+    "screen": "economicon.moments:note", "kind": "engine:button",
+    "holder": "economicon.moments:note-controls", "text": "Submit", "command": "submit",
+    "width": { "pixels": 96 }, "height": { "pixels": 26 } },
+  { "type": "engine:widget", "id": "economicon.moments:note-cancel",
+    "screen": "economicon.moments:note", "kind": "engine:button",
+    "holder": "economicon.moments:note-controls", "text": "Cancel", "command": "cancel",
+    "width": { "pixels": 96 }, "height": { "pixels": 26 } }
+]

@@ -218,6 +218,34 @@ if [ "${OS:-}" = Windows_NT ]; then
 fi
 reset
 
+echo "== gate: the fast check covers what changed"
+green_tree="$(git rev-parse --git-path econ-green-tree)"; rm -f "$green_tree"
+sed -i 's/^namespace /\/\/ touched\nnamespace /' src/Economicon.DevTools/Inspector.cs
+gate GREEN "a change in one project" "Checking what changed since this branch left main" "[ok  ] build" "!Checking every project"
+gate GREEN "the same tree again: nothing to build or test" "since the last green check here: 0 of" "guard scan" "![ok  ] build"
+cat > tests/Economicon.DevTools.Tests/RedProbeTests.cs <<'EOF'
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.DevTools.Tests;
+
+public class RedProbeTests
+{
+    [Test]
+    public void Probe_ThatFails_TurnsTheCheckRed() => Assert.Fail("a red test");
+}
+EOF
+gate RED "a red test in a project that changed" "Probe_ThatFails_TurnsTheCheckRed: a red test"
+gate RED "a red check is not remembered as green" "Probe_ThatFails_TurnsTheCheckRed: a red test"
+rm tests/Economicon.DevTools.Tests/RedProbeTests.cs
+echo "a note" >> work/demo/progress.md
+gate GREEN "a goal's own notes" "since the last green check here: 1 of"
+rm -f work/demo/progress.md
+echo "" >> quality/Economicon.globalconfig
+gate GREEN "a build setting reaches every project" "Checking every project"
+reset; rm -f "$green_tree"
+
 echo "== gate: hard blocks"
 echo "# x" >> .claude/hooks/guard.py
 gate RED "a hook is never the goal's to change, whatever its goal.md says" ".claude/hooks/guard.py : owner-controlled"

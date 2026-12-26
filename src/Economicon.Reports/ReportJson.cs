@@ -40,7 +40,7 @@ internal static class ReportJson
     /// have put anything in them, so each goes through <paramref name="privateText"/> as the rest of a report
     /// does.
     /// </summary>
-    internal static void WriteFacts(Utf8JsonWriter json, CrashFacts facts, PrivateText privateText)
+    internal static void WriteFacts(Utf8JsonWriter json, RunFacts facts, PrivateText privateText)
     {
         json.WriteString(Game, privateText.ReplacedIn(facts.Game));
         WriteVersions(json, Mods, facts.Mods, privateText);
@@ -48,7 +48,7 @@ internal static class ReportJson
         json.WriteString(ContentFingerprint, privateText.ReplacedIn(facts.ContentFingerprint));
     }
 
-    internal static CrashFacts FactsIn(JsonElement written) => new()
+    internal static RunFacts FactsIn(JsonElement written) => new()
     {
         Game = TextIn(written, Game),
         Mods = VersionsIn(written, Mods),

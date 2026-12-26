@@ -1,19 +1,19 @@
 #nullable enable
-Economicon.Reports.CrashFacts
-Economicon.Reports.CrashFacts.<Clone>$() -> Economicon.Reports.CrashFacts!
-Economicon.Reports.CrashFacts.ContentFingerprint.get -> string?
-Economicon.Reports.CrashFacts.ContentFingerprint.init -> void
-Economicon.Reports.CrashFacts.CrashFacts() -> void
-Economicon.Reports.CrashFacts.Equals(Economicon.Reports.CrashFacts? other) -> bool
-Economicon.Reports.CrashFacts.Game.get -> string?
-Economicon.Reports.CrashFacts.Game.init -> void
-Economicon.Reports.CrashFacts.Mods.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
-Economicon.Reports.CrashFacts.Mods.init -> void
-Economicon.Reports.CrashFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
-Economicon.Reports.CrashFacts.Packs.init -> void
+Economicon.Reports.RunFacts
+Economicon.Reports.RunFacts.<Clone>$() -> Economicon.Reports.RunFacts!
+Economicon.Reports.RunFacts.ContentFingerprint.get -> string?
+Economicon.Reports.RunFacts.ContentFingerprint.init -> void
+Economicon.Reports.RunFacts.RunFacts() -> void
+Economicon.Reports.RunFacts.Equals(Economicon.Reports.RunFacts? other) -> bool
+Economicon.Reports.RunFacts.Game.get -> string?
+Economicon.Reports.RunFacts.Game.init -> void
+Economicon.Reports.RunFacts.Mods.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
+Economicon.Reports.RunFacts.Mods.init -> void
+Economicon.Reports.RunFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
+Economicon.Reports.RunFacts.Packs.init -> void
 Economicon.Reports.CrashGuard
 Economicon.Reports.CrashGuard.Dispose() -> void
-Economicon.Reports.CrashGuard.Facts.get -> Economicon.Reports.CrashFacts!
+Economicon.Reports.CrashGuard.Facts.get -> Economicon.Reports.RunFacts!
 Economicon.Reports.CrashGuard.Facts.set -> void
 Economicon.Reports.CrashGuard.OnThread(Economicon.Reports.EngineThread kind, System.Action! body) -> void
 Economicon.Reports.EngineThread
@@ -33,12 +33,12 @@ Economicon.Reports.VersionedId.Version.init -> void
 Economicon.Reports.VersionedId.VersionedId() -> void
 Economicon.Reports.VersionedId.VersionedId(string! Id, string! Version) -> void
 const Economicon.Reports.CrashGuard.ExitCode = 3 -> int
-override Economicon.Reports.CrashFacts.Equals(object? obj) -> bool
-override Economicon.Reports.CrashFacts.GetHashCode() -> int
-override Economicon.Reports.CrashFacts.ToString() -> string!
+override Economicon.Reports.RunFacts.Equals(object? obj) -> bool
+override Economicon.Reports.RunFacts.GetHashCode() -> int
+override Economicon.Reports.RunFacts.ToString() -> string!
 override Economicon.Reports.VersionedId.GetHashCode() -> int
-static Economicon.Reports.CrashFacts.operator !=(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
-static Economicon.Reports.CrashFacts.operator ==(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
+static Economicon.Reports.RunFacts.operator !=(Economicon.Reports.RunFacts? left, Economicon.Reports.RunFacts? right) -> bool
+static Economicon.Reports.RunFacts.operator ==(Economicon.Reports.RunFacts? left, Economicon.Reports.RunFacts? right) -> bool
 static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Economicon.Core.RecentLines? recentLog = null) -> Economicon.Reports.CrashGuard!
 static Economicon.Reports.ReportsFolder.Default(string! game) -> string!
 static Economicon.Reports.ThreadAFailureCameFrom.Of(System.Exception! failure) -> Economicon.Reports.EngineThread?
@@ -156,22 +156,208 @@ static Economicon.Reports.ModInTheRun.operator !=(Economicon.Reports.ModInTheRun
 static Economicon.Reports.ModInTheRun.operator ==(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
 Economicon.Reports.ReportOnDisk
 Economicon.Reports.ReportOnDisk.<Clone>$() -> Economicon.Reports.ReportOnDisk!
-Economicon.Reports.ReportOnDisk.Deconstruct(out string! Id, out string! Folder, out System.DateTimeOffset? Written) -> void
 Economicon.Reports.ReportOnDisk.Equals(Economicon.Reports.ReportOnDisk? other) -> bool
 Economicon.Reports.ReportOnDisk.Folder.get -> string!
 Economicon.Reports.ReportOnDisk.Folder.init -> void
 Economicon.Reports.ReportOnDisk.Id.get -> string!
 Economicon.Reports.ReportOnDisk.Id.init -> void
-Economicon.Reports.ReportOnDisk.Manifest.get -> string!
-Economicon.Reports.ReportOnDisk.ReportOnDisk(string! Id, string! Folder, System.DateTimeOffset? Written) -> void
 Economicon.Reports.ReportOnDisk.Written.get -> System.DateTimeOffset?
 Economicon.Reports.ReportOnDisk.Written.init -> void
 override Economicon.Reports.ReportOnDisk.Equals(object? obj) -> bool
 override Economicon.Reports.ReportOnDisk.GetHashCode() -> int
 override Economicon.Reports.ReportOnDisk.ToString() -> string!
 static Economicon.Reports.ReportOnDisk.At(string! folder) -> Economicon.Reports.ReportOnDisk?
-static Economicon.Reports.ReportOnDisk.FormatVersion.get -> int
 static Economicon.Reports.ReportOnDisk.In(string! reportsFolder) -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ReportOnDisk!>
 static Economicon.Reports.ReportOnDisk.Named(string! reportsFolder, string! id) -> Economicon.Reports.ReportOnDisk?
 static Economicon.Reports.ReportOnDisk.operator !=(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool
 static Economicon.Reports.ReportOnDisk.operator ==(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool
+Economicon.Reports.MomentEvidence
+Economicon.Reports.MomentEvidence.<Clone>$() -> Economicon.Reports.MomentEvidence!
+Economicon.Reports.MomentEvidence.Equals(Economicon.Reports.MomentEvidence? other) -> bool
+Economicon.Reports.MomentEvidence.Machine.get -> Economicon.Reports.MachineFacts!
+Economicon.Reports.MomentEvidence.Machine.init -> void
+Economicon.Reports.MomentEvidence.MomentEvidence() -> void
+Economicon.Reports.MomentEvidence.Note.get -> string!
+Economicon.Reports.MomentEvidence.Note.init -> void
+Economicon.Reports.MomentEvidence.Picture.get -> Economicon.Reports.PictureOfTheMoment?
+Economicon.Reports.MomentEvidence.Picture.init -> void
+Economicon.Reports.MomentEvidence.RecentLog.get -> Economicon.Reports.RecentLogCopy?
+Economicon.Reports.MomentEvidence.RecentLog.init -> void
+Economicon.Reports.MomentEvidence.Run.get -> Economicon.Reports.RunFacts!
+Economicon.Reports.MomentEvidence.Run.init -> void
+Economicon.Reports.MomentEvidence.Save.get -> Economicon.Reports.SaveOfTheMoment?
+Economicon.Reports.MomentEvidence.Save.init -> void
+Economicon.Reports.MomentReport
+Economicon.Reports.MomentReport.Finish(Economicon.Reports.MomentEvidence! evidence) -> void
+Economicon.Reports.MomentReport.Folder.get -> string!
+Economicon.Reports.MomentReport.Id.get -> string!
+Economicon.Reports.MomentReport.Log.get -> string!
+Economicon.Reports.MomentReport.Picture.get -> string!
+Economicon.Reports.MomentReport.Save.get -> string!
+Economicon.Reports.PictureOfTheMoment
+Economicon.Reports.PictureOfTheMoment.Equals(Economicon.Reports.PictureOfTheMoment other) -> bool
+Economicon.Reports.PictureOfTheMoment.Frame.get -> long
+Economicon.Reports.PictureOfTheMoment.Frame.init -> void
+Economicon.Reports.PictureOfTheMoment.NotWritten.get -> string?
+Economicon.Reports.PictureOfTheMoment.NotWritten.init -> void
+Economicon.Reports.PictureOfTheMoment.PictureOfTheMoment() -> void
+Economicon.Reports.PictureOfTheMoment.ShownTick.get -> long?
+Economicon.Reports.PictureOfTheMoment.ShownTick.init -> void
+Economicon.Reports.RecentLogCopy
+Economicon.Reports.RecentLogCopy.Deconstruct(out Economicon.Core.RecentLinesKept? Kept, out string? NotWritten) -> void
+Economicon.Reports.RecentLogCopy.Equals(Economicon.Reports.RecentLogCopy other) -> bool
+Economicon.Reports.RecentLogCopy.Kept.get -> Economicon.Core.RecentLinesKept?
+Economicon.Reports.RecentLogCopy.Kept.init -> void
+Economicon.Reports.RecentLogCopy.NotWritten.get -> string?
+Economicon.Reports.RecentLogCopy.NotWritten.init -> void
+Economicon.Reports.RecentLogCopy.RecentLogCopy() -> void
+Economicon.Reports.RecentLogCopy.RecentLogCopy(Economicon.Core.RecentLinesKept? Kept, string? NotWritten) -> void
+Economicon.Reports.ReportKind
+Economicon.Reports.ReportKind.Crash = 0 -> Economicon.Reports.ReportKind
+Economicon.Reports.ReportKind.Moment = 1 -> Economicon.Reports.ReportKind
+Economicon.Reports.ReportOnDisk.Deconstruct(out string! Id, out string! Folder, out System.DateTimeOffset? Written, out Economicon.Reports.ReportKind? Kind) -> void
+Economicon.Reports.ReportOnDisk.Kind.get -> Economicon.Reports.ReportKind?
+Economicon.Reports.ReportOnDisk.Kind.init -> void
+Economicon.Reports.ReportOnDisk.Manifest.get -> string?
+Economicon.Reports.ReportOnDisk.ReportOnDisk(string! Id, string! Folder, System.DateTimeOffset? Written, Economicon.Reports.ReportKind? Kind) -> void
+Economicon.Reports.SaveOfTheMoment
+Economicon.Reports.SaveOfTheMoment.Deconstruct(out long Tick, out string? NotWritten) -> void
+Economicon.Reports.SaveOfTheMoment.Equals(Economicon.Reports.SaveOfTheMoment other) -> bool
+Economicon.Reports.SaveOfTheMoment.NotWritten.get -> string?
+Economicon.Reports.SaveOfTheMoment.NotWritten.init -> void
+Economicon.Reports.SaveOfTheMoment.SaveOfTheMoment() -> void
+Economicon.Reports.SaveOfTheMoment.SaveOfTheMoment(long Tick, string? NotWritten) -> void
+Economicon.Reports.SaveOfTheMoment.Tick.get -> long
+Economicon.Reports.SaveOfTheMoment.Tick.init -> void
+const Economicon.Reports.MomentReport.FileName = "moment.json" -> string!
+const Economicon.Reports.MomentReport.LogFileName = "log.jsonl" -> string!
+const Economicon.Reports.MomentReport.MostNoteCharacters = 256 -> int
+const Economicon.Reports.MomentReport.PictureFileName = "picture.png" -> string!
+const Economicon.Reports.MomentReport.SaveFileName = "save.esav" -> string!
+override Economicon.Reports.MomentEvidence.Equals(object? obj) -> bool
+override Economicon.Reports.MomentEvidence.GetHashCode() -> int
+override Economicon.Reports.MomentEvidence.ToString() -> string!
+override Economicon.Reports.PictureOfTheMoment.GetHashCode() -> int
+override Economicon.Reports.RecentLogCopy.GetHashCode() -> int
+override Economicon.Reports.SaveOfTheMoment.GetHashCode() -> int
+static Economicon.Reports.MomentEvidence.operator !=(Economicon.Reports.MomentEvidence? left, Economicon.Reports.MomentEvidence? right) -> bool
+static Economicon.Reports.MomentEvidence.operator ==(Economicon.Reports.MomentEvidence? left, Economicon.Reports.MomentEvidence? right) -> bool
+static Economicon.Reports.MomentReport.Begun(string! reportsFolder, System.TimeProvider! time) -> Economicon.Reports.MomentReport!
+static Economicon.Reports.PictureOfTheMoment.operator !=(Economicon.Reports.PictureOfTheMoment left, Economicon.Reports.PictureOfTheMoment right) -> bool
+static Economicon.Reports.PictureOfTheMoment.operator ==(Economicon.Reports.PictureOfTheMoment left, Economicon.Reports.PictureOfTheMoment right) -> bool
+static Economicon.Reports.RecentLogCopy.operator !=(Economicon.Reports.RecentLogCopy left, Economicon.Reports.RecentLogCopy right) -> bool
+static Economicon.Reports.RecentLogCopy.operator ==(Economicon.Reports.RecentLogCopy left, Economicon.Reports.RecentLogCopy right) -> bool
+static Economicon.Reports.ReportOnDisk.FormatVersionOf(Economicon.Reports.ReportKind kind) -> int
+static Economicon.Reports.SaveOfTheMoment.operator !=(Economicon.Reports.SaveOfTheMoment left, Economicon.Reports.SaveOfTheMoment right) -> bool
+static Economicon.Reports.SaveOfTheMoment.operator ==(Economicon.Reports.SaveOfTheMoment left, Economicon.Reports.SaveOfTheMoment right) -> bool
+~override Economicon.Reports.PictureOfTheMoment.Equals(object obj) -> bool
+~override Economicon.Reports.PictureOfTheMoment.ToString() -> string
+~override Economicon.Reports.RecentLogCopy.Equals(object obj) -> bool
+~override Economicon.Reports.RecentLogCopy.ToString() -> string
+~override Economicon.Reports.SaveOfTheMoment.Equals(object obj) -> bool
+~override Economicon.Reports.SaveOfTheMoment.ToString() -> string
+Economicon.Reports.PictureOfTheMoment.Deconstruct(out long Frame, out long? ShownTick, out System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture> Views, out string? NotWritten) -> void
+Economicon.Reports.PictureOfTheMoment.PictureOfTheMoment(long Frame, long? ShownTick, System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture> Views, string? NotWritten) -> void
+Economicon.Reports.PictureOfTheMoment.Views.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture>
+Economicon.Reports.PictureOfTheMoment.Views.init -> void
+Economicon.Reports.ViewInThePicture
+Economicon.Reports.ViewInThePicture.Deconstruct(out Economicon.Core.NamespacedId Id, out long? ShownTick) -> void
+Economicon.Reports.ViewInThePicture.Equals(Economicon.Reports.ViewInThePicture other) -> bool
+Economicon.Reports.ViewInThePicture.Id.get -> Economicon.Core.NamespacedId
+Economicon.Reports.ViewInThePicture.Id.init -> void
+Economicon.Reports.ViewInThePicture.ShownTick.get -> long?
+Economicon.Reports.ViewInThePicture.ShownTick.init -> void
+Economicon.Reports.ViewInThePicture.ViewInThePicture() -> void
+Economicon.Reports.ViewInThePicture.ViewInThePicture(Economicon.Core.NamespacedId Id, long? ShownTick) -> void
+override Economicon.Reports.ViewInThePicture.GetHashCode() -> int
+static Economicon.Reports.ViewInThePicture.operator !=(Economicon.Reports.ViewInThePicture left, Economicon.Reports.ViewInThePicture right) -> bool
+static Economicon.Reports.ViewInThePicture.operator ==(Economicon.Reports.ViewInThePicture left, Economicon.Reports.ViewInThePicture right) -> bool
+~override Economicon.Reports.ViewInThePicture.Equals(object obj) -> bool
+~override Economicon.Reports.ViewInThePicture.ToString() -> string
+Economicon.Reports.MomentReport.TheRecentLogWritten(Economicon.Core.RecentLines! recentLog, System.TimeSpan wait) -> Economicon.Reports.RecentLogCopy
+Economicon.Reports.MomentReport.TheSaveWritten(Economicon.Reports.StateOfTheMoment state) -> Economicon.Reports.SaveOfTheMoment
+Economicon.Reports.StateOfTheMoment
+Economicon.Reports.StateOfTheMoment.Deconstruct(out long Tick, out Economicon.Reports.WriteTheState? Write, out string? NotCopied) -> void
+Economicon.Reports.StateOfTheMoment.Equals(Economicon.Reports.StateOfTheMoment other) -> bool
+Economicon.Reports.StateOfTheMoment.NotCopied.get -> string?
+Economicon.Reports.StateOfTheMoment.NotCopied.init -> void
+Economicon.Reports.StateOfTheMoment.StateOfTheMoment() -> void
+Economicon.Reports.StateOfTheMoment.StateOfTheMoment(long Tick, Economicon.Reports.WriteTheState? Write, string? NotCopied) -> void
+Economicon.Reports.StateOfTheMoment.Tick.get -> long
+Economicon.Reports.StateOfTheMoment.Tick.init -> void
+Economicon.Reports.StateOfTheMoment.Write.get -> Economicon.Reports.WriteTheState?
+Economicon.Reports.StateOfTheMoment.Write.init -> void
+Economicon.Reports.WriteTheState
+override Economicon.Reports.StateOfTheMoment.GetHashCode() -> int
+static Economicon.Reports.StateOfTheMoment.operator !=(Economicon.Reports.StateOfTheMoment left, Economicon.Reports.StateOfTheMoment right) -> bool
+static Economicon.Reports.StateOfTheMoment.operator ==(Economicon.Reports.StateOfTheMoment left, Economicon.Reports.StateOfTheMoment right) -> bool
+virtual Economicon.Reports.WriteTheState.Invoke(System.IO.Stream! to) -> void
+~override Economicon.Reports.StateOfTheMoment.Equals(object obj) -> bool
+~override Economicon.Reports.StateOfTheMoment.ToString() -> string
+Economicon.Reports.MomentBeingCollected
+Economicon.Reports.MomentBeingCollected.CollectTheEvidence(System.TimeSpan wait) -> bool
+Economicon.Reports.MomentBeingCollected.Dispose() -> void
+Economicon.Reports.MomentBeingCollected.MomentBeingCollected(Economicon.Reports.MomentReport! report, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Core.RecentLines? recentLog) -> void
+Economicon.Reports.MomentBeingCollected.PictureSelected(Economicon.Reports.PictureOfTheMoment picture) -> void
+Economicon.Reports.MomentBeingCollected.PictureWritten(string? notWritten) -> void
+Economicon.Reports.MomentBeingCollected.Published(string! note) -> void
+Economicon.Reports.MomentBeingCollected.StateCopied(Economicon.Reports.StateOfTheMoment state) -> void
+Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Cancelled = 1 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Failed = 2 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Published = 0 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.MomentBeingCollected.Cancel() -> void
+Economicon.Reports.MomentBeingCollected.Cancelled.get -> bool
+Economicon.Reports.MomentBeingCollected.Report.get -> Economicon.Reports.MomentReport!
+Economicon.Reports.MomentReportLimits
+Economicon.Reports.MomentReportLimits.<Clone>$() -> Economicon.Reports.MomentReportLimits!
+Economicon.Reports.MomentReportLimits.Equals(Economicon.Reports.MomentReportLimits? other) -> bool
+Economicon.Reports.MomentReportLimits.EvidenceWait.get -> System.TimeSpan
+Economicon.Reports.MomentReportLimits.EvidenceWait.init -> void
+Economicon.Reports.MomentReportLimits.MomentReportLimits() -> void
+Economicon.Reports.MomentReportLimits.NewRecentLog() -> Economicon.Core.RecentLines!
+Economicon.Reports.MomentReportLimits.Outstanding.get -> int
+Economicon.Reports.MomentReportLimits.Outstanding.init -> void
+Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce.get -> int
+Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce.init -> void
+Economicon.Reports.MomentReportLimits.RecentLogBytes.get -> int
+Economicon.Reports.MomentReportLimits.RecentLogBytes.init -> void
+Economicon.Reports.MomentReportLimits.RecentLogLines.get -> int
+Economicon.Reports.MomentReportLimits.RecentLogLines.init -> void
+Economicon.Reports.MomentRequests
+Economicon.Reports.MomentRequests.Cancel(Economicon.Reports.MomentBeingCollected! request) -> void
+Economicon.Reports.MomentRequests.Dispose() -> void
+Economicon.Reports.MomentRequests.HowManyAreCollecting.get -> int
+Economicon.Reports.MomentRequests.MomentRequests(string! reportsFolder, System.TimeProvider! time, Economicon.Reports.MomentReportLimits! limits, Economicon.Core.RecentLines? recentLog) -> void
+Economicon.Reports.MomentRequests.PicturesHeldAtOnce.get -> int
+Economicon.Reports.MomentRequests.Submit(Economicon.Reports.MomentBeingCollected! request, string! note) -> void
+Economicon.Reports.MomentRequests.TryBegin(Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, out Economicon.Reports.MomentBeingCollected? request, out string? refused) -> bool
+Economicon.Reports.MomentRequests.TryTakeWhatEnded(out Economicon.Reports.MomentThatEnded? ended) -> bool
+Economicon.Reports.MomentThatEnded
+Economicon.Reports.MomentThatEnded.<Clone>$() -> Economicon.Reports.MomentThatEnded!
+Economicon.Reports.MomentThatEnded.Deconstruct(out string! Id, out string! Folder, out Economicon.Reports.HowAMomentEnded How, out string? Stage, out string? Why) -> void
+Economicon.Reports.MomentThatEnded.Equals(Economicon.Reports.MomentThatEnded? other) -> bool
+Economicon.Reports.MomentThatEnded.Folder.get -> string!
+Economicon.Reports.MomentThatEnded.Folder.init -> void
+Economicon.Reports.MomentThatEnded.How.get -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.MomentThatEnded.How.init -> void
+Economicon.Reports.MomentThatEnded.Id.get -> string!
+Economicon.Reports.MomentThatEnded.Id.init -> void
+Economicon.Reports.MomentThatEnded.MomentThatEnded(string! Id, string! Folder, Economicon.Reports.HowAMomentEnded How, string? Stage, string? Why) -> void
+Economicon.Reports.MomentThatEnded.Stage.get -> string?
+Economicon.Reports.MomentThatEnded.Stage.init -> void
+Economicon.Reports.MomentThatEnded.Why.get -> string?
+Economicon.Reports.MomentThatEnded.Why.init -> void
+override Economicon.Reports.MomentReportLimits.Equals(object? obj) -> bool
+override Economicon.Reports.MomentReportLimits.GetHashCode() -> int
+override Economicon.Reports.MomentReportLimits.ToString() -> string!
+override Economicon.Reports.MomentThatEnded.Equals(object? obj) -> bool
+override Economicon.Reports.MomentThatEnded.GetHashCode() -> int
+override Economicon.Reports.MomentThatEnded.ToString() -> string!
+static Economicon.Reports.MomentReportLimits.operator !=(Economicon.Reports.MomentReportLimits? left, Economicon.Reports.MomentReportLimits? right) -> bool
+static Economicon.Reports.MomentReportLimits.operator ==(Economicon.Reports.MomentReportLimits? left, Economicon.Reports.MomentReportLimits? right) -> bool
+static Economicon.Reports.MomentThatEnded.operator !=(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
+static Economicon.Reports.MomentThatEnded.operator ==(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
+Economicon.Reports.MomentBeingCollected.HoldsTheCopyOfTheWorld.get -> bool
+static Economicon.Reports.ReportOnDisk.WordFor(Economicon.Reports.ReportKind kind) -> string!
+Economicon.Reports.MomentRequests.KeepOutOfReports(string! secret) -> void

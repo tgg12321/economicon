@@ -4,7 +4,9 @@
 # Fast by default: build + fast tests + guard scan. -Full adds slow tests and builds Release.
 # Exit code 0 = green, 1 = red. Prints what failed, then changes a reviewer should look at as notes (never a failure).
 #
-#   pwsh scripts/check.ps1            # fast tier: between TDD steps, and the Stop hook
+#   pwsh scripts/check.ps1            # fast tier: once at the end of a step, and the Stop hook. Builds and tests what
+#                                     # changed since the last green check here (affected-projects.ps1)
+#   pwsh scripts/check.ps1 -Whole     # fast tier over every project
 #   pwsh scripts/check.ps1 -Full      # CI runs this on every pull request and on main; locally once, when a goal finishes
 #   ... -Tests Engine | Quality       # one half of the tests, so that CI can run the halves on two machines
 #
@@ -14,6 +16,7 @@
 [CmdletBinding()]
 param(
     [switch]$Full,
+    [switch]$Whole,
     [string]$Solution,
     # Engine is every test outside the quality tests, Quality is the quality tests; All runs both, one after the other.
     [ValidateSet('All', 'Engine', 'Quality')]
@@ -34,6 +37,7 @@ $nested = [Environment]::GetEnvironmentVariable($NestedGateVariable) -eq '1'
 # limit. Owner decision, 2026-12-21. Where the load cannot be measured the limit is judged as always.
 $BusyPcShare = 0.10
 . (Join-Path $PSScriptRoot 'machine-load.ps1')
+. (Join-Path $PSScriptRoot 'affected-projects.ps1')
 $FastHangTimeout = '5m'
 # How many programs MSBuild may build with or run test projects in at once. Its default is one per processor, 32 on
 # the owner's PC, and each holds about 40 MB until the command ends: with six agents working the PC ran out of
@@ -43,6 +47,7 @@ $MaxSourceFileLines = 400
 
 $repo = [System.IO.Path]::GetFullPath((git rev-parse --show-toplevel).Trim())
 $engineQuality = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'quality'))
+$solutionNamed = [bool]$Solution
 if (-not $Solution) {
     $Solution = Get-ChildItem -LiteralPath $repo -Filter *.slnx | Select-Object -First 1 -ExpandProperty FullName
 }
@@ -85,6 +90,45 @@ function Write-Step([string]$Name, [bool]$Ok, [System.Diagnostics.Stopwatch]$Tim
 function Invoke-Git([string[]]$Arguments) {
     # Paths stay unquoted (core.quotepath=off) so names with spaces or accents parse as written.
     git -C $repo -c core.quotepath=off @Arguments
+}
+
+# ---------------------------------------------------------------------------------------------------------
+# 0. What to check. Everything, unless this is the fast check of a branch of the engine itself: CI, main, a gate
+# another gate runs, a named solution, half of the tests and a game's repo (which builds on engine sources this
+# cannot see) are all checked whole.
+# ---------------------------------------------------------------------------------------------------------
+$qualityProject = 'tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj'
+$ownRepo = $repo -eq [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$plain = -not ($Full -or $solutionNamed -or $nested -or $Tests -ne 'All') -and $ownRepo
+$workingTree = if ($plain) { Get-WorkingTree $repo } else { '' }
+$checkedProjects = $null
+if ($plain -and -not $Whole -and -not $onMain -and -not $env:GITHUB_ACTIONS -and $workingTree) {
+    $before = Get-TreeCheckedBefore $repo
+    if ($before) {
+        $affected = Get-AffectedProjects $repo $before.Tree $workingTree
+        $all = Get-SolutionProjects $Solution
+        if ($null -eq $affected) { Write-Host "Checking every project: what changed since $($before.Since) can reach all of them." }
+        else {
+            # A goal's own notes are read by the quality tests alone.
+            $changed = @(git -C $repo diff --name-only $before.Tree $workingTree)
+            $reading = if ($changed -notmatch '^work/') { Get-ProjectsReadingTheCheckout $repo }
+                elseif ($changed) { @($qualityProject) }
+                else { @() }
+            $checkedProjects = @($all | Where-Object { $_ -in $affected -or $_ -in $reading })
+            $count = @($checkedProjects | Where-Object { $_ -like 'tests/*' }).Count
+            $of = @($all | Where-Object { $_ -like 'tests/*' }).Count
+            Write-Host "Checking what changed since $($before.Since): $count of $of test projects (-Whole checks all)."
+        }
+    }
+}
+# The quality tests run on their own, so the other projects' test hosts are not started a second time for them.
+$qualityApart = $plain -and (Test-Path -LiteralPath (Join-Path $repo $qualityProject))
+$engineSolution = $Solution
+if ($qualityApart) {
+    $toCheck = if ($null -ne $checkedProjects) { $checkedProjects } else { Get-SolutionProjects $Solution }
+    $engineProjects = @($toCheck | Where-Object { $_ -ne $qualityProject })
+    $engineSolution = if ($engineProjects) { New-SolutionFilter $repo $Solution $engineProjects 'engine' } else { '' }
+    if ($checkedProjects) { $Solution = New-SolutionFilter $repo $Solution $checkedProjects 'changed' }
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -149,9 +193,13 @@ function Test-Suite {
     # test, so only the full gate has it to run, last and on its own. Owner decision, 2026-12-22.
     $roundTripTest = 'FullyQualifiedName~Economicon.Cli.Tests.ServedRoundTripTests.'
     $passes = @()
-    if ($Tests -ne 'Quality') { $passes += "FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
-    if ($Tests -ne 'Engine') { $passes += $qualityTests }
-    if ($Full -and $Tests -ne 'Quality') { $passes += $roundTripTest }
+    if ($Tests -ne 'Quality' -and $engineSolution) {
+        $passes += @{ In = $engineSolution; Filter = "FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
+    }
+    if ($Tests -ne 'Engine' -and ($null -eq $checkedProjects -or $qualityProject -in $checkedProjects)) {
+        $passes += @{ In = $(if ($qualityApart) { Join-Path $repo $qualityProject } else { $Solution }); Filter = $qualityTests }
+    }
+    if ($Full -and $Tests -ne 'Quality') { $passes += @{ In = $Solution; Filter = $roundTripTest } }
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
@@ -166,8 +214,8 @@ function Test-Suite {
         $output = @()
         $runOk = $true
         foreach ($pass in $passes) {
-            $filter = if ($Full) { $pass } else { "TestCategory!=Slow&$pass" }
-            $testArgs = @('test', $Solution, "-m:$BuildHelpers", '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
+            $filter = if ($Full) { $pass.Filter } else { "TestCategory!=Slow&$($pass.Filter)" }
+            $testArgs = @('test', $pass.In, "-m:$BuildHelpers", '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
                 '--logger', 'trx', '--results-directory', $resultsDir, '--filter', $filter)
             if (-not $Full) { $testArgs += @('--blame-hang-timeout', $FastHangTimeout) }
             $output += & dotnet @testArgs 2>&1
@@ -401,11 +449,15 @@ function Test-GuardScan {
 }
 
 $total = [System.Diagnostics.Stopwatch]::StartNew()
-$green = Test-Build
+# Nothing changed since a green check: there is nothing to build or test again.
+$unchanged = $null -ne $checkedProjects -and $checkedProjects.Count -eq 0
+$green = $unchanged -or (Test-Build)
 if ($green) {
-    $testsOk = Test-Suite
+    $testsOk = $unchanged -or (Test-Suite)
     $guardOk = Test-GuardScan
     $green = $testsOk -and $guardOk
 }
+# The tree as it was before the build: an edit made while this ran is still a change to the next check.
+if ($green -and $workingTree) { Set-Content -LiteralPath (Get-GreenTreeFile $repo) -Value $workingTree }
 Write-Host ('{0} in {1:N1}s' -f $(if ($green) { 'GREEN' } else { 'RED' }), $total.Elapsed.TotalSeconds)
 exit ([int](-not $green))

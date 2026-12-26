@@ -1,0 +1,11 @@
+// The engine's own moment reports, as an ordinary data pack: the key a report is collected on is a binding
+// def here, so a game adds this folder to its load order beside its own content and a player's or a mod's
+// pack moves the report onto another key exactly as it would any other pack's binding (design principle 3).
+// No file the engine ships names that key in code.
+{
+  "id": "economicon.moments",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

@@ -183,7 +183,7 @@ public class ClicksWhileThePlotsPollTests
     [Test]
     public void ClickingOnThroughTheProfiler_WithEveryPlotPollingTheRun_AnswersEveryClick()
     {
-        using var game = WorldUnderTheTools.StartedWithEveryToolToFill();
+        using var game = WorldUnderTheTools.StartedWithPagesOfSystems(Clicks + 1);
         game.ClickAndWaitForTheAnswer(ProfileTheSystems);
         game.AddAPlotOfEverySeries();
 
@@ -192,6 +192,7 @@ public class ClicksWhileThePlotsPollTests
         Assert.Multiple(() =>
         {
             Assert.That(showed, Has.None.Contains(TheChannelIsBusy), "no click was turned away");
+            Assert.That(showed, Is.Unique, "every click moved the page on, so none was dropped");
             Assert.That(
                 showed[^1],
                 Does.Contain($"of {game.SystemCount}"),
