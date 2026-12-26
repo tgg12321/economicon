@@ -60,3 +60,9 @@ shows both arrived with the merge of `goal/panel-look`, before the planning comm
 The gate's one note, `src/Economicon.UI/PublicAPI.Unshipped.txt` changed, is panel-look's too and came with
 the same merge: its reason is in that goal's own progress.md, and nothing in this goal has declared public
 API yet.
+
+Health is `stuck` rather than `slowed`: the workflow doc gives `stuck` for a repo that cannot be made green,
+which is this branch until panel-look reaches `main` (Q1). Every task is otherwise ready to start; nothing in
+the plan waits on the answer. The guard's pattern for the file is `(^|/)work/[^/]+/goal\.md$`
+(quality/protected-paths.txt:15), and the only two ways to clear it, merging the pull request and adding a
+line to `quality/approved-exceptions.txt`, are both the owner's.
