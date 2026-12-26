@@ -96,6 +96,10 @@ owner review.
 No suppression, skipped, removed or renamed test, loosened budget or changed analyzer setting is in the diff.
 
 ### Still open
+
+**Measured 2026-12-26: `chart-load` is inside every limit and its first record is stored (progress.md). Its
+entries below are closed.**
+
 **Held measurement (a deferral, not a pass), as the goal's *Performance* section allows.**
 - **T10: timing `chart-load` on your PC and recording its first baseline.** Blocked on your pause on heavy
   speed work, and on the speed-measuring tool reaching the main line. Command once the pause is lifted:

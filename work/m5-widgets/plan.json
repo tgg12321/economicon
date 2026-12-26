@@ -150,8 +150,7 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
-      "blocked_by": "Held by goal.md, *Performance*: waits on the owner's PC being free for performance runs and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+      "passes": true
     },
     {
       "id": "T10",

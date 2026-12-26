@@ -929,3 +929,9 @@ Against the old build in alternation, five pairs on the PC other agents were usi
 1.126, 1.098, 1.167, 1.958; new 0.899, 0.858, 0.845, 0.844, 1.096. **1.13 to 0.86 against 1**, every pair faster, 0
 bytes. Two earlier sets on a busier PC: five pairs 1.13 to 1.49 (the new build ran at 0.82 to 0.85 twice and about
 1.5 three times) and eight pairs 1.53 to 1.22. The quiet-PC number is still to be taken, so T9 stays open.
+
+## 2026-12-26 - T9: measured on the quiet PC, first record stored (branch `goal/quiet-measurements`)
+Owner's PC (Ryzen 9 9950X3D, RTX graphics card on Direct3D 12), Release, 2560x1440, the agents paused and the processor
+2% busy; `econ bench presentation --only presentation:<scene> --record` five times, then once more against the record.
+- `widgets-load`: median 0.786 to 0.798 ms (1 allowed), 99th 0.830 to 0.861 (6.9), maximum 1.482 to 1.534 (13.9), 0 bytes. A
+  click answered in the first frame begun after it is held by the goal's own next-frame tests, not by this scene.

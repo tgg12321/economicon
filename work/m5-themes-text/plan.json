@@ -141,8 +141,7 @@
         "Every timing in the goal's budget table is measured on the owner's PC in Release at 2560x1440 and recorded in progress.md."
       ],
       "depends": ["T9"],
-      "passes": false,
-      "blocked_by": "held: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main; never counted as passed"
+      "passes": true
     },
     {
       "id": "T11",

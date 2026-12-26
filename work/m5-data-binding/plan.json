@@ -146,8 +146,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
-      "blocked_by": "waits on the owner's PC being free for performance runs, and on m4-frame-bench reaching main for the presentation suite's bench path"
+      "passes": true
     },
     {
       "id": "T10",

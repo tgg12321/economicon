@@ -148,6 +148,10 @@ goal. No note hides a failure.
 
 ### Still open
 
+**Measured 2026-12-26: `theme-switch` is inside every limit and its first record is stored (progress.md). Its
+entries below are closed.**
+
+
 **Held measurement (T10), by your own pause on heavy performance work.** goal.md allows the goal to merge
 without it and list it here. It also waits on `m4-frame-bench` reaching `main`.
 
