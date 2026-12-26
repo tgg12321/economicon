@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you; only the quiet-PC timing pass is left
+**Now:** Finished and reviewed; waiting for you to merge, with the timing pass still to come
 **Health:** on-track
-**Updated:** 2026-12-26T04:35:00Z
+**Updated:** 2026-12-26T05:40:00Z

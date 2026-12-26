@@ -1178,3 +1178,67 @@ comment.
 their reasons above; the full gate added nothing to them.
 
 **Follow-ups noticed:** none new. T10 (the timing pass) stays open for the quiet window on the owner's PC.
+
+## 2026-12-26 - Adversary round 2 (94074d1b) and the full gate again
+
+**Adversary round 2: SHIP.** No findings. Round 2 only confirmed round 1's three items, as the skill asks;
+it swept nothing new. For each it reverted the fix in its own worktree and ran the named test:
+
+- **F1 (T11), the report order.** `ReportFolderName.OldestFirst` compares the stamp span ordinally and falls
+  back to the whole name only on a tie; it is a total, culture-free order, so a sort cannot throw or vary by
+  machine, and a folder this engine did not name (empty stamp) still orders deterministically. Reverting
+  housekeeping's sort to `StringComparer.Ordinal` turned
+  `ReportsInTheFolderTests.Install_WithOldMomentReportsAndNewerCrashReports_KeepsTheCrashesAndRemovesTheOldestMoments`
+  red on three assertions (the newer crashes removed, the oldest moments kept); reverting the listing's sort
+  turned `ReportOnDiskTests.In_WithACrashNewerThanAMoment...` and the CLI process test
+  `ReportList_WithACrashNewerThanAMoment...` red, the latter printing the newest report on page two. Its own
+  live probe over a four-folder mixed root listed the four interleaved by time and paged that order.
+- **F2 (T12), a world copy belonging to an ended request.** All four pieces hold, and each has a test that
+  fails on its own revert: `asked.StateCopied` (the end-to-end probe red with the stale `save.esav` back),
+  the `_stateTold` guard (`StateCopied_AfterTheStageWasAnswered...` red), the older-copy refusal
+  (`CollectTheEvidence_WithACopyTakenBeforeThePictureWasDrawn...` red) and the manifest rule (the same test
+  red on a negative `ticksAfterThePicture`). The edge round 1 flagged is no worse: with the copy never
+  released the second report publishes with no save and a reason, and `StateCopied` on a disposed request
+  returns under `_handles` without throwing. Its own recovery probe showed the one-copy slot coming back - a
+  third report after the orphan copy is dropped takes a copy of its own and names it.
+- **T13, the sample's content test.** It now names the three engine packs in load order and derives the count
+  from that list, which is stronger than the count it replaced, and the order it asserts is what
+  `SampleSceneRun.LoadOrderFor` actually builds. `git checkout 27e1f89b -- tests/Economicon.Quality.Tests/SampleSceneContentTests.cs`
+  turned both `SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesThe{Base,Modded}Scene`
+  cases red on round 1's message exactly; restored, 2 of 2 green.
+
+**The owner-facing text round 1 called untrue is now true.** A3 says "the newest twenty of either kind are
+kept and the rest go", which is what the mixed-folder housekeeping test now demonstrates; `econ help report`,
+`ReportOnDisk.In`, `ReportListing` and both format documents say the stamp is the order and the kind word
+only breaks a tie.
+
+**Its own check.** `scripts/check.ps1` in its worktree at 94074d1b: GREEN in 234.7s, plus
+`SampleSceneProgram_StartedOutsideTheCheckout` 2 of 2.
+
+**Round 2's three non-blocking notes, recorded as follow-ups.**
+- The copy-ownership half of F2's fix is behaviour-neutral hardening: with `asked.StateCopied` reverted alone
+  the whole `Economicon.Moments.Tests` suite stays green, because the `_stateTold` guard drops the stale copy
+  anyway, and no input distinguishes them (a second press can only happen while a copy is in flight, so the
+  later request is always already told). Worth knowing if either half is ever simplified away. Both are kept:
+  the ownership rule is what the code should say, and the guard is the belt.
+- `TheCopyThePictureCanBeReadWith` overwrites whatever `NotCopied` reason a refused copy already carried when
+  the copy also looks older than the picture, so such a copy reports the age rather than its real reason. The
+  save is absent and `notWritten` non-empty either way, so only the wording changes, and
+  `_host.Tick >= PublicationTick` holds for the engine's own path, so nothing in the repo reaches it.
+- The new older-copy refusal is a behaviour change for a third-party `CopyTheState` that legitimately hands
+  over a snapshot behind the drawn publication: it now gets no save, with a reason. Nothing in the repo does
+  this and the format document states the rule.
+
+**Nothing disagreed with.**
+
+**The full gate here came back red on contention, not on the work.**
+`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: build ok 165.6s, tests RED 1,721.0s, guard
+ok 20.4s. One failure,
+`Economicon.Quality.Tests/PublicApiChangeTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen`: a
+`TimeoutException` after its own nested `check.ps1` ran 15 minutes in a temp copy. That test runs a whole
+check inside a check, and three checks were running on this PC at once - this full gate, the adversary's fast
+check in its worktree, and the nested one. Re-run alone it is green:
+`dotnet test tests/Economicon.Quality.Tests -c Release --filter "FullyQualifiedName~Check_AfterEveryPublicApiChangeIsReverted_IsGreen"`
+came back Passed 1 of 1 in 5 m 1 s, a third of the bound it timed out against. T13 recorded the same gate GREEN
+in 1,241.2s on a quieter machine. No budget was touched and no baseline re-recorded; the test is a timing
+flake under a machine this busy, which the workflow doc's "never assume a quiet machine" line is about.
