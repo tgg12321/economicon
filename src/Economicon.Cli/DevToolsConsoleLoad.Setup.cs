@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
 using Economicon.DevTools;
-using Economicon.Host;
-using Economicon.Sim;
 using Economicon.UI;
 
 namespace Economicon.Cli;
@@ -19,33 +16,6 @@ internal sealed partial class DevToolsConsoleLoad
     // top of them.
     private static int SpritesAFrame(TableLoadSize size) =>
         DrawnTableLoad.SpritesFor(size) + MostToolsQuads + MostToolsGlyphs;
-
-    // The tools' pack, read the way a game reads it: the folder it travels in opened through PackSet, the
-    // engine's presentation def types registered as a host registers them, the theme and screen libraries'
-    // own stages attached to the load, and the key their pack binds read into the host's own bindings.
-    private static ToolsScreen TheToolsOverTheTable(GameHost host)
-    {
-        var views = new ViewModelTypes();
-        ToolsScreen.RegisterTheViewModel(views);
-        var screens = new ScreenLibrary(new WidgetTypes(), views);
-        var themes = new ThemeLibrary();
-        using var packs = PackSet.Open([ToolsScreen.PackFolder]);
-        var load = ContentLoad.Of(
-            packs,
-            ModuleDefTypes.Of(new PresentationDefsModule()),
-            new RuleValueCatalogue([]),
-            themes.Load,
-            screens.Load,
-            host.Bindings.Load);
-        if (load.Errors.Length > 0)
-        {
-            throw new InvalidOperationException(
-                $"The tools' pack under '{ToolsScreen.PackFolder}' did not load: {load.Errors[0].Message}");
-        }
-
-        return new ToolsScreen(
-            screens, themes, new TimeControls(host), TheConsole(), NoTunableIsChanged, new StateQueries(host));
-    }
 
     // This scene's console: one answer to whatever line it is given, written into the buffer the tools hand
     // it. What a line does belongs to the game whose registry it runs through (ConsoleRun); what a frame here
@@ -86,25 +56,11 @@ internal sealed partial class DevToolsConsoleLoad
         FillTheAtlasAndTheTranscript();
     }
 
-    // Opens the tools the way a developer does: the key their own pack binds, pressed and let go again, with a
-    // frame for each. A press still standing when the measured frames begin would close them again.
+    // Opens the tools on the key their own pack binds, and leaves the line this scene runs standing in their
+    // console's entry.
     private void OpenTheTools()
     {
-        if (!_host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key))
-        {
-            throw new InvalidOperationException(
-                "The tools' pack was loaded without the key they open on reaching the host's bindings.");
-        }
-
-        _host.Injection.PressKey(key);
-        RunTick();
-        _host.Injection.ReleaseKey(key);
-        RunTick();
-        if (!_screen.IsOpen)
-        {
-            throw new InvalidOperationException("The tools did not open on the key their pack binds.");
-        }
-
+        ToolsOverAHost.OpenOnTheirOwnKey(_host, _screen, RunTick);
         if (_screen.Tree.TypeInto(ConsoleEntry, TheLineItRuns) != InputRefusal.None)
         {
             throw new InvalidOperationException(

@@ -68,6 +68,31 @@ public class InterfaceSceneBudgetTests
         });
     }
 
+    /// <summary>
+    /// The tools' three state panels over the drawn table: the two frame times its goal states, the 10,000
+    /// frames a drawn scene is measured over, and its bytes reported rather than judged, because the engine's
+    /// own inspector and profiler read a state answer with a JSON document on the thread that draws and the
+    /// goal's budget for this scene is its frame times (work/m5-inspector-profiler/goal.md,
+    /// <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void DevToolsInspector_IsHeldToItsGoalsTimesAndReportsItsBytes()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.DevToolsInspectorName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
     // goal.md of work/m5-layout-tree asks for at least 10,000 frames of the drawn table.
     [Test]
     public void TableLoad_MeasuresTheTenThousandFramesItsGoalAsksFor()

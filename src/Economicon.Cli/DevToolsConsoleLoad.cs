@@ -156,7 +156,7 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
                     RendererSettings.DefaultUploadBytesPerFrame),
                 size.AreaWidth,
                 size.AreaHeight);
-            _screen = TheToolsOverTheTable(_host);
+            _screen = ToolsOverAHost.Opened(_host, TheConsole(), NoTunableIsChanged);
             _tools = new DevelopmentTools(_screen, _host, face, ToolsPixelSize);
             _work = new TextWorkThread(RunOneGlyphPass);
             StartTheFrames(toolsOpen);

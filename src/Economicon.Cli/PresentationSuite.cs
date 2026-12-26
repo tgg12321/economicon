@@ -78,7 +78,8 @@ public sealed partial class PresentationSuite : IDisposable
          FrameLoadScenario(), LayoutLoadScenario(), LayoutLoadFrameScenario(), TableLoadScenario(), ThemeSwitchScenario(),
          BindLoadTickScenario(watched: false), BindLoadTickScenario(watched: true), BindLoadScenario(),
          WidgetsLoadScenario(), TypingLoadScenario(), ChartLoadScenario(), TreeReadScenario(),
-         DevToolsConsoleScenario(toolsOpen: false), DevToolsConsoleScenario(toolsOpen: true)];
+         DevToolsConsoleScenario(toolsOpen: false), DevToolsConsoleScenario(toolsOpen: true),
+         DevToolsInspectorScenario()];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose()
