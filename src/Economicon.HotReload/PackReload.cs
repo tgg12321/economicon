@@ -2,10 +2,9 @@
 
 using System.Collections.Immutable;
 using Economicon.Content;
-using Economicon.HotReload;
 using Economicon.Sim;
 
-namespace Economicon.Cli;
+namespace Economicon.HotReload;
 
 /// <summary>
 /// One reload of a run that watches its packs, as the run reports and logs it: the tick it landed on or was
@@ -24,7 +23,7 @@ namespace Economicon.Cli;
 /// <param name="Reason">Why the world kept the content it had, or null where it took the new content.</param>
 /// <param name="Refusals">What the engine's limits refused the edit for, empty unless it was refused.</param>
 /// <param name="Errors">The faults the edited content holds, with their pack, file and line.</param>
-internal sealed record RunReload(
+public sealed record PackReload(
     long Tick,
     int Number,
     string Result,
@@ -36,11 +35,11 @@ internal sealed record RunReload(
     private const string TheOldContentStays = " The world is still running on the content it had.";
 
     /// <summary>The content of an attempt the world now runs on, as the world said it came into use.</summary>
-    public static RunReload Applied(int number, in AppliedReload applied) => new(
+    public static PackReload Applied(int number, in AppliedReload applied) => new(
         applied.Tick, number, "applied", applied.Fingerprint, Reason: null, [], []);
 
     /// <summary>An attempt that never reached the world, with what the host knew when it was settled.</summary>
-    public static RunReload Settled(long tick, ReloadAttempt attempt) => new(
+    public static PackReload Settled(long tick, ReloadAttempt attempt) => new(
         tick,
         attempt.Number,
         TheWordFor(attempt.Result),

@@ -113,37 +113,31 @@ public class ProgramsLeftRunningTests
     private Process TheProgramNamed(string name)
     {
         var file = Beside(name + ".pid");
-        Assert.That(SpinWait.SpinUntil(() => File.Exists(file), UntilAProgramRuns), Is.True, $"{name} started");
-        var program = Process.GetProcessById(int.Parse(TheNumberIn(file), CultureInfo.InvariantCulture));
+        var id = 0;
+        Assert.That(
+            SpinWait.SpinUntil(() => TheIdWrittenInto(file, out id), UntilAProgramRuns),
+            Is.True,
+            $"{name} started");
+        var program = Process.GetProcessById(id);
         _programs.Add(program);
         return program;
     }
 
-    // The file is moved into place whole, so the number is never half written - but on Windows a file that
-    // exists is not yet one this process may open: something else can still hold a file it has just seen
-    // appear, a virus scanner above all, and a busy PC widens that window. So the read waits on the file
-    // being readable, as the caller waits on it existing, and says which of the two gave out
-    // (work/m7-idle-mods/progress.md, T13).
-    private static string TheNumberIn(string file)
+    // The process ID a fixture program wrote, and false while it has not finished writing it: the name
+    // appears while the writer still holds the file for writing, and a read that asks to share readers
+    // alone is refused for as long as it does. Waiting for the name alone made the full gate red on a busy
+    // PC with a sharing violation (work/m5-mod-dev-mode/progress.md, T9).
+    private static bool TheIdWrittenInto(string file, out int id)
     {
-        string? number = null;
-        Assert.That(
-            SpinWait.SpinUntil(() => (number = WhatItHolds(file)) is not null, UntilAProgramRuns),
-            Is.True,
-            $"{Path.GetFileName(file)} stayed held by another process");
-        return number!;
-    }
-
-    /// <summary>What the file holds, or null while something else still has it open.</summary>
-    private static string? WhatItHolds(string file)
-    {
+        id = 0;
         try
         {
-            return File.ReadAllText(file);
+            return File.Exists(file)
+                && int.TryParse(File.ReadAllText(file), CultureInfo.InvariantCulture, out id);
         }
         catch (IOException)
         {
-            return null;
+            return false;
         }
     }
 

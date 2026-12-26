@@ -23,6 +23,8 @@ public class ToolsScreenTests
     [
         "economicon.devtools:panel",
         "economicon.devtools:time",
+        "economicon.devtools:tools-below-the-time",
+        "economicon.devtools:console-and-tunables",
         "economicon.devtools:time-state",
         "economicon.devtools:pause",
         "economicon.devtools:resume",
@@ -46,6 +48,21 @@ public class ToolsScreenTests
         "economicon.devtools:console-line",
         "economicon.devtools:console-entry",
         "economicon.devtools:console-run",
+        "economicon.devtools:inspector",
+        "economicon.devtools:inspector-heading",
+        "economicon.devtools:inspector-state",
+        "economicon.devtools:inspector-entry",
+        "economicon.devtools:inspector-query",
+        "economicon.devtools:inspector-open",
+        "economicon.devtools:inspector-buttons",
+        "economicon.devtools:inspector-what-it-holds",
+        "economicon.devtools:inspector-back",
+        "economicon.devtools:inspector-forward",
+        "economicon.devtools:inspector-page",
+        "economicon.devtools:inspector-stores",
+        "economicon.devtools:inspector-rows",
+        "economicon.devtools:inspector-entity",
+        "economicon.devtools:inspector-def",
     ];
 
     /// <summary>What the tools' own theme draws a heading in, which its theme file sets and nothing else does.</summary>
@@ -192,7 +209,8 @@ public class ToolsScreenTests
                     tools.Themes,
                     new TimeControls(host),
                     new ConsoleOfKnownLines().Run,
-                    new ListedTunables().Change);
+                    new ListedTunables().Change,
+                    new StateQueries(host));
                 return new OpenedTools(log, host, screen);
             }
             catch

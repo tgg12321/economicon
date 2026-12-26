@@ -56,7 +56,9 @@ public sealed partial class PresentationSuite
             load.Start();
 
             // On the host clock and not on the intervals between completions: those would hold the wait for the
-            // tick, where this holds the frame alone, from its start to its completion on the GPU.
+            // tick, where this holds the engine's own part of the frame alone, from its start to the picture
+            // being handed to the graphics card. The card's part is left out of this row and of no other (the
+            // owner, 2026-12-25; work/m5-data-binding/questions.md).
             return _ => load.FrameThatTakesAPublication();
         })
         {

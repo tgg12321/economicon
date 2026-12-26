@@ -2,6 +2,7 @@
 
 namespace Economicon.Host;
 
+#if ECONOMICON_ZONES
 /// <summary>
 /// The names the host opens its profiler zones under, one for each stage of <see cref="GameHost.NextFrame"/>
 /// (design section 9): whoever switches <see cref="GameHost.Profiler"/> on reads back what each stage of a
@@ -12,8 +13,14 @@ namespace Economicon.Host;
 /// <remarks>
 /// The host reads no clock for them: the profiler it is handed holds the time source, and a host whose
 /// profiler is not capturing records nothing and costs one check a stage.
+/// <para>
+/// Compiled out with the zones themselves where <c>EconomiconZones</c> is off (quality/Economicon.props): a
+/// shipped game holds none of these names and opens none of these zones, and shows system timing alone.
+/// Reports name a zone as the text a record carries, never as one of these constants, so nothing outside
+/// this assembly goes with them.
+/// </para>
 /// </remarks>
-public static class FrameZones
+internal static class FrameZones
 {
     /// <summary>Pumping the platform's events, resolving the bindings and submitting what was pressed.</summary>
     public const string Pump = "frame:pump";
@@ -24,3 +31,4 @@ public static class FrameZones
     /// <summary>Ending the frame: handing the commands to the GPU and attributing what it has finished.</summary>
     public const string Submit = "frame:submit";
 }
+#endif

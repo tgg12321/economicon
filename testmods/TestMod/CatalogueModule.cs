@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -35,6 +36,16 @@ public sealed class CatalogueModule : IModule
     /// <summary>The column holding how many batches are on order, which is what the tunable is set to.</summary>
     public const int BatchesOrderedColumn = 2;
 
+    /// <summary>
+    /// The mod's own inspector view: one row per widget it lists, each saying what the listing holds for it.
+    /// The tools show it beside the engine's own views and the control API answers it the same way, through
+    /// the one registration a module has (work/m5-inspector-profiler/goal.md, <i>Mods</i>).
+    /// </summary>
+    public const string View = "testmod:catalogue";
+
+    /// <summary>What the mod's view is called where a reader chooses between views.</summary>
+    public const string ViewTitle = "Widgets the mod lists";
+
     /// <summary>The tunable the mod registers, which a pack of the mod's own sets the starting value of.</summary>
     public const string BatchesOrdered = "testmod:batches-ordered";
 
@@ -67,6 +78,7 @@ public sealed class CatalogueModule : IModule
             FewestBatchesOrdered,
             MostBatchesOrdered,
             BatchesOrderedByDefault);
+        builder.AddInspectorView(new NamespacedId(View), ViewTitle, new Catalogue(listing).Write);
         builder.AddSystem(
             new SystemDeclaration(
                 System, SystemPhase.Update, new Cataloguing(listing, builder.Defs, batchesOrdered))
@@ -81,6 +93,36 @@ public sealed class CatalogueModule : IModule
     /// own content's. Read once while the world is built, never on a tick.
     /// </summary>
     private static NamespacedId[] WidgetsListed() => [WidgetPack.FirstWidget, WidgetPack.SecondWidget];
+
+    /// <summary>
+    /// What the mod's inspector view writes: one row per widget of the listing, each with the batch, what the
+    /// base pack's thing it is made in counts and how many batches are on order. It reads the mod's own store
+    /// between two ticks, which is all a view may do, and names nothing of the engine's.
+    /// </summary>
+    /// <remarks>
+    /// Test data for a stand-in mod: no row or wording here is content anyone approved
+    /// (work/m1-jobs/goal.md, <c>Moddability</c>).
+    /// </remarks>
+    private sealed class Catalogue(TableStore listing)
+    {
+        internal void Write(InspectorRows into)
+        {
+            var batches = listing.Read<long>(BatchColumn);
+            var counts = listing.Read<long>(MadeInCountColumn);
+            var ordered = listing.Read<long>(BatchesOrderedColumn);
+            var widgets = WidgetsListed();
+            for (var row = 0; row < widgets.Length; row++)
+            {
+                // One string a row, built where the answer is written and never in a tick: a view is asked
+                // for only when someone looks.
+                into.Add(
+                    widgets[row].ToString(),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"batch {batches[row]} of a thing counting {counts[row]}, {ordered[row]} on order"));
+            }
+        }
+    }
 
     private sealed class Cataloguing : ISystem
     {

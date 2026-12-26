@@ -38,17 +38,28 @@ public sealed partial class ScreenLibrary
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(face);
-        return Built(Volatile.Read(ref _loaded), tree, screen, face, pixelSize);
+        return Built(Volatile.Read(ref _loaded), tree, screen, face, pixelSize, kept: null);
     }
 
+    // The same build, carrying what the widgets of the screen on view were keeping, which the bind puts back
+    // into the widgets of the tree built here whose IDs are still there (ScreenReload).
+    internal BuiltScreen BuildAgain(
+        WidgetTree tree, NamespacedId screen, IFontFace face, int pixelSize, KeptWidgets kept) =>
+        Built(Volatile.Read(ref _loaded), tree, screen, face, pixelSize, kept);
+
     private BuiltScreen Built(
-        Loaded? loaded, WidgetTree tree, NamespacedId screen, IFontFace face, int pixelSize)
+        Loaded? loaded,
+        WidgetTree tree,
+        NamespacedId screen,
+        IFontFace face,
+        int pixelSize,
+        KeptWidgets? kept)
     {
         var published = PublishedScreen(loaded, screen);
 
         tree.Clear();
         var widgets = loaded!.Widgets.Where(widget => widget.Screen.Equals(screen)).ToArray();
-        var built = new BuiltScreen(tree, published, _types, widgets.Length, face, pixelSize);
+        var built = new BuiltScreen(tree, published, _types, widgets.Length, face, pixelSize, kept);
         tree.WaitToBeBound(built);
         AddTheWidgets(tree, widgets, built);
         return built;

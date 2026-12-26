@@ -65,8 +65,11 @@ internal static class ServedMethods
         "query",
         ConsoleArgumentKind.Text,
         $"What to read, as '{StateQuery.Form}', '{StateQuery.EntityForm}', '{StateQuery.SeriesForm}', "
-            + $"'{StateQuery.DefForm}' for a def of the content the world is running on, or "
-            + $"'{StateQuery.IdsForm}' for the table mapping its numbers back to IDs.");
+            + $"'{StateQuery.DefForm}' for a def of the content the world is running on, "
+            + $"'{StateQuery.IdsForm}' for the table mapping its numbers back to IDs, "
+            + $"'{StateQuery.MetricsForm}' for the metric series it holds, "
+            + $"'{StateQuery.ViewsForm}' for the inspector views its modules registered, or "
+            + $"'{StateQuery.ViewForm}' for the rows of one.");
 
     /// <summary>Which row of that state <c>world:query</c> answers from.</summary>
     public static readonly ConsoleArgument RowToStartAt = new(
@@ -162,6 +165,13 @@ internal static class ServedMethods
         "value",
         ConsoleArgumentKind.Text,
         "What to set it to: a whole setting's number, or a choice's option as host:settings names it.");
+
+    public static readonly ConsoleEntry Frame = new(
+        "host:frame",
+        [],
+        "Answers what the frame a game host last submitted did: its own numbers, the tick every view on it "
+            + "showed, and each pass of the picture with what drawing it cost. A world under 'econ serve' "
+            + "has no window and submits no frame, so it does not answer this.");
 
     public static readonly ConsoleEntry Stop = new(
         "host:stop",
@@ -361,6 +371,7 @@ internal static class ServedMethods
     /// <summary>Every method a client may ask for, in that same order.</summary>
     public static readonly IReadOnlyList<ConsoleEntry> All =
     [
+        Frame,
         ReadSetting,
         ResetSetting,
         SetSetting,

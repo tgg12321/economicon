@@ -97,6 +97,10 @@
          answers in the same shapes, from one piece of code rather than two
          (work/m5-ui-control/progress.md, T8). -->
     <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <!-- The printer a tool reads a store's decimal numbers through, compiled in the same way: the CLI and
+         every program that serves a game host answer a state query, and all of them print its numbers the
+         same way (work/m5-inspector-profiler/progress.md, T3). -->
+    <Compile Include="../DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
     <Compile Include="../DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
     <Compile Include="../DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />

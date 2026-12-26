@@ -42,7 +42,7 @@ public class SampleBuildsTests
     private static readonly string[] MayDiffer =
     [
         "contentRoot", "capture", "hostFrame", "submittedFrame", "completedFrame", "unfinishedFrames",
-        "pumpedFrame", "responseFrame", "responseSubmission", "fenceObservation",
+        "pumpedFrame", "responseFrame", "responseSubmission", "fenceObservation", "hitches",
     ];
 
     private static readonly string Script = Path.Combine(Worktree.Root, ".github", "sample-builds.ps1");
@@ -140,6 +140,7 @@ public class SampleBuildsTests
     [TestCase("\"unfinishedFrames\":1", "\"unfinishedFrames\":2", TestName = "SampleBuilds_WhenMoreFramesWereStillInFlight_Holds")]
     [TestCase("\"fenceObservation\":{\"frames\":9,", "\"fenceObservation\":{\"frames\":13,", TestName = "SampleBuilds_WhenMoreCompletionsWereSeen_Holds")]
     [TestCase("\"responseSubmission\":55", "\"responseSubmission\":38", TestName = "SampleBuilds_WhenAnotherSubmissionCarriedTheResponse_Holds")]
+    [TestCase("\"hitches\":{\"total\":0,", "\"hitches\":{\"total\":1,", TestName = "SampleBuilds_WhenAFrameWentOverItsBudget_Holds")]
     public async Task SampleBuilds_WhenOnlyATransientFieldDiffers_Holds(string reported, string insteadOf)
     {
         using var folder = ScratchFolder.Create();
@@ -246,6 +247,7 @@ public class SampleBuildsTests
         "capture":"/regular/base.png","width":2,"height":2,"frames":4,"requestedTick":120,
         "publicationTick":120,"spritesDrawn":11,"spritesSkipped":0,"figuresDrawn":8,"glyphsDrawn":3,
         "glyphsPending":0,"gpuBackend":"vulkan","host":{"hostFrame":7,"refusedOrders":0,
+        "hitches":{"total":0,"captured":[]},
         "publicationTick":120,"responseSubmission":55,"render":{"submittedFrame":7,"completedFrame":7,"unfinishedFrames":1,
         "frameTimeMilliseconds":2.4911,"cpuTimeToSubmitMilliseconds":2.5,"targetWidth":2,"targetHeight":2,
         "drawCalls":3,"spritesDrawn":11,"spritesSkipped":0,

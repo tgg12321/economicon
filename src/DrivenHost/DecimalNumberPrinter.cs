@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// Compiled into every program that reads a world's state out of this engine - the CLI and the programs that
+// serve a game host - so the one printer answers for all of them (src/DrivenHost/DrivenTicks.cs says why this
+// folder is linked rather than referenced).
+
 using System.Globalization;
 using Economicon.Core;
 
-namespace Economicon.Cli;
+namespace Economicon.DrivenHost;
 
 /// <summary>
 /// Prints a decimal number a store holds, for a tool reading state out of a lockstep tier assembly, which

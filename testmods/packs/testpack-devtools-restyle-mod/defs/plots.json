@@ -1,0 +1,8 @@
+[
+  // What the plots call themselves, reworded by the mod.
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:plots-heading",
+    "patch": { "text": "Plots, restyled by a mod" }
+  }
+]

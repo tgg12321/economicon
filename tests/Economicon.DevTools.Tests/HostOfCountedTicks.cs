@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Render;
@@ -19,13 +18,12 @@ internal static class HostOfCountedTicks
     /// <summary>A started host over <paramref name="clock"/>, which the caller disposes.</summary>
     /// <param name="log">Where the host writes.</param>
     /// <param name="clock">The clock its schedule is paced by.</param>
-    /// <param name="whatATickCosts">
-    /// How long one advance holds the simulation thread, spun out on a real clock rather than slept away: a
-    /// control queued while a tick of that length is in flight is answered no sooner than its end, which is
-    /// what a test of the frame thread's own cost needs (work/m5-devtools-console/plan.json, T11). Nothing by
+    /// <param name="inFlight">
+    /// What every tick waits for before it ends, for a test of what the frame thread does while one is in
+    /// flight (work/m5-devtools-console/plan.json, T11); the caller disposes it after the host. Nothing by
     /// default, which is a run of free ticks.
     /// </param>
-    internal static GameHost Started(JsonLinesLog log, TimeProvider clock, TimeSpan whatATickCosts = default)
+    internal static GameHost Started(JsonLinesLog log, TimeProvider clock, TicksKeptInFlight? inFlight = null)
     {
         var host = new GameHost(
             log,
@@ -34,7 +32,7 @@ internal static class HostOfCountedTicks
             ToolsOverTheControlApi.PanelHeight);
         try
         {
-            var ticks = new CountedTicks(whatATickCosts);
+            var ticks = new CountedTicks(inFlight);
             host.StartSimulation(
                 1, 4, 1,
                 _ => new SessionPort(ticks.Advance, static (_, _, _) => 0, () => ticks.Tick, static () => 0ul),
@@ -48,7 +46,7 @@ internal static class HostOfCountedTicks
         }
     }
 
-    private sealed class CountedTicks(TimeSpan whatATickCosts)
+    private sealed class CountedTicks(TicksKeptInFlight? inFlight)
     {
         private long _tick;
 
@@ -56,13 +54,7 @@ internal static class HostOfCountedTicks
 
         internal bool Advance()
         {
-            var started = Stopwatch.GetTimestamp();
-            while (Stopwatch.GetElapsedTime(started) < whatATickCosts)
-            {
-                // Spun and not slept: a sleep is rounded up to the system's own timer and would make a tick
-                // cost whatever that is rather than what the test asked for.
-            }
-
+            inFlight?.WaitToEnd();
             Interlocked.Increment(ref _tick);
             return true;
         }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Platform;
 using NUnit.Framework;
 
 namespace SampleScene.Run.Tests;
@@ -54,6 +55,25 @@ public sealed class SampleSceneArgumentsTests
 
         Assert.That(error, Is.Empty);
         Assert.That(arguments?.OpenTheTools, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithTheModDevelopmentOption_AsksForModDevelopmentMode()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", ModDevelopmentMode.LaunchOption], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.ModDevelopment, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithoutTheModDevelopmentOption_AsksForTheGameAsItShips()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.ModDevelopment, Is.False, "a run gets the mode only where it was asked for");
     }
 
     [Test]
@@ -322,5 +342,25 @@ public sealed class SampleSceneArgumentsTests
         Assert.That(error, Is.Empty);
         Assert.That(arguments?.Reports, Is.EqualTo("crashes"));
         Assert.That(arguments?.Crash, Is.Null);
+    }
+
+    // A content folder of its own is how a run is pointed at a copy of the packs a modder may save over,
+    // instead of the ones the build left beside the program.
+    [Test]
+    public void Parse_WithAContentFolder_ReadsItAsWhereThePacksAre()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--content", "packs-of-my-own"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Content, Is.EqualTo("packs-of-my-own"));
+    }
+
+    [Test]
+    public void Parse_WithNoContentFolder_LeavesItToTheRun()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Content, Is.Null);
     }
 }

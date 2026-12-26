@@ -82,9 +82,11 @@ internal static class Program
     {
         try
         {
-            var where = content ?? SampleSceneRun.BesideTheProgram;
+            // What a caller handed in wins over the line: a test harness names the content it copied, and a
+            // run started from a command line names its own with --content.
+            var where = content ?? arguments.Content ?? SampleSceneRun.BesideTheProgram;
             var drawn = SampleSceneRun.Draw(
-                arguments, Frames, LongestUploadWait, error, where, guard, ticks, recentLog);
+                arguments, Frames, LongestUploadWait, error, where, guard, ticks, recentLog, ModeOf(arguments));
             return Reported(drawn, output, error);
         }
         catch (DllNotFoundException unavailable)
@@ -116,6 +118,20 @@ internal static class Program
             error.WriteLine(CouldNotWrite(arguments, destination));
             return ExitCode.CheckFailed;
         }
+    }
+
+    // The run's mod-development mode, declared over a settings registry of this program's own and turned
+    // on where the line asked for it. The launch option goes through the same engine call a game's settings
+    // screen makes, so there is one switch and one reader of it (ModDevelopmentMode).
+    private static ModDevelopmentMode ModeOf(SampleSceneArguments arguments)
+    {
+        var mode = new ModDevelopmentMode(new PlayerSettings());
+        if (arguments.ModDevelopment)
+        {
+            _ = mode.TurnOn();
+        }
+
+        return mode;
     }
 
     // What a run that drew says for itself: the report as one line of JSON, and a code saying whether the

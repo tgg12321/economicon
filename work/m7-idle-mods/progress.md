@@ -1363,3 +1363,8 @@ literal strings, so a break outside those names would again show only in CI; `De
 `IsAPackOfFilesAlone` also skips a folder with no manifest at all, wider than the stale-build-output reason it
 was added for; and T12's own follow-up stands, that `samples/IdleGameCodeMod.Screens/screens` is a pack of
 files alone but sits outside `CommittedPackTests.TheOrderTheCommittedPacksLoadIn`.
+
+## 2026-12-25 - Orchestrator: main merged in after the review
+
+`main` had fixed the shutdown under a mesh preparation (T13) on its own (`fix: wait for the meshes being prepared`), as
+it had the pid file a test reads too early. `main`'s version of both stays, with its tests; this branch's go.

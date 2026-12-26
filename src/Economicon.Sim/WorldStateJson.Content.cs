@@ -35,6 +35,10 @@ public static partial class WorldStateJson
             writer.WriteString("path", fields[at].Path);
             writer.WriteString("kind", fields[at].Kind);
             writer.WriteString("value", fields[at].Value);
+
+            // Which pack set this value, so a reader sees at once where a mod changed the content the world
+            // is running on (work/m5-inspector-profiler/questions.md, A3).
+            writer.WriteString("pack", world.Defs.PackOfField(slot, fields[at].Path));
             writer.WriteEndObject();
         }
 

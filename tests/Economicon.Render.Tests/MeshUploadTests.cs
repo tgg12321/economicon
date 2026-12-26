@@ -166,7 +166,7 @@ public class MeshUploadTests
         var preparation = mesh.UpdateAsync(default, default, default, default);
         try
         {
-            Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
             var allocated = Allocation.Measure(4, 8, _ =>
             {
                 renderer.BeginFrame(target, default, 1);
@@ -188,38 +188,61 @@ public class MeshUploadTests
     }
 
     /// <summary>
-    /// A replacement makes its GPU buffers on the thread pool, so a shutdown may not release the device
-    /// while one is in flight: the device those buffers are made on is the one the shutdown releases, and
-    /// making a buffer on a released device is an access violation that kills the process instead of
-    /// throwing. That is how a test host died under load (work/m7-idle-mods/progress.md, T13).
+    /// A game closed while a shape is still being prepared: the renderer waits for it, because the device the
+    /// preparation makes its buffers on goes as soon as the renderer has.
     /// </summary>
     [Test]
-    public void Shutdown_WhileAReplacementIsBeingPrepared_WaitsForItBeforeReleasingTheDevice()
+    public void Dispose_WhileAMeshIsBeingPrepared_WaitsForItAndTakesNoMore()
     {
         using var app = new App();
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         var renderer = new Renderer(app, new RendererSettings(2, 1, 16384), log);
-        using var mesh = renderer.CreateMesh(4, 3);
+        using var mesh = renderer.CreateMesh(3, 3);
+        using var another = renderer.CreateMesh(3, 3);
         using var held = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
+        var started = 0;
         renderer.BeforeMeshPreparation = () =>
         {
-            held.Set();
-            release.Wait(TimeSpan.FromSeconds(5));
+            if (Interlocked.Increment(ref started) == 1)
+            {
+                held.Set();
+                release.Wait(TimeSpan.FromSeconds(60));
+            }
         };
+        var preparation = mesh.UpdateAsync(new Vector3[3], new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 });
+        Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
 
-        var preparation = mesh.UpdateAsync(new Vector3[4], new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2 });
-        Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
-        var shutdown = Task.Run(renderer.Dispose);
-
+        var disposal = Task.Run(renderer.Dispose);
         Assert.That(
-            shutdown.Wait(TimeSpan.FromMilliseconds(300)),
-            Is.False,
-            "the renderer released the device while a replacement was still making its buffers");
-
+            SpinWait.SpinUntil(() => IsRefused(another), TimeSpan.FromSeconds(60)), Is.True, "the renderer never stopped");
+        var wentWithoutIt = disposal.Wait(TimeSpan.FromMilliseconds(250));
         release.Set();
-        Assert.That(shutdown.Wait(TimeSpan.FromSeconds(10)), Is.True);
-        preparation.GetAwaiter().GetResult();
+
+        Assert.That(disposal.Wait(TimeSpan.FromSeconds(60)), Is.True, "the renderer waited for ever");
+        Assert.Multiple(() =>
+        {
+            Assert.That(wentWithoutIt, Is.False, "the renderer went while a mesh was still being prepared");
+            Assert.That(preparation.IsCompletedSuccessfully, Is.True, "the preparation ended on a device still there");
+        });
+    }
+
+    // An empty replacement is refused outright once the renderer is going, and faults its task before that.
+    private static bool IsRefused(Mesh mesh)
+    {
+        try
+        {
+            if (!mesh.IsPending)
+            {
+                _ = mesh.UpdateAsync(default, default, default, default);
+            }
+
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
     }
 
     [Test]

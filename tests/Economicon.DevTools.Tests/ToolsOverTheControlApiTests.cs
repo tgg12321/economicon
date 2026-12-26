@@ -25,6 +25,10 @@ public class ToolsOverTheControlApiTests
     private const string Answer = "economicon.devtools:tunables-answer";
     private const string Listing = "economicon.devtools:tunables-listing";
     private const string TimeState = "economicon.devtools:time-state";
+    private const string PlotSeries = "economicon.devtools:plot-series";
+    private const string PlotAdd = "economicon.devtools:plot-add";
+    private const string Plotted = "economicon.devtools:plots-plotted";
+    private const string FirstPlot = "economicon.devtools:plot-1";
     private const string Pause = "economicon.devtools:pause";
     private const string Step = "economicon.devtools:step";
 
@@ -53,6 +57,31 @@ public class ToolsOverTheControlApiTests
         });
     }
 
+    // goal.md, Plots, and .claude/rules/visibility.md: an agent adds a plot by widget ID and reads the plot
+    // itself off the tree - how many series it draws and how many points they hold - with no graphics at all.
+    [Test]
+    public void APlotAddedByWidgetId_ShowsTheSeriesChosenAndIsReadOffTheTreeAsItsOwnWidget()
+    {
+        using var tools = ToolsOverTheControlApi.Open();
+
+        Drove(tools, "ui:type", PlotSeries, TheField(PlotSeries, CountingModule.Series(1)));
+        Drove(tools, "ui:click", PlotAdd);
+
+        using var tree = JsonDocument.Parse(tools.Ask("ui:tree"));
+        var plot = tree.RootElement.GetProperty("widgets").EnumerateArray()
+            .Single(widget => string.Equals(
+                widget.GetProperty("id").GetString(), FirstPlot, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(plot.GetProperty("kind").GetString(), Is.EqualTo("engine:line-chart"));
+            Assert.That(plot.GetProperty("state").GetProperty("series").GetInt32(), Is.EqualTo(1));
+            Assert.That(
+                TextOf(tools, Plotted),
+                Does.Contain(CountingModule.Series(1)),
+                "and the plots say which series each of them draws");
+        });
+    }
+
     [TestCase(ConsoleOfKnownLines.TheLineItRuns, ConsoleOfKnownLines.TheAnswerItGives)]
     [TestCase(ConsoleOfKnownLines.TheLineItRefuses, ConsoleOfKnownLines.TheReasonItRefuses)]
     public void AConsoleLineTypedInAndRun_ShowsTheLineAndWhatItWasAnsweredWithInTheConsolesOwnWidget(
@@ -76,6 +105,9 @@ public class ToolsOverTheControlApiTests
         using var tools = ToolsOverTheControlApi.Open();
         var asked = ListedTunables.Highest;
         Drove(tools, "ui:click", Pause);
+
+        // A step is refused until the run has answered the pause, and on this clock no tick would then ever run.
+        tools.DrawFramesUntilTheRunHasAnswered();
 
         Drove(tools, "ui:type", TunableName, TheField(TunableName, ListedTunables.Tunable));
         Drove(tools, "ui:type", TunableValue, TheField(TunableValue, asked.ToString(CultureInfo.InvariantCulture)));

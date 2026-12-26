@@ -30,6 +30,10 @@ public class StateQueryTests
         "metric/pack:name",
         "def/pack:name",
         "ids",
+        "metrics",
+        "views",
+        "view/pack:name",
+        "systems",
     ];
 
     // One text of each shape the form has, as a scenario file or a command line writes it.
@@ -42,6 +46,10 @@ public class StateQueryTests
     private const string OneMetricSeries = "metric/engine:tick-count";
     private const string OneDef = "def/testmod:iron";
     private const string TheIdTable = "ids";
+    private const string EveryMetricSeries = "metrics";
+    private const string EveryInspectorView = "views";
+    private const string OneInspectorView = "view/testmod:catalogue";
+    private const string EverySystem = "systems";
 
     [TestCase(EveryRowOfAStore, StateQueryShape.Store)]
     [TestCase(OneRow, StateQueryShape.Row)]
@@ -52,6 +60,10 @@ public class StateQueryTests
     [TestCase(OneMetricSeries, StateQueryShape.Series)]
     [TestCase(OneDef, StateQueryShape.Def)]
     [TestCase(TheIdTable, StateQueryShape.Ids)]
+    [TestCase(EveryMetricSeries, StateQueryShape.Metrics)]
+    [TestCase(EveryInspectorView, StateQueryShape.Views)]
+    [TestCase(OneInspectorView, StateQueryShape.View)]
+    [TestCase(EverySystem, StateQueryShape.Systems)]
     public void ReasonItIsNotAQuery_OfAShapeOfTheForm_IsNoReason_AndTheQueryIsOfThatShape(
         string text, StateQueryShape shape)
     {
@@ -75,6 +87,10 @@ public class StateQueryTests
     [TestCase(OneMetricSeries)]
     [TestCase(OneDef)]
     [TestCase(TheIdTable)]
+    [TestCase(EveryMetricSeries)]
+    [TestCase(EveryInspectorView)]
+    [TestCase(OneInspectorView)]
+    [TestCase(EverySystem)]
     public void ToString_OfEveryShapeOfTheForm_IsTheTextItWasWrittenIn(string text)
     {
         StateQuery.ReasonItIsNotAQuery(text, out var query);
@@ -191,6 +207,12 @@ public class StateQueryTests
     [TestCase("def", "def", TestName = "ReasonItIsNotAQuery_OfTheWordDefOnItsOwn_NamesTheDefForm")]
     [TestCase("def/testmod:iron/0", "def", TestName = "ReasonItIsNotAQuery_OfADefWithAnExtraPart_NamesTheDefForm")]
     [TestCase("ids/engine:content", "ids", TestName = "ReasonItIsNotAQuery_OfTheIdTableWithAnExtraPart_NamesTheIdsForm")]
+    [TestCase("metrics/engine:ticks", "metrics", TestName = "ReasonItIsNotAQuery_OfTheMetricListWithAnExtraPart_NamesTheMetricsForm")]
+    [TestCase("views/testmod:catalogue", "views", TestName = "ReasonItIsNotAQuery_OfTheViewListWithAnExtraPart_NamesTheViewsForm")]
+    [TestCase("view", "view", TestName = "ReasonItIsNotAQuery_OfTheWordViewOnItsOwn_NamesTheViewForm")]
+    [TestCase("view/catalogue", "view", "'pack:name'", TestName = "ReasonItIsNotAQuery_OfAnInspectorViewThatIsNoId_NamesTheForm")]
+    [TestCase("view/testmod:catalogue/0", "view", TestName = "ReasonItIsNotAQuery_OfAnInspectorViewWithAnExtraPart_NamesTheViewForm")]
+    [TestCase("systems/testmod:cataloguing", "systems", TestName = "ReasonItIsNotAQuery_OfTheSystemListWithAnExtraPart_NamesTheSystemsForm")]
     public void ReasonItIsNotAQuery_OfTextOfNoShapeOfTheForm_IsARefusalNamingThePart(
         string text, params string[] whatItMustSay)
     {

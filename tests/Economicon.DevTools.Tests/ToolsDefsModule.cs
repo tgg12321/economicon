@@ -33,5 +33,10 @@ internal sealed class ToolsDefsModule : IModule
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ToolsDefs.Default);
         defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ToolsDefs.Default);
         defTypes.Add<InputBindingDef>(InputBindings.DefType, ToolsDefs.Default);
+
+        // The language the tools' own pack declares and the wording of it: a game in mod-development mode
+        // reads them, and a load that does not know these types reports the pack's own file as unknown.
+        defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, ToolsDefs.Default);
+        defTypes.Add<TextDef>(TextLibrary.TextDefType, ToolsDefs.Default);
     }
 }

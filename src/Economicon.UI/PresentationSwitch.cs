@@ -262,7 +262,7 @@ public sealed partial class PresentationSwitch
             {
                 _faults = [.. faults];
                 Volatile.Write(ref _state, (int)SwitchState.Refused);
-                LoadRefused(_logger, faults.Count);
+                LoadRefused(_logger, WhereTheFirstFaultIs(_faults), TheReasonItWasRefused(_faults), faults.Count);
                 return;
             }
 
@@ -300,6 +300,10 @@ public sealed partial class PresentationSwitch
     private void PutTheNewSetInUse(bool warmed)
     {
         var loaded = _loaded!;
+
+        // A reload's own wording, where the load read one: it is published here and not where it was read, so
+        // a look and a wording saved together reach the screen in this one frame (TextLibrary.Prepare).
+        _texts.PutWhatWasPreparedInUse();
         _texts.Choose(loaded.Language);
         Volatile.Write(ref _inUse, loaded);
         Volatile.Write(ref _state, (int)SwitchState.Settled);
@@ -333,8 +337,22 @@ public sealed partial class PresentationSwitch
         long wanted,
         long refills);
 
-    [LogMessage(LogLevel.Warning, "A look and wording were refused: the load reported {Faults} faults")]
-    private static partial void LoadRefused(JsonLinesLogger logger, long faults);
+    // The pack, the file and the line of the first fault, which is the one a modder fixes first: one line
+    // says where a refused read went wrong rather than only how much did
+    // (work/m5-mod-dev-mode/goal.md, <i>Done when</i>, "A mistake is safe").
+    private static string WhereTheFirstFaultIs(ImmutableArray<ContentError> faults) =>
+        faults.Length == 0 ? "nowhere in a file" : faults[0].Where.ToString();
+
+    private static string TheReasonItWasRefused(ImmutableArray<ContentError> faults) =>
+        faults.Length == 0
+            ? "the load answered no look and wording."
+            : $"{ContentError.NameOf(faults[0].Kind)}: {faults[0].Message}";
+
+    [LogMessage(
+        LogLevel.Warning,
+        "A look and wording were refused at {Where}: {Reason} ({Faults} fault(s) in all)")]
+    private static partial void LoadRefused(
+        JsonLinesLogger logger, string where, string reason, long faults);
 
     [LogMessage(
         LogLevel.Warning,

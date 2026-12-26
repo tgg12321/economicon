@@ -9,6 +9,10 @@ namespace Economicon.UI;
 /// </summary>
 public sealed class TextWidget
 {
+    // The characters a text is built with room for beyond its own: a value filled into it and the digits a
+    // number in it gains find them there. Taken when the widget is built, which a screen does off the frame.
+    private const int SpareCharacters = 16;
+
     private readonly int _ownPixelSize;
     private readonly IFontFace _ownFace;
     private LaidOutGlyph[] _glyphs;
@@ -23,10 +27,11 @@ public sealed class TextWidget
         ArgumentNullException.ThrowIfNull(face);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
-        _characters = text.ToCharArray();
+        _characters = new char[text.Length + SpareCharacters];
+        text.CopyTo(_characters);
         _length = text.Length;
         _asText = text;
-        _glyphs = new LaidOutGlyph[text.Length];
+        _glyphs = new LaidOutGlyph[_characters.Length];
         _ownPixelSize = pixelSize;
         _ownFace = face;
         Face = face;
@@ -126,7 +131,9 @@ public sealed class TextWidget
     {
         if (_glyphs.Length < _length)
         {
-            _glyphs = new LaidOutGlyph[_length];
+            // As many as the characters' own buffer holds, which doubles: a counter that gains a digit then
+            // takes no memory in the middle of a frame.
+            _glyphs = new LaidOutGlyph[_characters.Length];
         }
 
         // A box narrower than a glyph still lays out: the text wraps at one character a line and is clipped.

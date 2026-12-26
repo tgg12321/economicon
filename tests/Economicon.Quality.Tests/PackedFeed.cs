@@ -91,6 +91,7 @@ internal sealed class PackedFeed : IDisposable
             "dotnet",
             "pack",
             copy.PathOf("Economicon.slnx"),
+            DotnetBuild.AtMostTheHelpersAllowed,
             "--nologo",
             "--configuration",
             ConfigurationTheseTestsWereBuiltIn,

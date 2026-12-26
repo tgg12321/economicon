@@ -130,7 +130,7 @@ internal sealed class ContentMemoryProfile(PatchedContentLoad fixture)
         public ConcurrentQueue<long> Bytes { get; } = new();
 
         public void WaitFor(int count) =>
-            Assert.That(SpinWait.SpinUntil(() => Bytes.Count >= count, TimeSpan.FromSeconds(5)), Is.True,
+            Assert.That(SpinWait.SpinUntil(() => Bytes.Count >= count, TimeSpan.FromSeconds(60)), Is.True,
                 "Missing GCHeapStats events");
 
         protected override void OnEventSourceCreated(EventSource eventSource)

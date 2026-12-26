@@ -20,6 +20,9 @@ public partial class GameHostTests
     // cost, and a wall clock on a shared PC cannot say zero; the allocation test beside this one is the exact half.
     private const double MostAGuardMayAddInMilliseconds = 0.069;
 
+    // The part of the frames the guard is judged on: the time the quickest tenth of them took at most.
+    private const int JudgedPercent = 10;
+
     // The ring a run keeps its recent lines in, the size the sample gives its own.
     private const int RingBytes = 64 * 1024;
     private const int RingLines = 512;
@@ -29,8 +32,10 @@ public partial class GameHostTests
     /// its thread running, publishes one save, and logs a line a frame into the ring a report reads; a plain
     /// turn logs the same lines to a log without a ring, and its guard is gone. A line on every frame and a
     /// save every fifty are far more than a game makes, so this is the most a guard costs and not the usual.
-    /// The median is judged. The 99th percentile is only reported: a turn's save is one frame in fifty, so it
-    /// falls among the frames that published one, and so does whatever else this PC is doing.
+    /// The quickest tenth of the frames is judged, because a guard's cost is on every frame and what other
+    /// programs do is not: judged at the median, a build server whose frames came in two speeds gave the plain
+    /// frames a quick round no guarded round had (run 51803935989). The median and the 99th percentile are only
+    /// reported: a turn's save is one frame in fifty, so the 99th falls among the frames that published one.
     /// </summary>
     [Test]
     [Category("Slow")]
@@ -47,12 +52,12 @@ public partial class GameHostTests
             var (guarded, plain) = GuardedAndPlainByTurns(host, reports, FramesMeasured);
             for (var round = 1;
                 round < FewestRounds
-                    || (round < MostRounds && Added(guarded, plain, 50) >= MostAGuardMayAddInMilliseconds);
+                    || (round < MostRounds && Added(guarded, plain, JudgedPercent) >= MostAGuardMayAddInMilliseconds);
                 round++)
             {
                 var (guardedAgain, plainAgain) = GuardedAndPlainByTurns(host, reports, FramesMeasured);
-                guarded = Quieter(guarded, guardedAgain, 50);
-                plain = Quieter(plain, plainAgain, 50);
+                guarded = Quieter(guarded, guardedAgain, JudgedPercent);
+                plain = Quieter(plain, plainAgain, JudgedPercent);
             }
 
             TestContext.Out.WriteLine(string.Create(
@@ -60,9 +65,9 @@ public partial class GameHostTests
                 $"""
                 with a guard:    median {guarded.AtPercent(50):0.0000} ms, 99th {guarded.AtPercent(99):0.0000} ms, maximum {guarded.Maximum:0.000} ms
                 without a guard: median {plain.AtPercent(50):0.0000} ms, 99th {plain.AtPercent(99):0.0000} ms, maximum {plain.Maximum:0.000} ms
-                what it added:   {Added(guarded, plain, 50):0.0000} ms at the median, {Added(guarded, plain, 99):0.0000} ms at the 99th, over {FramesMeasured} frames each
+                what it added:   {Added(guarded, plain, JudgedPercent):0.0000} ms at the quickest tenth, {Added(guarded, plain, 50):0.0000} ms at the median, {Added(guarded, plain, 99):0.0000} ms at the 99th, over {FramesMeasured} frames each
                 """));
-            Assert.That(Added(guarded, plain, 50), Is.LessThan(MostAGuardMayAddInMilliseconds));
+            Assert.That(Added(guarded, plain, JudgedPercent), Is.LessThan(MostAGuardMayAddInMilliseconds));
         }
         finally
         {
@@ -104,7 +109,13 @@ public partial class GameHostTests
     {
         using var guard = CrashGuard.Install(reports, TimeProvider.System, () => host.Tick, ring);
         guard.OnThread(EngineThread.Frame, () => DrawAndLogFrames(host, log, guard, into));
-        Assert.That(Directory.GetFiles(reports, "run-*.marker"), Is.Not.Empty, "the marker was there");
+
+        // The marker's own thread replaces the file after a save, and where something else has it open there is no
+        // marker for a moment (RunMarkerFile), so this waits that moment out.
+        Assert.That(
+            () => Directory.GetFiles(reports, "run-*.marker"),
+            Is.Not.Empty.After(10).Seconds.PollEvery(1).MilliSeconds,
+            "the marker was there");
     }
 
     private static void DrawAndLogFrames(GameHost host, JsonLinesLog log, CrashGuard? guard, FrameTimes into)

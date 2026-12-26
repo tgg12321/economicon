@@ -26,6 +26,7 @@ internal sealed class GameUnderTheTools : IDisposable
     private readonly GameHost _host;
     private readonly WidgetTree _running = new();
     private readonly DevelopmentTools _tools;
+    private readonly LoadedTools _loaded;
     private KeySet? _tookLastFrame;
 
     // The state the pump rewrites every frame, kept from the latest frame so a test can ask the tools what
@@ -35,25 +36,25 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>A started game with the tools closed over it and one frame of nothing already pumped.</summary>
     /// <param name="mods">Pack folders loaded after the tools' own, such as one that rebinds their key.</param>
     public GameUnderTheTools(params string[] mods)
-        : this(new HeldClock(), default, mods)
+        : this(new HeldClock(), mods)
     {
     }
 
     /// <summary>
-    /// The same game over a clock of the caller's own and a run whose every tick costs
-    /// <paramref name="whatATickCosts"/>, for a test of what a control clicked while a tick is in flight
-    /// costs the frame thread.
+    /// The same game over a clock of the caller's own, for a test of what a control clicked while a tick is in
+    /// flight costs the frame thread.
     /// </summary>
-    public GameUnderTheTools(TimeProvider clock, TimeSpan whatATickCosts, params string[] mods)
+    public GameUnderTheTools(TimeProvider clock, params string[] mods)
     {
         _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         try
         {
-            _host = HostOfCountedTicks.Started(_log, clock, whatATickCosts);
+            _host = HostOfCountedTicks.Started(_log, clock, this.Ticks);
         }
         catch
         {
             _log.Dispose();
+            this.Ticks.Dispose();
             throw;
         }
 
@@ -61,13 +62,16 @@ internal sealed class GameUnderTheTools : IDisposable
         {
             var loaded = LoadedTools.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
             Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            _loaded = loaded;
             this.Time = new TimeControls(_host);
             this.Screen = new ToolsScreen(
                 loaded.Screens,
                 loaded.Themes,
                 this.Time,
                 this.Console.Run,
-                this.Tunables.Change);
+                this.Tunables.Change,
+                new StateQueries(_host),
+                inTheBackground: work => work());
             _tools = new DevelopmentTools(this.Screen, _host, LoadedTools.Face, LoadedTools.PixelSize);
             _host.InputStep = input =>
             {
@@ -88,6 +92,9 @@ internal sealed class GameUnderTheTools : IDisposable
             throw;
         }
     }
+
+    /// <summary>What keeps the run's ticks in flight while a test looks at a frame.</summary>
+    public TicksKeptInFlight Ticks { get; } = new();
 
     /// <summary>The tools' screen itself, which the game's program hands to the host and to its frame.</summary>
     public ToolsScreen Screen { get; }
@@ -169,6 +176,21 @@ internal sealed class GameUnderTheTools : IDisposable
         this.Frame();
     }
 
+    /// <summary>
+    /// Reads the tools' pack into the same libraries again and puts the screen built out of it on view, which
+    /// is what a saved layout file does to open tools in mod-development mode. The build runs here rather than
+    /// on a thread of the pool, so nothing is waited for.
+    /// </summary>
+    public void TheLayoutIsReadAgain()
+    {
+        var before = this.Screen.Tree;
+        Assert.That(_loaded.ReadAgain().Errors, Is.Empty, "the layout read again");
+        Assert.That(this.Screen.BuildItAgain(LoadedTools.Face, LoadedTools.PixelSize), Is.True, "the build ran");
+        Assert.That(this.Screen.PutOnViewWhatWasBuiltAgain(), Is.True, "and one frame put it on view");
+        Assert.That(this.Screen.Tree, Is.Not.SameAs(before), "another tree is on view");
+        this.AQuietFrame();
+    }
+
     /// <summary>What one of the tools' text widgets says, read out of the tree as an agent reads it.</summary>
     public string WhatIsShownIn(string id)
     {
@@ -220,8 +242,11 @@ internal sealed class GameUnderTheTools : IDisposable
 
     public void Dispose()
     {
+        // First, so a test that failed while it kept a tick in flight does not leave the host waiting for it.
+        this.Ticks.LetThemEnd();
         _host?.Dispose();
         _log.Dispose();
+        this.Ticks.Dispose();
     }
 
     /// <summary>Pumps one frame with nothing pressed, which leaves no key press standing in the input.</summary>

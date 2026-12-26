@@ -6,7 +6,7 @@ namespace Economicon.DevTools.Tests;
 
 /// <summary>
 /// What a time control clicked with the real pointer costs the thread that draws, over a run on real time
-/// whose every tick is far longer than a frame. The frame never waits for the simulation
+/// whose tick is kept in flight while the click lands. The frame never waits for the simulation
 /// (CLAUDE.md), so a click on one of these buttons has to leave the frame thread whatever the run is
 /// doing: the control is queued and the boundary it reaches is read on a later frame
 /// (work/m5-devtools-console/plan.json, T11).
@@ -20,16 +20,12 @@ public class TimeControlsOnTheFrameThreadTests
     private const string Fastest = "economicon.devtools:speed-5";
     private const string TimeState = "economicon.devtools:time-state";
 
-    // How long one tick of the run holds the simulation thread. Twice the frame budget over, so a frame that
-    // waited on the tick in flight cannot pass for one that did not (work/m5-devtools-console/goal.md,
-    // Performance: no frame over 13.9 ms).
-    private static readonly TimeSpan WhatATickCosts = TimeSpan.FromMilliseconds(30);
-
-    // Twenty, because a run whose ticks are longer than their own interval spends most but not all of its time
-    // inside one: over forty clicks, a control that waited on the tick in flight cannot miss them all.
     private const int PairsInARound = 20;
 
     private const int MostRounds = 5;
+
+    // Half as long as a tick is kept in flight before it gives up (TicksKeptInFlight).
+    private static readonly TimeSpan AFrameThatWaitedForTheTick = TimeSpan.FromSeconds(2.5);
 
     // The longest frame the goal allows, which is twice a 144 fps frame.
     private static readonly TimeSpan TheFrameBudget = TimeSpan.FromMilliseconds(13.9);
@@ -37,41 +33,53 @@ public class TimeControlsOnTheFrameThreadTests
     [Test]
     public void HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget()
     {
-        using var game = TheToolsOverARunOfLongTicks();
-        var longest = TheLongestFrameOf(game, PairsInARound);
+        using var game = TheToolsOverARunOnRealTime();
+        var frames = TheFramesOf(game, PairsInARound);
 
-        // A machine other programs share holds a frame back now and then, whatever this code does. A control that
-        // waited on the tick in flight would be over the budget on about half of a round's clicks, so no round of
-        // it is ever clean, and one clean round tells the two apart.
-        for (var round = 1; round < MostRounds && longest >= TheFrameBudget; round++)
+        // A machine other programs share holds a frame back now and then, whatever this code does, so it is the
+        // middling frame that is held to the budget, in the quietest round. No round excuses a frame that waited
+        // for the tick: the tick is kept in flight for seconds, and no machine stops for that long.
+        for (var round = 1; round < MostRounds && Middling(frames) >= TheFrameBudget; round++)
         {
-            longest = TheLongestFrameOf(game, PairsInARound);
+            frames = TheFramesOf(game, PairsInARound);
         }
 
         Assert.That(
-            longest,
+            Middling(frames),
             Is.LessThan(TheFrameBudget),
-            $"the longest frame of {PairsInARound} pairs of clicks over a run whose tick costs "
-            + $"{WhatATickCosts.TotalMilliseconds} ms, in the last of {MostRounds} rounds");
+            $"the middling frame of {PairsInARound} pairs of clicks, each landing while a tick was in flight, in "
+            + $"the last of {MostRounds} rounds");
     }
 
-    // The longest frame a click landed in, over so many holds and releases of the run.
-    private static TimeSpan TheLongestFrameOf(GameUnderTheTools game, int pairs)
+    private static TimeSpan Middling(List<TimeSpan> frames) => frames.Order().ElementAt(frames.Count / 2);
+
+    // The frame every click landed in, over so many holds and releases of the run.
+    private static List<TimeSpan> TheFramesOf(GameUnderTheTools game, int pairs)
     {
-        var longest = TimeSpan.Zero;
+        var frames = new List<TimeSpan>();
         for (var pair = 0; pair < pairs; pair++)
         {
-            game.ClickOn(Pause);
-            longest = game.WhatTheLastFrameTook > longest ? game.WhatTheLastFrameTook : longest;
-            game.FramesUntilTheRunHasAnswered();
+            game.Ticks.Keep();
+            Assert.That(game.Ticks.UntilOneIsInFlight(), Is.True, "the run started a tick");
+            frames.Add(TheFrameOfAClickOn(game, Pause));
             Assert.That(game.Time.Paused, Is.True, "the run was held");
-            game.ClickOn(Resume);
-            longest = game.WhatTheLastFrameTook > longest ? game.WhatTheLastFrameTook : longest;
-            game.FramesUntilTheRunHasAnswered();
+            game.Ticks.Keep();
+            frames.Add(TheFrameOfAClickOn(game, Resume));
             Assert.That(game.Time.Paused, Is.False, "the run was let go again");
         }
 
-        return longest;
+        return frames;
+    }
+
+    // What the frame of one click took while the run could end no tick, once the run has answered it.
+    private static TimeSpan TheFrameOfAClickOn(GameUnderTheTools game, string id)
+    {
+        game.ClickOn(id);
+        var frame = game.WhatTheLastFrameTook;
+        game.Ticks.LetThemEnd();
+        Assert.That(frame, Is.LessThan(AFrameThatWaitedForTheTick), $"the click on {id} waited for the tick in flight");
+        game.FramesUntilTheRunHasAnswered();
+        return frame;
     }
 
     // The step and not the hold: a held run answers a step only once it has run the whole tick the step asks
@@ -80,24 +88,18 @@ public class TimeControlsOnTheFrameThreadTests
     [Test]
     public void Step_BeforeTheRunHasFinishedIt_SaysSoInTheTimeStripAndShowsTheBoundaryOnceItArrives()
     {
-        using var game = TheToolsOverARunOfLongTicks();
+        using var game = TheToolsOverARunOnRealTime();
         game.ClickOn(Pause);
         game.FramesUntilTheRunHasAnswered();
         var heldAt = game.Tick;
-
-        game.ClickOn(Step);
-        var whileWaiting = game.WhatIsShownIn(TimeState);
-        var frameTheClickLandedIn = game.WhatTheLastFrameTook;
-        game.FramesUntilTheRunHasAnswered();
+        var (whileWaiting, frameTheClickLandedIn) = StepWithTheTickKeptInFlight(game);
 
         // A busy machine may hold one frame back. A step that waited for its tick would hold back every one,
         // since the tick starts with the click, so one click inside the budget tells the two apart.
         for (var round = 1; round < MostRounds && frameTheClickLandedIn >= TheFrameBudget; round++)
         {
             heldAt = game.Tick;
-            game.ClickOn(Step);
-            frameTheClickLandedIn = game.WhatTheLastFrameTook;
-            game.FramesUntilTheRunHasAnswered();
+            (whileWaiting, frameTheClickLandedIn) = StepWithTheTickKeptInFlight(game);
         }
 
         Assert.Multiple(() =>
@@ -109,19 +111,31 @@ public class TimeControlsOnTheFrameThreadTests
             Assert.That(
                 frameTheClickLandedIn,
                 Is.LessThan(TheFrameBudget),
-                $"the frame the step was clicked in waited on a tick of {WhatATickCosts.TotalMilliseconds} ms");
+                "the frame the step was clicked in waited on the tick the step asked for");
             Assert.That(
                 game.WhatIsShownIn(TimeState),
                 Is.EqualTo($"Tick {heldAt + 1}, held at speed 5 (80 ticks a second)"));
         });
     }
 
-    // The tools open over a run on real time at its fastest speed, where every tick costs far more than its
-    // own interval: the simulation thread is inside a tick whenever it is not answering one, so a click on a
-    // time control lands while a tick is in flight.
-    private static GameUnderTheTools TheToolsOverARunOfLongTicks()
+    // One step whose tick cannot end before the frame it was clicked in has, and what the strip said then.
+    private static (string Shown, TimeSpan Frame) StepWithTheTickKeptInFlight(GameUnderTheTools game)
     {
-        var game = new GameUnderTheTools(TimeProvider.System, WhatATickCosts);
+        var before = game.Tick;
+        game.Ticks.Keep();
+        game.ClickOn(Step);
+        var shown = game.WhatIsShownIn(TimeState);
+        var frame = game.WhatTheLastFrameTook;
+        Assert.That(game.Tick, Is.EqualTo(before), "the tick the step asked for was still in flight");
+        game.Ticks.LetThemEnd();
+        game.FramesUntilTheRunHasAnswered();
+        return (shown, frame);
+    }
+
+    // The tools open over a run on real time at its fastest speed, so a tick is never long in coming.
+    private static GameUnderTheTools TheToolsOverARunOnRealTime()
+    {
+        var game = new GameUnderTheTools(TimeProvider.System);
         try
         {
             game.Press(game.TheOpenKey);

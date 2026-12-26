@@ -1,0 +1,8 @@
+[
+  // What the profiler calls itself, reworded by the mod.
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:profiler-heading",
+    "patch": { "text": "Profiler, restyled by a mod" }
+  }
+]
