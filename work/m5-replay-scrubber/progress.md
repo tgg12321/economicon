@@ -1130,3 +1130,53 @@ checks made bigger or the host's reads turned into orders of their own.
 Follow-up noticed: a caller that asks the playback for state over and over can now hold a jump off between
 its ticks, bounded by how often it asks - a frame asks once, and nothing in the repo asks oftener. If a tool
 ever polls a playback in a tight loop, the handoff would need a bound.
+
+## 2026-12-26 - Adversary round 2
+
+**Verdict: SHIP.** Round 2 confirmed round 1's two findings and T11 only, as the skill asks of a second round;
+it swept nothing new. Reviewed `ad1deffd` against the `4c0fc7aa` round 1 saw. Its own fast check in its own
+worktree: GREEN in 253.9s (build 106.9s, fast tests 141.7s over 38 of 40 projects, guard scan 5.3s), the four
+PublicAPI notes only. Release and slow runs of what the fixes touch all green: the persistence slow tier
+(22 passed, 31s), `SampleScene.Control.Tests` (32 passed, 25s), `ScreenControlTests` over a real windowed host
+(29 passed, 18s). No process file or protected path is touched in the whole goal diff.
+
+**No findings.** Each fix is confirmed by a test that goes red in Release when that fix alone is reverted and
+green again when it is restored:
+
+- F1, a tick past the recording answered rather than thrown: `JumpTo_ATickTheRecordingDoesNotHold_...` and
+  `JumpTo_AfterATickTheRecordingDoesNotHold_...`; reverting `PlayUpTo`'s bound brings back the original
+  `ArgumentOutOfRangeException : tick ('1200') must be less than '1200'`.
+- F1, a failure that no longer latches: `WaitUntilItStands_AfterAnOrderCarriedOverAFailedOne_...`; dropping
+  `TheFailure(failure: null)` rethrows over a playback standing correctly.
+- F1, the failure made visible in three places, each with its own guard: the engine's `WhyItFailed`, the
+  panel's line (`ScrubberPanelTests.TheScrubber_WhenAJumpFailedOnThePlaybacksOwnThread_...`) and the run's
+  JSON (`SampleSceneReportTests.ToJson_OfAScrubbingRunWhoseJumpFailed_...`, red with `KeyNotFoundException`
+  when the key is dropped). The clear case stayed green under the panel's revert, so the two are independent.
+- F1 risk 1, the recording restored on any failed build: `JumpTo_AfterARecordingWhoseWorldCouldNotBeBuilt_...`;
+  the adversary also read `Rebuild` and confirms `_recording` and `_run` now come back together.
+- F2, a refused tick corrected by widget ID alone: the engine test plus `ScreenControlTests.Edit_*` and the
+  slow run against the real program. Two reverts: `ui:edit` as a no-op fails on the plumbing, and `ui:edit`
+  always answering `EditAction.Copy` - a widget answers, only the emptying is lost - fails on the state
+  (tick -1, hash 0, the panel still refusing tick 64), so the test proves the field was really emptied.
+- T11's two mid-jump checks: neither weakened (`HashesThatMustComeBackMidJump = 3` of 5 and the 600-to-1,198
+  window stand, the file untouched since 4c0fc7aa), and the one changed line only seeds `furthest` with a tick
+  `WaitUntilItHasReached` has already asserted, leaving the upper bound read from the same loop. Reverting the
+  handoff and each of the two faults the task names turns the right test red in Release.
+
+Round 2's probes beyond the reverts: eight Release runs of both mid-jump tests under a saturated 16-core load,
+three cold rebuild cycles and twelve warm pair runs, all green - so the handoff is not an idle-PC result.
+
+One round 1 detail was already inaccurate at `4c0fc7aa` and is corrected here: `ui:focus` was served there
+(`ScreenControl.cs:90`, listed in `ServedScreen.Methods`). Nothing turns on it - `ui:edit` was the real hole
+and it is closed.
+
+Follow-ups noticed in round 2, not tasks of this goal:
+- A jump to a past-the-end tick that is itself cancelled by a newer order still writes its `PastTheEnd` stop on
+  the way out of `PlayUpTo`, so for the length of the next jump `Stop.Reason` can name a tick the playback is
+  not standing at. Self-correcting, and the panel refuses such a tick before `JumpTo` sees it.
+- The mid-jump hash check's guard is statistical: under a reverted handoff it was red in two runs of three, so
+  a regression of the handoff could slip one CI run before it shows.
+- The cancellation check went red once with the fix in, in the first run after a rebuild, and stayed green
+  through some forty further Release runs; its window is timing-based, so a rare red on CI is the window and
+  not the engine. If it recurs the cure is a smaller first jump or a stamped order arrival, never a wider
+  window.
