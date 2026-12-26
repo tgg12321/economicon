@@ -33,7 +33,9 @@
         "A frame in which a collection is forced is put down to a collection, and a frame on a platform that cannot answer the thread's processor time is put down to not explained rather than to a wrong cause, each with a test.",
         "A frame inside the budget costs the judgement no more than the comparison the hitch capture already makes, measured."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "docs/ says how to read a late frame and its cause: which field is which, what each cause means and what it does not claim.",
         "An agent reads the cause off a running sample through the control API with no window to look at, and progress.md says what was looked at."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -60,7 +64,9 @@
         "A mod's view that is slow is named as that view, with a test driven by a time source the test sets rather than by a wall clock.",
         "A frame with the per-view zones on allocates 0 bytes, with an allocation test, and progress.md records what a view's zone costs a frame."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -74,7 +80,9 @@
         "The frame path still allocates 0 bytes a frame and the existing frame and allocation tests stay green, with no budget loosened and no baseline recorded again.",
         "If the default present mode changes, questions.md carries it as an `Owner review:` assumption with the measurements, and a run shows the window does not tear."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -87,7 +95,9 @@
         "Over the first 200 frames after the window appears, no frame is put down to the engine's own work, with an alternating before-and-after measurement recorded in progress.md.",
         "An agent sees from the run's report that the opening work was done before the first game picture, with no window to look at."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -100,8 +110,36 @@
         "The documented run of m4-control-screenshots T10 repeated on the same build and recorded beside it, with what changed since those 19 runs.",
         "progress.md says plainly which late frames remain and what outside the engine each is put down to."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Give a host pass back the completed frame the removed texel wait used to give it",
+      "acceptance": [
+        "`Economicon.Cli.Rendering.Tests.TextLoadScenarioTests.Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem` passes in Release: for every `presentation:host-*` pass, one tick leaves `submittedFrame` positive, `completedFrame` positive and the two no further apart than the frames the pass keeps in flight.",
+        "progress.md names why it broke and what was chosen: T6 removed `HostStart.CarryTheRectangleTexelToTheGpu` from `HostLoad` and `HeaviestWorldLoad` (assumption A3), and those warm-up frames were what the pass retired before its first tick was read; at least two options weighed (the pass waits for its first frame to retire, against the test reading completion after a frame the pass is given on purpose) and why the chosen one does not put a wait back on the frame path.",
+        "The fix has a test that needs no quiet PC and no wall clock, and it fails when the fix is reverted.",
+        "The frame path still allocates 0 bytes a frame, with no budget loosened and no baseline recorded again."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Make the first picture's sprite count hold on a busy PC, or say what it really promises",
+      "acceptance": [
+        "`SampleScene.Control.Tests.SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut` passes in Release inside a whole `check.ps1 -Full` run on a PC busy with the rest of the suite, not only on its own.",
+        "progress.md says which of the two it is and why: the run really does owe its first picture every sprite it asked for and the engine makes that so, or the scene's own art can still be in flight when the first picture is drawn (`firstPicture.spritesSkipped` was 8 on the shipped build in T7) and the test asserts what the engine actually promises instead, with the weaker assertion named.",
+        "The test's own expectation is driven by a time source or a seam the test sets rather than by how fast the loading thread wins a race; no `[Ignore]`, no widened tolerance that hides a skipped sprite.",
+        "If the engine's promise is the narrower one, docs/formats/late-frames.md says what `firstPicture.spritesSkipped` does and does not claim."
+      ],
+      "depends": [],
+      "passes": false,
       "blocked_by": null
     }
   ]

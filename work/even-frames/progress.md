@@ -856,3 +856,38 @@ builds, run the controls) is measurement method with no trade-off to weigh.
   it; tonight's numbers put a figure on what it costs the opening.
 - **The renderer still burns a core waiting for the GPU** (T5's follow-up, unchanged).
 - `IdleGame.Run` still arms no counting (T3, T4, T6).
+
+## 2026-12-26, finish: the full gate is red, two tasks added, no review round yet
+
+`finish-goal` step 1 ran both gates on `goal/even-frames` at `6c64e30c`. The fast gate is **GREEN in 6.2s**
+(0 of 40 test projects: nothing has changed since the last green check here) with the three notes T1, T2 and T6
+already explain. The full gate is **RED in 1,176.1s** (Release, all tests, slow tier included), with two
+failures - both in the slow tier, which no check on this branch had run: every evidence line in T1 to T7 cites
+a fast check, and the one Release run in T5 was a single fixture. **The adversary was not run**, because step 1
+is not met.
+
+**1. `TextLoadScenarioTests.Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem` - a real
+regression this goal caused.** `Assert.That(completed, Is.Positive)` reads 0: a `presentation:host-*` pass has
+submitted a frame after one tick but retired none. Proved to be this branch's doing, not a flake and not
+pre-existing: it fails on its own in Release here (exit 1, 4 s) and **passes on its own in Release at `main`
+(80c637e2)** in a scratch worktree built for the comparison. The cause is in the diff: T6 (assumption A3)
+removed `HostStart.CarryTheRectangleTexelToTheGpu` from `HostLoad.cs` and `HeaviestWorldLoad.cs` because the
+renderer now carries its texel at construction, and those were warm-up frames the pass used to run - and
+retire - before its first tick is read. A3 counted the removal as a gain ("three places that each ran frames of
+their own stop having to"); this test is what those frames were also doing. Added as **T8**.
+
+**2. `SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut` - a test
+that only holds on a quiet PC.** `firstPicture.spritesSkipped` read 8 where the test asserts 0. It passes on
+its own in Release (1 s) and failed inside the full suite, so it is the load, not the build: the assertion
+holds only when the loading thread decodes the scene's art before the first picture is drawn. T7 recorded the
+same 8 as the shipped build's normal reading, so the test asserts more than the engine promises. A check that
+only holds on an idle PC is wrong (workflow doc). Added as **T9**.
+
+Neither is a weakened check and nothing was skipped or loosened here: no source, test or setting was changed
+by this session. The session ends without a summary, as `finish-goal` step 4 directs, with T8 and T9 for the
+next sessions; `finish-goal` starts again from step 1 afterwards.
+
+**What this says about the goal's evidence.** T7's measurements stand - they were taken from running builds,
+not from the slow tier - but the goal's *Gates and handoff* item is not met until the full gate is green, and
+the two failures are in exactly the two places this goal changed behaviour (the renderer's construction and
+the first picture). The full gate should be run once before a finish session, not at it.
