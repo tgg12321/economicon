@@ -1,6 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -128,7 +128,7 @@ public class AcceptanceRecordTests
             Assert.That(classes, Is.Not.Empty);
             foreach (var name in classes)
             {
-                Assert.That(DeclaresTheClass(name), Is.True, $"no test file declares class {name}");
+                Assert.That(AcceptanceRecord.DeclaresTheClass(name), Is.True, $"no test file declares class {name}");
             }
         });
     }
@@ -136,7 +136,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_NamesOnlyJobsStillInTheWorkflows()
     {
-        var jobs = WorkflowJobs();
+        var jobs = AcceptanceRecord.WorkflowJobs();
 
         Assert.Multiple(() =>
         {
@@ -187,7 +187,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_PointsEveryRowAtATaskOfThisGoal()
     {
-        var tasks = PlannedTasks();
+        var tasks = AcceptanceRecord.TasksOf(ThisGoal);
 
         Assert.Multiple(() =>
         {
@@ -260,7 +260,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor()
     {
-        var requirements = DoneWhen().Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var requirements = AcceptanceRecord.DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
         var verdict = VerdictForTheOwner();
 
         Assert.Multiple(() =>
@@ -289,7 +289,7 @@ public class AcceptanceRecordTests
         {
             foreach (var test in SeededFaultTests())
             {
-                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
             }
         });
     }
@@ -327,7 +327,7 @@ public class AcceptanceRecordTests
                 Assert.That(refusal.Tests, Is.Not.Empty, $"{refusal.Kind} is accepted on no test");
                 foreach (var test in refusal.Tests)
                 {
-                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                    Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
                 }
             }
         });
@@ -365,7 +365,7 @@ public class AcceptanceRecordTests
                 Assert.That(saveCase.Tests, Is.Not.Empty, $"{saveCase.Name} is accepted on no test");
                 foreach (var test in saveCase.Tests)
                 {
-                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                    Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
                 }
             }
         });
@@ -437,9 +437,10 @@ public class AcceptanceRecordTests
     }
 
     [Test]
+    [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void Record_ReadsEveryChildsSurfaceThroughAJsonCommandTheBinaryHas()
     {
-        var verbs = BinaryVerbs();
+        var verbs = AcceptanceRecord.VerbsOfThisEcon();
 
         Assert.Multiple(() =>
         {
@@ -484,7 +485,7 @@ public class AcceptanceRecordTests
         {
             foreach (var test in ChildProofTests())
             {
-                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
             }
         });
     }
@@ -520,20 +521,6 @@ public class AcceptanceRecordTests
         .Where(key => key.StartsWith(item + ".", StringComparison.Ordinal))
         .Select(key => key[(item.Length + 1)..]);
 
-    /// <summary>
-    /// Every verb the binary has, read off the table <c>Program</c> looks a verb up in: each entry opens with
-    /// the verb alone on its line, and nothing else there is one lowercase word. The table is declared in one
-    /// file per group of verbs, so every file of the partial class is read.
-    /// </summary>
-    private static IReadOnlyList<string> BinaryVerbs() =>
-        [.. System.IO.Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, "src", "Economicon.Cli"), "Verbs*.cs")
-            .SelectMany(System.IO.File.ReadAllLines)
-            .Select(line => line.Trim())
-            .Where(line => line.StartsWith('"') && line.EndsWith("\",", StringComparison.Ordinal))
-            .Select(line => line[1..^2])
-            .Where(verb => verb.Length > 0 && verb.All(char.IsAsciiLetterLower))];
-
     /// <summary>Both seeded-fault tests of every stage.</summary>
     private static IEnumerable<string> SeededFaultTests() =>
         Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
@@ -557,7 +544,7 @@ public class AcceptanceRecordTests
         List<string> keys = [];
         var item = 0;
         var childrenOfTheItem = 0;
-        foreach (var line in DoneWhen())
+        foreach (var line in AcceptanceRecord.DoneWhen(Epic))
         {
             if (line.StartsWith("- [ ] ", StringComparison.Ordinal))
             {
@@ -594,19 +581,10 @@ public class AcceptanceRecordTests
         }
     }
 
-    private static IEnumerable<string> DoneWhen() => Epic
-        .SkipWhile(line => !line.Equals("## Done when", StringComparison.Ordinal))
-        .Skip(1)
-        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
-
     /// <summary>The child goal folders a bullet names in backticks, such as <c>m3-fingerprint</c>.</summary>
-    private static IEnumerable<string> Children(string bullet) => Backticked(bullet)
+    private static IEnumerable<string> Children(string bullet) => AcceptanceRecord.Backticked(bullet)
         .Where(text => text.StartsWith("m3-", StringComparison.Ordinal))
         .Where(text => text.All(letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-'));
-
-    /// <summary>The parts of a line between backticks: every second part of the split is one.</summary>
-    private static IEnumerable<string> Backticked(string line) =>
-        line.Split('`').Where((_, part) => part % 2 == 1);
 
     private static bool IsRow(string line) => line.StartsWith("| `", StringComparison.Ordinal);
 
@@ -614,7 +592,7 @@ public class AcceptanceRecordTests
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(7), $"a row needs five cells: {line}");
-        return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4], cells[5]);
+        return new Row(AcceptanceRecord.Backticked(cells[1]).Single(), [.. AcceptanceRecord.Backticked(cells[3])], cells[4], cells[5]);
     }
 
     /// <summary>The rows of one table of the record, its heading row left out.</summary>
@@ -629,48 +607,40 @@ public class AcceptanceRecordTests
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a stage needs a name and two tests: {line}");
-        return new Stage(cells[1], Backticked(cells[2]).Single(), Backticked(cells[3]).Single());
+        return new Stage(cells[1], AcceptanceRecord.Backticked(cells[2]).Single(), AcceptanceRecord.Backticked(cells[3]).Single());
     }
 
     private static Refusal RefusalOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a refusal needs a kind, what it names and its tests: {line}");
-        return new Refusal(cells[1], [.. Backticked(cells[3])]);
+        return new Refusal(cells[1], [.. AcceptanceRecord.Backticked(cells[3])]);
     }
 
     private static SaveCase SaveCaseOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a case needs what it shows, its tests and its gate: {line}");
-        return new SaveCase(cells[1], [.. Backticked(cells[3])], Backticked(cells[4]).Single());
+        return new SaveCase(cells[1], [.. AcceptanceRecord.Backticked(cells[3])], AcceptanceRecord.Backticked(cells[4]).Single());
     }
 
     private static ModProof ModProofOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a mod needs a child, how it reaches the run and its tests: {line}");
-        return new ModProof(Backticked(cells[1]).Single(), cells[2], [.. Backticked(cells[3])]);
+        return new ModProof(AcceptanceRecord.Backticked(cells[1]).Single(), cells[2], [.. AcceptanceRecord.Backticked(cells[3])]);
     }
 
     private static VisibilityProof VisibilityProofOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a surface needs a child, a command and two sets of tests: {line}");
-        var command = Backticked(cells[2]).Single();
+        var command = AcceptanceRecord.Backticked(cells[2]).Single();
         Assert.That(
             command.Split(' '), Has.Length.GreaterThan(1), $"a surface needs a command with a verb: {line}");
         return new VisibilityProof(
-            Backticked(cells[1]).Single(), command, [.. Backticked(cells[3])], [.. Backticked(cells[4])]);
+            AcceptanceRecord.Backticked(cells[1]).Single(), command, [.. AcceptanceRecord.Backticked(cells[3])], [.. AcceptanceRecord.Backticked(cells[4])]);
     }
-
-    /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
-    private static bool DeclaresTheClass(string name) => SourceOfTheClass(name) is not null;
-
-    /// <summary>Whether the class a test is named with declares a test method of that name.</summary>
-    private static bool DeclaresTheTest(string test) =>
-        SourceOfTheClass(ClassOf(test)) is { } source
-        && System.IO.File.ReadAllText(source).Contains(test[(ClassOf(test).Length + 1)..] + "(", StringComparison.Ordinal);
 
     /// <summary>
     /// Whether <c>check.ps1 -Full</c> runs a test: it tests the solution, so the project holding the test has
@@ -678,7 +648,7 @@ public class AcceptanceRecordTests
     /// </summary>
     private static bool TheFullCheckRuns(string test)
     {
-        if (SourceOfTheClass(ClassOf(test)) is not { } source)
+        if (AcceptanceRecord.SourceOfTheClass(AcceptanceRecord.ClassOf(test)) is not { } source)
         {
             return false;
         }
@@ -696,14 +666,14 @@ public class AcceptanceRecordTests
     /// </summary>
     private static bool OnlyTheFullCheckRuns(string test)
     {
-        if (SourceOfTheClass(ClassOf(test)) is not { } source)
+        if (AcceptanceRecord.SourceOfTheClass(AcceptanceRecord.ClassOf(test)) is not { } source)
         {
             return false;
         }
 
         var lines = System.IO.File.ReadAllLines(source);
-        return CarriesTheSlowCategory(lines, "class " + ClassOf(test))
-            || CarriesTheSlowCategory(lines, test[(ClassOf(test).Length + 1)..] + "(");
+        return CarriesTheSlowCategory(lines, "class " + AcceptanceRecord.ClassOf(test))
+            || CarriesTheSlowCategory(lines, test[(AcceptanceRecord.ClassOf(test).Length + 1)..] + "(");
     }
 
     /// <summary>
@@ -729,43 +699,6 @@ public class AcceptanceRecordTests
         }
 
         return false;
-    }
-
-    private static string ClassOf(string test) => test[..test.LastIndexOf('.')];
-
-    /// <summary>The source file under <c>tests</c> declaring the class, found by its own file name.</summary>
-    private static string? SourceOfTheClass(string name)
-    {
-        var tests = Path.Combine(Worktree.Root, "tests");
-        return Directory
-            .EnumerateFiles(tests, name + ".cs", SearchOption.AllDirectories)
-            .Where(found => IsSourceOfItsProject(Path.GetRelativePath(tests, found)))
-            .FirstOrDefault(found =>
-                System.IO.File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal));
-    }
-
-    /// <summary>Whether a path under <c>tests</c> is a project's source rather than its build output.</summary>
-    private static bool IsSourceOfItsProject(string relativePath) =>
-        EngineSources.IsSource(string.Join('/', relativePath.Split(['/', '\\']).Skip(1)));
-
-    /// <summary>Every job of every workflow: a key indented under the <c>jobs:</c> mapping.</summary>
-    private static IReadOnlyList<string> WorkflowJobs() =>
-        [.. from path in Directory
-                .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")
-                .Order(StringComparer.Ordinal)
-            from line in System.IO.File
-                .ReadAllLines(path)
-                .SkipWhile(line => !line.Equals("jobs:", StringComparison.Ordinal))
-                .Skip(1)
-            where line.StartsWith("  ", StringComparison.Ordinal) && line.EndsWith(':')
-            select line.Trim().TrimEnd(':')];
-
-    private static IReadOnlyList<string> PlannedTasks()
-    {
-        using var plan = JsonDocument.Parse(
-            System.IO.File.ReadAllText(Path.Combine(Worktree.Root, "work", "m3-acceptance", "plan.json")));
-        return [.. plan.RootElement.GetProperty("tasks").EnumerateArray()
-            .Select(task => task.GetProperty("id").GetString() ?? string.Empty)];
     }
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
