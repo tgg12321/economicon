@@ -153,7 +153,7 @@ internal sealed partial class UiFrameLoad
         json.WriteNumber("rowsRebuilt", _rebuilt);
         json.WriteNumber("sortsRun", _sortsRun);
         json.WriteNumber("glyphsDrawn", _text?.Report.GlyphsDrawn ?? 0);
-        json.WriteNumber("lastFrame", _lastFrameDrawn);
+        json.WriteNumber("lastFrame", _render?.CompletedFrame ?? -1);
         json.WritePropertyName("frame");
         json.WriteRawValue(_host.Report.ToJson());
     }

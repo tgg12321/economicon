@@ -107,7 +107,9 @@ internal sealed partial class UiFrameLoad : IDisposable
     private long _widgetsLaidOutAgain;
     private long _glyphRunsRebuilt;
     private long _changesOfAFrame;
-    private long _lastFrameDrawn = -1;
+    // The frame the scene drew last, as the host reported it: a bench row's pass reads its evidence off this
+    // straight after the frame, while the report still holds that frame (FrameEvidence).
+    private FrameReport? _render;
 
     // The tick of the entries the last frame that took a publication of them showed, or -1 before the first.
     private long _shownEntryTick = -1;
@@ -206,6 +208,27 @@ internal sealed partial class UiFrameLoad : IDisposable
         _host.WaitForFrame();
     }
 
+    /// <summary>
+    /// The frame a bench row runs, timed by the pass that binds it: the intervals between the frames'
+    /// completions on the GPU, or, under the nightly policy, the CPU frame with those intervals reported
+    /// beside it (<see cref="FramePass"/>). Called once a pass, after <see cref="Start"/>.
+    /// </summary>
+    internal Action<long> FrameTick(TimeProvider time)
+    {
+        var pass = new FramePass(
+            this.FrameOfTheEnginesOwn,
+            () => FrameEvidence.Of(_render!, _host.Report.PublicationTick),
+            () => _render!.CompletedFrame,
+            _host.CompletedFrameTime,
+            _host.WaitForFrame,
+            time);
+
+        // Every stage of the host's own frame is then recorded inside the pass's frame zone, so a captured
+        // hitch says which part of the frame was slow (Economicon.Host.FrameZones).
+        _host.Profiler = pass.Zones;
+        return pass.Tick;
+    }
+
     /// <summary>Releases the host, the packs and the threads the scene started.</summary>
     public void Dispose()
     {
@@ -225,8 +248,7 @@ internal sealed partial class UiFrameLoad : IDisposable
     private void FrameOfTheEnginesOwn()
     {
         this.DriveTheTable();
-        var render = _host.NextFrame(Background);
-        _lastFrameDrawn = render.CompletedFrame;
+        _render = _host.NextFrame(Background);
         _frame++;
         this.CountWhatTheFrameDid();
 
