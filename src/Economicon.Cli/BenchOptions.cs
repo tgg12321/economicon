@@ -50,6 +50,14 @@ internal readonly record struct BenchOptions(
     internal string[] Only { get; init; } = [];
 
     /// <summary>
+    /// What the scenarios this run's own limits name measured earlier in the pass this run is part of
+    /// (<see cref="MeasuredEarlier"/>). None for a run that measures its whole suite, which measures those
+    /// scenarios itself; a child measures one scenario, so the run that started it hands over what the
+    /// scenario its limit names measured.
+    /// </summary>
+    internal IReadOnlyList<MeasuredEarlier> MeasuredEarlierInThePass { get; init; } = [];
+
+    /// <summary>
     /// How a child that measures one scenario of this suite is started, or none when this run measures every
     /// scenario in the process it was started in: a build with no assembly to point a <c>dotnet</c> at, or a
     /// suite whose scenarios were handed in by code and which no child would know the names of
@@ -97,8 +105,16 @@ internal readonly record struct BenchOptions(
     /// a suite where some scenarios already have a baseline records only the rest, and a child asked to
     /// record a scenario that has one would refuse the whole line (<c>BenchCommand.MeasureOnTheHost</c>).
     /// </param>
-    internal IReadOnlyList<string> WhatAChildIsGiven(bool recording)
+    /// <param name="measuredEarlier">
+    /// What the scenarios the one this child measures limits itself against measured earlier in this pass,
+    /// which the child cannot measure itself (<see cref="MeasuredEarlier"/>). Empty for a scenario that
+    /// limits itself against none, and for one whose limit names a scenario this pass has not run.
+    /// </param>
+    internal IReadOnlyList<string> WhatAChildIsGiven(
+        bool recording, IReadOnlyList<MeasuredEarlier> measuredEarlier)
     {
+        ArgumentNullException.ThrowIfNull(measuredEarlier);
+
         // The path the parent resolved, never the child's own default: the default is read under the folder
         // econ was run in, and a child must read and write the one file the parent reported.
         // First, because it says what this run is: one scenario measured for a run of the whole suite.
@@ -135,6 +151,13 @@ internal readonly record struct BenchOptions(
             given.Add("--trace-fences");
         }
 
+        // Last of the run's own options and before --only: what the scenario this child is about to measure
+        // reads its limits against, which the child cannot measure itself (T5).
+        foreach (var earlier in measuredEarlier)
+        {
+            given.AddRange([MeasuredEarlier.Option, earlier.Word]);
+        }
+
         return given;
     }
 
@@ -157,6 +180,8 @@ internal readonly record struct BenchOptions(
         ["--against", var commitish, ..] when !commitish.StartsWith('-') => options with { Against = commitish },
         ["--only", var scenario, ..] when !scenario.StartsWith('-') =>
             options with { Only = [.. options.Only, scenario] },
+        [MeasuredEarlier.Option, var word, ..] when MeasuredEarlier.Of(word) is { } earlier =>
+            options with { MeasuredEarlierInThePass = [.. options.MeasuredEarlierInThePass, earlier] },
         _ => null,
     };
 }

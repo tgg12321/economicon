@@ -34,6 +34,12 @@ internal static partial class Verbs
                         + "which has already been held to whatever that suite requires of a complete pass. "
                         + "econ bench gives it to every child it starts to measure a scenario in a process of "
                         + "its own."),
+                new(
+                    "--measured-earlier",
+                    "scenario=median,99th,maximum",
+                    "Read this run's limits on another scenario against those three times in nanoseconds, "
+                        + "rather than against a pass of that scenario in this run. econ bench gives it to a "
+                        + "child whose scenario limits itself against one the run measured earlier."),
                 VerbOption.Alone(
                     "--nightly",
                     "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
