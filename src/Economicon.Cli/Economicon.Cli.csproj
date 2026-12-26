@@ -183,5 +183,13 @@
          which is where the scenario loads its content from. econ is not one of the headless projects the
          presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <!-- The idle game's own program, whose composition the idle suite's drawn rows time: the frame of each
+         screen, the frame while the game saves itself, and the catch-up of time away all run through the
+         game a player starts rather than through a second assembly of it, and the game's packs travel beside
+         econ with it (work/tool-speed-scenes/progress.md, T5). Under an alias, because every program serving
+         a game host compiles the control wiring of src/DrivenHost into itself rather than sharing it as an
+         assembly (DrivenTicks.cs says why): without one, econ's own copy of those types and the game's
+         would be two types of the same name in the one compilation. -->
+    <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" Aliases="idlegame" />
   </ItemGroup>
 </Project>

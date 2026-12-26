@@ -16,7 +16,7 @@ namespace Economicon.Cli;
 /// (<see cref="BenchCommand.Run"/>). The suite keeps what the latest pass made, as the engine's does, so what
 /// really ran can be read after the pass. Public so the tests can run it.
 /// </summary>
-public sealed class IdleGameSuite : IDisposable
+public sealed partial class IdleGameSuite : IDisposable
 {
     /// <summary>The suite's name: the pack part of the scenario below. <c>econ bench idle</c> runs it.</summary>
     public const string Name = "idle";
@@ -71,13 +71,22 @@ public sealed class IdleGameSuite : IDisposable
     private IdleGameLoad? _game;
     private WorkerBytes? _workers;
 
-    /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
-    public BenchmarkScenario[] Scenarios() => [GameLoadScenario()];
+    /// <summary>
+    /// The suite's scenarios, in the order a pass runs them: the tick of the whole game first, then the drawn
+    /// rows, because the tick needs no window and a drawn row owns SDL for the life of its pass
+    /// (<see cref="DrawnScenarios"/>). Nothing of them runs until one starts.
+    /// </summary>
+    public BenchmarkScenario[] Scenarios() => [GameLoadScenario(), .. DrawnScenarios()];
 
-    /// <summary>Closes the world of the latest pass, its log's thread and its sampler's meters, and the pool.</summary>
+    /// <summary>
+    /// Closes the world of the latest pass, its log's thread and its sampler's meters, the window and device
+    /// of the latest drawn pass, and the pool.
+    /// </summary>
     public void Dispose()
     {
         _game?.Dispose();
+        _drawn?.Dispose();
+        _drawn = null;
         _jobs.Dispose();
     }
 
