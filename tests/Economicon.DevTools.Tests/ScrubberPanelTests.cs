@@ -274,6 +274,37 @@ public class ScrubberPanelTests
         Assert.That(tools.Shown(ScrubberDriven.Failure), Is.Empty);
     }
 
+    /// <summary>
+    /// The playback's own thread can carry a jump and stop before the click that asked for it is done with, on
+    /// a PC that puts the panel's thread aside: the reason is still one nobody has been shown.
+    /// </summary>
+    [Test]
+    public void JumpToTheTick_WhenThePlaybackHasStoppedBeforeTheClickIsDone_StillShowsWhy()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        scrubbing.StopsAtOnceFor = "The playback stopped at a reload.";
+
+        tools.Type(ScrubberDriven.TickField, "7");
+        tools.Click(ScrubberDriven.GoToTheTick);
+        tools.Frame();
+
+        Assert.That(tools.Shown(ScrubberDriven.Stop), Does.EndWith("The playback stopped at a reload."));
+    }
+
+    /// <summary>And a recording refused as fast as that is shown with its reason too.</summary>
+    [Test]
+    public void OpenTheRecording_WhenThePlaybackHasRefusedItBeforeTheClickIsDone_StillShowsWhy()
+    {
+        var scrubbing = new ScrubbingStandIn { StopsAtOnceFor = "The recording is of another engine version." };
+
+        using var tools = OpenedOn(scrubbing);
+        tools.Frame();
+
+        Assert.That(
+            tools.Shown(ScrubberDriven.Stop), Does.EndWith("The recording is of another engine version."));
+    }
+
     [Test]
     public void JumpToTheTick_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewJump()
     {

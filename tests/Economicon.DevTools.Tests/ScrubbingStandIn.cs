@@ -42,6 +42,12 @@ internal sealed class ScrubbingStandIn
     /// <summary>The name of the recording the panel last asked for, or null while it has asked for none.</summary>
     internal string? Asked { get; private set; }
 
+    /// <summary>
+    /// What the playback stops for before the call that asked it returns, or null while nothing stops it: the
+    /// engine's own plays on a thread of its own, which may be done before the panel's thread runs again.
+    /// </summary>
+    internal string? StopsAtOnceFor { get; set; }
+
     /// <summary>Every tick the panel has asked the playback to jump to, in order.</summary>
     internal List<long> Jumps { get; } = [];
 
@@ -72,6 +78,7 @@ internal sealed class ScrubbingStandIn
                 GoingTo = ScrubbedPlayback.BeforeTheFirstTick,
                 Jumping = false,
                 LastTick = TheRecordingsLastTick,
+                Stopped = this.StopsAtOnceFor ?? this.Where.Stopped,
             };
             return 0;
         }
@@ -86,6 +93,11 @@ internal sealed class ScrubbingStandIn
 
         // As above: a jump leaves whatever stopped the playback standing until the thread that plays it
         // carries the order, so what clears the panel's line is the panel.
-        this.Where = this.Where with { Tick = tick, GoingTo = tick };
+        this.Where = this.Where with
+        {
+            Tick = tick,
+            GoingTo = tick,
+            Stopped = this.StopsAtOnceFor ?? this.Where.Stopped,
+        };
     }
 }
