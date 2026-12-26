@@ -339,14 +339,18 @@ public class IdleControlTests
                             })
                     }
                 }
-                'host:stop' {
-                    Set-Content -LiteralPath (Join-Path $run 'stop') -Value 'stop' -NoNewline
-                    @{ stopped = $true }
-                }
+                'host:stop' { @{ stopped = $true } }
                 default { @{} }
             }
 
             $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -NoNewline
+
+            # Last: the game reads the state as soon as it sees this file, and a state still being written reads
+            # as no state at all (pull request run 51945206343).
+            if ($method -eq 'host:stop') {
+                Set-Content -LiteralPath (Join-Path $run 'stop') -Value 'stop' -NoNewline
+            }
+
             @{ result = $result } | ConvertTo-Json -Depth 8
             """);
 
