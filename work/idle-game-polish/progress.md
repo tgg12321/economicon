@@ -56,3 +56,7 @@ shows both arrived with the merge of `goal/panel-look`, before the planning comm
   guard exempts only the branch's own goal statement, and panel-look's reaches this branch by the merge while
   `main` does not have it yet. Parked for the owner as Q1; the gate stays red on that one line until
   panel-look is merged.
+
+The gate's one note, `src/Economicon.UI/PublicAPI.Unshipped.txt` changed, is panel-look's too and came with
+the same merge: its reason is in that goal's own progress.md, and nothing in this goal has declared public
+API yet.

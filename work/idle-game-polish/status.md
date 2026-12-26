@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; starting with the screen that gets cut off when made larger
-**Health:** on-track
-**Updated:** 2026-12-26T05:28:50Z
+**Now:** Planned in 8 steps; one check is red on work that is finished and waiting to be merged
+**Health:** slowed
+**Updated:** 2026-12-26T05:39:07Z
