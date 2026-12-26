@@ -510,7 +510,8 @@ file is one line and the fallback already covers every machine where git cannot 
   the game's content is a pack like a mod's, whatever you add an agent can see).
 - **`2-a-def-of-your-own.md`**: a second kind of content, `game:boost` - the record saying what fields it
   has, the two lines registering it, one boost in a file, a test over the numbers the file gave it, and
-  `econ content def` reading it with no game running.
+  `econ content def` reading it with no game running. It is also the page that shows a whole file after
+  changing it a line at a time, and the guide test holds the created game to every byte of what it shows.
 - **`3-a-store-and-a-system.md`**: the store the world remembers boosts in and the system that acts on it,
   with the one piece of plumbing a def pointing at another def needs, and why a store may not be written
   from outside a system at all.
@@ -527,11 +528,11 @@ is the built binary), `prints` holds the last command's output to what the guide
 is an illustration. A block with no directive, or with one the harness does not know, fails the test: a block
 nothing is done with is code nothing compiles, which is the one failure the harness exists to stop.
 
-**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~Guide"` 26 passed in
-5m34s. `GuideTests.EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`
+**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~Guide"` 27 passed in
+2m59s. `GuideTests.EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`
 (slow) creates a game beside a copy of this engine, applies all four pages and runs every command on them,
 including the game's own gate twice. `GuideBlockTests` (20 fast tests) holds the harness to what it refuses,
-`GuidePagesTests` (4 fast tests) reads the real guide in 32 ms, and
+`GuidePagesTests` (5 fast tests) reads the real guide in milliseconds, and
 `GuideHarnessTests.ABlockOfCodeThatDoesNotCompile_FailsTheGuideTest_NamingTheBlockItCameFrom` (slow) proves
 the first of the two failures the goal names, with the second
 (`AMatchesBlock_OverAFileTheGuideAndTheSourceDisagreeOn_IsRefusedNamingBoth`) proven without a build.

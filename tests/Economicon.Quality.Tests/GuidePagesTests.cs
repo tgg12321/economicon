@@ -48,6 +48,21 @@ public class GuidePagesTests
     }
 
     /// <summary>
+    /// A page that changes a file a line at a time has to show that file whole somewhere, and the guide test
+    /// holds the game to what it shows. Without one such block the harness's hardest check - the guide and
+    /// the game disagreeing about a file - would be machinery no page of the guide ever used.
+    /// </summary>
+    [Test]
+    public void TheGuide_ShowsAtLeastOneWholeFile_AndHoldsTheGameToIt()
+    {
+        var shown = GuidePages.Blocks()
+            .Where(static block => block.Directive == GuideDirective.Matches)
+            .ToArray();
+
+        Assert.That(shown, Is.Not.Empty);
+    }
+
+    /// <summary>
     /// The guide's whole point is that a reader ends up with a game that builds, so a page that only talks
     /// is a page the guide test proves nothing about.
     /// </summary>

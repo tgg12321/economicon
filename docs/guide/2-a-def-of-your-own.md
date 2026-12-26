@@ -47,6 +47,22 @@ A def file is read without reflection, so the build has to be told which records
 +[JsonSerializable(typeof(BoostDef))]
 ```
 
+That whole file is short, and this is all of it:
+
+```csharp matches=src/Game/GameDefs.cs
+using System.Text.Json.Serialization;
+
+namespace Game;
+
+/// <summary>
+/// The def types this game brings, so the compiler writes their metadata and a def file is read without
+/// reflection - which is what lets the game run as the build it ships as. One line per def type.
+/// </summary>
+[JsonSerializable(typeof(ThingDef))]
+[JsonSerializable(typeof(BoostDef))]
+public sealed partial class GameDefs : JsonSerializerContext;
+```
+
 Then give the kind its own ID and register it:
 
 ```csharp change=src/Game/GamePack.cs
