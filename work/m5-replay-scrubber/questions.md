@@ -137,3 +137,27 @@ and the probe above shows it still catches a host that waits. Rewriting a check 
 session could not end red, and reverting this goal's work would not have made it green.
 **To change it later:** the two constants and the helper it reads are in that one file; the assertion it
 replaced is in this entry word for word.
+
+## A8 (T7, 2026-12-26): Owner review: a run scrubbing a recording draws no scene of its own, only the tools
+**Question:** The sample's program, when it is given a run folder to scrub, plays a recording as its
+simulation. Should its scene view also draw the recording's world, the way a normal run draws the world it
+simulates?
+**Options:** Subscribe the scene view to each playback world, as a normal run does. This is what was built
+first and it cannot work: a backward jump rebuilds the world from tick 0, and a view reader
+(`PublicationHandover`, `src/Economicon.Render`) refuses a tick behind the one it has already taken - the host
+died with `Tick 0 is not after tick 5 ... the ticks a reader takes never go backwards` on the first jump back.
+Making it work means an engine change: a view reader that can be unbound from one world and bound to another,
+dropping what it holds, which touches every reader of every publication, not just this sample. Or draw no
+scene over a playback: the run opens its view for its camera alone (both render passes need one) and the
+development tools' panels are the whole picture, which is what a scrubber is looked at through anyway. Or
+re-simulate forward only and forbid a backward jump in the sample, which throws away the acceptance item that
+asks for a jump backward by widget id.
+**Chosen:** no scene over a playback. The scrubbing run opens the view with no world subscribed, the capture
+check skips the "the scene was not ready" guard for such a run, and completeness is "a recording is open and
+nothing stopped it" instead of "figures were drawn". The four control checks drive the panel by widget id,
+jump forward and back, and compare the engine's own `world:state-hash` with the recording's checkpoints, so
+the scrubbing itself is fully covered; one of them also captures a scrubbing frame and shows the tools drawn
+with nothing allocated per frame.
+**To change it later:** a rebindable view reader in the engine, then `ThePlaybackOf` in
+`samples/SampleScene.Run/SampleSceneRun.cs` re-subscribes on each rebuild and the two guards above come back.
+The sample's side is about twenty lines; the engine's is the real cost.

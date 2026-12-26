@@ -776,3 +776,88 @@ Follow-ups noticed, not tasks of this goal:
 - **The tunables panel is still listed from a game's own program** (noted in T5), so a program scrubbing lists
   the tunables of whatever world it reads while refusing every set of them. Worth a look when a game's program
   drives both.
+
+## 2026-12-26 - T7: the sample's own program records a run, scrubs it and reports it as JSON
+
+The sample's program now takes `--scrub <run folder>` (only alongside `--mod-development`). A run given one
+records a run of its own world into that folder, plays the recording back as the simulation its host drives,
+and reports what the scrubber is doing in its JSON report. That is the first time a *game's* program, rather
+than an engine test harness, composes the scrubber end to end.
+
+What changed:
+- `samples/SampleScene.Run/TheRecordingTheSampleScrubs.cs` (new): records 32 ticks of the sample's own world
+  into the run folder's `replay.erpl` and `commands.ecmd`, checkpointing a state hash every tick and
+  submitting the scene's recolour at tick 16 so a jump has something to carry; then owns the `ReplayScrub`,
+  hands the host a `SessionPort` whose submit refuses with `ReplayScrub.TakesNoCommand`, and answers the
+  development tools' Open and Jump. Every refusal of a path it cannot read or write names the path, and a
+  write refusal also prints the usage.
+- `samples/SampleScene.Run/ScrubbedRecording.cs` (new): the record the report writes, and
+  `SampleSceneReport.WriteTheScrubbing` writes it as a `"scrubbing"` object (the recording it opened, the tick
+  it stands at, the tick it is going to, whether a jump is running, any stop and any refusal), or JSON null for
+  a run that scrubs nothing.
+- `SampleSceneRun.cs`: `TheWorldOfTheScene`, `TheModulesOfItsWorld`, `TheModuleNamed`,
+  `TheCommandTypesOfItsWorld` and `TheSessionOver` were extracted out of `Start` so the recording, the
+  playback and a normal run all build the same world the same way; `ThePlaybackOf` starts the scrub under the
+  host and makes the capture clock follow the playback's next tick.
+- `DevelopmentToolsOverTheScene.cs`: passes `scrubbing:` to `ToolsScreen`, so the panel in a sample run is the
+  same panel T4 built, driven by the program's own recording.
+- `SampleSceneArguments.cs`: the option, its place in the usage, and four refusals - `--scrub` without
+  `--mod-development`, and with `--press`, `--report-a-moment` or `--crash` (each of those three drives the
+  world a playback has no world to drive).
+
+Evidence:
+- Fast check: `GREEN in 267.7s` (build 201.9s, fast tests 55.0s, guard scan 10.6s). The four PublicAPI notes
+  it lists are T6's, listed above; **T7 changed no public API file** - everything it added is `internal` to the
+  sample, which is a program and not an engine assembly.
+- `tests/SampleScene.Run.Tests` 96 passed, 835 ms. `TheRecordingTheSampleScrubsTests` records into a temp
+  folder with the real packs and asserts both files exist and the recording's last tick is 31; jumps forward
+  to 31 and back to 2 and gets the recording's own checkpoint hash for each, different from the other;
+  reports after a jump; refuses a folder with no recording naming the path; refuses an unwritable path naming
+  the path and the usage. `SampleSceneArgumentsTests` covers the option and its four refusals.
+- `tests/SampleScene.Control.Tests --filter ScrubbedRecordingOfTheSampleTests` 4 passed, 20 s (slow tier):
+  open by widget id, jump forward and jump back each compared against the recording's checkpoint through the
+  engine's own `world:state-hash`; the `scrubbing` block of the report after a jump; a capture of a scrubbing
+  run drawing the tools at `steadyFrameBytes == 0`; and a non-scrubbing capture reporting `scrubbing: null`.
+  The whole project: 31 passed, 1 m 38 s. `SampleScene.Run.WithTheModeOff.Tests` and
+  `SampleScene.Run.WithoutTheTools.Tests` (release, no tools composed) 4 passed each.
+- Looked at it, not only at the tests: a real run of the program with
+  `--capture tmp/t7-look/frame.png --seed 1 --tick 12 --size 640x360 --mod-development --open-the-tools`
+  and `--scrub tmp/t7-look/run` wrote both recording files (1,143 and 125 bytes) and reported
+  `"scrubbing":{"recording":"tmp/t7-look/run","tick":12,"lastTick":31,"goingTo":-1,"jumping":false,"stopped":null,"stoppedAt":-1,"refusal":null}`
+  with `"toolsQuadsDrawn":6,"toolsGlyphsDrawn":112,"steadyFrames":4,"steadyFrameBytes":0`. The control checks
+  read the panel off `ui:tree` and drove it with `ui:click` and `ui:type`.
+- The game repo (acceptance 4): `pwsh scripts/check.ps1 -Full` in `tradegame-game`, no file of that repo
+  changed (`git status --short` empty afterwards), and its built asset list confirms which engine it resolved.
+  Against `main` (the clean sibling checkout): **GREEN in 22.2s** (build 15.1s, tests 6.9s). Against this
+  branch (`EngineRoot` pointed at this worktree): **GREEN in 12.3s** (build 7.2s, tests 5.0s). Both runs were
+  incremental, so the difference is build caching and not this goal; what matters is that the game builds and
+  passes unchanged against the branch.
+
+Decisions:
+- A scrubbing run draws no scene of its own. Recorded as assumption **A8** (flagged `Owner review:`): a view
+  reader never takes a tick behind the one it took, and a backward jump rebuilds the world from tick 0, so
+  subscribing the scene view to a playback kills the host on the first jump back. The fix is an engine-side
+  rebindable view reader, which is not this goal.
+- Chose a run folder path, not a file path, as what the panel's Open takes: the program reads the recording
+  under that folder's own name, so a refusal names a real path and any `econ run` folder of the sample's
+  content opens. Cheap to widen to a file path later.
+- The recording session carries the world's own `CommandPayloadByteLimit` (`TheSessionOver` takes it), as
+  `PlayedWorld` and `OnePlayerSession` do; without it the recording refused its own 48-byte recolour against a
+  1,024-byte session.
+- `--scrub` excludes `--press`, `--report-a-moment` and `--crash` rather than silently ignoring them: each
+  asks the run to drive or fail a world a playback does not own, and a refusal that names the conflict is
+  cheaper to read than a run that quietly does half of what was asked.
+
+Notes for review this task added: none. The four PublicAPI notes and the Persistence test-project note the
+check still lists are T6's, with their reasons in that entry.
+
+Follow-ups noticed, not tasks of this goal:
+- **A moment report after a jump** (carried from T6, which asked T7 to take it) was not taken: a scrubbing run
+  refuses `--report-a-moment`, because the moments' own report needs the `PlaySession` of a world it drives
+  and a playback has none. Giving the moments a playback to report on is engine work of its own size, and no
+  *Done when* item of this goal needs it.
+- **The panel does not name a recording the program opened for it.** The program's own recording is open and
+  every panel reads it, but the panel's name field stays empty until someone types into it. Cosmetic.
+- **The tunables panel over a playback** still reports `"this run has not built its world yet."` on a
+  scrubbing run (the T5 follow-up): the sample lists its tunables from the world its program built, and a
+  scrubbing run builds none.
