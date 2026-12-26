@@ -147,11 +147,13 @@ internal sealed class PlaybackUnderAHost : IDisposable
         Scrub.WaitUntilItStands();
     }
 
-    /// <summary>Runs frames until the playback has refused one more command than it had.</summary>
-    internal void FramesUntilACommandIsRefused()
+    /// <summary>
+    /// Runs frames until the playback has refused <paramref name="commands"/> commands in all. The count is
+    /// the test's own and not one read here: the host's thread may refuse a command before this is called.
+    /// </summary>
+    internal void FramesUntilItHasRefused(int commands)
     {
-        var had = Scrub.CommandsRefused;
-        FramesUntil(() => Scrub.CommandsRefused > had, "the playback refused the command");
+        FramesUntil(() => Scrub.CommandsRefused >= commands, "the playback refused the command");
     }
 
     /// <summary>The boundary the host hashed its state at, and the hash of the world it holds there.</summary>

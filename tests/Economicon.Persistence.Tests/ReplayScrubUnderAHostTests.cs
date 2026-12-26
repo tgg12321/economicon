@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using System.Globalization;
 using Economicon.Core;
 using Economicon.DevTools;
@@ -44,16 +43,6 @@ internal sealed class ReplayScrubUnderAHostTests
     // The core-load recording, which plays long enough for a jump over it to be watched from the frame.
     private const int CoreLoadTicks = 1_200;
     private const long AThousandTicks = 1_000;
-
-    // What the frame has to show while that jump runs: a progress reading that moved this many times, and no
-    // single frame anywhere near as long as the jump. A frame that waited on the jump would be most of the
-    // jump's own length and would leave one or two readings, so a third is a true line between a wait and the
-    // worst hitch a PC other agents are working on can hand a frame.
-    private const int TicksTheFrameMustSee = 20;
-    private const int TheJumpIsThisManyTimesTheLongestFrame = 3;
-
-    // Frames before the jump, so that the longest frame measured is not the renderer's first.
-    private const int WarmedFrames = 30;
 
     // A tick far enough into that jump that it is plainly running.
     private const long TicksIntoTheJump = 100;
@@ -190,7 +179,7 @@ internal sealed class ReplayScrubUnderAHostTests
         driven.JumpTo(ACheckpointEarly);
 
         driven.Host.QueueOrder(slot: 0, TradeModule.PostId, ThePostingOf(AmountNoTickPosted));
-        driven.FramesUntilACommandIsRefused();
+        driven.FramesUntilItHasRefused(commands: 1);
         TestContext.Out.WriteLine(driven.Scrub.CommandRefusal);
 
         Assert.Multiple(() =>
@@ -213,7 +202,7 @@ internal sealed class ReplayScrubUnderAHostTests
             TheToolsOwnAction, TradeModule.PostId, payload => Posting.Write(payload, ThePosting));
 
         driven.Host.Commands.Submit(TheToolsOwnAction);
-        driven.FramesUntilACommandIsRefused();
+        driven.FramesUntilItHasRefused(commands: 1);
         driven.JumpTo(ACheckpointLate);
 
         Assert.Multiple(() =>
@@ -227,27 +216,29 @@ internal sealed class ReplayScrubUnderAHostTests
         });
     }
 
+    /// <summary>
+    /// Every tick of the jump is held until a whole frame has been run inside it, so nothing here turns on how
+    /// fast the PC is: a frame that waited on the jump, or on one tick of it, would never let the tick end.
+    /// </summary>
     [Test]
-    public void AJumpOfAThousandTicks_LeavesEveryFrameGoingOnWithTheProgressItHasMade()
+    public void AJump_LeavesEveryFrameGoingOnWithTheProgressItHasMade()
     {
-        using var driven = TheCoreLoadUnderAHost();
+        var paced = new FramePacedTradeModule();
+        using var driven = new PlaybackUnderAHost(
+            RecordedRuns.ReplayOf(Ticks), id => id == paced.Id ? paced : null);
         driven.Hold();
-        for (var frame = 0; frame < WarmedFrames; frame++)
-        {
-            driven.Frame();
-        }
+        var stoodAt = driven.Scrub.Tick;
 
-        var watched = TheFramesRunWhileItJumpsTo(driven, AThousandTicks);
+        var seen = TheProgressTheFramesReadWhileItJumpsTo(driven, paced, ACheckpointLate);
 
         Assert.Multiple(() =>
         {
-            Assert.That(watched.TicksSeen, Is.GreaterThanOrEqualTo(TicksTheFrameMustSee),
-                "the frame read the progress of the jump over and over");
+            Assert.That(paced.AFrameNeverEnded, Is.False, "no frame waited on the jump");
             Assert.That(
-                watched.LongestFrame * TheJumpIsThisManyTimesTheLongestFrame,
-                Is.LessThan(watched.Elapsed),
-                "no frame waited on the jump");
-            Assert.That(driven.Scrub.Tick, Is.EqualTo(AThousandTicks), "the jump arrived");
+                seen,
+                Is.SupersetOf(Enumerable.Range(0, (int)(ACheckpointLate - stoodAt)).Select(played => stoodAt + played)),
+                "a frame read the progress of the jump inside every one of its ticks");
+            Assert.That(driven.Scrub.Tick, Is.EqualTo(ACheckpointLate), "the jump arrived");
         });
     }
 
@@ -325,30 +316,22 @@ internal sealed class ReplayScrubUnderAHostTests
         });
     }
 
-    // The tick each frame saw the jump at while it ran, how long the jump took and the longest single frame
-    // of it: a frame that waited on the re-simulation would be as long as the rest of the jump.
-    private static (int TicksSeen, TimeSpan LongestFrame, TimeSpan Elapsed) TheFramesRunWhileItJumpsTo(
-        PlaybackUnderAHost driven, long tick)
+    // The tick each frame saw the jump at while it ran.
+    private static HashSet<long> TheProgressTheFramesReadWhileItJumpsTo(
+        PlaybackUnderAHost driven, FramePacedTradeModule paced, long tick)
     {
         var seen = new HashSet<long>();
-        var longest = TimeSpan.Zero;
-        var started = Stopwatch.GetTimestamp();
+        paced.HoldEveryTick();
         driven.Scrub.JumpTo(tick);
         while (driven.Scrub.Jumping)
         {
-            var frame = Stopwatch.GetTimestamp();
             driven.Frame();
-            longest = TimeSpan.FromTicks(Math.Max(longest.Ticks, Stopwatch.GetElapsedTime(frame).Ticks));
             _ = seen.Add(driven.Scrub.Tick);
+            paced.AFrameEnded();
         }
 
-        var elapsed = Stopwatch.GetElapsedTime(started);
         driven.Scrub.WaitUntilItStands();
-        TestContext.Out.WriteLine(
-            $"a jump of {tick} ticks took {elapsed.TotalMilliseconds:F1} ms, over which the frame ran "
-            + $"{seen.Count} different progress readings and its longest frame was "
-            + $"{longest.TotalMilliseconds:F2} ms");
-        return (seen.Count, longest, elapsed);
+        return seen;
     }
 
     // The host asked for its state hash over and over while the jump runs, and the tick each answer was of:
