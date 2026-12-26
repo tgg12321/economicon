@@ -1,3 +1,3 @@
-**Now:** Saves caught mid-write behave the same on every system; only the speed checks wait on you
+**Now:** In final review before it comes to you; only the speed checks still wait on you
 **Health:** slowed
-**Updated:** 2026-12-25T23:57:02Z
+**Updated:** 2026-12-26T00:20:00Z
