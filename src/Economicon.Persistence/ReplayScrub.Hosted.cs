@@ -61,8 +61,10 @@ public sealed partial class ReplayScrub
     /// </remarks>
     public bool TryPlayTheNextTick()
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             if (_carried != _ordered)
             {
                 return false;
@@ -96,8 +98,10 @@ public sealed partial class ReplayScrub
     /// </remarks>
     public ulong StateHashNow()
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             return _run is { } run ? run.World.StateHashNow() : 0;
         }
     }
@@ -113,8 +117,10 @@ public sealed partial class ReplayScrub
     /// </exception>
     public void WriteTheState(StateQuery query, StatePage page, Stream output)
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             if (_run is not { } run)
             {
                 throw new ArgumentException("No recording is open to answer a state query.", nameof(query));

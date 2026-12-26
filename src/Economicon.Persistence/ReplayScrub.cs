@@ -28,7 +28,9 @@ namespace Economicon.Persistence;
 /// thread takes it for each tick it plays, and a game host whose simulation this playback is takes it to play
 /// a tick (<see cref="TryPlayTheNextTick"/>), to hash the state (<see cref="StateHashNow"/>) and to answer a
 /// state query (<see cref="WriteTheState"/>). A host's simulation thread is the only other thread that
-/// touches the world, and never while this one is ticking it.
+/// touches the world, and never while this one is ticking it. Any thread but the scrub's own counts itself
+/// in at that gate, and the scrub's thread hands the gate over to it between two ticks rather than taking it
+/// again at once, so an order or a state hash given during a jump waits one tick of it and not hundreds.
 /// </para>
 /// <para>
 /// A playback that cannot reach the tick asked for answers with a <see cref="ReplayScrubStop"/> rather than
@@ -59,6 +61,12 @@ public sealed partial class ReplayScrub : IDisposable
     private Replay? _recordingToOpen;
     private long _tickAsked = BeforeTheFirstTick;
     private volatile bool _stopped;
+
+    // How many threads other than the scrub's own are waiting at the gate, counted so that the scrub's
+    // thread can see between two ticks of a jump that one of them is (TheGateIsHandedOver). Counted with
+    // Interlocked and not under the gate, because the whole point of it is to be read by a thread that holds
+    // the gate while the thread counting itself in is blocked on it.
+    private int _callersAtTheGate;
 
     // Published by the thread as it plays and read by any thread without waiting. The two counters are only
     // ever written under the gate and only ever grow, so reading them apart cannot see a jump that was never
@@ -200,8 +208,10 @@ public sealed partial class ReplayScrub : IDisposable
     public void JumpTo(long tick)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tick);
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             if (_ordered == 0)
             {
                 throw new InvalidOperationException("No recording is open to jump in: open one first.");
@@ -218,8 +228,10 @@ public sealed partial class ReplayScrub : IDisposable
     /// <exception cref="Exception">Whatever the scrub's own thread threw (<see cref="Failure"/>).</exception>
     public void WaitUntilItStands()
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             while (_carried != _ordered && !_stopped)
             {
                 _ = Monitor.Wait(_gate);
@@ -235,8 +247,10 @@ public sealed partial class ReplayScrub : IDisposable
     /// <summary>Ends the scrub's thread, abandoning whatever jump it was running.</summary>
     public void Dispose()
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             _stopped = true;
             Monitor.PulseAll(_gate);
         }
@@ -251,8 +265,10 @@ public sealed partial class ReplayScrub : IDisposable
     // scrub with no world to play at all.
     private void Order(Replay? replay, long tick)
     {
+        AtTheGate();
         lock (_gate)
         {
+            ThroughTheGate();
             ObjectDisposedException.ThrowIf(_stopped, this);
             if (replay is not null)
             {
@@ -265,4 +281,11 @@ public sealed partial class ReplayScrub : IDisposable
             Monitor.PulseAll(_gate);
         }
     }
+
+    // Announced by a thread that is not the scrub's own before it takes the gate, and withdrawn as the first
+    // thing it does inside: between the two it is blocked on the gate, which is where the scrub's thread has
+    // to see it (TheGateIsHandedOver).
+    private void AtTheGate() => _ = Interlocked.Increment(ref _callersAtTheGate);
+
+    private void ThroughTheGate() => _ = Interlocked.Decrement(ref _callersAtTheGate);
 }

@@ -230,9 +230,10 @@ internal sealed class ReplayScrubTests
         using var scrub = TheScrubOf(host, _recorded);
         scrub.JumpTo(RecordedTicks - 1);
         WaitUntilItHasReached(scrub, WellPastTheTickJumpedToSecond);
+        var underWay = scrub.Tick;
 
         scrub.JumpTo(TheCheckpointBefore);
-        var furthest = TheFurthestTickSeenWhileItJumps(scrub);
+        var furthest = TheFurthestTickSeenWhileItJumps(scrub, underWay);
 
         Assert.Multiple(() =>
         {
@@ -457,9 +458,13 @@ internal sealed class ReplayScrubTests
 
     // The furthest tick the playback was seen at while it carried the orders it has, read over and over from
     // this thread until it stands: how far the jump that was abandoned got before the newer one replaced it.
-    private static long TheFurthestTickSeenWhileItJumps(ReplayScrub scrub)
+    // It starts at <paramref name="underWay"/>, the tick the abandoned jump was already standing at when the
+    // newer order was given, because the newer order is now taken up within a tick or two of the jump
+    // (ReplayScrub's gate handoff) and the playback can be standing at the tick asked for second before this
+    // thread looks at all: the tick it had plainly reached is read where it is known and not guessed at here.
+    private static long TheFurthestTickSeenWhileItJumps(ReplayScrub scrub, long underWay)
     {
-        var furthest = ReplayScrub.BeforeTheFirstTick;
+        var furthest = underWay;
         while (scrub.Jumping)
         {
             furthest = Math.Max(furthest, scrub.Tick);

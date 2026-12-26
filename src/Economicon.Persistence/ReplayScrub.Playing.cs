@@ -182,6 +182,7 @@ public sealed partial class ReplayScrub
             && Volatile.Read(ref _ordered) == order
             && !_stopped)
         {
+            TheGateIsHandedOver();
             if (!PlayedOneTick(run))
             {
                 return;
@@ -195,6 +196,21 @@ public sealed partial class ReplayScrub
         }
 
         TheStop(tick > lastTick ? ReplayScrubStop.PastTheEnd(tick, lastTick) : null);
+    }
+
+    // Whoever is waiting at the gate goes before the next tick of a jump. The gate is released and taken
+    // again every tick, and a monitor lets the thread that has just released it take it again ahead of one
+    // blocked on it, so without this the scrub's own thread wins it over and over: a jump of 1,200 core-load
+    // ticks in Release kept a JumpTo from another thread waiting 30 ms, which on a frame thread is four
+    // frames of a game, and left a host's state hash answered once in a thousand ticks instead of between
+    // two of them (work/m5-replay-scrubber/progress.md, T11). With nobody waiting it is one volatile read.
+    private void TheGateIsHandedOver()
+    {
+        var spin = default(SpinWait);
+        while (Volatile.Read(ref _callersAtTheGate) > 0)
+        {
+            spin.SpinOnce();
+        }
     }
 
     // One tick of the recording, under the gate the world is touched under so that a host reading the world
