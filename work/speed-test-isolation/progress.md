@@ -563,3 +563,16 @@ into one failed scenario with a reason. Covered by
 `ChildrenEndWithThisProcessTests.WhatWindowsRefused_AnErrorWindowsAnswered_IsAnEngineErrorSayingWhatCouldNotBeDone`;
 the refusal itself cannot be provoked on a working Windows, so the test pins the shape of the error rather
 than the call that makes it. Fast tier after the fix: 2319 passed, 0 failed.
+
+**T4 checked again on the real files (2026-12-26).** Five recording runs of `engine:entity-ids` and
+`engine:fixed-math` through real children wrote five rows into a scratch recording sidecar, none of them
+carrying `measuredUnder` - the plain identity, which is the identity all 82 committed rows are stored under,
+so a child-measured pass records over none of them and is read against them. The same line with
+`ECONOMICON_BENCH_IN_ONE_PROCESS=1`, which makes the run measure its whole suite in one process, wrote
+`"measuredUnder":"beside the rest of its suite"` into a sidecar of its own. That is T4's whole claim, read off
+the files rather than off a test.
+
+No baseline row was written by either: this PC was at about 89 % while another session worked, so most passes
+were over their own budgets, and a run over its budget may not become a baseline ("not recorded: it must be
+within its own budget ... before a run of it may become its baseline"). Recording needs the same quiet window
+T8 does. The scratch folder was removed afterwards; no committed baseline was read or written.
