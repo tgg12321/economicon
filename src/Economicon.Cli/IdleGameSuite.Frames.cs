@@ -69,7 +69,6 @@ public sealed partial class IdleGameSuite
         GameScreens.Workshops.ToString(),
         GameScreens.Market.ToString(),
         GameScreens.Upgrades.ToString(),
-        GameScreens.Yard.ToString(),
         GameScreens.Settings.ToString(),
     ];
 

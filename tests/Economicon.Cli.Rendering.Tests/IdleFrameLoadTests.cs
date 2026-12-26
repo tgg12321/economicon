@@ -42,8 +42,7 @@ public sealed class IdleFrameLoadTests
     // baseline is read under - is a change this test shows rather than one it follows.
     private static readonly string[] TheRowNames =
     [
-        "idle:frame-workshops", "idle:frame-market", "idle:frame-upgrades", "idle:frame-yard",
-        "idle:frame-settings",
+        "idle:frame-workshops", "idle:frame-market", "idle:frame-upgrades", "idle:frame-settings",
     ];
 
     private static string TheDefaultScreen => IdleGameSuite.Screens[0];
