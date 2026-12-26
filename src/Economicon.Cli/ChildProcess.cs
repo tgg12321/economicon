@@ -70,6 +70,10 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
     /// </exception>
     private Process Started()
     {
+        // Before the child exists, so there is no moment in which a child of this run is not tied to it: on
+        // Windows a process started by a process in a job is in that job, and this is where econ's job is
+        // made (T7).
+        ChildrenEndWithThisProcess.Arranged();
         try
         {
             return Process.Start(StartInfo())
