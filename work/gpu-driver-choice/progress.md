@@ -360,3 +360,68 @@ Also in this change, forced by the build: the constructor's two display-scale ch
 **Follow-ups noticed.** The test helpers that read and set SDL's own copy of `SDL_GPU_DRIVER` now exist twice,
 in `AppLifetimeTests` and in `GameHostTests.GpuDriver.cs`. Ten lines in two test projects that cannot see each
 other's internals; worth linking into one file if a third suite needs them.
+
+## 2026-12-26: T5, the graphics driver as a saved setting
+
+`GpuDriverSetting` (src/Economicon.Platform) declares `economicon:gpu-driver` as a choice over
+`automatic` and every driver `App.GpuDrivers` offers, at `SettingEffect.AtTheNextStart`, and answers
+`Chosen`: SDL's name for the driver the player picked, or null where they left it to the system, which is
+exactly what `GameHost`'s `chosenGpuDriver` takes. It stands apart from `EngineSettings` because that one is
+built from a host's displays and this choice has to be in hand before the host exists. `econ settings`
+declares it beside the screenless engine settings, so the verb lists, reads, sets and resets it like the rest
+and writes it to the player's own file.
+
+**Evidence.** `GREEN in 164.0s` (build 56.8s, fast tests 101.6s, guard scan 5.6s). Seven tests in
+`GpuDriverSettingTests`: `Declare_OverAFreshRegistry_OffersEveryDriverThisSystemHasBehindTheSystemsOwnPick`,
+`TheSystemsOwnPick_AmongTheDriversSdlOffers_IsNoDriversOwnName`,
+`Declare_WhereNothingCanNameADriver_StandsAloneAtTheSystemsOwnPick`,
+`Set_ToADriverThisSystemOffers_IsHandedToTheHostAndSaysItActsAtTheNextStart`,
+`Declare_ThenAFileHoldingADriverThisSystemOffers_HandsThatDriverToTheHost`,
+`Declare_ThenAFileHoldingADriverThisSystemDoesNotOffer_StaysAtTheSystemsOwnPickAndSaysWhyOnce` and
+`Declare_BeforeAHostExists_HasTheChoiceInHandAndLeavesTheEnginesOwnSettingsDeclarable`, which is the order a
+game follows: no App and no SDL running, the choice read, then the engine's own settings declared beside it
+over the same registry. The red was seen twice: first as a missing type, then by mutation - with `Chosen`
+handing back the option as it stands and the effect left at `AtOnce`, three of the six tests then written
+failed, and both lines are needed to pass them.
+
+Two tests in `SettingsCommandTests` cover the verb
+(`SettingsSet_OnTheGraphicsDriver_WritesItToThePlayersFileAndReadsItBackAtTheNextStart`,
+`SettingsReset_OnTheGraphicsDriver_PutsItBackToTheSystemsOwnPick`), and the listing tests now assert the
+driver's options and its effect in the JSON and in the line a person reads.
+
+**The same state hash.** `FloorSettingsTests.Advance_TwoRunsOfOneWorldWhosePlayerSettingsDiffer_GivesTheSameStateHash`
+now sets the graphics driver too, so two runs of one world whose driver choice differs are compared at the
+same tick. That the choice reaches no save, replay or content fingerprint is structural rather than asserted
+per setting: it lives in `PlayerSettings`, which `PresentationArchitectureTests.ThePlayerSettingsRegistry_LivesInAPresentationAssembly`
+pins to a presentation assembly, and `HeadlessOrSimulationProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother`
+holds persistence, the session and content unable to reference it at all.
+
+**A bug the task found.** `econ` has to run where SDL will not load at all
+(`Economicon.Cli.WithoutSdl.Tests.SettingsList_WithSdlUnloadable_ListsTheSettingsAWindowIsNotNeededFor`), and
+the first version of the declaration read `App.GpuDrivers` itself, which ended `econ settings list` there with
+a missing-library failure - the existing test caught it. The drivers are now handed in (questions.md A4), the
+CLI answers for the machine with no SDL, and that test asserts the driver choice is listed there too.
+
+**What I looked at besides the tests.** `econ settings` over a folder of its own, on this PC:
+`settings list --json` wrote
+`{"id":"economicon:gpu-driver","kind":"Choice","takesEffect":"AtTheNextStart","value":0,...,"options":["automatic","direct3d12","vulkan"],"chosenOption":"automatic","defaultOption":"automatic"}`
+beside the other two settings (`"total":3`); `settings set --id economicon:gpu-driver --value vulkan` answered
+`"chosenOption":"vulkan","saved":true` and left `"economicon:gpu-driver": "vulkan"` in the player's
+`settings.json`; `settings read` without `--json` wrote
+`economicon:gpu-driver: vulkan (one of automatic, direct3d12, vulkan, default automatic, in force at the next
+start)`; and a set to `opengl` was refused with
+`not one of its options (automatic, direct3d12, vulkan)`. So an agent sees the options, the effect and the
+saved choice with no window at all.
+
+**Decisions.** Both are assumptions for the owner's list: questions.md A3 (the `automatic` option and why the
+default is not simply the first driver) and A4 (the drivers handed to the declaration rather than read inside
+it). One routine choice besides: *the served run (`econ serve`) does not declare the driver*, because it
+creates no GPU device and its sets reach no file, so the setting would answer about nothing there; `econ
+settings`, over a real player folder, is what the acceptance names.
+
+**Notes for review.** `src/Economicon.Platform/PublicAPI.Unshipped.txt`: five lines for `GpuDriverSetting`,
+which is the setting this task declares and what a game reads the choice through.
+`src/Economicon.Host/PublicAPI.Unshipped.txt` is T4's note, already given its reason above.
+
+**Follow-ups noticed.** Nothing in the engine reads the setting into a host yet; that is T7's walk, which also
+takes the choice through `IdleGame`'s own `PlayerChoices`.

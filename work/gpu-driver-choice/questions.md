@@ -45,3 +45,45 @@ driver this system does not offer needs, and the goal only has to add one declar
 **To change it later:** The id appears in the declaration, in the saved file and in the tests; moving the
 choice elsewhere would strand the saved value in players' files, which is why it reuses the file that already
 keeps one.
+
+## A3 (T5, 2026-12-26): The driver setting has a "leave it to the system" option, which is its default
+**Question:** What does the graphics-driver setting stand at when the player has chosen nothing, given that a
+choice setting's default has to be one of its own options?
+
+**Options:**
+- An option of the engine's own, `automatic`, first in the list and the default, with every driver SDL offers
+  behind it. A player who has chosen nothing hands the host no driver at all, so the start-up keeps exactly
+  the behaviour goal.md asks for under *Done when*: the engine's order on Windows (Direct3D 12, then Vulkan)
+  and SDL's own pick on Linux and macOS, which is what keeps those two on the driver they have. It also gives
+  a player a way back to that behaviour besides a reset, and leaves the setting declarable where SDL names no
+  driver at all (`econ` with SDL unloadable, `tests/Economicon.Cli.WithoutSdl.Tests`), where the list would
+  otherwise be empty and the declaration refused.
+- The first driver the system offers as the default. Nothing extra to name, and on Windows it is the same
+  walk (`direct3d12` then `vulkan`, `GpuStart.OrderFor`). But on Linux and macOS it names a driver where the
+  engine names none today, so "Linux and macOS keep their current drivers" would rest on SDL's enumeration
+  order matching its own pick, and a system offering no driver could not declare the setting at all.
+
+**Chosen:** The first. `GpuDriverSetting.TheSystemsOwnPick` is `automatic`, the option a fresh registry stands
+at, and `GpuDriverSetting.Chosen` answers null for it, which is the "no choice" the host already takes. A test
+holds that no driver SDL names collides with it.
+
+**To change it later:** The name is in the declaration, in players' saved files and in the CLI's listing;
+dropping the option would mean choosing a driver name as the default for every platform and re-reading what
+that does to Linux and macOS.
+
+## A4 (T5, 2026-12-26): The drivers are handed to the declaration rather than read inside it
+**Question:** Does the declaration read the drivers from SDL itself, or take them from whoever declares it?
+
+**Options:**
+- Take them as an argument, as the engine's other settings take the displays (`EngineSettings`). A game passes
+  `App.GpuDrivers`; `econ settings` passes those too, or none where SDL will not load, which is the case that
+  decided it: `econ` must list and change a player's settings on a machine with no SDL at all, and a
+  declaration that called SDL itself ended that verb with a missing-library failure.
+- Read `App.GpuDrivers` inside the declaration. One argument fewer for a game, but then the only place that
+  can answer for a machine without SDL is the engine, by swallowing the missing library for every caller,
+  including a game whose host is about to fail on it for real.
+
+**Chosen:** The first. The CLI catches the missing library where it is the CLI's business
+(`SettingsCommand.TheDriversThisSystemOffers`) and the engine's API stays honest about what it needs.
+
+**To change it later:** One argument at two call sites and the tests that pass a list of their own.

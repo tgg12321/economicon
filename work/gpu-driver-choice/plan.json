@@ -80,7 +80,7 @@
         "A game can declare and read the setting before a host exists, so the choice is in hand when the device is created; a test walks that order."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "questions.md A2 records the setting's id and that it reuses the existing player settings file. PlayerSettings.DeclareChoice already takes SettingEffect.AtTheNextStart (src/Economicon.Platform/PlayerSettings.cs:85) and SettingsFile gives a setting declared later the value the file kept for it (src/Economicon.Platform/SettingsFile.cs:80-92). The CLI declares the engine's settings through EngineSettings.WhereThereIsNoScreen (src/Economicon.Cli/SettingsCommand.cs:30), which is what puts the setting in econ settings; EngineSettings is built after the host (it needs the displays), so the driver setting cannot be read off an EngineSettings instance. \"Two runs give the same state hash\" is how work/window-settings proved the same thing."
     },
