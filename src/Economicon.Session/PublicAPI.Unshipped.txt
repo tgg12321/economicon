@@ -50,7 +50,7 @@ Economicon.Session.ControlServer.Serve() -> void
 Economicon.Session.ControlServer.Stop() -> void
 Economicon.Session.DeveloperConsole
 Economicon.Session.DeveloperConsole.Answer.get -> System.ReadOnlySpan<byte>
-Economicon.Session.DeveloperConsole.DeveloperConsole(Economicon.Session.ConsoleRegistry! registry) -> void
+Economicon.Session.DeveloperConsole.DeveloperConsole(Economicon.Session.ConsoleRegistry! registry, System.Func<string?>? whyNoCommandIsTaken = null) -> void
 Economicon.Session.DeveloperConsole.Dispose() -> void
 Economicon.Session.DeveloperConsole.LineRun(int index) -> System.ReadOnlySpan<char>
 Economicon.Session.DeveloperConsole.LinesRun.get -> int

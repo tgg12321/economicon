@@ -159,7 +159,8 @@ public class DefResolvingFuzzTests
     private static int _casesResolved;
 
     /// <summary>
-    /// The sample base pack and every sample pack that brings no code of its own, found on disk beside the
+    /// The sample base pack and every sample pack that brings no code of its own and modifies none that does,
+    /// since such a mod has nothing to load over here. They are found on disk beside the
     /// tests rather than listed here: a pack of files alone is a modder's pack as far as this test is
     /// concerned, so it names none of them and a sample pack added later is fuzzed the day it is written.
     /// </summary>
@@ -175,6 +176,10 @@ public class DefResolvingFuzzTests
                 sources.Add(pack);
             }
         }
+
+        var ids = sources.Select(source => ManifestOf(source)?.Id).ToHashSet(StringComparer.Ordinal);
+        sources.RemoveAll(source => ManifestOf(source) is { } manifest
+            && manifest.Dependencies.Any(dependency => !ids.Contains(dependency.Id)));
 
         Assert.That(sources, Has.Count.GreaterThan(1), $"no sample pack of files alone was copied to '{beside}'");
         return [.. sources];
@@ -196,6 +201,9 @@ public class DefResolvingFuzzTests
         return File.Exists(manifest)
             && PackManifest.Read(pack, File.ReadAllBytes(manifest)) is not { Manifest.Assemblies.Length: > 0 };
     }
+
+    private static PackManifest? ManifestOf(string pack) =>
+        PackManifest.Read(pack, File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName))).Manifest;
 
     [Test]
     public void Of_AnyPackSetAtAll_ResolvesItOrReportsEveryFaultWithPackFileAndLine()

@@ -11,4 +11,12 @@ namespace Economicon.Core;
 /// <param name="Name">The name a request or a typed line carries.</param>
 /// <param name="Takes">The arguments the request's params must hold, in the order they are printed in.</param>
 /// <param name="Means">What running it does, in one line, and what it answers.</param>
-public sealed record ConsoleEntry(string Name, IReadOnlyList<ConsoleArgument> Takes, string Means);
+/// <param name="ChangesTheWorld">
+/// Whether running it changes the world rather than only reading it, which is what a console refuses a line
+/// for over a run that takes no command of its own - a playback of a recording
+/// (work/m5-replay-scrubber/plan.json, T6). False for everything a module registers: a console command runs
+/// between two ticks and the world's store access check stops one that writes, so what changes a world is
+/// always one of the engine's own methods, which submits a command.
+/// </param>
+public sealed record ConsoleEntry(
+    string Name, IReadOnlyList<ConsoleArgument> Takes, string Means, bool ChangesTheWorld = false);

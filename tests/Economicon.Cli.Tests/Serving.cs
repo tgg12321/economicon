@@ -16,7 +16,10 @@ internal sealed class Serving : IDisposable
     /// waits for it unless the serve is broken.
     /// </summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan StartupPatience = TimeSpan.FromSeconds(30);
+
+    // A deadline against a serve that hangs, not a budget: a hosted Windows machine running the whole set took
+    // over 30 s to get this thread as far as its connection file (run 51961034370).
+    private static readonly TimeSpan StartupPatience = TimeSpan.FromMinutes(2);
 
     private readonly IServeThread _serve;
     private readonly StringWriter _written = new();

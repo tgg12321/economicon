@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Content;
 using IdleGame.Presentation;
 using NUnit.Framework;
 
 namespace IdleGame.Run.Tests;
 
 /// <summary>
-/// The one thing a run writes. An agent reads it instead of looking at a window, so every field a run
-/// reports has to arrive in the JSON, and the host's own report has to arrive whole rather than reshaped.
+/// The one thing a run writes, and the lines the program writes beside it. An agent reads the report instead
+/// of looking at a window, so every field a run reports has to arrive in the JSON, and the host's own report
+/// has to arrive whole rather than reshaped.
 /// </summary>
 public class IdleGameReportTests
 {
+    /// <summary>
+    /// The sentence a run gives about a mod it would not load, as the load writes one: where the fault is
+    /// and what was wrong with it (IdleGameRun.Report).
+    /// </summary>
+    private const string ARefusal =
+        "mods/ASalvageMod/pack.json:5:60: pack 'salvage' needs pack 'nothing.installed', which is not loaded";
+
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
             requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn,
@@ -314,5 +323,64 @@ public class IdleGameReportTests
         Assert.That(
             json.RootElement.GetProperty("timeAway").GetProperty("refused").GetString(),
             Is.EqualTo("Slot 1 holds no save."));
+    }
+
+    /// <summary>
+    /// A run that left a player's mod out carries every refusal in its report, each the engine's own
+    /// sentence about the pack. The bug this catches is a report whose list of them is written as empty
+    /// however many mods the run refused, which is a player's mod gone with nothing said anywhere an agent
+    /// or the start script reads (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatRefusedAMod_CarriesEveryRefusalInRefusedMods()
+    {
+        var report = AReport() with { RefusedMods = [ARefusal, "mods/Rubbish: no pack.json anywhere in it"] };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(
+            json.RootElement.GetProperty("refusedMods").EnumerateArray().Select(mod => mod.GetString()),
+            Is.EqualTo([ARefusal, "mods/Rubbish: no pack.json anywhere in it"]).AsCollection);
+    }
+
+    /// <summary>
+    /// What a player watching a console is told about a mod the game would not load: one line on the error
+    /// stream naming the folder he installed it into and what was wrong with it, while the report itself
+    /// goes to the output as it always does. The bug this catches is a mod left out in silence, which a
+    /// player reads as a mod that does nothing (.claude/rules/moddability.md).
+    /// </summary>
+    [Test]
+    public void Written_OfARunThatRefusedAMod_NamesItOnTheErrorStreamAsWellAsInTheReport()
+    {
+        var report = AReport() with { RefusedMods = [ARefusal] };
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Written(report, new IdleGameArguments(Ticks: 4, Seed: 1), output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.Ok));
+            Assert.That(error.ToString(), Does.Contain(InstalledMods.FolderName));
+            Assert.That(error.ToString(), Does.Contain(ARefusal));
+            Assert.That(
+                error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
+                Has.Length.EqualTo(1),
+                "one line for the one mod refused");
+            Assert.That(output.ToString(), Does.Contain("refusedMods"), "and the report still goes out");
+        });
+    }
+
+    // A run with nothing installed beside it says nothing about mods, which is every build as it is
+    // downloaded: a line about mods on the error stream of such a run is a line a player would ask about.
+    [Test]
+    public void Written_OfARunThatRefusedNoMod_SaysNothingOnTheErrorStream()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Program.Written(AReport(), new IdleGameArguments(Ticks: 4, Seed: 1), output, error);
+
+        Assert.That(error.ToString(), Is.Empty);
     }
 }

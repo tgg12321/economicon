@@ -1,0 +1,15 @@
+<Project>
+  <!-- Uses the engine's shared build and quality settings: the analyzers, the warnings-as-errors, the target
+       framework and the determinism rules every game on this engine is built with. The engine is the
+       `economicon` checkout beside this folder, found by walking up, so a worktree of it works too:
+
+         source/repos/
+           economicon/
+           my-game/
+
+       Point a build at another checkout with -p:EngineRoot=<path>/ (the trailing slash matters). -->
+  <PropertyGroup>
+    <EngineRoot Condition="'$(EngineRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)', 'economicon/Economicon.slnx'))/economicon/</EngineRoot>
+  </PropertyGroup>
+  <Import Project="$(EngineRoot)quality/Economicon.props" />
+</Project>

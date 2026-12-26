@@ -123,6 +123,10 @@ was added and no process file was touched. Both adversary rounds checked each of
 
 ### Held measurements, still open (T9)
 
+**Measured 2026-12-26: `bind-load` is inside every limit and its first record is stored (progress.md). Its
+entries below are closed.**
+
+
 goal.md's *Performance* holds every timing on the owner's PC, every baseline, and registering the scene in the
 bench suite until he lifts the pause on heavy performance work. T9 stays blocked and is not counted as passed;
 it also waits on `m4-frame-bench` reaching `main` for the presentation suite's bench path. Each open item, with

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Game.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Game/Game.csproj" />
+    <ProjectReference Include="../../src/Game.Run/Game.Run.csproj" />
+  </ItemGroup>
+</Project>

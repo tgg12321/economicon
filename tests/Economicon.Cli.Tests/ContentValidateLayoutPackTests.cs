@@ -97,21 +97,26 @@ public partial class ContentValidateLayoutPackTests
             ["samplescreen:main"],
             Fault: null),
 
+        // The screen the sample C# mod brings, read with the screen it adds its way in to and with the pack
+        // carrying the half it is bound to. Both of those packs name assemblies that the build lays in and
+        // the checkout does not commit, so the run ends in their fault and publishes no screen. What the tool
+        // makes of the mod once both halves are built is in SampleCodeModScreenTests.
+        new(
+            "samplepacks/SampleCodeMod.Screens/pack",
+            [
+                "samplepacks/SampleScreenPack/pack", "samplepacks/SampleCodeMod/pack",
+                "samplepacks/SampleCodeMod.Screens/pack",
+            ],
+            ContentFaults,
+            [],
+            "file-not-in-pack"),
+
         // The example settings screen, a pack of its own that a game ships as it stands or copies from.
         new(
             "samplepacks/SettingsScreenPack",
             ["samplepacks/SettingsScreenPack"],
             Ok,
             ["sample.settings:options"],
-            Fault: null),
-
-        // The half of the sample's data mod that rewords the heading over the tools' console, so it is a
-        // layout pack too, read with the pack the tools arrive in.
-        new(
-            "samplepacks/SampleToolsModPack",
-            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
-            Ok,
-            ["economicon.devtools:tools"],
             Fault: null),
 
         // The C# mod's own pack: its widget's properties are written under a def type its own assembly
@@ -129,6 +134,17 @@ public partial class ContentValidateLayoutPackTests
         new(
             "testpacks/testpack-devtools-restyle-mod",
             ["packs/economicon.devtools", "testpacks/testpack-devtools-restyle-mod"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
+        // The sample's own data mod over those same tools, which a modder edits while the sample draws: it
+        // patches the text of one widget of their console, so it is a layout pack of the same shape as the
+        // restyle above and is read with the pack the tools arrive in. What the tool makes of a broken edit
+        // of it, pack, file and line, is held to by ContentValidateSampleToolsModTests.
+        new(
+            "samplepacks/SampleToolsModPack",
+            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
             Ok,
             ["economicon.devtools:tools"],
             Fault: null),

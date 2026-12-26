@@ -1341,3 +1341,9 @@ red with the face dropped at the bind.
 
 **Follow-up.** A screen given to `PresentationSwitch.Begin` after it is built but before it is bound has no cells or bound text to
 read yet, so their glyphs may arrive a few frames late. Bind before `Begin`.
+
+## 2026-12-26 - T10: measured on the quiet PC, first record stored (branch `goal/quiet-measurements`)
+Owner's PC (Ryzen 9 9950X3D, RTX graphics card on Direct3D 12), Release, 2560x1440, the agents paused and the processor
+2% busy; `econ bench presentation --only presentation:<scene> --record` five times, then once more against the record.
+- `theme-switch`: 10 of 10 switches of look and language drawn, each within two frames; median 0.186 to 0.189 ms, 99th 0.268
+  to 0.385, maximum 1.554 to 1.661 against the 13.9 ms no frame may pass; 0 bytes on frames that switch nothing.

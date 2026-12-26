@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The content this pack carries, which the build mirrors into the pack beside the code. A def file is a list
+// of defs; each one says what type it is and what it is called, and the rest of its fields are its def type's
+// own. Comments and a trailing comma are allowed, because these files are written by hand.
+[
+  { "type": "sample.code:part", "id": "sample.code:part-001", "start": 0, "step": 3 },
+  { "type": "sample.code:part", "id": "sample.code:part-002", "start": 10, "step": 5 },
+]

@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The one file that makes this folder a pack: who this pack is, and that it carries code. The path each
+// assembly is named at is where the build lays it, under code/ (docs/formats/pack-code.md).
+{
+  "id": "sample.code",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "carriesCode": true,
+  "assemblies": [{ "path": "code/SampleCodeMod.dll", "runs": "simulation" }]
+}

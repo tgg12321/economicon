@@ -1,0 +1,87 @@
+namespace Game.Run;
+
+/// <summary>
+/// The thread the game's heavy one-off interface work runs on: reading the font file the theme names,
+/// rasterizing the glyphs a frame asked for and carrying them to the GPU. None of that may happen on the
+/// thread that draws (design section 4.2), and a frame asks for a pass with <see cref="Wake"/> and never
+/// waits for one, so a frame costs only what it draws. The engine hands out the work; a game's own program
+/// owns the thread.
+/// </summary>
+internal sealed class ScreenLoading : IDisposable
+{
+    private readonly Action _pass;
+    private readonly Thread _thread;
+    private readonly ManualResetEventSlim _asked = new(initialState: false);
+    private bool _stopping;
+
+    /// <summary>Starts the thread, which waits until it is woken.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="pass"/> is null.</exception>
+    public ScreenLoading(Action pass)
+    {
+        ArgumentNullException.ThrowIfNull(pass);
+        _pass = pass;
+        _thread = new Thread(this.RunPassesUntilStopped)
+        {
+            // A run that fails before disposing this must still be able to exit.
+            IsBackground = true,
+            Name = "game screen loading",
+        };
+        _thread.Start();
+    }
+
+    /// <summary>
+    /// What a pass threw, or nothing. A pass fails here and not on the thread that asked for it, so without
+    /// this a run whose glyphs never reached the GPU would look like one that simply drew none.
+    /// </summary>
+    public Exception? Failure { get; private set; }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on a thread of its own and waits for it. For work before the first
+    /// frame, which the thread that draws may not do itself even though no frame is running yet.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="work"/> is null.</exception>
+    public static void Once(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var thread = new Thread(() => work()) { IsBackground = true, Name = "game screen loading once" };
+        thread.Start();
+        thread.Join();
+    }
+
+    /// <summary>Asks for a pass. Never waits for one, and allocates nothing, so a frame may ask every time.</summary>
+    public void Wake() => _asked.Set();
+
+    /// <summary>Stops the thread and waits for the pass it is on.</summary>
+    public void Dispose()
+    {
+        _stopping = true;
+        _asked.Set();
+        _thread.Join();
+        _asked.Dispose();
+    }
+
+    private void RunPassesUntilStopped()
+    {
+        while (true)
+        {
+            _asked.Wait();
+            _asked.Reset();
+            if (_stopping)
+            {
+                return;
+            }
+
+            try
+            {
+                _pass();
+            }
+            catch (InvalidOperationException failed)
+            {
+                // The thread is the game's own, so a failure here would otherwise be lost: it is kept for
+                // whoever owns the frames to report.
+                this.Failure = failed;
+                return;
+            }
+        }
+    }
+}

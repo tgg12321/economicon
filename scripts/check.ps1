@@ -205,6 +205,7 @@ function Test-Suite {
     $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
     $judgeTime = -not $Full -and -not $nested
     $othersLoad = $null
+    $report = $null
     try {
         [Environment]::SetEnvironmentVariable($NestedGateVariable, '1')
         # A build node left over from an earlier command would start our test hosts outside our own count, and
@@ -228,7 +229,8 @@ function Test-Suite {
     finally {
         [Environment]::SetEnvironmentVariable($NestedGateVariable, $nestedBefore)
         $env:MSBUILDDISABLENODEREUSE = $nodeReuseBefore
-        Remove-Item -LiteralPath $resultsDir -Recurse -Force -ErrorAction SilentlyContinue
+        # A gate that was stopped or broke on the way judged nothing, so what it recorded says nothing.
+        if ($null -eq $report) { Remove-Item -LiteralPath $resultsDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
     $problems = $report.Problems
     $crashes = $output | Where-Object { $_ -match 'crashed|aborted|exited with error|Testhost process' }
@@ -238,6 +240,21 @@ function Test-Suite {
     if ($testProjects -and $report.Executed -eq 0) { $problems += 'No tests ran.' }
 
     $ok = $problems.Count -eq 0
+    # Red tests leave their results behind, in one folder of this checkout: a crashed test host is named there and
+    # nowhere else. The next run's take their place, and a green one clears them. Owner decision, 2026-12-26.
+    $kept = Join-Path $repo 'artifacts/failed-check'
+    Remove-Item -LiteralPath $kept -Recurse -Force -ErrorAction SilentlyContinue
+    if ($ok) { Remove-Item -LiteralPath $resultsDir -Recurse -Force -ErrorAction SilentlyContinue }
+    else {
+        # Never a reason to lose the verdict: a folder that cannot be moved stays where it was written.
+        try {
+            $null = New-Item -ItemType Directory -Force -Path $resultsDir, (Split-Path $kept)
+            Set-Content -LiteralPath (Join-Path $resultsDir 'output.txt') -Value ($output | Out-String)
+            Move-Item -LiteralPath $resultsDir -Destination $kept -ErrorAction Stop
+        }
+        catch { $kept = $resultsDir }
+        $problems += "What the tests recorded is kept until the tests are green again: $kept"
+    }
     $half = if ($Tests -eq 'All') { '' } else { ", $Tests half only" }
     Write-Step ($(if ($Full) { "tests (all$half)" } else { "tests (fast$half)" })) $ok $timer
     if ($nested -and -not $Full) {

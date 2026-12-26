@@ -16,9 +16,9 @@ internal sealed partial class ServedWorld
     private void TheConsoleCommands(in ControlRequest request, Utf8JsonWriter result)
     {
         var world = _run.World;
-        var limit = TheLimitAsked(request, ServedMethods.CommandsInThePage);
+        var limit = TheLimitAsked(request, ServedArguments.CommandsInThePage);
         var from = long.Clamp(
-            TheStartAsked(request, ServedMethods.CommandToStartAt, 0), 0, world.ConsoleCommandCount);
+            TheStartAsked(request, ServedArguments.CommandToStartAt, 0), 0, world.ConsoleCommandCount);
         var count = (int)long.Min(limit, world.ConsoleCommandCount - from);
 
         result.WriteStartObject();

@@ -1,0 +1,64 @@
+using Economicon.Sim;
+using Game.Run;
+using NUnit.Framework;
+
+namespace Game.Tests;
+
+/// <summary>
+/// The screen as the pack declares it, and what it reads of the game. Neither test draws anything: a drawn
+/// frame needs a graphics device, and these hold the two halves a device cannot change - the widgets the
+/// layout file builds, and the numbers the screen takes from a publication.
+/// </summary>
+public class ScreenTests
+{
+    /// <summary>
+    /// What <c>src/Game/pack/defs/screens.json</c> declares: the root the engine puts over every screen, the
+    /// panel, the two lines of text and the table.
+    /// </summary>
+    private const int WidgetsTheLayoutDeclares = 5;
+
+    /// <summary>The tick a publication carries in these tests, which is any tick but the first.</summary>
+    private const long SomeTick = 3;
+
+    [Test]
+    public void TheScreen_BuiltFromThePack_HoldsEveryWidgetTheLayoutDeclares()
+    {
+        using var game = GameUnderTest.Create();
+        var look = game.Game.OpenTheLook();
+        var screen = new GameScreen(look, new GameReadings(PublicationHandover<ThingRow>.MinimumBufferCount, 1));
+
+        screen.Show();
+
+        Assert.That(screen.Widgets, Is.EqualTo(WidgetsTheLayoutDeclares));
+    }
+
+    [Test]
+    public void TheReadings_ShownAPublication_CountWhatTheWorldHoldsOfEachThing()
+    {
+        var readings = new GameReadings(PublicationHandover<ThingRow>.MinimumBufferCount, things: 2);
+        ThingRow[] published = [new() { Held = 7 }, new() { Held = 9 }];
+
+        readings.ShowTheHoldings(SomeTick, published);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(readings.ShownTick, Is.EqualTo(SomeTick));
+            Assert.That(readings.Held, Is.EqualTo(7), "the line of text counts the first thing");
+            Assert.That(readings.HeldPerThing.ToArray(), Is.EqualTo(new long[] { 7, 9 }));
+        });
+    }
+
+    // A publication the screen has already taken is taken again by every frame of that tick: a frame after
+    // the first of a tick must report nothing as moved, or a screen would restyle and relay out every frame.
+    [Test]
+    public void TheReadings_ShownTheSameTickTwice_ReportNothingMovedTheSecondTime()
+    {
+        var readings = new GameReadings(PublicationHandover<ThingRow>.MinimumBufferCount, things: 1);
+        ThingRow[] published = [new() { Held = 7 }];
+        readings.ShowTheHoldings(SomeTick, published);
+
+        var moved = readings.ShowTheHoldings(SomeTick, published);
+
+        Assert.That(moved, Is.Zero);
+    }
+}

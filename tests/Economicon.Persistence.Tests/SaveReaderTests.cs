@@ -290,6 +290,37 @@ public class SaveReaderTests
         });
     }
 
+    // What docs/guide/updating-the-engine.md promises a game author whose engine update raised the
+    // simulation version: the load refuses the save, names both numbers so he knows which build still reads
+    // it, and leaves the world he was playing untouched. Browsing such a save is refused the same way, one
+    // test down; this one is the load, which is where a store could have been written before the refusal.
+    [Test]
+    public void Load_OfASaveOfAnotherSimulationVersion_RefusesNamingBothVersionsAndWritesNoStore()
+    {
+        using var host = new SnapshotHost();
+        var world = Saves.Advanced(host, Saves.FewTicks);
+        var bytes = Saves.BytesOf(WorldSnapshot.Of(world), SavedStoreVersion.AllOf(world), session: null);
+        var anotherVersion = (uint)EngineInfo.SimulationVersion + 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4 + sizeof(byte)), anotherVersion);
+        using var saved = new MemoryStream(bytes);
+        using var loading = new SnapshotHost();
+        var loaded = Saves.Advanced(loading.Build(new TradeModule()), Saves.FewTicks);
+        var hashBefore = loaded.FinalStateHash();
+
+        var refusal = Assert.Throws<ByteFormatException>(() => SaveReader.Load(saved, loaded, Saves.Limits))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Is.EqualTo("simulation version"));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"simulation version {anotherVersion}"))
+                    .And.Contain(string.Create(CultureInfo.InvariantCulture, $"version {EngineInfo.SimulationVersion}")));
+            Assert.That(loaded.Tick, Is.EqualTo(Saves.FewTicks), "the world was left at its own tick");
+            Assert.That(WorldLook.StateHashOf(loaded), Is.EqualTo(hashBefore));
+        });
+    }
+
     // A layout this build reads can still carry another engine's behaviour: refuse that at the head so
     // both a save browser and a load judge the simulation version before touching the world.
     [Test]

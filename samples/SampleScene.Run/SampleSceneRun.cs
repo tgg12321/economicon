@@ -9,6 +9,7 @@ using Economicon.Host;
 using Economicon.DrivenHost;
 using Economicon.Moments;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Reports;
@@ -57,6 +58,9 @@ internal static class SampleSceneRun
     /// tick that said more than this would push the start of the run out of it.
     /// </summary>
     private const int LogLinesPerTick = 64;
+
+    // How many ticks of its own systems' times a world of this program keeps, which the profiler view reads.
+    private const int TheProfilersTicks = 8;
 
     // What the run's own logger calls itself in a line, beside the engine's own categories.
     private const string RunCategory = "sample:run";
@@ -188,11 +192,12 @@ internal static class SampleSceneRun
         // Before the host, so the device stops taking samples before the files the track streams from are
         // closed. Null unless the line asked for sound, and then nothing is loaded and no device is opened.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
+        using var scrubbed = TheRecordingToScrub(arguments, log);
         using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
         var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
         using var moments = TheMomentsOf(host, packs, log, ui, arguments, recentLog, loaded.Fingerprint);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui);
+        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui, scrubbed);
         var served = TheToolsScreenMethodsOf(tools);
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments, tools));
 #else
@@ -200,19 +205,18 @@ internal static class SampleSceneRun
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments));
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
-        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
-        var clock = TheClockFor(arguments, crash);
-        TheViewThatFails(host, crash);
+        var clock = TheClockFor(arguments);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         StartTheSimulation(
-            host, view, log, metrics, arguments, loaded, clock, crash, guard, moments, TheToolsStepOf(tools));
+            host, view, log, metrics, arguments, loaded, clock, guard, moments, scrubbed, TheToolsStepOf(tools));
         TheInterfaceOverTheScene(host, moments, tools);
 #else
-        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard, moments);
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, guard, moments, scrubbed);
         TheInterfaceOverTheScene(host, moments);
 #endif
         StartTheSound(host, sounds);
-        var ready = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
+        var ready = DrawUntilTheSceneIsReady(
+            host, view, loading, frames, arguments.Tick, longestWait, drawsItsOwnScene: scrubbed is null);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         var (shown, drawn, tunables, reloads) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
 #else
@@ -223,7 +227,7 @@ internal static class SampleSceneRun
             host, view, loading, arguments, clock, moments, shown, longestWait, error, served);
         return ThePictureOfACompleteRun(host, arguments, ReportOf(
             arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady,
-            moments));
+            moments, scrubbed));
     }
 
     /// <summary>
@@ -540,18 +544,25 @@ internal static class SampleSceneRun
         SampleSceneArguments arguments,
         SceneContent content,
         CaptureClock? clock,
-        CrashOnPurpose? crash,
         CrashGuard? guard,
         TheMomentsOfTheSample? moments,
+        TheRecordingTheSampleScrubs? scrubbed,
         Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt = null)
     {
+        // Here, where the run is about to start: the recording is of this program's own world, and the
+        // playback of it is what the host is about to be given instead of a world of its own.
+        scrubbed?.RecordTheRun(content, arguments.Seed);
+        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
+        TheViewThatFails(host, crash);
         host.StartSimulation(
             WorkersFor(crash),
             16,
             128,
-            jobs => Start(
-                host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard, arguments.Reports,
-                moments, whileTheWorldIsBuilt),
+            jobs => scrubbed is null
+                ? Start(
+                    host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard,
+                    arguments.Reports, moments, whileTheWorldIsBuilt)
+                : ThePlaybackOf(scrubbed, host, view, jobs, clock),
             clock,
             guard: guard);
         log.CreateLogger(RunCategory).Write(
@@ -562,6 +573,14 @@ internal static class SampleSceneRun
         SceneView.MapTheRecolour(host.Commands);
     }
 
+    // The recording a scrubbing run plays back instead of a world of its own, made before the host because
+    // the host's simulation is this playback and has to stop before it does, and its folder made here, before
+    // a device is opened, so that a path the line named which cannot be written is refused with nothing else
+    // started. Nothing is recorded or opened until the run's content has been read.
+    private static TheRecordingTheSampleScrubs? TheRecordingToScrub(
+        SampleSceneArguments arguments, JsonLinesLog log) =>
+        arguments.Scrub is { } runFolder ? new TheRecordingTheSampleScrubs(runFolder, log) : null;
+
     // The simulation's threads: one is all the sample's own work needs, and a run asked to fail on a job
     // worker needs a second, because a chunk can only fail on a worker where there is one to take it.
     private static int WorkersFor(CrashOnPurpose? crash) => crash?.NeedsAWorker == true ? 2 : 1;
@@ -570,8 +589,8 @@ internal static class SampleSceneRun
     // so a client reaches a run that is where its line said and goes nowhere until it is driven. A run asked
     // to fail takes none: it has to reach the tick it fails on, and the picture it was going to write is
     // never written, because the process ends first.
-    private static CaptureClock? TheClockFor(SampleSceneArguments arguments, CrashOnPurpose? crash) =>
-        crash is not null || (arguments.Capture is null && arguments.Control is null)
+    private static CaptureClock? TheClockFor(SampleSceneArguments arguments) =>
+        arguments.Crash is not null || (arguments.Capture is null && arguments.Control is null)
             ? null
             : new CaptureClock(arguments.Tick);
 
@@ -676,7 +695,8 @@ internal static class SampleSceneRun
         string? tunablesListed,
         ReloadsSeen reloads,
         SteadyFrames steady,
-        TheMomentsOfTheSample? moments) =>
+        TheMomentsOfTheSample? moments,
+        TheRecordingTheSampleScrubs? scrubbed) =>
         new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
@@ -700,7 +720,32 @@ internal static class SampleSceneRun
             steady.Bytes,
             host.GpuBackend,
             host.Report.ToJson(),
-            moments?.TheReport?.Folder);
+            moments?.TheReport?.Folder,
+            scrubbed?.Report);
+
+    // A host whose simulation is a playback of a recording rather than a world of its own: every delegate of
+    // the port is the playback's, so the time controls play, hold and step the recording's own ticks, every
+    // command submitted is refused and both the state hash and a state query answer from the world the
+    // playback holds.
+    //
+    // The scene's view is opened over it but subscribed to no world of it, so it draws no figure: a view
+    // reads the ticks a world publishes, and a reader never takes a tick behind the one it took
+    // (PublicationHandover), while a jump backward builds the world again and plays the recording from its
+    // first tick. It is opened all the same because it gives both passes of a frame their camera, and what a
+    // scrubbing run draws into them is the engine's development tools, whose inspector, plots and profiler
+    // follow every jump by asking the run again (questions.md, A6 and A8).
+    private static SessionPort ThePlaybackOf(
+        TheRecordingTheSampleScrubs scrubbed, GameHost host, SceneView view, JobScheduler jobs,
+        CaptureClock? clock)
+    {
+        view.Open(host, static () => { }, static () => { });
+        var port = scrubbed.PlayItOn(jobs);
+
+        // As for a world of the run's own, and for the same reason: on the thread that starts the simulation,
+        // before the thread that reads the clock exists.
+        clock?.Follows(() => scrubbed.NextTick);
+        return port;
+    }
 
     // The view is opened where the world is built, on the thread that owns it, which is where a module's own
     // connect hook runs: the subscription has to be in place before the world's first publish.
@@ -719,28 +764,8 @@ internal static class SampleSceneRun
         TheMomentsOfTheSample? moments,
         Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt)
     {
-        // Both modules of the sample's own packs: the scene's figures, and the base pack's own store, whose
-        // rows the defs this world was built on belong to. The base pack's module has to be here - a world
-        // holding a def whose rule names a value no module of it bound is refused when it is built, and the
-        // data mod writes such a rule over the base pack's things (WorldRules.RefuseAValueNoModuleBound).
-        var world = new WorldBuilder([new SampleModule(), new SampleSceneModule()])
-        {
-            // The content the run's packs hold, read once for the world and the look alike: a world built
-            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
-            // the content in use (.claude/rules/moddability.md).
-            Defs = content.Defs,
-            Rules = content.Rules,
-            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
-            Seed = new WorldSeed((ulong)seed),
-            Time = TimeProvider.System,
-            Log = log,
-            Metrics = metrics,
-            Jobs = jobs,
-            Profiler = new Profiler(TimeProvider.System, 8),
-            ChunkSize = 16,
-            MaximumLiveEntityIds = SampleSceneModule.DefaultFigures,
-            TimedTickCapacity = 1,
-        }.Build();
+        var world = TheWorldOfTheScene(
+            content, seed, log, metrics, jobs, new Profiler(TimeProvider.System, TheProfilersTicks)).Build();
         view.Open(host, world);
 
         var session = TheSessionOver(world);
@@ -770,11 +795,84 @@ internal static class SampleSceneRun
                 WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
-    // The session the run's one player plays through: a loopback of one peer, because a sample run is one
-    // machine, with the command types every order of this run arrives as. The engine's own reload command
-    // is in the list of every run, mode or no mode: a session that relayed it in one build and not the
-    // other would not replay the other's commands.
-    private static PlaySession TheSessionOver(World world) =>
+    /// <summary>
+    /// The world of the sample's scene, built as every run of this program builds it: both modules of its
+    /// own packs - the scene's figures, and the base pack's own store, whose rows the defs this world was
+    /// built on belong to - over the content the run loaded, on the seed the line named. The base pack's
+    /// module has to be there: a world holding a def whose rule names a value no module of it bound is
+    /// refused when it is built, and the data mod writes such a rule over the base pack's things
+    /// (WorldRules.RefuseAValueNoModuleBound).
+    /// </summary>
+    /// <remarks>
+    /// The builder and not the world, because what a run records of itself is what its world was built from
+    /// (<c>ReplayWorldInputs.Of</c>), and a playback of that recording builds its world from exactly those
+    /// numbers. One place for them, so a recording of this program always plays back in the world this
+    /// program plays (<see cref="TheRecordingTheSampleScrubs"/>).
+    /// </remarks>
+    internal static WorldBuilder TheWorldOfTheScene(
+        SceneContent content,
+        int seed,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        JobScheduler jobs,
+        Profiler profiler) =>
+        new(TheModulesOfItsWorld())
+        {
+            // The content the run's packs hold, read once for the world and the look alike: a world built
+            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
+            // the content in use (.claude/rules/moddability.md).
+            Defs = content.Defs,
+            Rules = content.Rules,
+            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
+            Seed = new WorldSeed((ulong)seed),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Jobs = jobs,
+            Profiler = profiler,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = SampleSceneModule.DefaultFigures,
+            TimedTickCapacity = 1,
+        };
+
+    /// <summary>
+    /// The modules a world of this program is built with, fresh every time it is asked for: a module holds
+    /// the state of the one world it registered into, so two worlds never share a pair of them.
+    /// </summary>
+    internal static IModule[] TheModulesOfItsWorld() => [new SampleModule(), new SampleSceneModule()];
+
+    /// <summary>
+    /// What a playback answers for each module its recording names: one of this program's own under that id,
+    /// and nothing for an id this program has no module for, which is what refuses a recording made
+    /// elsewhere (<c>ReplayedRun.Of</c>).
+    /// </summary>
+    internal static IModule? TheModuleNamed(NamespacedId id) =>
+        TheModulesOfItsWorld().FirstOrDefault(module => module.Id == id);
+
+    /// <summary>
+    /// The command types every order of a run of this program arrives as, which a session carries and a
+    /// recording's command log names. The engine's own reload command is in the list of every run, mode or
+    /// no mode: a session that relayed it in one build and not the other would not replay the other's
+    /// commands.
+    /// </summary>
+    internal static NamespacedId[] TheCommandTypesOfItsWorld =>
+    [
+        SampleSceneModule.Recolour,
+        new NamespacedId(Tunables.CommandType),
+        new NamespacedId(ContentReloads.CommandType),
+    ];
+
+    /// <summary>
+    /// The session the run's one player plays through: a loopback of one peer, because a sample run is one
+    /// machine. <paramref name="commandLog"/> is where every command of every turn is recorded, or null for
+    /// a run that records nothing, and <paramref name="commandPayloadByteLimit"/> is how many payload bytes
+    /// one of its commands carries - a recording run hands in its world's own, which is what the log it
+    /// writes into takes, so a command over the log's limit cannot be refused in the middle of a run.
+    /// </summary>
+    internal static PlaySession TheSessionOver(
+        World world,
+        CommandLogWriter? commandLog = null,
+        int commandPayloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
         new PlaySessionBuilder(
             world,
             new LoopbackNetwork(
@@ -784,12 +882,9 @@ internal static class SampleSceneRun
         {
             SlotCount = 1,
             TurnDelay = 1,
-            CommandTypes =
-            [
-                SampleSceneModule.Recolour,
-                new NamespacedId(Tunables.CommandType),
-                new NamespacedId(ContentReloads.CommandType),
-            ],
+            CommandTypes = TheCommandTypesOfItsWorld,
+            CommandLog = commandLog,
+            CommandPayloadByteLimit = commandPayloadByteLimit,
         }.Build();
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
@@ -867,7 +962,10 @@ internal static class SampleSceneRun
         SampleSceneArguments arguments,
         TimeSpan longestWait)
     {
-        if (WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
+        // A scrubbing run draws no scene of its own, so it has none to be missing (ThePlaybackOf): the
+        // picture it writes is of the development tools over its playback.
+        if (arguments.Scrub is null
+            && WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
         {
             throw new InvalidOperationException(
                 $"The sample's scene was not ready to be captured within {longestWait}: {missing}.");
@@ -918,7 +1016,8 @@ internal static class SampleSceneRun
         // a key arriving again, and an action is not pressed by a key the scene has held down all along.
         host.Injection.ReleaseKey(key);
         clock.RunOnTo(scheduled);
-        var frame = DrawUntilTheSceneIsReady(host, view, loading, frames: 1, scheduled, longestWait);
+        var frame = DrawUntilTheSceneIsReady(
+            host, view, loading, frames: 1, scheduled, longestWait, drawsItsOwnScene: true);
         if (WhatTheSceneIsMissing(view, frame, scheduled) is { Length: > 0 } missing)
         {
             throw new InvalidOperationException(
@@ -952,7 +1051,13 @@ internal static class SampleSceneRun
     // is the policy a windowed run keeps too (design section 4.2). The wait is bounded by the clock, and a
     // resource that failed ends it at once rather than after the whole wait.
     private static FrameReport DrawUntilTheSceneIsReady(
-        GameHost host, SceneView view, GlyphWorkThread loading, int frames, long tick, TimeSpan longestWait)
+        GameHost host,
+        SceneView view,
+        GlyphWorkThread loading,
+        int frames,
+        long tick,
+        TimeSpan longestWait,
+        bool drawsItsOwnScene)
     {
         var waited = Stopwatch.StartNew();
         FrameReport report;
@@ -966,7 +1071,9 @@ internal static class SampleSceneRun
             // the thread that rasterizes them has caught up.
             loading.Wake();
         }
-        while (!(drawn >= frames && TheWholeSceneIsDrawn(view, report, tick))
+        // A scrubbing run draws no scene of its own (ThePlaybackOf), so the frames it was asked for are all
+        // it waits for: what it draws is the tools, and they are drawn ready after this.
+        while (!(drawn >= frames && (!drawsItsOwnScene || TheWholeSceneIsDrawn(view, report, tick)))
             && view.Readiness.Failure is null
             && loading.Failure is null
             && !host.StopRequested
@@ -1119,7 +1226,8 @@ internal static class SampleSceneRun
         GameHost host,
         PackSet packs,
         JsonLinesLog log,
-        SceneInterface ui) =>
+        SceneInterface ui,
+        TheRecordingTheSampleScrubs? scrubbed) =>
         inModDevelopment
             ? DevelopmentToolsOverTheScene.Over(
                 host,
@@ -1131,7 +1239,8 @@ internal static class SampleSceneRun
                 ui.Screens,
                 ui.Themes,
                 ui.Texts ?? throw new InvalidOperationException(
-                    "A run in mod-development mode reads its wording, which this one has no library for."))
+                    "A run in mod-development mode reads its wording, which this one has no library for."),
+                scrubbed)
             : null;
 
     // The glyphs one pass of the loading thread carries to the GPU: the scene's and the note box's, and the

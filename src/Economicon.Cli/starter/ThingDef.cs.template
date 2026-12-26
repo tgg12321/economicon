@@ -1,0 +1,15 @@
+namespace Game;
+
+/// <summary>
+/// A thing the world holds and gains more of: the starter's one kind of content. A def is data, not code, so
+/// the pack's files decide which things exist and how fast each one grows, and a mod adds another by writing
+/// one more entry beside them.
+/// </summary>
+public sealed record ThingDef
+{
+    /// <summary>What it is called.</summary>
+    public required string Label { get; init; }
+
+    /// <summary>How many of it the world gains each tick.</summary>
+    public required long GainedPerTick { get; init; }
+}

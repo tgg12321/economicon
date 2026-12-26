@@ -143,7 +143,7 @@ public class ServedInspectorViewTests
             .First(method => Named(method, ServedMethods.Query.Name))
             .GetProperty("takes")
             .EnumerateArray()
-            .First(argument => Named(argument, ServedMethods.StateToQuery.Name))
+            .First(argument => Named(argument, ServedArguments.StateToQuery.Name))
             .GetProperty("means")
             .GetString()!;
     }

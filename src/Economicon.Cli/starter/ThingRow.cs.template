@@ -1,0 +1,15 @@
+using System.Runtime.InteropServices;
+
+namespace Game.Run;
+
+/// <summary>
+/// One thing as the screen's table shows it: one field per column, in the order the columns stand. The
+/// fields are the widths the publication's own columns are, so comparing two rows reads no padding between
+/// them as a change.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct ThingRow
+{
+    /// <summary>How many of the thing the world holds.</summary>
+    public long Held;
+}

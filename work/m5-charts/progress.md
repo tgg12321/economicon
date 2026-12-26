@@ -1329,3 +1329,10 @@ An independent review drew the same random frames with the old and the new build
 
 Follow-ups: when the sprite limit is reached inside a run of glyphs, `GlyphsDrawn` leaves out the part of the run that was drawn; the
 picture is right. A run with both an unregistered font and a bad size now names the size.
+
+## 2026-12-26 - T10: measured on the quiet PC, first record stored (branch `goal/quiet-measurements`)
+Owner's PC (Ryzen 9 9950X3D, RTX graphics card on Direct3D 12), Release, 2560x1440, the agents paused and the processor
+2% busy; `econ bench presentation --only presentation:<scene> --record` five times, then once more against the record.
+- `chart-load`: median 0.731 to 0.809 ms (1 allowed), 99th 0.761 to 1.138 (6.9), maximum 1.419 to 2.356 (13.9), 0 bytes, at
+  most 5,032 points drawn in a series over 2,516 pixel columns: 2 a column. The 3.16 ms of 2026-12-25 is gone with
+  `goal/speed-scenes`.

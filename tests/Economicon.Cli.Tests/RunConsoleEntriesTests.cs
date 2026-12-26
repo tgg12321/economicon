@@ -22,6 +22,12 @@ public class RunConsoleEntriesTests
 
     private static readonly string[] TheModsOwnNames = [DispatchModule.Crates.ToString()];
 
+    // The entries that put a command into the world, which is the whole of what changes one: a console over a
+    // run that takes no command refuses these and runs everything else
+    // (work/m5-replay-scrubber/plan.json, T6).
+    private static readonly string[] TheNamesThatChangeTheWorld =
+        ["world:set-tunable", "world:submit-command"];
+
     private RunsFolder _runs = null!;
 
     [SetUp]
@@ -47,6 +53,31 @@ public class RunConsoleEntriesTests
             Assert.That(names, Is.SupersetOf(TheModsOwnNames));
             Assert.That(names, Is.Ordered.Using<string>(StringComparer.Ordinal));
         });
+        run.Finish();
+    }
+
+    /// <summary>
+    /// Which entries change the world and which only read it, as the registry declares it: a console over a
+    /// playback of a recording refuses a line that would change the world and runs every line that reads,
+    /// and it can only tell them apart by what each entry says of itself
+    /// (work/m5-replay-scrubber/goal.md, <i>Done when</i>). A mod's own console command is among those that
+    /// read: it runs between two ticks and the world refuses a store it writes.
+    /// </summary>
+    [Test]
+    public void Entries_OfAServedWorldOfTheStandInMod_DeclareTheTwoThatPutACommandIntoTheWorld()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var jobs = new JobScheduler(threadCount: 1);
+        using var error = new StringWriter();
+        using var run = TheModsRun(scenarios, jobs);
+        using var served = new ServedWorld(run, error);
+
+        var changing = served.Registry.Entries
+            .Where(entry => entry.ChangesTheWorld)
+            .Select(entry => entry.Name)
+            .ToArray();
+
+        Assert.That(changing, Is.EqualTo(TheNamesThatChangeTheWorld));
         run.Finish();
     }
 
