@@ -116,13 +116,38 @@ public class WorldStateJsonTests
         {"query":"1#1","shape":"entity","entity":"1#1","total":2,"from":0,"components":[{"store":"test:cargo","columns":["long","Fixed64","ContentRef","EntityId"],"values":[3,3.5000000000,-1,"0#1"]},{"store":"test:coin","columns":["long"],"values":[7]}],"next":null}
         """;
 
+    // Every series of the world the ledger is in: the module's own and the three the engine registers, in
+    // the order the instruments were created, with the samples each of them holds said once.
+    private const string EveryMetricSeries = """
+        {"query":"metrics","shape":"metrics","total":4,"from":0,"samples":2,"metrics":[{"series":"test:hauls"},{"series":"engine:commands.applied"},{"series":"engine:commands.rejected"},{"series":"engine:events.published"}],"next":null}
+        """;
+
     private const string TheHauls = """
         {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1},{"tick":1,"value":2}],"next":null}
+        """;
+
+    // The world's sampler holds eight samples, so after twenty-five ticks the series' oldest ten samples
+    // have merged into one point of the level above and the eight latest are still a sample each. The ticks
+    // between them, 10 to 16, are in no sample of the answer: the point that covers them also covers ticks
+    // the samples do, and a history reads a tick once.
+    private const int TicksPastTheFinestLevel = 25;
+
+    private const string TheHaulsOverMergedLevels = """
+        {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":9,"from":0,"samples":[{"firstTick":0,"lastTick":9,"least":1,"greatest":10,"average":5},{"tick":17,"value":18},{"tick":18,"value":19},{"tick":19,"value":20},{"tick":20,"value":21},{"tick":21,"value":22},{"tick":22,"value":23},{"tick":23,"value":24},{"tick":24,"value":25}],"next":null}
         """;
 
     private static readonly Fixed64 ThreeAndAHalf = (Fixed64)7 / (Fixed64)2;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 2, largestPageSize: 100);
+
+    // What one reading of the systems test's clock moves it on by. The clock counts microseconds
+    // (FakeTime.Frequency), so one of its units is a thousand of the nanoseconds the answer is written in.
+    private const long StepOfTheClock = 10;
+
+    private const long NanosecondsPerClockUnit = 1_000;
+
+    // How many ticks ALedgerOf runs, which is how many of them the world holds its systems' times for.
+    private const int TicksOfTheLedger = 2;
 
     [Test]
     public void Write_AStore_WritesTheFirstPageWithTheTotalAndTheRowToAskNextFor()
@@ -424,6 +449,190 @@ public class WorldStateJsonTests
         Assert.That(JsonOf(world, "metric/" + Hauls, Limits.FirstPage), Is.EqualTo(TheHauls));
     }
 
+    // goal.md, Plots: a reader has to know which series there are before it can plot one, and the listing is
+    // read at a tick boundary like every other answer. The engine's own series and a module's stand in it
+    // side by side, in the order the instruments were created.
+    [Test]
+    public void Write_EveryMetricSeriesOfAWorld_ListsThemWithHowLongAHistoryEachHolds()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, "metrics", StatePage.Of(Limits, from: 0, limit: 8)),
+            Is.EqualTo(EveryMetricSeries));
+    }
+
+    // goal.md, Profiler view: a profiler screen shows the systems grouped by the module that brought them,
+    // so the grouping is the answer's own and not something a reader has to work out. The modules come in
+    // the order their first system runs and each module's systems in run order, which is one order on every
+    // machine.
+    [Test]
+    public void Write_EverySystemOfAWorld_GroupsThemUnderTheModuleThatBroughtEach()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.RootElement.GetProperty("shape").GetString(), Is.EqualTo("systems"));
+            Assert.That(answer.RootElement.GetProperty("total").GetInt32(), Is.EqualTo(world.SystemCount));
+            Assert.That(ModulesAndSystemsIn(answer.RootElement), Is.EqualTo(EverySystemGroupedByModule(world)));
+        });
+    }
+
+    // Every system of the world under its module, as the answer writes it: one entry per system, so a
+    // system listed under the wrong module or left out of the listing shows up as a different sequence.
+    private static List<string> ModulesAndSystemsIn(JsonElement answer)
+    {
+        var listed = new List<string>();
+        foreach (var module in answer.GetProperty("modules").EnumerateArray())
+        {
+            foreach (var system in module.GetProperty("systems").EnumerateArray())
+            {
+                listed.Add(module.GetProperty("module").GetString() + " " + system.GetProperty("system").GetString());
+            }
+        }
+
+        return listed;
+    }
+
+    // The same sequence read off the world itself: the modules in the order their first system runs, each
+    // module's systems in run order.
+    private static List<string> EverySystemGroupedByModule(World world)
+    {
+        var listed = new List<string>();
+        var modules = new List<string>();
+        for (var order = 0; order < world.SystemCount; order++)
+        {
+            var module = world.GetModule(order).ToString();
+            if (!modules.Contains(module))
+            {
+                modules.Add(module);
+            }
+        }
+
+        foreach (var module in modules)
+        {
+            for (var order = 0; order < world.SystemCount; order++)
+            {
+                if (string.Equals(world.GetModule(order).ToString(), module, StringComparison.Ordinal))
+                {
+                    listed.Add(module + " " + world.GetSystem(order));
+                }
+            }
+        }
+
+        return listed;
+    }
+
+    // Every reading of this world's clock moves it on by the same step, so every tick of every system cost
+    // the same and a system's latest, middle and worst tick are one number: what the answer says a system
+    // cost is then the world's own reading and not whatever the machine was doing.
+    [Test]
+    public void Write_EverySystemOfAWorld_SaysWhatItsLatestMiddleAndWorstTickCost()
+    {
+        using var host = new WorldHost(clockStep: StepOfTheClock);
+        var world = ALedgerOf(host, Rows);
+        var kept = world.GetSystemTime(0, world.TimedTickCount - 1) * NanosecondsPerClockUnit;
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.RootElement.GetProperty("ticksTimed").GetInt32(), Is.EqualTo(TicksOfTheLedger));
+            Assert.That(kept, Is.GreaterThan(0), "the world timed its systems on a clock that moved");
+            Assert.That(TimesIn(answer.RootElement), Has.Count.EqualTo(world.SystemCount));
+            Assert.That(TimesIn(answer.RootElement), Has.All.EqualTo((kept, kept, kept)));
+        });
+    }
+
+    private static List<(long Latest, long Median, long Worst)> TimesIn(JsonElement answer)
+    {
+        var times = new List<(long, long, long)>();
+        foreach (var module in answer.GetProperty("modules").EnumerateArray())
+        {
+            foreach (var system in module.GetProperty("systems").EnumerateArray())
+            {
+                times.Add((
+                    system.GetProperty("latestNanoseconds").GetInt64(),
+                    system.GetProperty("medianNanoseconds").GetInt64(),
+                    system.GetProperty("worstNanoseconds").GetInt64()));
+            }
+        }
+
+        return times;
+    }
+
+    // A world whose one system costs more on every tick than on the one before: the three numbers then have
+    // to come from three different ticks, so an answer that read the latest tick for all of them, or took the
+    // wrong one for the middle, cannot pass.
+    [Test]
+    public void Write_ASystemWhoseTicksCostDifferentAmounts_SaysTheLatestTheMiddleAndTheLongestOfThem()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([ASystemThatCostsMoreEachTick(host)]);
+        world.Advance();
+        world.Advance();
+        world.Advance();
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.That(
+            TimesIn(answer.RootElement),
+            Has.Member((
+                3 * StepOfTheClock * NanosecondsPerClockUnit,
+                2 * StepOfTheClock * NanosecondsPerClockUnit,
+                3 * StepOfTheClock * NanosecondsPerClockUnit)));
+    }
+
+    // The module of that world: one system which moves the test's clock on by one step more on every tick
+    // than on the tick before, so the ticks it is timed over cost 1, 2 and 3 steps.
+    private static RegisteringModule ASystemThatCostsMoreEachTick(WorldHost host) =>
+        new("test:costly", builder => builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("test:costing"),
+                SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                    host.Time.Timestamp += (context.Tick + 1) * StepOfTheClock))));
+
+    [Test]
+    public void Write_ACallersOwnLimitOnTheSystemListing_WritesThatManyAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var page = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ModulesAndSystemsIn(page.RootElement), Has.Count.EqualTo(1));
+            Assert.That(page.RootElement.GetProperty("next").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Write_ACallersOwnLimitOnTheMetricSeriesListing_WritesThatManyAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var page = JsonDocument.Parse(
+            JsonOf(world, "metrics", StatePage.Of(Limits, from: 0, limit: 1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.RootElement.GetProperty("metrics").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(page.RootElement.GetProperty("next").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
     [Test]
     public void Write_ACallersOwnLimitOnAMetricSeries_WritesThatManySamplesAndTheOneToAskNextFor()
     {
@@ -434,6 +643,48 @@ public class WorldStateJsonTests
             JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 1)),
             Is.EqualTo("""
                 {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1}],"next":1}
+                """));
+    }
+
+    // goal.md, Done when: what the merged levels are for. A sample of one tick keeps the tick and the value
+    // it was sampled at; a merged one says which ticks it spans and what the samples over them came to.
+    [Test]
+    public void Write_AMetricSeriesWhoseOlderSamplesHaveMerged_WritesTheMergedPointsBeforeTheSamples()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        Advanced(world, TicksPastTheFinestLevel - 2);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 9)),
+            Is.EqualTo(TheHaulsOverMergedLevels));
+    }
+
+    [Test]
+    public void Write_APageOfAMetricSeriesWhoseOlderSamplesHaveMerged_CountsTheMergedPointsInTheTotal()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        Advanced(world, TicksPastTheFinestLevel - 2);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 2)),
+            Is.EqualTo("""
+                {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":9,"from":0,"samples":[{"firstTick":0,"lastTick":9,"least":1,"greatest":10,"average":5},{"tick":17,"value":18}],"next":2}
+                """));
+    }
+
+    // A world that has never ticked has sampled nothing, and a page of nothing is as bounded as any other.
+    [Test]
+    public void Write_AMetricSeriesWithNoSamples_WritesAnEmptyPageAndNoNext()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new LedgerModule(new NamespacedId(Ledger), Rows)]);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, Limits.FirstPage),
+            Is.EqualTo("""
+                {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":0,"from":0,"samples":[],"next":null}
                 """));
     }
 
@@ -498,6 +749,15 @@ public class WorldStateJsonTests
     // The table beside three entities: one that carries goods for nobody, one that carries them for the
     // first, and one that holds a coin and no cargo. An ID can only come from the world's own allocator, so
     // the second is staged after the first is alive and holds the ID that came back.
+    /// <summary>Advances the world the given number of ticks, each sampling its series.</summary>
+    private static void Advanced(World world, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Advance();
+        }
+    }
+
     private static World ALedgerOf(WorldHost host, int rows)
     {
         var module = new LedgerModule(new NamespacedId(Ledger), rows);

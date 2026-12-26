@@ -34,6 +34,13 @@ public class ServedQueryTests
     private const int TicksOfDeliveries = 10;
     private const int TheDeliveries = 4;
 
+    // A served world keeps the latest tick's sample alone, so by tick 25 the series' older samples live in
+    // the merged level above: the answer holds the point that covers ticks 10 to 19 and the sample of tick
+    // 24. The engine's own series is there in every world, whichever modules a scenario names.
+    private const int TicksPastTheFinestLevel = 25;
+    private const string TheCommandsApplied = "metric/engine:commands.applied";
+    private const int TheMergedPointAndTheSample = 2;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -117,6 +124,37 @@ public class ServedQueryTests
             Assert.That(state.GetProperty("shape").GetString(), Is.EqualTo("entity"));
             Assert.That(state.GetProperty("entity").GetString(), Is.EqualTo(TheFirstOrder));
             Assert.That(state.GetProperty("components").GetArrayLength(), Is.GreaterThan(0));
+        });
+    }
+
+    // goal.md, Done when: the merged levels are what a reader of a long run sees, and the control API is how
+    // an agent reads them. A merged sample says which ticks it covers in place of the one tick a sample has.
+    [Test]
+    public void Query_OfAMetricSeriesPastTheFinestLevel_AnswersItsMergedPointsBeforeItsSamples()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(TheModsWorld));
+
+        var ran = TheBinary(TheRunTo(TicksPastTheFinestLevel), out _, out var failed);
+        var queried = TheBinary(TheQueryOf(TheCommandsApplied), out var answered, out var refused);
+        var exitCode = StopAndWaitFor(serving);
+
+        var state = TheStateIn(answered);
+        var samples = state.GetProperty("samples");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.EqualTo(Ok), failed);
+            Assert.That(queried, Is.EqualTo(Ok), refused);
+            Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
+            Assert.That(state.GetProperty("shape").GetString(), Is.EqualTo("series"));
+            Assert.That(state.GetProperty("total").GetInt32(), Is.EqualTo(TheMergedPointAndTheSample));
+            Assert.That(samples.GetArrayLength(), Is.EqualTo(TheMergedPointAndTheSample));
+            Assert.That(samples[0].GetProperty("firstTick").GetInt64(), Is.EqualTo(10));
+            Assert.That(samples[0].GetProperty("lastTick").GetInt64(), Is.EqualTo(19));
+            Assert.That(samples[0].TryGetProperty("least", out _), Is.True);
+            Assert.That(samples[0].TryGetProperty("greatest", out _), Is.True);
+            Assert.That(samples[0].TryGetProperty("average", out _), Is.True);
+            Assert.That(samples[1].GetProperty("tick").GetInt64(), Is.EqualTo(24));
         });
     }
 

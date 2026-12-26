@@ -1,0 +1,225 @@
+{
+  "goal": "m5-inspector-profiler",
+  "outcomes": [
+    "**Old metric data takes fixed memory.** Each series uses the same memory after 1,000 and 1,000,000 ticks: older points are merged, keeping minimum, maximum and average. Reports built from them stay correct, shown by tests, and the result is the same on every machine.",
+    "**World inspector.** It shows an entity's components, a 1,000,000-row store a page at a time, a def with the pack each field came from, and an inspector view a module registers through `IModule`.",
+    "**Never from live state.** Every query is answered at a tick boundary, while paused too; a test shows the frame thread reads no sim state and never waits.",
+    "**Plots** of any registered metric, several at once, updating live.",
+    "**Profiler view:** systems grouped by module with tick times, frame passes with theirs, and captured hitches with their zones in development builds; release builds show system timing only.",
+    "**Mods.** `TestMod`'s store, metric, systems and inspector view appear in the tools, and `TestMod.Presentation` adds a panel, with no engine file naming them.",
+    "All tools are driven by widget ID in a test without graphics; a warmed frame with them open allocates 0 bytes.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Merge a metric series' older samples into levels that cost the same memory after a million ticks",
+      "acceptance": [
+        "progress.md holds the down-sampling decision: the merge factor, how many levels are kept and what a merged point keeps, compared against at least two real options with the sources opened in that session, and the bytes one series costs after 1,000 and after 1,000,000 samples, counted.",
+        "A series costs the same bytes after 1,000 and after 1,000,000 samples, counted in a test, and its finest level still holds the latest samples one tick each as it does today.",
+        "Older samples merge into a point that keeps the minimum, the maximum and the average of what it covers and the ticks it spans; merging is whole-number only, an overflow fails rather than wraps, and sampling and merging allocate nothing per tick.",
+        "The same stream of samples gives the same merged points in two runs of a test and on any machine: no float, no clock reading and no unordered iteration takes part.",
+        "A run report's metrics - the last, least and greatest of every series - are what the samples themselves give, over a run longer than the finest level holds, so merging changed no report value."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Answer a metric series query from the merged levels, saying which ticks each sample covers",
+      "acceptance": [
+        "A series answer pages over every sample the series holds, oldest first: a fine sample carries its tick and its value, a merged one the first and last tick it spans with its minimum, maximum and average, and total and next count all of them.",
+        "docs/formats/state-query.md describes the series answer as it now reads, with the bounds and refusals it already had unchanged (a documented-format change this task makes, with its reason in progress.md).",
+        "econ inspect and the control API's query answer the same bytes for the same series, merged samples included, read after more ticks than the finest level holds.",
+        "A series read after 1,000,000 ticks still reaches back to the first tick it was sampled at, shown by the span of its oldest sample.",
+        "A series with no samples, one sample, and samples only in its finest level each answer correctly, and a page of any of them is bounded as every other answer is."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Answer a state query at a tick boundary and let the frame thread read it without waiting",
+      "acceptance": [
+        "The game host takes a state query with its page and answers it on the simulation's own thread at a tick boundary, read back once like a queued step; the host's declared public API file records the new members, and queueing, answering and reading allocate nothing per frame after warm-up.",
+        "A queued query is answered while the run is paused and while it runs at every speed, and the answer is of the world at one tick and never of a world half a tick along.",
+        "The frame thread never waits: a test holds the simulation inside a long tick and shows the frame goes on with the answer it already has, and the host's frame report says which tick the answer being shown came from.",
+        "A test shows no sim state is read off the frame thread: the world's state readers are reached only where the driver answers between ticks, and the test fails if that read moves onto the frame path.",
+        "A page larger than the answer buffer holds is refused with the limit, and a second query queued before the first is answered is refused with the reason rather than dropped."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Browse an entity, a 1,000,000-row store and a def with each field's pack in the inspector",
+      "acceptance": [
+        "The def query answer carries the pack each field's value came from, docs/formats/state-query.md says so, and econ inspect shows it, so an agent reads what the inspector shows.",
+        "An inspector screen in the economicon.devtools pack shows an entity's components, one store's rows a page at a time with the page's first row, the total and the way to the next page, and one def's fields with the pack each value came from.",
+        "A test pages through a store of 1,000,000 rows and the UI frame report shows no row outside the page was laid out or drawn.",
+        "Every part of the inspector is driven by widget ID without graphics: choose a store, page forward and back, open an entity, open a def.",
+        "Every value the inspector shows came through the tick-boundary answer of T3, and the screen says which tick it is showing."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Register an inspector view from a module and show TestMod's among the engine's",
+      "acceptance": [
+        "A module registers an inspector view through IModule - a stable pack:name, a title and what writes its rows - declared in Economicon.Sim with no reference to the UI, and two views of one name fail the load naming both.",
+        "The inspector lists every registered view, the engine's and a mod's alike, and shows the rows of the one chosen, paged and bounded like every other answer.",
+        "TestMod registers a view of its own and it appears in the inspector with its rows, with no engine file naming the mod.",
+        "The views and their rows are listed and read through the control API as JSON, so an agent sees what the inspector shows.",
+        "A view's rows are written at a tick boundary through T3's channel, and showing them allocates nothing per warmed frame."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Plot any registered metric, several at once, updating live",
+      "acceptance": [
+        "The tools list every metric series the world's modules registered, the engine's and TestMod's alike, read at a tick boundary.",
+        "A plot screen in the economicon.devtools pack shows a chosen series as a line chart that gains a point per new answer and never the same tick twice; how a series is chosen and how many plots a screen holds is recorded in progress.md with the reason.",
+        "32 plots run at once over one world, each on its own series, and a test shows every one of them gaining points as the run ticks on.",
+        "A plot of a series that has merged samples draws the whole history the series holds, its minima and maxima included, with no point outside the plot.",
+        "The plots are driven by widget ID without graphics - add a plot, choose its series, remove it - and allocate 0 bytes per warmed frame."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Show systems grouped by module and the frame's passes, each with its times, in a profiler view",
+      "acceptance": [
+        "progress.md holds the decision on where a frame pass's time comes from, against at least two real options with the sources opened in that session, and what taking it costs a frame, measured.",
+        "The frame report carries each pass's own time, always on, and its JSON prints it.",
+        "A profiler screen groups the world's systems by the module that brought them, each with its latest, median and worst tick time read at a tick boundary, and a mod's systems sit under the mod.",
+        "The same screen lists the frame's passes with their times, and the control API answers both listings as JSON.",
+        "The profiler view is driven by widget ID without graphics and allocates 0 bytes per warmed frame over a world of 200 systems."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Capture a hitch with its zones in a development build, and leave a release build system timing alone",
+      "acceptance": [
+        "A tick or a frame over its budget records the zones it was in, in fixed memory and bounded in number, and the profiler view lists the captured hitches each with its zones.",
+        "A release build shows system timing alone: no zone is recorded and no zone name is in the build, shown by a test over a build with zones compiled out.",
+        "Nothing is captured until a tick or frame goes over: a frame under budget allocates nothing and costs no more than the check, measured and recorded in progress.md.",
+        "The captured hitches are answered through the control API as JSON, so an agent reads what the view shows."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Add a tools panel from TestMod.Presentation and hold a warmed frame at zero bytes with every tool open",
+      "acceptance": [
+        "TestMod.Presentation adds a panel to the tools through public API only and it appears beside the engine's own, with no engine file naming the mod.",
+        "TestMod's store, metric series, systems and inspector view all appear in the tools in one test run.",
+        "One test drives the inspector, the plots and the profiler view by widget ID without graphics, and the UI tree shows each tool's widgets with their IDs.",
+        "A warmed frame with the inspector paging a store, 32 plots and the profiler view open allocates exactly 0 bytes on every thread of the frame.",
+        "The inspector, plot and profiler screens and their styles stay data of the economicon.devtools pack, so a data mod restyles them exactly as it restyles the console."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T6",
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the inspector, the plots and the profiler view on the owner's PC and record the first baseline",
+      "acceptance": [
+        "A presentation benchmark scenario runs the inspector paging a 1,000,000-row store, 32 plots and a profiler view of 200 systems over table-load with its heaviest tick, offscreen at 2560x1440.",
+        "Run on the owner's PC in a quiet window it holds the goal's budget: 99th percentile frame time at most 6.9 ms and no frame over 13.9 ms, with the numbers in progress.md.",
+        "The scenario's first baseline for that machine is recorded, and the memory a metric series costs after 1,000 and after 1,000,000 ticks is in the summary for the owner."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs"
+    },
+    {
+      "id": "T11",
+      "title": "Keep a click on the inspector or the profiler until the state channel is free to ask it",
+      "acceptance": [
+        "A test with 32 plots polling clicks the inspector repeatedly and every click is answered: no click shows the \"has not answered the last query yet\" refusal and is then forgotten. The same test covers a profiler click. It fails when the fix is reverted (on ecaf726b the reviewer measured 12, 7 and 5 inspector clicks dropped of 40, and 1 profiler click of 40).",
+        "A panel asked while the channel is busy keeps the click it remembered and asks it on the next frame the channel is free; neither panel clears its remembered click before an ask that could be refused.",
+        "A refusal left on the state channel is cleared when an answer is read, so one tool never reads another tool's refusal as its own, and no tool abandons an outstanding query while the channel still says one is asked (MetricPlots.ReadWhatTheRunAnswered against StateQueries._asked).",
+        "EveryToolOpenAllocationTests clicks the inspector and the profiler with the 32 plots already added and running, and a warmed frame still allocates exactly 0 bytes on every thread of the frame: the test no longer has to click before the plots are open.",
+        "The comment on the ask block in ToolsView.Plots.cs says what the code now does."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Test that a merged point keeps the greatest of its span and not its latest sample",
+      "acceptance": [
+        "A MetricSamplerTests case over a falling stream fixes the merged point exactly: ten samples of 10 down to 1 give first tick 1, last tick 10, least 1, greatest 10, average 5. It fails when _openGreatest = long.Max(_openGreatest, greatest) in src/Economicon.Core/MergedValues.cs is changed to _openGreatest = greatest.",
+        "The mutation above makes the fast gate red (on ecaf726b it stays green, while the symmetric mutation on least is caught).",
+        "A plots test over a series whose older samples merged covers a falling series too, so the least and the greatest are checked at the ticks they belong to and not only for being present."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Show tradegame-game's gate passes unchanged against this branch",
+      "acceptance": [
+        "tradegame-game's own gate is run against this worktree the way earlier engine goals do (-p:EngineRoot pointing at this checkout; see work/build-modes/progress.md in the main checkout) and passes, with the command and its result in progress.md.",
+        "The run covers the quality/Economicon.props change this goal makes, since quality/ is shared with game repos: the game builds with EconomiconZones at its default and with -p:EconomiconZones=false.",
+        "No file of tradegame-game is changed. If its gate cannot be run from here, the reason is recorded and the item is parked as a question for the owner rather than marked passed."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Bring the branch up to origin/main so a pull request can be built and CI can run",
+      "acceptance": [
+        "origin/main is merged into goal/m5-inspector-profiler. The three conflicts are resolved: the two PublicAPI.Unshipped.txt files as the union of both lists, and src/Economicon.Render/Renderer.Frames.cs keeping both main's skip of a pass that draws nothing and T7's hoisted clock reading, with a comment saying which pass the cost of testing a skipped pass falls to.",
+        "The frame pass timing still means what T7's decision record says: a test pins the times a frame reports when a pass draws nothing, and it fails when the skip is reverted.",
+        "The branch carries main's own version of TimeControlsOnTheFrameThreadTests (2bc193b4, the middling frame over up to five rounds), not the longest-frame variant the devtools merge brought in.",
+        "pwsh -NoProfile -File scripts/check.ps1 -Full is green on the merged branch (the renderer is what the card draws), and the worktree is clean."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

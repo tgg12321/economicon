@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScene.Run.WithTheModeOff.Tests</RootNamespace>
+    <!-- The bytes a frame allocates are read off the thread that drew it, which is exact only where nothing
+         collects in the background, as the sample's own project says and for the same reason. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The sample's own program, built with the development tools in it: this project is a process that
+         runs that build with mod-development mode off, which is what shows the mode costs nothing when it
+         is off. Nothing else here may load the tools' assembly, so these tests have a project of their own
+         (work/m5-mod-dev-mode/plan.json, T1), as the engine's other "stays unloaded" proofs do. -->
+    <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+  </ItemGroup>
+</Project>

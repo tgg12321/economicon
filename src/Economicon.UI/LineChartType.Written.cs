@@ -54,7 +54,10 @@ internal sealed partial class LineChartType
         {
             var history = new ChartSeries(held, ColumnsUntilTheFirstLayout);
             chart.Add(history, series.Colour is null ? null : ThemeLibrary.ColourOf(series.Colour));
-            binding.Charts(history, series.Binding);
+            if (series.Binding is { } follows)
+            {
+                binding.Charts(history, follows);
+            }
         }
 
         return chart;

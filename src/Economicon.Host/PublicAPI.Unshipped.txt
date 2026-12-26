@@ -71,12 +71,8 @@ virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) 
 Economicon.Host.GameHost.TimesAFrameWaitedForALoad.get -> long
 Economicon.Host.GameHost.BytesTheLoadingThreadsAllocated.get -> long
 Economicon.Host.HostFrameReport.PublicationTick.get -> long?
-Economicon.Host.FrameZones
 Economicon.Host.GameHost.Profiler.get -> Economicon.Core.Profiler?
 Economicon.Host.GameHost.Profiler.set -> void
-const Economicon.Host.FrameZones.Pump = "frame:pump" -> string!
-const Economicon.Host.FrameZones.Submit = "frame:submit" -> string!
-const Economicon.Host.FrameZones.Views = "frame:views" -> string!
 Economicon.Host.GameHost.CompletedFrame.get -> long
 Economicon.Host.GameHost.FramesInFlight.get -> int
 Economicon.Host.GameHost.QueueStateHash() -> void
@@ -87,10 +83,8 @@ Economicon.Host.GameHost.TryCaptureView(Economicon.Core.NamespacedId view, int w
 Economicon.Host.GameHost.TryReadStateHash(out long tick, out ulong hash) -> bool
 Economicon.Host.GameHost.TryReadStep(out long tick) -> bool
 Economicon.Host.GameHost.WaitForEveryPicture() -> void
-Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.GameHost.TextInputStarted.get -> bool
 Economicon.Host.GameHost.SimulationPasses.get -> long
-Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null) -> void
 Economicon.Host.HowTheLastRunEnded
 Economicon.Host.HowTheLastRunEnded.<Clone>$() -> Economicon.Host.HowTheLastRunEnded!
 Economicon.Host.HowTheLastRunEnded.Badly.get -> bool
@@ -139,3 +133,61 @@ static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, E
 static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
 ~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
 ~override Economicon.Host.SoundFrame.ToString() -> string
+Economicon.Host.GameHost.QueueStateQuery(Economicon.Core.StateQuery query, Economicon.Core.StatePage page) -> void
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null, int stateAnswerBytes = 65536) -> void
+Economicon.Host.GameHost.TryReadStateQuery(out long tick, out System.ReadOnlySpan<byte> answer) -> bool
+Economicon.Host.HostFrameReport.StateAnswerTick.get -> long?
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null, Economicon.Host.WriteState? writeState = null) -> void
+Economicon.Host.WriteState
+virtual Economicon.Host.WriteState.Invoke(Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
+const Economicon.Host.GameHost.DefaultStateAnswerBytes = 65536 -> int
+Economicon.Host.HostFrameReport.Passes.get -> System.ReadOnlySpan<Economicon.Render.PassReport>
+Economicon.Host.CapturedHitches
+Economicon.Host.CapturedHitches.Budget.get -> System.TimeSpan
+Economicon.Host.CapturedHitches.Captured.get -> int
+Economicon.Host.CapturedHitches.GetHitch(int index) -> Economicon.Host.Hitch
+Economicon.Host.CapturedHitches.GetZone(int hitch, int zone) -> Economicon.Host.HitchZone
+Economicon.Host.CapturedHitches.Total.get -> int
+Economicon.Host.GameHost.CaptureHitchesOver(System.TimeSpan budget) -> Economicon.Host.CapturedHitches!
+Economicon.Host.GameHost.Hitches.get -> Economicon.Host.CapturedHitches?
+Economicon.Host.Hitch
+Economicon.Host.Hitch.Deconstruct(out long Frame, out System.TimeSpan Duration, out System.TimeSpan WaitedForAFrameInFlight, out int ZoneCount, out int ZonesOmitted) -> void
+Economicon.Host.Hitch.Duration.get -> System.TimeSpan
+Economicon.Host.Hitch.Duration.init -> void
+Economicon.Host.Hitch.Equals(Economicon.Host.Hitch other) -> bool
+Economicon.Host.Hitch.Frame.get -> long
+Economicon.Host.Hitch.Frame.init -> void
+Economicon.Host.Hitch.Hitch() -> void
+Economicon.Host.Hitch.Hitch(long Frame, System.TimeSpan Duration, System.TimeSpan WaitedForAFrameInFlight, int ZoneCount, int ZonesOmitted) -> void
+Economicon.Host.Hitch.WaitedForAFrameInFlight.get -> System.TimeSpan
+Economicon.Host.Hitch.WaitedForAFrameInFlight.init -> void
+Economicon.Host.Hitch.ZoneCount.get -> int
+Economicon.Host.Hitch.ZoneCount.init -> void
+Economicon.Host.Hitch.ZonesOmitted.get -> int
+Economicon.Host.Hitch.ZonesOmitted.init -> void
+Economicon.Host.HitchZone
+Economicon.Host.HitchZone.Deconstruct(out string! Name, out int Thread, out long StartNanoseconds, out long DurationNanoseconds) -> void
+Economicon.Host.HitchZone.DurationNanoseconds.get -> long
+Economicon.Host.HitchZone.DurationNanoseconds.init -> void
+Economicon.Host.HitchZone.Equals(Economicon.Host.HitchZone other) -> bool
+Economicon.Host.HitchZone.HitchZone() -> void
+Economicon.Host.HitchZone.HitchZone(string! Name, int Thread, long StartNanoseconds, long DurationNanoseconds) -> void
+Economicon.Host.HitchZone.Name.get -> string!
+Economicon.Host.HitchZone.Name.init -> void
+Economicon.Host.HitchZone.StartNanoseconds.get -> long
+Economicon.Host.HitchZone.StartNanoseconds.init -> void
+Economicon.Host.HitchZone.Thread.get -> int
+Economicon.Host.HitchZone.Thread.init -> void
+Economicon.Host.HostFrameReport.Hitches.get -> Economicon.Host.CapturedHitches?
+const Economicon.Host.CapturedHitches.HitchesHeld = 16 -> int
+const Economicon.Host.CapturedHitches.ZonesAHitch = 64 -> int
+override Economicon.Host.Hitch.GetHashCode() -> int
+override Economicon.Host.HitchZone.GetHashCode() -> int
+static Economicon.Host.Hitch.operator !=(Economicon.Host.Hitch left, Economicon.Host.Hitch right) -> bool
+static Economicon.Host.Hitch.operator ==(Economicon.Host.Hitch left, Economicon.Host.Hitch right) -> bool
+static Economicon.Host.HitchZone.operator !=(Economicon.Host.HitchZone left, Economicon.Host.HitchZone right) -> bool
+static Economicon.Host.HitchZone.operator ==(Economicon.Host.HitchZone left, Economicon.Host.HitchZone right) -> bool
+~override Economicon.Host.Hitch.Equals(object obj) -> bool
+~override Economicon.Host.Hitch.ToString() -> string
+~override Economicon.Host.HitchZone.Equals(object obj) -> bool
+~override Economicon.Host.HitchZone.ToString() -> string

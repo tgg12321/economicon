@@ -6,7 +6,7 @@ namespace Economicon.Cli;
 /// One CPU zone of a captured frame: where in that frame it started, how long it took, and how many of the
 /// frame's own zones it ran inside.
 /// </summary>
-/// <param name="Name">The name the zone was opened under (<see cref="Economicon.Host.FrameZones"/>).</param>
+/// <param name="Name">The name the zone was opened under (Economicon.Host.FrameZones).</param>
 /// <param name="Depth">How many of the frame's zones contain it: 0 for the frame's own outermost zone.</param>
 /// <param name="StartNanoseconds">Where in the CPU frame it started.</param>
 /// <param name="DurationNanoseconds">How long it took.</param>

@@ -88,6 +88,21 @@ public sealed class ReleaseBuildOfTheSampleTests
     }
 
     [Test]
+    public void Draw_OfThisBuild_AllocatesNothingOverItsSteadyFrames()
+    {
+        var report = Captured(openTheTools: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SteadyFrames, Is.GreaterThan(0), "there were frames to count");
+            Assert.That(
+                report.SteadyFrameBytes,
+                Is.EqualTo(SampleSceneReport.BytesSteadyFramesAllocate),
+                "which is the number a build that ships the tools is held to with the mode off");
+        });
+    }
+
+    [Test]
     public void Draw_OfThisBuild_LoadsNoToolsAssembly()
     {
         _ = Captured(openTheTools: true);

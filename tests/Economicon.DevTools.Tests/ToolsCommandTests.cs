@@ -151,9 +151,10 @@ public class ToolsCommandTests
                 var tunables = new ListedTunables();
                 var time = new TimeControls(host);
                 var screen = new ToolsScreen(
-                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change);
+                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change,
+                    new StateQueries(host));
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
-                screen.Tree.LayOut(900, 700);
+                screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
                 return new DrivenTools(log, host, screen, time);
             }
             catch
@@ -201,7 +202,7 @@ public class ToolsCommandTests
                     60_000),
                 Is.True,
                 $"the run answered what the click on {id} asked it");
-            this.Screen.Tree.LayOut(900, 700);
+            this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
         }
 
         /// <summary>What one of the tools' widgets says, read out of the tree as an agent reads it.</summary>

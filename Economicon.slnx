@@ -88,6 +88,7 @@
     <Project Path="tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj" />
     <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
+    <Project Path="tests/SampleScene.Run.WithTheModeOff.Tests/SampleScene.Run.WithTheModeOff.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj" />
     <Project Path="tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj" />
     <Project Path="tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj" />

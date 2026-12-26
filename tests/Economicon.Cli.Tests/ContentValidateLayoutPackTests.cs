@@ -93,6 +93,15 @@ public class ContentValidateLayoutPackTests
             ["sample.settings:options"],
             Fault: null),
 
+        // The half of the sample's data mod that rewords the heading over the tools' console, so it is a
+        // layout pack too, read with the pack the tools arrive in.
+        new(
+            "samplepacks/SampleToolsModPack",
+            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
         // The C# mod's own pack: its widget's properties are written under a def type its own assembly
         // declares, and a verb that reads content runs no game, so the tool stops at that def type and never
         // reaches the layout. A pack whose kinds come from its own code is read by the game that loads it.
@@ -111,6 +120,16 @@ public class ContentValidateLayoutPackTests
             Ok,
             ["economicon.devtools:tools"],
             Fault: null),
+
+        // The C# mod's own panel in the tools' screen: its warmth bar is written under the def type that
+        // mod's assembly declares, so the tool stops at that def type exactly as it does for the mod's own
+        // screen above, and the game that loads the mod is what reads the panel.
+        new(
+            "testpacks/testpack-devtools-mod-panel",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-mod-panel"],
+            ContentFaults,
+            [],
+            "unknown-def-type"),
 
         // The restyle that adds a widget to the tools' screen under a kind nothing registers. The restyle
         // that patches a style value the engine has not is no layout pack and is read by

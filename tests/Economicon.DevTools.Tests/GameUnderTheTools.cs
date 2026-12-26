@@ -26,6 +26,7 @@ internal sealed class GameUnderTheTools : IDisposable
     private readonly GameHost _host;
     private readonly WidgetTree _running = new();
     private readonly DevelopmentTools _tools;
+    private readonly LoadedTools _loaded;
     private KeySet? _tookLastFrame;
 
     // The state the pump rewrites every frame, kept from the latest frame so a test can ask the tools what
@@ -61,13 +62,16 @@ internal sealed class GameUnderTheTools : IDisposable
         {
             var loaded = LoadedTools.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
             Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            _loaded = loaded;
             this.Time = new TimeControls(_host);
             this.Screen = new ToolsScreen(
                 loaded.Screens,
                 loaded.Themes,
                 this.Time,
                 this.Console.Run,
-                this.Tunables.Change);
+                this.Tunables.Change,
+                new StateQueries(_host),
+                inTheBackground: work => work());
             _tools = new DevelopmentTools(this.Screen, _host, LoadedTools.Face, LoadedTools.PixelSize);
             _host.InputStep = input =>
             {
@@ -170,6 +174,21 @@ internal sealed class GameUnderTheTools : IDisposable
         _host.Injection.PressMouseButton(MouseButton.Left, x, y);
         _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
         this.Frame();
+    }
+
+    /// <summary>
+    /// Reads the tools' pack into the same libraries again and puts the screen built out of it on view, which
+    /// is what a saved layout file does to open tools in mod-development mode. The build runs here rather than
+    /// on a thread of the pool, so nothing is waited for.
+    /// </summary>
+    public void TheLayoutIsReadAgain()
+    {
+        var before = this.Screen.Tree;
+        Assert.That(_loaded.ReadAgain().Errors, Is.Empty, "the layout read again");
+        Assert.That(this.Screen.BuildItAgain(LoadedTools.Face, LoadedTools.PixelSize), Is.True, "the build ran");
+        Assert.That(this.Screen.PutOnViewWhatWasBuiltAgain(), Is.True, "and one frame put it on view");
+        Assert.That(this.Screen.Tree, Is.Not.SameAs(before), "another tree is on view");
+        this.AQuietFrame();
     }
 
     /// <summary>What one of the tools' text widgets says, read out of the tree as an agent reads it.</summary>

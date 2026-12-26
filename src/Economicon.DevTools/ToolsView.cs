@@ -60,17 +60,38 @@ internal sealed partial class ToolsView
     private int _next;
     private int _transcriptLength;
 
-    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change)
+    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change, StateQueries state)
     {
         _time = time;
         _run = run;
         _change = change;
+        _inspector = new Inspector(state);
+        _plots = new MetricPlots(state);
+        _profiler = new ProfilerPanel(state, state.Frames);
         ShowTheTime(0);
+        ShowTheInspectorBeforeAnythingIsAsked();
+        ShowThePlotsBeforeAnyIsAdded();
+        ShowTheProfilerBeforeAnythingIsAsked();
     }
 
     /// <summary>Where the run stands: the tick it is at, whether it is held, and the speed it goes on at.</summary>
     [Bound("state")]
     public partial string State { get; set; }
+
+    /// <summary>
+    /// What a reload of the packs was refused for, with its pack, file and line, or nothing at all while
+    /// nothing is wrong. A bound value, so a pack shows it wherever and however it likes.
+    /// </summary>
+    [Bound("fault")]
+    public partial string Fault { get; set; }
+
+    /// <summary>
+    /// Why the world is still running on the content it had, where a reload of the packs' defs never came
+    /// into use: the engine's own words, with no file and no line, because content the engine refuses a
+    /// reload for loaded cleanly. Nothing at all while the world is on what was last saved.
+    /// </summary>
+    [Bound("kept")]
+    public partial string Kept { get; set; }
 
     /// <summary>Every tunable of the world with its type, range and value, one to a line.</summary>
     [Bound("tunables")]

@@ -274,22 +274,18 @@ public sealed unsafe partial class Renderer
         // Everything before this was queued by the caller's own draw calls and by the clear passes the frame
         // began with; the trace splits the rest by the SDL calls that record it.
         var queued = Stopwatch.GetTimestamp();
-        int uploadedBytes;
-        try
-        {
-            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
-        }
-        catch (PlatformException error)
-        {
-            MeshFailed(error.Message);
-            throw;
-        }
-
+        var uploadedBytes = UploadMeshes(commands);
         var uploaded = Stopwatch.GetTimestamp();
         _sprites.Upload(commands);
         var drawn = Stopwatch.GetTimestamp();
         var beginning = 0L;
         var drawing = 0L;
+
+        // The reading that ends one pass is the reading that starts the next, so timing every pass in full -
+        // begun, drawn and ended - costs the frame one clock reading more than the trace's two already did
+        // (progress.md, T7, the decision record). A pass that draws nothing takes no reading: it reports no time,
+        // and the look at whether it draws falls to the next pass that does.
+        var before = drawn;
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
             // A pass that draws nothing leaves the picture as it was, and beginning one still costs the GPU a
@@ -300,19 +296,37 @@ public sealed unsafe partial class Renderer
                 continue;
             }
 
-            var before = Stopwatch.GetTimestamp();
             var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
             passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
             var drew = Stopwatch.GetTimestamp();
             SDL_EndGPURenderPass(recording);
+            var ended = Stopwatch.GetTimestamp();
+            passes[pass] = passes[pass] with
+            {
+                CpuTimeToRecord = Stopwatch.GetElapsedTime(before, ended),
+            };
             beginning += begun - before;
             drawing += drew - begun;
+            before = ended;
         }
 
         Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
         ReportMeshes(passes);
         return uploadedBytes;
+    }
+
+    private int UploadMeshes(SDL_GPUCommandBuffer* commands)
+    {
+        try
+        {
+            return _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
     }
 
     internal FrameReport EndFrame(SubmitFrame submit)
