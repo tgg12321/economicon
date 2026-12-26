@@ -20,7 +20,7 @@
         "Economicon.Render's declared public API file records the addition, with a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
