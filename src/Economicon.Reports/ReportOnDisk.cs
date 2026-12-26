@@ -50,14 +50,18 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     /// <summary>
     /// Every report in <paramref name="reportsFolder"/>, the newest first, or none at all where the folder
     /// is not there or cannot be read - a game that has never crashed has no reports folder. The order is
-    /// the order the names sort in, reversed, so it is the same on every machine and in every culture.
+    /// the stamp in each folder's name, newest first whichever kind of report it is, with the name itself
+    /// as the tie-break, so it is the same on every machine and in every culture.
     /// </summary>
     public static ImmutableArray<ReportOnDisk> In(string reportsFolder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
 
         var folders = Folders(reportsFolder);
-        Array.Sort(folders, static (left, right) => StringComparer.Ordinal.Compare(right, left));
+        Array.Sort(
+            folders,
+            static (left, right) => ReportFolderName.OldestFirst(
+                Path.GetFileName(right), Path.GetFileName(left)));
         var reports = ImmutableArray.CreateBuilder<ReportOnDisk>(folders.Length);
         foreach (var folder in folders)
         {

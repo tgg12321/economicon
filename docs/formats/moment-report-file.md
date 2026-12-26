@@ -14,8 +14,10 @@ moment-20261225-101530-a1b2c3/
 
 The folder's name is the id a reader names the report by: `moment-`, the time it was written as
 `yyyyMMdd-HHmmss` in UTC, and six random hexadecimal digits, so two reports in one second never share a
-folder. The names sort oldest first, and the first word says which kind of report it is: a moment report's id
-is never one a crash report could have (`crash-`, docs/formats/crash-report-file.md).
+folder. The first word says which kind of report it is: a moment report's id is never one a crash report
+could have (`crash-`, docs/formats/crash-report-file.md). Reports are ordered by the stamp and not by that
+word, so a folder holding both kinds reads newest first whichever kind each is, and old ones go oldest
+first the same way; the word only breaks a tie between two written in the same second.
 
 `econ report list` and `econ report read` read these folders beside the crash reports; nothing is ever sent
 anywhere by itself.
@@ -78,7 +80,7 @@ Nothing in a report names the player or the machine's user: the user name, the h
 and any token the run held are replaced before anything is written - in the manifest, in the note the player
 typed, and in the copy of the log alike. A path under the home folder reads as `<home>/...`. Old reports are
 removed beyond the twenty most recent, by the next start of the game, crash reports and moment reports
-together.
+together: the twenty written most recently are kept whichever kind they are.
 
 ## Reading one
 

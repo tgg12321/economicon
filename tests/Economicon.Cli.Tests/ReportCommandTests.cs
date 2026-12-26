@@ -44,6 +44,9 @@ public class ReportCommandTests
 
     private const string TheMomentReport = "moment-20261201-000002-0a1b2c";
 
+    /// <summary>A moment report written the day before either crash report here, to order a listing by.</summary>
+    private const string TheOlderMomentReport = "moment-20261130-235959-0a1b2c";
+
     /// <summary>What the player typed, in two lines, so that a listing's preview is the first of them.</summary>
     private const string TheNote = "the till jammed when I clicked twice\nand the price went to 0";
 
@@ -364,6 +367,37 @@ public class ReportCommandTests
             Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
             Assert.That(run.Output, Does.StartWith("1 report"));
             Assert.That(run.Output, Does.Contain(TheFirstReport).And.Contain(TheError));
+        });
+    }
+
+    /// <summary>
+    /// The listing is newest first whichever kind each report is, and <c>--limit</c> and <c>--skip</c> page
+    /// that order. A report's name starts with the word for its kind, so a listing ordered by the names
+    /// would put every moment report after every crash report however long ago it was written
+    /// (docs/formats/moment-report-file.md, "Reading one").
+    /// </summary>
+    [Test]
+    public void ReportList_WithACrashNewerThanAMoment_PrintsTheCrashFirstAndPagesThatOrder()
+    {
+        AFinishedMomentReport(TheOlderMomentReport);
+        AFinishedReport(TheSecondReport);
+
+        var run = Run("report", "list", "--reports", _reports, "--json");
+        var past = Run("report", "list", "--reports", _reports, "--limit", "1", "--skip", "1", "--json");
+
+        using var listed = JsonDocument.Parse(run.Output);
+        using var paged = JsonDocument.Parse(past.Output);
+        var reports = listed.RootElement.GetProperty("shown");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(reports[0].GetProperty("id").GetString(), Is.EqualTo(TheSecondReport));
+            Assert.That(reports[1].GetProperty("id").GetString(), Is.EqualTo(TheOlderMomentReport));
+            Assert.That(past.ExitCode, Is.EqualTo(Ok), past.Error);
+            Assert.That(
+                paged.RootElement.GetProperty("shown")[0].GetProperty("id").GetString(),
+                Is.EqualTo(TheOlderMomentReport),
+                "the newest report was passed over, whichever kind it was");
         });
     }
 

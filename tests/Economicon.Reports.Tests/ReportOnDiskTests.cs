@@ -37,6 +37,25 @@ public class ReportOnDiskTests
         Assert.That(found.Select(report => report.Folder), Is.EqualTo(folders.AsEnumerable().Reverse()));
     }
 
+    /// <summary>
+    /// Newest first whichever kind each report is. A report's name starts with the word for its kind, so
+    /// sorting the names would put every moment report after every crash report however long ago it was
+    /// written; the stamp is the order and the word only breaks a tie
+    /// (docs/formats/moment-report-file.md).
+    /// </summary>
+    [Test]
+    public void In_WithACrashNewerThanAMoment_AnswersTheCrashFirst()
+    {
+        var moment = Directory.CreateDirectory(
+            Path.Combine(_reports, "moment-20261201-000000-0a1b2c")).FullName;
+        var crash = Directory.CreateDirectory(
+            Path.Combine(_reports, "crash-20261225-101530-0a1b2c")).FullName;
+
+        var found = ReportOnDisk.In(_reports);
+
+        Assert.That(found.Select(report => report.Folder), Is.EqualTo(new[] { crash, moment }));
+    }
+
     [Test]
     public void In_WithAFolderThisEngineDidNotWrite_LeavesItOut()
     {

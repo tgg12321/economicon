@@ -89,9 +89,8 @@ internal static class ReportFolderName
     /// of its own time, and a folder renamed by hand no longer carries one (<see cref="ReportOnDisk"/>).
     /// </summary>
     internal static DateTimeOffset? WhenItWasWritten(string folderName) =>
-        KindIn(folderName) is { } kind
-        && DateTimeOffset.TryParseExact(
-            folderName.AsSpan(PrefixOf(kind).Length, Stamp.Length),
+        DateTimeOffset.TryParseExact(
+            StampIn(folderName),
             Stamp,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
@@ -99,7 +98,26 @@ internal static class ReportFolderName
             ? written
             : null;
 
+    /// <summary>
+    /// Compares the names of two report folders oldest first, by the stamp in the name alone, with the name
+    /// itself - and so the word for the kind in front of that stamp - only as a tie-break between two
+    /// written in the same second. Sorting the names themselves would group the reports by kind, since the
+    /// word comes first, and put every moment report after every crash report however old it was.
+    /// </summary>
+    internal static int OldestFirst(string leftName, string rightName)
+    {
+        var byWhenItWasWritten = StampIn(leftName).CompareTo(StampIn(rightName), StringComparison.Ordinal);
+        return byWhenItWasWritten != 0 ? byWhenItWasWritten : string.CompareOrdinal(leftName, rightName);
+    }
+
     private static string PrefixOf(ReportKind kind) => WordFor(kind) + Separator;
+
+    // A name that is not one this engine gave carries no stamp at all: it compares as the empty span, which
+    // is before every stamp, and parses as no time.
+    private static ReadOnlySpan<char> StampIn(string folderName) =>
+        KindIn(folderName) is { } kind
+            ? folderName.AsSpan(WordFor(kind).Length + Separator.Length, Stamp.Length)
+            : default;
 
     // What this engine puts after the prefix: digits, the hexadecimal letters of the id, and the two
     // separators. A folder named in any other way is not one of ours to remove.
