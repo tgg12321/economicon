@@ -320,9 +320,12 @@ public class PackedGameTests
     [NonParallelizable]
     public class APackedBuildWithBothModsInstalled
     {
-        /// <summary>The packs the two sample mods bring, each of which the run must report having loaded.</summary>
-        private static readonly string[] ThePacksBothModsBring =
-            ["idle.mod", "idle.mod.screens", "idle.code", "idle.code.screens"];
+        /// <summary>
+        /// The packs the two sample mods bring, each of which the run must report having loaded: read off
+        /// disk, because a test may not name the mod that is files alone
+        /// (<see cref="InstalledSampleMods"/>).
+        /// </summary>
+        private static string[] ThePacksBothModsBring => InstalledSampleMods.PacksOfBothMods;
 
         /// <summary>The mods folder beside the program, under the one name every game on this engine reads.</summary>
         private const string ModsFolder = "mods";
@@ -426,7 +429,8 @@ public class PackedGameTests
                     FilesUnder(Path.Combine(_build.Root, ModsFolder)),
                     Does.Contain("IdleGameCodeMod/pack/pack.json"));
                 Assert.That(
-                    inTheBuild.Where(file => file.Contains("IdleGameMod", StringComparison.Ordinal)),
+                    inTheBuild.Where(file => file.Contains(
+                        InstalledSampleMods.DataModFolder, StringComparison.Ordinal)),
                     Is.Empty,
                     "the download carries no mod of its own");
             });

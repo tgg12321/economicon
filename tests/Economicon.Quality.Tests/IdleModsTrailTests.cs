@@ -32,7 +32,10 @@ public class IdleModsTrailTests
         Assert.Multiple(() =>
         {
             Assert.That(script, Does.Contain("'IdleGame/pack'"), "the game's own pack");
-            Assert.That(script, Does.Contain("'IdleGameMod/pack'"), "the data mod's");
+            Assert.That(
+                script,
+                Does.Contain($"'{InstalledSampleMods.DataModFolder}/pack'"),
+                "the data mod's, under the folder it is committed in");
             Assert.That(
                 script,
                 Does.Contain("idle-code-mod.ps1"),

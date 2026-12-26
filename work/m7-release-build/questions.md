@@ -76,3 +76,23 @@ crash is in the combined run and nothing in the goal's own change.
 out before removing it, which keeps the folder's size off the disk between runs. Either is a few lines in the
 `finally`. `scripts/` is the owner's, so neither is an agent's to make.
 **Answer:** _(owner)_
+
+## A4 (T6, 2026-12-25): A mod the game cannot load is skipped with a message, not a refusal to start
+**Question:** When a mod installed beside the program cannot be loaded, does the game start without it or
+refuse to start at all?
+**Options:** Refusing to start is the engine's existing behaviour for a pack list a run was given by hand,
+and it is right there: whoever typed the list meant every pack in it. A player who dropped a folder into the
+mods folder did not type anything, and the folder may hold a mod for an older version of the game, a mod that
+needs another mod the player never installed, or a half-copied folder. Refusing to start makes one such
+folder look like a broken game, and the player has no message to work from unless he reads a log. Starting
+without it is what every moddable game a player would compare this to does, and the mod that was dropped is
+named on the way past.
+**Chosen:** The game starts with the rest and names what it dropped, both in what it prints and in the run's
+own report, so a job or an agent reads it without the log. The boundary is the pack load: a mod whose
+manifest cannot be read, whose dependency is not there, or whose ID the game already uses is dropped; a mod
+whose packs load but whose definitions are wrong still fails the start loudly, naming the pack, file and
+line, because that check runs over the whole world after the packs are one set and there is no longer one
+mod to blame. Tested both ways (ModsBesideTheGameTests).
+**To change it later:** One policy, in the game and not the engine: the engine reports what it refused and
+the game decides. A game that wants to refuse to start throws on a non-empty refusal list instead; the engine
+and every test of the search stay as they are.

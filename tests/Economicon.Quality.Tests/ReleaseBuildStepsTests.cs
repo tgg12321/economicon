@@ -44,11 +44,10 @@ public class ReleaseBuildStepsTests
     private const string ModsScript = "release-mods.ps1";
 
     /// <summary>
-    /// The packs the two sample mods are, which the modded run has to report having loaded: the data mod's
-    /// two and the C# mod's two (samples/IdleGameMod, samples/IdleGameCodeMod).
+    /// The packs the two sample mods are, which the modded run has to report having loaded: read off disk,
+    /// because a test may not name the mod that is files alone (<see cref="InstalledSampleMods"/>).
     /// </summary>
-    private static readonly string[] ThePacksBothModsBring =
-        ["idle.mod", "idle.mod.screens", "idle.code", "idle.code.screens"];
+    private static string[] ThePacksBothModsBring => InstalledSampleMods.PacksOfBothMods;
 
     [Test]
     public void ReleaseJob_PacksTheGameWithTheSharedPackingStep()

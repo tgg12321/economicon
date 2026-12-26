@@ -174,10 +174,11 @@ claim held, and 1 naming the first claim that did not, with a failure bundle bes
 
 ## Install it the way a player would
 
-A player drops the built mod into a `mods` folder beside the game's program - `mods/IdleGameCodeMod/pack` and
-`mods/IdleGameCodeMod/screens` - and the game finds it the next time it starts. A mod carrying code is found
-exactly as a mod of files alone is; nothing in the search treats an assembly specially, because the build a
-game ships as is untrimmed and JIT for that reason. `docs/formats/release-build.md` has the whole convention.
+A player drops the built mod into a `mods` folder beside the game's program - a folder named for the mod,
+holding the built pack and the screens pack side by side - and the game finds it the next time it starts. A
+mod carrying code is found exactly as a mod of files alone is; nothing in the search treats an assembly
+specially, because the build a game ships as is untrimmed and JIT for that reason. The release build's own
+format note has the whole convention.
 
 ## The screen it adds
 
