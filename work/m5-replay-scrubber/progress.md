@@ -683,3 +683,96 @@ Follow-ups noticed, not tasks of this goal:
 ## 2026-12-26 - Orchestrator: main merged in
 - main now holds the moment reports (`goal/report-hotkey`), readable panels and the quicker fast check; read the changed `.claude/skills/work-task` and `tdd`: the fast check runs once a task, in the foreground.
 - `SimulationDriver.AnswerStateCopy` labels its copy with `BoundaryItStandsAt`, as the other answers do, so a report collected after a jump names the tick the world stands at. T6 or T7 should add the test of that: a moment report asked for after a jump carries the jumped-to tick in its manifest and its save.
+
+## 2026-12-26 - T6: a scrubbed world refuses every change, and its frame costs nothing
+
+A world a recording is being played back into now refuses every change the tools could give it, and says why
+where the developer gave it.
+
+**Where the refusal is raised, and why there.** Three places, each for what only it can know:
+
+- **The playback itself** (`ReplayScrub.RefuseACommand`, built in T3) is the guarantee: every command, from a
+  key press, a game's own screen, a mod's panel or the tools, passes the host's one command port, and the
+  playback refuses it there whatever gave it. Nothing above it has to be right for a recording to stay
+  read-only. The sentence a developer reads is now a constant of that playback
+  (`ReplayScrub.TakesNoCommand`), so the port's refusal, the tools' and the console's are one text and not
+  three.
+- **The tools' own panel** (`ToolsView.Set`) refuses the tunables panel's set before handing it to the game,
+  because the port's refusal reaches the frame a frame or two later: a panel that submitted first would
+  answer "will be changed at the next tick" over a world that never takes it. The tools know the host plays
+  recordings because the program handed them replay scrubbing at all, and read the reason off the playback
+  (`ScrubbedPlayback.TakesNoCommand`), which stands whether a recording is open or not: a host whose
+  simulation is a playback never takes a command of theirs.
+- **The console** (`DeveloperConsole.Run`) refuses a line whose entry says it changes the world, naming the
+  line, and runs every other line exactly as it does over a running game. The tools cannot do this for it:
+  which lines read and which change is the registry's to say, and a developer scrubbing reads a replayed
+  world with the console as he reads a live one.
+
+**What declares a line as one that changes the world** is the registry entry itself
+(`ConsoleEntry.ChangesTheWorld`, false by default). Exactly two entries of the engine carry it:
+`world:set-tunable` and `world:submit-command`, which are the two that put a command into a world. Running
+ticks is not among them - a step or a run-to over a playback plays the ticks the recording logged, which is
+the scrubbing and not a change to it, and the goal asks for hold, step and speed to go on working. Nothing a
+module registers needs the flag: a console command runs between two ticks and the world's store access check
+refuses a store it writes (`WritingConsoleModule`), so a mod cannot change a world from a console line at all,
+and what it can do is refused at the port regardless. An agent reads the flag off `econ call --json` and
+`world:console`.
+
+**Evidence:** `GREEN` on the fast check (182.9s; build 77.5s, fast tests 100.0s, guard scan 5.5s). Nine new
+tests:
+
+- the console over a run that takes no command, three in `tests/Economicon.Session.Tests/DeveloperConsoleTests.cs`:
+  a changing line refused naming the line and saying why with its entry never run, a reading line answered as
+  over a running game, and the same changing line run when the console is over a run that does take commands;
+- the two entries that change a world declared as such and no others, in
+  `tests/Economicon.Cli.Tests/RunConsoleEntriesTests.cs` (red before the declaration: it found none);
+- the panel over the playback stand-in, three in `tests/Economicon.DevTools.Tests/ScrubberPanelTests.cs`: the
+  set refused with the playback's own reason and nothing submitted to the run, the hold still holding the run
+  as it does over a running game, and a console line still handed to the game's own console;
+- the same over a real recording scrubbed by widget ID, in
+  `tests/Economicon.Persistence.Tests/ScrubbedRecordingInTheToolsTests.cs`: the panel says the reason the
+  engine's playback gives, nothing was submitted, and the hash of the world the jump landed on still stands.
+
+**The frame holds at zero bytes** with the tools open over a playback: two allocation tests in the fast tier,
+`tests/Economicon.DevTools.Tests/ScrubberFrameAllocationTests.cs`, over 40 warm and 200 measured frames - the
+playback held on a tick, and a jump whose tick moves on every frame. Both go red when the panel's state line
+is made to build one string (checked by making `ReplayScrubber.WriteTheState` copy the recording's name into
+a string: 0 becomes non-zero in both). The whole chain is measured too, over a real recording held on a tick
+(`AFrameOverARecordingHeldOnATick_AfterItIsWarm_AllocatesNothing`): the program reading where its playback
+stands, the panel, the three other tools, the serve of the tree and the host's own frame, all at 0 bytes. A
+frame while a jump of a *real* recording runs is not measured: how far such a jump gets in 240 frames is the
+PC's business, and a test that needed the jump to outlast them would pass or fail by how busy the machine was.
+
+**What I looked at**, not only the tests:
+
+- the two declarations, off `econ call --json`, which is where an agent reads them:
+  `"name":"world:set-tunable" ... "changesTheWorld":true` and `"name":"world:submit-command" ...
+  "changesTheWorld":true`, with every other method of the control API `false`;
+- the panel's own widget, read off the tree through the control API while a real recording was scrubbed:
+  `A recording is being played back, and a playback plays the commands the recording logged and nothing
+  else.`
+
+Notes for review this task added, with their reason:
+- `src/Economicon.Core/PublicAPI.Unshipped.txt : changed` - `ConsoleEntry.ChangesTheWorld`, with a default of
+  false, so every registration that exists is unchanged and a mod's own command compiles as it did.
+- `src/Economicon.Session/PublicAPI.Unshipped.txt : changed` - the console's optional second argument, why the
+  run it is over takes no command. A console built without it behaves exactly as before.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed` - `ScrubbedPlayback.TakesNoCommand`, which a
+  game's program publishes beside the tick. Required, as the record's other members are, so a program that
+  scrubs says what its playback refuses rather than leaving the panel to guess; only this repo's own test
+  composes one.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed` - `ReplayScrub.TakesNoCommand`, the sentence
+  all three layers say.
+- `tests/Economicon.Persistence.Tests/Economicon.Persistence.Tests.csproj : changed` - compiles the tools
+  tests' own tunables stand-in in, beside the four files of theirs it already compiles, so the test that
+  drives the panel over a real recording submits a change through the same stand-in the panel tests use
+  instead of a copy of it.
+
+Follow-ups noticed, not tasks of this goal:
+- **A moment report asked for after a jump** should carry the jumped-to tick in its manifest and its save
+  (`SimulationDriver.AnswerStateCopy` labels its copy with `BoundaryItStandsAt`, merged from main on
+  2026-12-26). T6 did not take it: nothing of this task reaches the moments, and the sample's own program,
+  which is what asks for a report, is T7's. T7 should add that test.
+- **The tunables panel is still listed from a game's own program** (noted in T5), so a program scrubbing lists
+  the tunables of whatever world it reads while refusing every set of them. Worth a look when a game's program
+  drives both.

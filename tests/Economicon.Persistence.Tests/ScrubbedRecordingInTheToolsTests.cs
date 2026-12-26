@@ -315,6 +315,7 @@ internal sealed class ScrubbedRecordingInTheToolsTests
         tools.Type(ScrubberInTheTools.TunableValue, "1");
         tools.Click(ScrubberInTheTools.SetTheTunable);
         tools.Frame();
+        TestContext.Out.WriteLine(tools.Shown(ScrubberInTheTools.TunablesAnswer));
 
         Assert.Multiple(() =>
         {
