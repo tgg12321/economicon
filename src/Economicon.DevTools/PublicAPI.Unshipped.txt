@@ -83,6 +83,8 @@ Economicon.DevTools.ScrubbedPlayback.Stopped.get -> string?
 Economicon.DevTools.ScrubbedPlayback.Stopped.init -> void
 Economicon.DevTools.ScrubbedPlayback.StoppedAt.get -> long
 Economicon.DevTools.ScrubbedPlayback.StoppedAt.init -> void
+Economicon.DevTools.ScrubbedPlayback.TakesNoCommand.get -> string?
+Economicon.DevTools.ScrubbedPlayback.TakesNoCommand.init -> void
 Economicon.DevTools.ScrubbedPlayback.Tick.get -> long
 Economicon.DevTools.ScrubbedPlayback.Tick.init -> void
 const Economicon.DevTools.ScrubbedPlayback.BeforeTheFirstTick = -1 -> long

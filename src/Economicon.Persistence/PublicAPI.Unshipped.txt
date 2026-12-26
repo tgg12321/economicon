@@ -429,6 +429,7 @@ const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
 const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
 const Economicon.Persistence.ReplayScrub.BeforeTheFirstTick = -1 -> long
 const Economicon.Persistence.ReplayScrub.NoTickOfItsOwn = -1 -> long
+const Economicon.Persistence.ReplayScrub.TakesNoCommand = "A recording is being played back, and a playback plays the commands the recording logged and nothing else." -> string!
 const Economicon.Persistence.ReplayWriter.Format = 4 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 const Economicon.Persistence.SaveWriter.Format = 2 -> int

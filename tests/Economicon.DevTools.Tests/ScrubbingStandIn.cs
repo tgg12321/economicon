@@ -13,6 +13,15 @@ internal sealed class ScrubbingStandIn
     /// <summary>The last tick the recording this stands in for holds.</summary>
     internal const long TheRecordingsLastTick = 9_999;
 
+    /// <summary>
+    /// Why the world this playback holds takes no command, as the engine's own playback says it
+    /// (<c>ReplayScrub.TakesNoCommand</c>). A program that hands the tools any scrubbing at all has a host
+    /// whose simulation is a playback, so it stands whether a recording is open or not.
+    /// </summary>
+    internal const string WhyNoCommandIsTaken =
+        "A recording is being played back, and a playback plays the commands the recording logged and "
+        + "nothing else.";
+
     internal ScrubbingStandIn() =>
         this.Scrubbing = new ReplayScrubbing
         {
@@ -45,6 +54,7 @@ internal sealed class ScrubbingStandIn
         OrdersCarried = 0,
         Stopped = null,
         StoppedAt = ScrubbedPlayback.BeforeTheFirstTick,
+        TakesNoCommand = WhyNoCommandIsTaken,
     };
 
     private int OpenTheRecording(ReadOnlySpan<char> named, Span<char> answer)

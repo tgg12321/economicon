@@ -45,6 +45,15 @@ public readonly record struct ScrubbedPlayback
     public required long OrdersCarried { get; init; }
 
     /// <summary>
+    /// Why the world this playback holds takes no command of its own - what a set or a line that would
+    /// change it is refused with (<c>ReplayScrub.TakesNoCommand</c>) - or null where the program handing
+    /// this in holds no playback. It stands whether a recording is open or not: a host whose simulation is
+    /// a playback plays the commands a recording logged and nothing else, so there is never a moment at
+    /// which a command of the tools' would reach it.
+    /// </summary>
+    public required string? TakesNoCommand { get; init; }
+
+    /// <summary>
     /// Why the playback stopped short of the tick it was asked for - a state that differs from the
     /// recording's, a recording made on something this build is not, or a recorded content reload - or null
     /// while nothing stopped it.

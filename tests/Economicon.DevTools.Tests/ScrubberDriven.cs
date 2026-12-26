@@ -39,15 +39,26 @@ internal sealed class ScrubberDriven : IDisposable
     private readonly JsonLinesLog _log;
     private readonly Economicon.Host.GameHost _host;
     private readonly ToolsScreen _screen;
+    private readonly TimeControls _time;
 
     private long _milliseconds;
 
-    private ScrubberDriven(JsonLinesLog log, Economicon.Host.GameHost host, ToolsScreen screen)
+    private ScrubberDriven(
+        JsonLinesLog log,
+        Economicon.Host.GameHost host,
+        ToolsScreen screen,
+        TimeControls time,
+        ListedTunables tunables)
     {
         _log = log;
         _host = host;
         _screen = screen;
+        _time = time;
+        this.Tunables = tunables;
     }
+
+    /// <summary>The tunables a game's program lets these tools list and change.</summary>
+    internal ListedTunables Tunables { get; }
 
     /// <summary>
     /// The tools over a held host, scrubbing through <paramref name="scrubbing"/>, or through nothing at all
@@ -63,17 +74,19 @@ internal sealed class ScrubberDriven : IDisposable
             var host = HostOfCountedTicks.Started(log, new HeldClock());
             try
             {
+                var time = new TimeControls(host);
+                var tunables = new ListedTunables();
                 var screen = new ToolsScreen(
                     loaded.Screens,
                     loaded.Themes,
-                    new TimeControls(host),
+                    time,
                     new ConsoleOfKnownLines().Run,
-                    new ListedTunables().Change,
+                    tunables.Change,
                     new StateQueries(host),
                     scrubbing: scrubbing);
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
                 screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
-                return new ScrubberDriven(log, host, screen);
+                return new ScrubberDriven(log, host, screen, time, tunables);
             }
             catch
             {
@@ -101,6 +114,26 @@ internal sealed class ScrubberDriven : IDisposable
         Assert.That(
             _screen.ClickAndGiveWhatIsBound(id, ++_milliseconds), Is.EqualTo(InputRefusal.None), id);
         _screen.Refresh(-1);
+    }
+
+    /// <summary>
+    /// Clicks one of the time controls and draws frames until the run has answered it, which is what a
+    /// game's own loop does: a control is queued at the click and answered on a later frame (TimeControls).
+    /// </summary>
+    internal void ClickAControl(string id)
+    {
+        this.Click(id);
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    _screen.Refresh(-1);
+                    return !_time.Waiting;
+                },
+                60_000),
+            Is.True,
+            $"the run answered what the click on {id} asked it");
+        _screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
     }
 
     /// <summary>One more frame of the tools, which reads where the playback stands and shows it.</summary>

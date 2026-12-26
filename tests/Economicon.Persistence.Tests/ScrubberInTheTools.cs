@@ -48,6 +48,18 @@ internal sealed class ScrubberInTheTools : IDisposable
     /// <summary>The time strip, which says where the run the playback is stands.</summary>
     internal const string TimeState = "economicon.devtools:time-state";
 
+    /// <summary>The field the tunable to change is named in.</summary>
+    internal const string TunableName = "economicon.devtools:tunable-name";
+
+    /// <summary>The field its new value is typed into.</summary>
+    internal const string TunableValue = "economicon.devtools:tunable-value";
+
+    /// <summary>The button that submits that change, which a playback takes none of.</summary>
+    internal const string SetTheTunable = "economicon.devtools:tunable-set";
+
+    /// <summary>What the last change was answered with, the reason a refused one was refused for.</summary>
+    internal const string TunablesAnswer = "economicon.devtools:tunables-answer";
+
     /// <summary>The field a state query is typed into.</summary>
     internal const string Query = "economicon.devtools:inspector-query";
 
@@ -91,6 +103,7 @@ internal sealed class ScrubberInTheTools : IDisposable
     private const long SecondsAnAnswerIsGiven = 60;
 
     private readonly PlaybackUnderAHost _playback;
+    private readonly ListedTunables _tunables = new();
     private readonly ToolsScreen _screen;
     private readonly ToolsDrivenByWidgetId _driven;
     private readonly Dictionary<string, Replay> _recordings;
@@ -105,7 +118,7 @@ internal sealed class ScrubberInTheTools : IDisposable
             loaded.Themes,
             playback.Controls,
             (_, _) => 0,
-            (_, _, _) => 0,
+            _tunables.Change,
             new StateQueries(playback.Host),
             scrubbing: new ReplayScrubbing
             {
@@ -148,6 +161,12 @@ internal sealed class ScrubberInTheTools : IDisposable
 
     /// <summary>The playback the panel drives, for a test that reads the world it holds.</summary>
     internal ReplayScrub Scrub => _playback.Scrub;
+
+    /// <summary>
+    /// The tunables this program lets the tools change, which is what a game's own program hands in: a
+    /// playback takes none of those changes, and this says whether one was ever submitted.
+    /// </summary>
+    internal ListedTunables Tunables => _tunables;
 
     /// <summary>Types <paramref name="text"/> into one of the panel's fields, by widget ID.</summary>
     internal void Type(string id, string text) =>
@@ -306,6 +325,7 @@ internal sealed class ScrubberInTheTools : IDisposable
             OrdersCarried = scrub.OrdersCarried,
             Stopped = stop?.Reason,
             StoppedAt = stop?.Tick ?? ReplayScrub.BeforeTheFirstTick,
+            TakesNoCommand = ReplayScrub.TakesNoCommand,
         };
     }
 

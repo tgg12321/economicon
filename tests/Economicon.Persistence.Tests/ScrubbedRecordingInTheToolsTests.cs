@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.DevTools.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -31,6 +32,9 @@ internal sealed class ScrubbedRecordingInTheToolsTests
     // The tick whose logged command was recorded with another amount than the world was played with, which is
     // a checkpoint tick: the interval is 2, so ticks 0, 2 and 4 are hashed.
     private const long TheCheckpointThatDiffers = 2;
+
+    // A checkpoint tick of a sound recording, which a jump lands on with the recording's own hash standing.
+    private const long TheCheckpointThatIsHashed = 4;
 
     // The tick a recorded run swapped its content at, which a playback has no candidate staged for.
     private const long TheReloadTick = 3;
@@ -283,6 +287,42 @@ internal sealed class ScrubbedRecordingInTheToolsTests
             new Dictionary<string, Replay>(StringComparer.Ordinal) { [TheRecording] = _coreLoad });
 
     // The tools over a host playing nothing yet, with those recordings for the panel to open by name.
+    /// <summary>
+    /// The tunables panel's own set over a recording really being scrubbed: refused with the reason the
+    /// engine's playback itself gives, with nothing submitted to the run and the state of the world the
+    /// playback holds exactly where the jump left it (work/m5-replay-scrubber/goal.md, <i>Done when</i>,
+    /// read-only). What the panel does with that reason is proved over the stand-in
+    /// (<c>Economicon.DevTools.Tests.ScrubberPanelTests</c>); what is proved here is that the reason comes
+    /// off the real playback.
+    /// </summary>
+    [Test]
+    public void Set_OverARecordingBeingScrubbed_IsRefusedWithThePlaybacksOwnReason_AndLeavesItsWorldStanding()
+    {
+        var recorded = RecordedRuns.ReplayOf(Ticks);
+        using var tools = TheToolsOver(TheRecording, recorded);
+        OpenedTheRecording(tools, TheRecording);
+        TookTheScrubberTo(tools, TheCheckpointThatIsHashed);
+        var hashThere = tools.Scrub.StateHashNow();
+
+        tools.Type(ScrubberInTheTools.TunableName, ListedTunables.Tunable);
+        tools.Type(ScrubberInTheTools.TunableValue, "1");
+        tools.Click(ScrubberInTheTools.SetTheTunable);
+        tools.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                tools.Shown(ScrubberInTheTools.TunablesAnswer),
+                Is.EqualTo(ReplayScrub.TakesNoCommand),
+                "the panel says why the world takes no change of its own");
+            Assert.That(tools.Tunables.AChangeIsWaiting, Is.False, "and nothing was submitted to the run");
+            Assert.That(
+                tools.Scrub.StateHashNow(),
+                Is.EqualTo(hashThere),
+                "the world the playback holds is the one the jump landed on");
+        });
+    }
+
     private static ScrubberInTheTools TheToolsOver(string name, Replay recording) =>
         ScrubberInTheTools.Open(
             RecordedRuns.TheTradeModule, new Dictionary<string, Replay>(StringComparer.Ordinal)

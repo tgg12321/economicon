@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.DevTools.Tests;
@@ -19,6 +20,24 @@ public class ScrubberPanelTests
 
     /// <summary>A tick in the middle of the stand-in's recording, which it holds.</summary>
     private const long AMiddleTick = 5_000;
+
+    private const string TunableName = "economicon.devtools:tunable-name";
+
+    private const string TunableValue = "economicon.devtools:tunable-value";
+
+    private const string TunableSet = "economicon.devtools:tunable-set";
+
+    private const string TunablesAnswer = "economicon.devtools:tunables-answer";
+
+    private const string TheHoldButton = "economicon.devtools:pause";
+
+    private const string TheTimeStrip = "economicon.devtools:time-state";
+
+    private const string TheConsoleEntry = "economicon.devtools:console-entry";
+
+    private const string TheConsoleRun = "economicon.devtools:console-run";
+
+    private const string TheTranscript = "economicon.devtools:console-transcript";
 
     [Test]
     public void TheScrubber_OverAProgramThatScrubsNothing_SaysSoRatherThanStandingBlank()
@@ -261,6 +280,65 @@ public class ScrubberPanelTests
         tools.Click(ScrubberDriven.OpenIt);
 
         Assert.That(tools.Shown(ScrubberDriven.Stop), Is.Empty);
+    }
+
+    /// <summary>
+    /// The tunables panel's own set is refused while a program is scrubbing, with the reason the playback
+    /// publishes, and nothing of it reaches the run: the world a playback holds takes the commands the
+    /// recording logged and nothing else (work/m5-replay-scrubber/goal.md, <i>Done when</i>).
+    /// </summary>
+    [Test]
+    public void Set_WhileTheProgramIsScrubbing_IsRefusedWithThePlaybacksOwnReasonAndSubmitsNothing()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        tools.Type(TunableName, ListedTunables.Tunable);
+        tools.Type(TunableValue, "1");
+
+        tools.Click(TunableSet);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                tools.Shown(TunablesAnswer),
+                Is.EqualTo(ScrubbingStandIn.WhyNoCommandIsTaken),
+                "the reason the playback itself gives");
+            Assert.That(tools.Tunables.AChangeIsWaiting, Is.False, "and nothing was submitted to the run");
+        });
+    }
+
+    /// <summary>
+    /// And the controls that only hold, step and speed the playback go on working while it is scrubbed: they
+    /// ask the host for its own ticks of the recording and change nothing of the world.
+    /// </summary>
+    [Test]
+    public void Hold_WhileTheProgramIsScrubbing_HoldsTheRunAsItDoesOverARunningGame()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+
+        tools.ClickAControl(TheHoldButton);
+
+        Assert.That(tools.Shown(TheTimeStrip), Is.EqualTo("Tick 0, held at speed 3 (20 ticks a second)"));
+    }
+
+    /// <summary>
+    /// A console line is handed to the game's own console while a program scrubs, exactly as it is over a
+    /// running game: which lines a run takes is the registry's to say and never the panel's, so a line that
+    /// only reads is answered over a replayed world too (<see cref="ConsoleEntry.ChangesTheWorld"/>).
+    /// </summary>
+    [Test]
+    public void Run_ALineWhileTheProgramIsScrubbing_IsStillHandedToTheGamesOwnConsole()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        tools.Type(TheConsoleEntry, ConsoleOfKnownLines.TheLineItRuns);
+
+        tools.Click(TheConsoleRun);
+
+        Assert.That(
+            tools.Shown(TheTranscript),
+            Is.EqualTo("> " + ConsoleOfKnownLines.TheLineItRuns + "\n" + ConsoleOfKnownLines.TheAnswerItGives));
     }
 
     // The tools with that stand-in's own recording already open, which is where every jump below starts.

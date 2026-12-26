@@ -181,6 +181,15 @@ internal sealed partial class ToolsView
     [Bound("set")]
     public void Set()
     {
+        // A set is a command, so a program whose host plays a recording back takes none of them: the panel
+        // says so rather than handing the game a change its own playback would refuse frames later
+        // (work/m5-replay-scrubber/plan.json, T6).
+        if (_scrubber.WhyTheWorldTakesNoCommand is { } why)
+        {
+            Answer = why;
+            return;
+        }
+
         if (_tunableLength == 0)
         {
             Answer = "Name the tunable to change.";

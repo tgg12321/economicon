@@ -25,6 +25,16 @@ public sealed partial class ReplayScrub
     public const long NoTickOfItsOwn = -1;
 
     /// <summary>
+    /// Why the world a playback holds takes no command of its own, whoever gives it: a screen's button, a
+    /// tunables panel's set or a typed console line. Whatever refuses such a command before it is given -
+    /// the tools' own panel, a console over the run (<c>DeveloperConsole</c>) - says this, so the reason a
+    /// developer reads is the playback's own wherever it is shown (work/m5-replay-scrubber/plan.json, T6).
+    /// </summary>
+    public const string TakesNoCommand =
+        "A recording is being played back, and a playback plays the commands the recording logged and "
+        + "nothing else.";
+
+    /// <summary>
     /// The recording's next tick to play, which is the tick a host whose simulation is this playback
     /// publishes as its own: a host's tick is the one it runs next.
     /// </summary>
@@ -124,8 +134,7 @@ public sealed partial class ReplayScrub
     {
         Volatile.Write(
             ref _commandRefusal,
-            $"The command '{type}' did not reach the world: a recording is being scrubbed, and a playback "
-            + "plays the commands the recording logged and nothing else.");
+            $"The command '{type}' did not reach the world. {TakesNoCommand}");
         _ = Interlocked.Increment(ref _commandsRefused);
         return NoTickOfItsOwn;
     }

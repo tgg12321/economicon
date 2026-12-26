@@ -118,6 +118,14 @@ internal sealed class ReplayScrubber
     /// </summary>
     internal ReadOnlySpan<char> State => _state.AsSpan(0, _stateLength);
 
+    /// <summary>
+    /// Why nothing the tools give would change the world the playback holds, read off the playback at the
+    /// moment it is asked, or null where this program scrubs nothing. The tools refuse their own commands
+    /// with it (<see cref="ToolsView.Set"/>); a command that was given all the same is refused by the
+    /// playback itself, which is where the reason comes from.
+    /// </summary>
+    internal string? WhyTheWorldTakesNoCommand => _scrubbing?.WhereItStands().TakesNoCommand;
+
     /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
     internal void TakeWhatMoved() => this.Moved = false;
 
