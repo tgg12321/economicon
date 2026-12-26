@@ -227,3 +227,13 @@ T1's and T2's, and has its reason in their entries.
 - Three button labels are wider than the 124-pixel buttons that hold them ("WORKSHOPS" on the settings and
   upgrades screens, "ANOTHER KEY" wrapping to two lines). Pre-existing, visible in the before pictures too,
   and about the wording and the button width rather than the panel; not this goal's.
+- **A flaky test, not this task's.** After T3 was committed, one gate run went red on
+  `ProgramsLeftRunningTests.WaitAsync_OnAProgramThatEndedButLeftAnotherHoldingItsOutput_StopsTheOneItLeft`
+  with `IOException: The process cannot access the file '...\holding.pid' because it is being used by
+  another process` at `ProgramsLeftRunningTests.cs:117`. The scratch program writes its ID and renames the
+  file into place, so the content is never half-written; the read right after that rename can still meet a
+  sharing violation from whatever else on Windows opens a file the moment it appears, and the run said other
+  programs were using 56% of this PC. The test alone passed straight away (3 passed) and the whole fast
+  check was green again (`GREEN in 115.2s`), as it had been before the commit (`GREEN in 154.3s`). Nothing
+  of this goal touches that test or the code under it; a retry round the read would settle it, which is the
+  quality tests' to do and not this goal's.
