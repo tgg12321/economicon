@@ -1499,3 +1499,8 @@ of those fixtures passed. Every drawing test passed. The twelfth,
 `NextFrame_WithACrashGuardItsMarkerAndItsRing_CostsAFrameNothingMeasurable`, looked for the crash marker in the moment
 `RunMarkerFile` says there may be none, while it is replaced; it now waits up to ten seconds for one and is red when no
 marker is written. After that change to one test the fast check ran here, and the pull request runs everything online.
+
+**The pull request's run** was red in `native-aot`: the two builds drew the same picture, but `sample-builds.ps1` also held
+them to the same `hitches`, and one slow frame on that machine had landed in the regular build only. Which frames went
+over their budget is how long they took, so the field joins the timings the comparison already leaves out, with a case
+of its own; every other field is still compared.
