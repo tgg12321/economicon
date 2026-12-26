@@ -578,3 +578,79 @@ to do.
 `Stream.Null`, so the one line the host writes about the driver it came up on cannot be read off a run of
 that game; its report's `gpuBackend` and render row are what an agent reads instead, which is why the looking
 above went through the report.
+
+## Adversary round 1 (2026-12-26)
+
+**Verdict: SHIP.** No blocking findings: every *Done when* item met, nothing the adversary could break. It
+reviewed commit `15df1477` and ran the fast check green in its own worktree (`GREEN in 422.8s`, 31 of 40 test
+projects, the same four notes for review, each with its reason above), plus the slow and rendering tests of
+what this goal changed in Release: `Economicon.Platform.Tests` slow tier 13 passed, the `GameHost` driver
+tests 4 passed, `InfoGpuTests` 3 passed, `TheGraphicsDriverAPlayerChoseTests` 3 passed.
+
+**Probes that held**, worth keeping for whoever touches this next: three mutations were killed (precedence
+reversed, the `SDL_ResetHint` of the driver hint dropped, the sample game handing its host no chosen driver);
+the environment really beats a player's choice on real SDL; a start where no driver works leaves exit 3 with
+every driver named and SDL shut down; `--driver ""` and `--driver DIRECT3D12` both behave (the second asks
+once, nothing tried twice); two 200-tick Release runs of the sample game differing only by a chosen driver in
+a settings file came up on `direct3d12` and `vulkan` and gave identical simulation readings; a saved `metal`
+leaves `chosenOption: automatic` with the file kept aside; start-up measured at twenty times the order tested
+here allocates 880 B to 7.1 KB and touches no frame or tick path; no guardrail is crossed.
+
+**Risks it named, none blocking.** (1) The one failure SDL does not cover - a backend that prepares and then
+fails to create a device - is proven through the `GpuStart.Walk` seam, while the `App`-level composition is
+proven with a driver that fails at *prepare*; no knob makes a real backend fail at device creation on demand,
+which is what the T2 decision record argues from SDL's own source and the adversary agreed with. (2) Only
+Windows was exercised; "Linux and macOS keep their current drivers" rests on `GpuStart.OrderOn` returning
+`[null]` for every non-Windows platform, unit-tested over linux/osx/freebsd but not run there. (3) On a
+machine where SDL will not load, `econ settings` declares the driver with `automatic` as its only option, so a
+saved `vulkan` is refused and the next `set` drops it from the live file while the `.unreadable` copy keeps
+it - the engine's existing rule for any refused value, to which this goal adds one new way in.
+
+**Follow-ups from the round** (none is a *Done when* item and none is reached by what this goal built, so none
+became a task):
+
+- `econ info --gpu --driver --json` takes `--json` as the driver name and prints text; it does say
+  `Asked for --json`, and no verb in this CLI rejects an option-looking value.
+- The rewritten option loop accepts repeats (`--json --json`, `--gpu --gpu`, `--driver a --driver b`) where
+  the old whole-line match made a repeated option a usage error. The loosening is this goal's; nothing depends
+  on the stricter reading, so it is listed rather than fixed in a review session.
+- `GameHost.GpuStart => _app.GpuStart!` is non-nullable, so a host later built with `createGpuDevice: false`
+  would throw rather than answer null. Unreachable today: `createGpuDevice` is an `App` option the CLI uses
+  directly and every `GameHost` creates a device.
+- The host's one log line names the driver asked for, the driver used and the fallback reasons but not the
+  drivers this system offers (plan.json T3's wording asked for both, goal.md does not; both are in
+  `econ info --gpu --json` and `econ settings list --json`).
+- `GpuStart.OrderOn` hard-codes `[direct3d12, vulkan]` for Windows, so a third Windows backend in a later SDL
+  is reachable only through the player setting until that one line changes.
+- `GpuDriverSetting` exposes only `Chosen`, so an M5 settings screen would set it through
+  `PlayerSettings.SetChoice` rather than through the type, unlike `PlayerChoices.ChooseTheNextWindowMode()`.
+- `SDL_GPU_DRIVER=` (empty) reads oddly in the error text; the behaviour is unchanged from before this goal.
+- `econ settings` passes no logger to `SettingsFile`, so the "not one of its options" reason is written
+  nowhere a CLI user sees. Pre-existing for every setting.
+- `GpuStart.Used` duplicates `App.GpuBackend`, and the sample game logs to `Stream.Null`: both already above.
+
+**Nothing was disagreed with.**
+
+## Finish: the full check at review time (2026-12-26)
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: **`GREEN in 928.7s`** (build 98.5s, all
+tests 824.8s, guard scan 5.4s), with the same four notes for review, each given its reason in the task entries
+above.
+
+**It was red on the run before, on two tests outside this goal.** The first run (`RED in 1,165.8s`) failed on
+`Economicon.Audio.Tests.MixerMusicTests.Render_OverSeveralMinutesOfALoopingTrack_HoldsOnlyItsBuffersHoweverLongItPlays`
+(2,075,312 bytes of growth against a 262,144 bound) and
+`Economicon.Cli.Rendering.Tests.TextLoadRefillTests.RunTick_WithGlyphsItsAtlasCannotHold_StillDrawsTheOnesItHas`
+(0 glyphs drawn). Neither is this goal's: the diff touches no file in `Economicon.Audio` and nothing in the
+text or glyph path. Both were checked rather than assumed:
+
+- each passes alone in Release (`TextLoadRefill...` 1 passed, `MixerMusic...` 1 passed);
+- the whole `Economicon.Cli.Rendering.Tests` assembly passes, all 116, which rules out the one theory that
+  would have made it this goal's - that the new `InfoGpuTests` in that same assembly leaves SDL or a GPU
+  device behind for the glyph test to trip over;
+- the run that failed had four other agent sessions building and testing on this PC beside it (three peer
+  sessions plus this goal's own adversary in its own worktree), and the clean re-run is green.
+
+So both are load-sensitive assertions in code this goal does not touch, of the same kind as the
+`MomentReportingTests.Cancel_TheRequestThePressBegan_...` flake recorded in the T7 entry. Left alone and
+listed as a follow-up: they are other goals' tests, and loosening a bound is not a goal's to do.
