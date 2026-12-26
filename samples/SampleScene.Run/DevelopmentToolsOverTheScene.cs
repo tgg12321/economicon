@@ -8,6 +8,7 @@ using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
 using Economicon.HotReload;
+using Economicon.Persistence;
 using Economicon.Platform;
 using Economicon.Samples;
 using Economicon.Sim;
@@ -210,7 +211,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Builds the tools over <paramref name="host"/> out of the screens and the theme the load published,
     /// and answers the composition the caller disposes, hands to the host as its interface step and then
     /// draws with <see cref="DrawOverWhateverIsShowing"/>. The font is the one the sample's own packs ship,
-    /// read again for the tools' own atlas.
+    /// read again for the tools' own atlas. <c>scrubbed</c> is the recording this run is scrubbing, which
+    /// the panel opens, jumps in and reads where it stands, or null for a run that scrubs none and whose
+    /// panel says so.
     /// </summary>
     /// <exception cref="InvalidOperationException">The sample's packs hold no font to draw the tools in.</exception>
     internal static DevelopmentToolsOverTheScene Over(
@@ -222,7 +225,8 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         JsonLinesLog log,
         ScreenLibrary screens,
         ThemeLibrary themes,
-        TextLibrary texts)
+        TextLibrary texts,
+        TheRecordingTheSampleScrubs? scrubbed)
     {
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleSceneRun.LargestFontBytes, log.CreateLogger("engine:text"));
@@ -241,7 +245,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         var tunables = new SampleTunables(() => host.Commands);
         var screen = new ToolsScreen(
             screens, themes, new TimeControls(host), TheConsole(host), tunables.Change,
-            new StateQueries(host));
+            new StateQueries(host), scrubbing: TheScrubbingOf(scrubbed));
         var tools = new DevelopmentToolsOverTheScene(
             host,
             screen,
@@ -348,6 +352,39 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _saves.Dispose();
         _reads.Dispose();
         _text?.Dispose();
+    }
+
+    // How the panel drives the recording this run is scrubbing, which is the whole of what a game's own
+    // program hands the tools to have a scrubber: open one by name, take it to a tick, and read where it
+    // stands. Null for a run that scrubs nothing, whose panel then says it has nothing to scrub.
+    private static ReplayScrubbing? TheScrubbingOf(TheRecordingTheSampleScrubs? scrubbed) =>
+        scrubbed is null
+            ? null
+            : new ReplayScrubbing
+            {
+                Open = scrubbed.OpenTheRecordingNamed,
+                JumpTo = scrubbed.JumpTo,
+                WhereItStands = () => WhereItStands(scrubbed),
+            };
+
+    // What the panel reads once a frame, off what the playback publishes for exactly that: a value, read
+    // without waiting for a tick and without allocating, so the frame that draws a jump's progress costs
+    // nothing (.claude/rules/performance.md). The reason it takes no command stands whether a recording is
+    // open or not: a host whose simulation is a playback never takes a command of the tools'.
+    private static ScrubbedPlayback WhereItStands(TheRecordingTheSampleScrubs scrubbed)
+    {
+        var where = scrubbed.Report;
+        return new ScrubbedPlayback
+        {
+            Tick = where.Tick,
+            LastTick = where.LastTick,
+            GoingTo = where.GoingTo,
+            Jumping = where.Jumping,
+            OrdersCarried = scrubbed.OrdersCarried,
+            Stopped = where.Stopped,
+            StoppedAt = where.StoppedAt,
+            TakesNoCommand = ReplayScrub.TakesNoCommand,
+        };
     }
 
     // What the saves came to on the presentation side, as the engine writes that report itself. Asked once,

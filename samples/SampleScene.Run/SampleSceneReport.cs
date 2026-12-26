@@ -61,6 +61,11 @@ namespace SampleScene.Run;
 /// The folder the moment report this run collected went to, or null where it collected none. An agent reads
 /// it to find the bundle without watching the window the note was typed in.
 /// </param>
+/// <param name="Scrubbing">
+/// What the playback of a scrubbing run is doing - the recording it opened, where it stands, where it is
+/// going and anything that stopped or refused it - or null for a run that plays a world of its own. An agent
+/// reads it to follow a jump it asked for by widget ID with no window open.
+/// </param>
 internal sealed record SampleSceneReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
@@ -85,7 +90,8 @@ internal sealed record SampleSceneReport(
     long? SteadyFrameBytes,
     string? GpuBackend,
     string Host,
-    string? MomentReport = null)
+    string? MomentReport = null,
+    ScrubbedRecording? Scrubbing = null)
 {
     /// <summary>How many figures the scene publishes, which is what a run has to draw to show a whole scene.</summary>
     public const int Figures = SampleSceneModule.DefaultFigures;
@@ -152,6 +158,7 @@ internal sealed record SampleSceneReport(
             WriteNumberOrNull(json, "steadyFrameBytes", this.SteadyFrameBytes);
             json.WriteString("gpuBackend", this.GpuBackend);
             json.WriteString("momentReport", this.MomentReport);
+            WriteTheScrubbing(json, this.Scrubbing);
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
             json.WritePropertyName("host");
@@ -160,6 +167,29 @@ internal sealed record SampleSceneReport(
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // Where the playback of a scrubbing run stands, and JSON null for a run that scrubs nothing, so that
+    // every run's report has the same keys and a reader asks one question to know whether it scrubbed.
+    private static void WriteTheScrubbing(Utf8JsonWriter json, ScrubbedRecording? scrubbing)
+    {
+        json.WritePropertyName("scrubbing");
+        if (scrubbing is not { } where)
+        {
+            json.WriteNullValue();
+            return;
+        }
+
+        json.WriteStartObject();
+        json.WriteString("recording", where.Recording);
+        json.WriteNumber("tick", where.Tick);
+        json.WriteNumber("lastTick", where.LastTick);
+        json.WriteNumber("goingTo", where.GoingTo);
+        json.WriteBoolean("jumping", where.Jumping);
+        json.WriteString("stopped", where.Stopped);
+        json.WriteNumber("stoppedAt", where.StoppedAt);
+        json.WriteString("refusal", where.Refusal);
+        json.WriteEndObject();
     }
 
     // A number a run may have none of, written as JSON null rather than left out, so every run's report has

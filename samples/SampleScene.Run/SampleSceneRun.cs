@@ -192,11 +192,13 @@ internal static class SampleSceneRun
         // Before the host, so the device stops taking samples before the files the track streams from are
         // closed. Null unless the line asked for sound, and then nothing is loaded and no device is opened.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
+
+        using var scrubbed = TheRecordingToScrub(arguments, log);
         using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
         var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
         using var moments = TheMomentsOf(host, packs, log, ui, arguments, recentLog, loaded.Fingerprint);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui);
+        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui, scrubbed);
         var served = TheToolsScreenMethodsOf(tools);
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments, tools));
 #else
@@ -204,15 +206,13 @@ internal static class SampleSceneRun
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments));
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
-        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
-        var clock = TheClockFor(arguments, crash);
-        TheViewThatFails(host, crash);
+        var clock = TheClockFor(arguments);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         StartTheSimulation(
-            host, view, log, metrics, arguments, loaded, clock, crash, guard, moments, TheToolsStepOf(tools));
+            host, view, log, metrics, arguments, loaded, clock, guard, moments, scrubbed, TheToolsStepOf(tools));
         TheInterfaceOverTheScene(host, moments, tools);
 #else
-        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard, moments);
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, guard, moments, scrubbed);
         TheInterfaceOverTheScene(host, moments);
 #endif
         StartTheSound(host, sounds);
@@ -227,7 +227,7 @@ internal static class SampleSceneRun
             host, view, loading, arguments, clock, moments, shown, longestWait, error, served);
         return ThePictureOfACompleteRun(host, arguments, ReportOf(
             arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady,
-            moments));
+            moments, scrubbed));
     }
 
     /// <summary>
@@ -544,18 +544,25 @@ internal static class SampleSceneRun
         SampleSceneArguments arguments,
         SceneContent content,
         CaptureClock? clock,
-        CrashOnPurpose? crash,
         CrashGuard? guard,
         TheMomentsOfTheSample? moments,
+        TheRecordingTheSampleScrubs? scrubbed,
         Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt = null)
     {
+        // Here, where the run is about to start: the recording is of this program's own world, and the
+        // playback of it is what the host is about to be given instead of a world of its own.
+        scrubbed?.RecordTheRun(content, arguments.Seed);
+        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
+        TheViewThatFails(host, crash);
         host.StartSimulation(
             WorkersFor(crash),
             16,
             128,
-            jobs => Start(
-                host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard, arguments.Reports,
-                moments, whileTheWorldIsBuilt),
+            jobs => scrubbed is null
+                ? Start(
+                    host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard,
+                    arguments.Reports, moments, whileTheWorldIsBuilt)
+                : ThePlaybackOf(scrubbed, host, view, jobs, clock),
             clock,
             guard: guard);
         log.CreateLogger(RunCategory).Write(
@@ -566,6 +573,14 @@ internal static class SampleSceneRun
         SceneView.MapTheRecolour(host.Commands);
     }
 
+    // The recording a scrubbing run plays back instead of a world of its own, made before the host because
+    // the host's simulation is this playback and has to stop before it does, and its folder made here, before
+    // a device is opened, so that a path the line named which cannot be written is refused with nothing else
+    // started. Nothing is recorded or opened until the run's content has been read.
+    private static TheRecordingTheSampleScrubs? TheRecordingToScrub(
+        SampleSceneArguments arguments, JsonLinesLog log) =>
+        arguments.Scrub is { } runFolder ? new TheRecordingTheSampleScrubs(runFolder, log) : null;
+
     // The simulation's threads: one is all the sample's own work needs, and a run asked to fail on a job
     // worker needs a second, because a chunk can only fail on a worker where there is one to take it.
     private static int WorkersFor(CrashOnPurpose? crash) => crash?.NeedsAWorker == true ? 2 : 1;
@@ -574,8 +589,8 @@ internal static class SampleSceneRun
     // so a client reaches a run that is where its line said and goes nowhere until it is driven. A run asked
     // to fail takes none: it has to reach the tick it fails on, and the picture it was going to write is
     // never written, because the process ends first.
-    private static CaptureClock? TheClockFor(SampleSceneArguments arguments, CrashOnPurpose? crash) =>
-        crash is not null || (arguments.Capture is null && arguments.Control is null)
+    private static CaptureClock? TheClockFor(SampleSceneArguments arguments) =>
+        arguments.Crash is not null || (arguments.Capture is null && arguments.Control is null)
             ? null
             : new CaptureClock(arguments.Tick);
 
@@ -680,7 +695,8 @@ internal static class SampleSceneRun
         string? tunablesListed,
         ReloadsSeen reloads,
         SteadyFrames steady,
-        TheMomentsOfTheSample? moments) =>
+        TheMomentsOfTheSample? moments,
+        TheRecordingTheSampleScrubs? scrubbed) =>
         new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
@@ -704,7 +720,30 @@ internal static class SampleSceneRun
             steady.Bytes,
             host.GpuBackend,
             host.Report.ToJson(),
-            moments?.TheReport?.Folder);
+            moments?.TheReport?.Folder,
+            scrubbed?.Report);
+
+    // A host whose simulation is a playback of a recording rather than a world of its own: every delegate of
+    // the port is the playback's, so the time controls play, hold and step the recording's own ticks, every
+    // command submitted is refused and both the state hash and a state query answer from the world the
+    // playback holds. The scene is opened first, which claims its reader, and then subscribed to each world
+    // the playback builds - a jump backward builds another - so the figures drawn are of the tick the
+    // playback stands at and no view is left holding a world nobody plays (goal.md, Risks and unknowns).
+    private static SessionPort ThePlaybackOf(
+        TheRecordingTheSampleScrubs scrubbed,
+        GameHost host,
+        SceneView view,
+        JobScheduler jobs,
+        CaptureClock? clock)
+    {
+        view.Open(host, static () => { }, static () => { });
+        var port = scrubbed.PlayItOn(jobs, view.Subscribe);
+
+        // As for a world of the run's own, and for the same reason: on the thread that starts the simulation,
+        // before the thread that reads the clock exists.
+        clock?.Follows(() => scrubbed.NextTick);
+        return port;
+    }
 
     // The view is opened where the world is built, on the thread that owns it, which is where a module's own
     // connect hook runs: the subscription has to be in place before the world's first publish.
@@ -1173,7 +1212,8 @@ internal static class SampleSceneRun
         GameHost host,
         PackSet packs,
         JsonLinesLog log,
-        SceneInterface ui) =>
+        SceneInterface ui,
+        TheRecordingTheSampleScrubs? scrubbed) =>
         inModDevelopment
             ? DevelopmentToolsOverTheScene.Over(
                 host,
@@ -1185,7 +1225,8 @@ internal static class SampleSceneRun
                 ui.Screens,
                 ui.Themes,
                 ui.Texts ?? throw new InvalidOperationException(
-                    "A run in mod-development mode reads its wording, which this one has no library for."))
+                    "A run in mod-development mode reads its wording, which this one has no library for."),
+                scrubbed)
             : null;
 
     // The glyphs one pass of the loading thread carries to the GPU: the scene's and the note box's, and the

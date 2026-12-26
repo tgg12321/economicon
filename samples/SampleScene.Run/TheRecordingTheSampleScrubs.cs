@@ -99,6 +99,9 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
     /// <inheritdoc cref="ReplayScrub.LastTick"/>
     internal long LastTick => _scrub.LastTick;
 
+    /// <inheritdoc cref="ReplayScrub.NextTick"/>
+    internal long NextTick => _scrub.NextTick;
+
     /// <summary>
     /// Where the playback stands, as the run reports it with no window open: the recording it opened, the
     /// tick it stands at, the tick it is going to, whether a jump is still running, why it stopped and
@@ -196,9 +199,9 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
     /// <summary>
     /// What the scrubber panel's own field names: a run folder, which is untrusted text, whose recording is
     /// read and opened on the playback. A folder holding none, or one this program cannot read, is answered
-    /// with the path it looked for and leaves the recording that was open open.
+    /// with the path it looked for, as many of its characters as <paramref name="answer"/> holds, and leaves
+    /// the recording that was open open. A recording that opened answers nothing, which is 0 characters.
     /// </summary>
-    /// <inheritdoc cref="Economicon.DevTools.RecordingToScrub"/>
     internal int OpenTheRecordingNamed(ReadOnlySpan<char> named, Span<char> answer)
     {
         var folder = new string(named).Trim();
