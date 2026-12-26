@@ -111,7 +111,7 @@
         "T5",
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -126,7 +126,7 @@
         "T4",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

@@ -107,3 +107,67 @@ its own` or `measured in one process with the rest of its suite` in the text rep
 **To change it later:** moving to a mark on every row is a re-recording of every row on the owner's PC, which
 is his to approve; the code change is one line in `BenchCommand.ShapeOf`. Reading the mark is already in the
 baseline file's identity, so nothing about the file's format would change.
+
+## Q4 (T8, 2026-12-26): Shall the stored speed numbers be measured again after this?
+
+**Decision:** Most stored speed numbers are out of date. Shall they be measured again once this work is merged?
+**Why it matters:** The stored numbers are what a run is compared against to see whether the engine got slower. Over half now sit a tenth or more away from what the engine does today, nearly all of them because it got faster.
+**Choices:**
+- **Measure them all again on a quiet PC** (recommended): one fresh set to compare against, so nothing is held against a months-old engine. Half an hour of a quiet machine.
+- **Leave them as they are**: nothing to do now, but runs keep reporting differences that are months old, which hides a real slowdown among them.
+- **Measure again only the two that read slower**: least time, but the set then mixes fresh numbers with old ones.
+
+**Recommendation:** This work does not need it and changed no number: the gap is engine work done since. A fresh set costs one quiet half hour and would make the next real slowdown stand out instead of sitting among thirty stale differences.
+**Question:** Which stored baselines, if any, should be recorded again now that a suite run measures every scenario in a child of its own?
+**Context:** No baseline was recorded again in this goal, and none was read or written outside a scratch folder. The identity a child-measured row is stored under is unchanged (A3), so every committed row is still the row a suite run is judged against: a quiet whole-suite run on 2026-12-26 passed 52 of 53 scenarios against them, and the four failures of a second run were budget and added-cost limits, not baseline differences. The rows below are from the quiet child-per-scenario run of `engine` on this PC (`econ.exe`, processors 16-31, BelowNormal), measured as `benchmarks/README.md` says the stored rows were.
+| scenario | stored median | this run | share of the stored one |
+|---|---|---|---|
+| `engine:content-load` | 350,283.1 us | 176,625.4 us | 0.50 |
+| `engine:defs-lookup` | 1,304.8 us | 682.2 us | 0.52 |
+| `engine:publish-load` | 1,035.1 us | 633.1 us | 0.61 |
+| `engine:content-fingerprint` | 57,890.6 us | 37,917.6 us | 0.65 |
+| `engine:save-load` | 110,232.2 us | 73,626.7 us | 0.67 |
+| `engine:core-load-invariants` | 2,395.0 us | 1,616.1 us | 0.67 |
+| `engine:core-load` | 2,056.9 us | 1,448.6 us | 0.70 |
+| `engine:core-load-in-session` | 2,011.2 us | 1,445.0 us | 0.72 |
+| `engine:core-load-run-report` | 2,024.6 us | 1,465.5 us | 0.72 |
+| `engine:command-load` | 2,258.5 us | 1,639.0 us | 0.73 |
+| `engine:autosave-load` | 2,135.3 us | 1,559.6 us | 0.73 |
+| `engine:core-load-8-worlds-no-diagnostics` | 18,941.9 us | 13,839.1 us | 0.73 |
+| `engine:sweep-load-solo` | 112,086.7 us | 82,021.3 us | 0.73 |
+| `engine:core-load-debug-run` | 1,982.6 us | 1,458.4 us | 0.74 |
+| `engine:peers-load` | 8,790.9 us | 6,497.3 us | 0.74 |
+| `engine:core-load-4-worlds` | 8,774.7 us | 6,488.1 us | 0.74 |
+| `engine:core-load-8-worlds-capture-off` | 19,236.0 us | 14,262.0 us | 0.74 |
+| `engine:watch-load` | 1,903.6 us | 1,443.0 us | 0.76 |
+| `engine:core-load-invariants-off` | 1,970.4 us | 1,499.5 us | 0.76 |
+| `engine:watch-load-no-watch` | 1,892.6 us | 1,445.5 us | 0.76 |
+| `engine:core-load-8-worlds-capture-on` | 19,348.1 us | 14,986.6 us | 0.77 |
+| `engine:core-load-8-worlds-from-content` | 17,373.1 us | 13,699.3 us | 0.79 |
+| `engine:snapshot-diff` | 267,225.8 us | 210,954.4 us | 0.79 |
+| `engine:reload-under-load` | 1,870.4 us | 1,476.9 us | 0.79 |
+| `engine:sweep-load` | 113,113.7 us | 89,518.8 us | 0.79 |
+| `engine:pack-order` | 17,106.3 us | 13,580.9 us | 0.79 |
+| `engine:content-read` | 212,250.5 us | 176,741.5 us | 0.83 |
+| `engine:hash-load` | 1,675.7 us | 1,416.4 us | 0.85 |
+| `engine:patched-content-load` | 274,377.4 us | 240,302.5 us | 0.88 |
+| `engine:field-image` | 58,092.2 us | 50,940.4 us | 0.88 |
+| `engine:screen-open-under-load` | 668.8 us | 748.4 us | 1.12 |
+| `engine:schedule-load` | 11.5 us | 13.6 us | 1.18 |
+
+32 of 53 rows are more than a tenth away from the row stored for them.
+
+Thirty of them read faster than their stored row, two slower. `engine:content-load` at 0.50 and
+`engine:defs-lookup` at 0.52 are the content-loading work merged to `main` in December; the core-load family
+at 0.70 to 0.79 is of a piece with it. `engine:schedule-load` (13.6 us against 11.5 us) and
+`engine:screen-open-under-load` (748 us against 669 us) are the two that read slower; both are far inside
+their budgets, and `benchmarks/README.md` already records schedule-load as a possible small change.
+**Options:**
+- Record every row again once, on a quiet PC, after this merges: one `--record` pass of each scenario, which
+  only you may approve. The set then describes today's engine, measured the way a suite run measures.
+- Leave them: nothing breaks, because a baseline difference is information and never fails a run; but a real
+  slowdown has to be spotted among thirty stale differences.
+- Record again only `engine:schedule-load` and `engine:screen-open-under-load`: cheapest, but the set keeps
+  mixing engines.
+
+**Answer:** _(owner)_

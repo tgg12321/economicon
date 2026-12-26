@@ -589,3 +589,126 @@ written; merging main in is not a fourth way out of it.
 **The PC is still busy (2026-12-26).** 87 % across the processors, another session's `claude` the largest
 share. T8 stays blocked: its comparison and any recording need a quiet machine, because a pass over its own
 budget may not become a baseline.
+
+## 2026-12-26 - T8: the owner's PC measured before and after
+
+The quiet window came: this PC sat at 1 to 8 % for most of the afternoon, so the comparison the goal asks for
+ran. Six rounds, each round measuring the same four scenarios three ways - alone (`--only`), in a suite
+measured in one process (the old way, `ECONOMICON_BENCH_IN_ONE_PROCESS=1`), and in a suite that gives every
+scenario a child of its own (the new way). Rounds 4 to 6 put an alone pass before each suite run and swapped
+which suite ran first, so drift falls on both ways alike.
+
+Measured the way `benchmarks/README.md` says the stored rows were: the Release `econ.exe`, processors 16-31,
+BelowNormal priority. The session's agent job carries the priority limit but no affinity limit, and a child
+does not inherit a plain affinity mask, so the measuring shell put itself in a nested job limited to those
+processors and every econ it started joined it. Without that the run reports 32 logical processors, which is
+a different machine identity and finds no baseline at all - worth knowing for the next measurement.
+
+The four scenarios are the ones `benchmarks/README.md` names as reading differently in the suite:
+`engine:jobs-load-8-threads`, `engine:snapshot-query`, `engine:core-load-served` and `engine:save-remap`.
+Medians in microseconds; the three quiet rounds first, then the three with other work on the PC.
+
+| scenario | baseline | round | alone | one process | a child each |
+|---|---|---|---|---|---|
+| jobs-load-8-threads | 437.0 | 2 | 535.9 | 526.9 | 465.3 |
+| | | 3 | 470.3 | 881.9 | 467.8 |
+| | | 6 | 450.1 | 450.4 | 476.9 |
+| | | 1 busy | 738.0 | 550.3 | 531.0 |
+| | | 4 busy | 517.7 | 941.5 | 823.8 |
+| | | 5 busy | 840.7 | 452.5 | 659.5 |
+| snapshot-query | 3828.8 | 2 | 4277.8 | 4403.4 | 4442.8 |
+| | | 3 | 4173.7 | 5919.4 | 4457.1 |
+| | | 6 | 4042.5 | 4156.9 | 4094.9 |
+| | | 1 busy | 6441.2 | 4310.5 | 6178.2 |
+| | | 4 busy | 4200.1 | 5286.9 | 4406.7 |
+| | | 5 busy | 4338.9 | 4178.4 | 4188.0 |
+| core-load-served | 1398.5 | 2 | 1713.1 | 1650.4 | 1763.8 |
+| | | 3 | 1667.9 | 1661.8 | 1942.2 |
+| | | 6 | 1448.7 | 1475.3 | 1473.9 |
+| | | 1 busy | 1984.5 | 1758.8 | 1675.5 |
+| | | 4 busy | 1602.1 | 2048.2 | 2418.2 |
+| | | 5 busy | 1612.0 | 1483.4 | 2790.3 |
+| save-remap | 80877.1 | 2 | 86225.8 | 90098.3 | 86339.1 |
+| | | 3 | 84700.6 | 113121.8 | 94519.8 |
+| | | 6 | 85222.1 | 82658.1 | 83490.3 |
+| | | 1 busy | 97625.0 | 91215.4 | 145135.4 |
+| | | 4 busy | 111442.6 | 94528.8 | 89432.7 |
+| | | 5 busy | 83594.6 | 93945.3 | 83751.6 |
+
+A whole suite of 53 scenarios, wall clock: one process 93.4 s, 94.3 s, 96.8 s, 112.9 s, 118.5 s, 120.1 s; a
+child each 108.6 s, 119.0 s, 129.5 s, 135.3 s, 151.8 s, 155.2 s. Quietest round of each: 93.4 s against
+108.6 s, so the isolation costs about 16 % of the suite's wall time, which is the 53 process starts.
+
+**What it shows, and what it does not.** On a quiet PC the ordering effect this goal was built to remove is
+not there to remove: in round 6 every one of the four reads within 9 % of its alone pass both ways
+(one process 1.00, 1.03, 1.02, 0.97 of alone; a child each 1.06, 1.01, 1.02, 0.98). The large readings the
+README records for these scenarios did reappear - one process, round 3: 881.9 us for jobs-load-8-threads,
+2.02 times its baseline, and round 4: 941.5 us, 2.15 times - but both of those rounds had other work on the
+PC, and the same rounds show the new way just as high (823.8 us in round 4, and core-load-served at 2790.3 us
+in round 5, 2.0 times its baseline). Across the six rounds the spread of a scenario's reading tracks what else
+ran on the machine, not which way the suite was measured. So the honest reading is: measuring each scenario in
+a child of its own does not make a reading on this PC better or worse, and it costs 16 % of the suite's wall
+time; the readings that looked like one scenario leaking into the next look like other programs on the PC.
+
+What the isolation does buy, which the numbers do show: every row of a child-per-scenario suite run is stored
+and read under the same identity as the rows recorded alone, so the 82 committed baselines stay the rows a
+suite run is judged against. A quiet child-per-scenario run of the whole engine suite passed 52 of its 53
+scenarios against those baselines (the 53rd was the defect below); the same suite measured in one process
+passes none of them, because a pass that carries the rest of its suite is stored under a shape of its own and
+the committed rows hold no such shape (A3). Follow-up 38 asked whether this change needs every baseline
+recorded again: it does not.
+
+**The scenarios whose numbers no longer fit their baselines** are in questions.md as Q2, with both numbers.
+Most read faster than their stored rows (`engine:content-load` 0.53 of its baseline, `engine:defs-lookup`
+0.53, `engine:core-load` 0.70), which is engine work on main since those rows were recorded, not this goal.
+No baseline was recorded again here, and none was read from or written to outside a scratch folder.
+
+**A defect this measurement found.** `engine:core-load-replay` could not be measured in a child at all: it
+plays back the recording `engine:core-load-run-report` leaves open in the process that measured it, so in a
+child of its own it threw and the suite reported one failed scenario in every run. It is a *Done when* item
+("it means the same"), so it became T9 below rather than a follow-up.
+
+Chose to measure four scenarios over three: the README names four as reading differently, and measuring all
+four cost nothing beyond six seconds a round.
+
+## 2026-12-26 - T9: the scenario that plays back another scenario's recording
+
+`engine:core-load-replay` reads the recording of `engine:core-load-run-report` out of the run that scenario
+left open in the process that measured it. A suite run now gives every scenario a child of its own, and a
+child is asked for one scenario, so the replay found no recording and threw: `econ bench engine` reported
+`measured in a process of its own, which measured nothing: it exited 3` for it in every run, and
+`econ bench engine --only engine:core-load-replay` had never worked for the same reason.
+
+The pass now makes the recording itself when nothing else was measured in its process: it starts the recorded
+run exactly as `core-load-run-report` does and advances it over that run's own warm-up and measured ticks
+before reading it back. When the run report *was* measured earlier in the same process - a one-process suite
+run, or scenarios handed in by code - the pass uses what it left, as before, so nothing about that path
+changed. Recording is the pass's setup, outside the ticks it measures, as reading the recording and rebuilding
+its world already were. Its median limit against the recorded run is read from the three times the parent
+hands the child (T5), so the pair is judged the same in either process.
+
+Red first: the new test failed because the run printed no report at all (exit 3, nothing on standard output).
+Green: `BenchJson_TheReplayScenarioAloneInItsProcess_RecordsTheRunItPlaysBackItself` hands the scenario in
+alone, as a child is, and asserts no failures, every recorded tick played back, and exit 0. In a real
+child-per-scenario run of the whole engine suite the row now carries times, 1,001 measured ticks and its
+checkpoint counts, and the suite reports 53 rows that all say which process they were measured in.
+
+**Slow tests the identity change had left red.** Running the slow tier of the CLI project turned up eight more
+failures from T4, none of them visible to the fast tier: every slow test that hands several scenarios in by
+code records their baselines, and a pass of several scenarios in one process is now stored under
+`beside the rest of its suite`, so the plainly recorded rows were not comparable and the runs exited 1. Those
+recordings now pass that shape (the one the run they describe measures under). That is the behaviour this
+goal changed, so the expectations were not weakened; each test still asserts the same numbers and exit code.
+Reason for the review note: a test that records a baseline must record it under the identity its own run is
+judged against.
+
+Evidence: slow tier of `tests/Economicon.Cli.Tests` 258 passed, 4 failed before these repairs and the replay
+fix; after them the repaired tests pass (`TheFourWorldsAndTheSameFourAsPeers`, `TheModsSuite`,
+`TheReplayScenario`, 5 passed in 1 m 39 s; `RunsEveryTickOfDiagLoad` 1 passed in 8 m 10 s). Fast tier of that
+project 2,319 passed. Slow tier of `tests/Economicon.Cli.Rendering.Tests` 39 passed. The goal's own slow
+tests (`BenchChildPerScenario*`, `ChildrenEndWithTheParent`) 5 passed.
+
+`Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling` fails here at 46,971,720 bytes against a ceiling
+of 33,400,000. It fails on `main` at the same byte count (checked in a detached worktree of
+`refs/remotes/origin/main`, since removed), and nothing in this goal touches content loading, so it is not
+this branch's. Listed for the owner in the summary.
