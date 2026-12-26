@@ -14,7 +14,9 @@ namespace Economicon.Cli.Tests;
 /// no window and no frame loop, so the frames the screen is laid out and served at are the ones the requests
 /// themselves ask for (work/m5-ui-control/goal.md, <i>Over the control API</i> and <i>No graphics needed</i>).
 /// </summary>
-public class ServedScreenTests
+// An instance to each test: a serve given up on may still open its screen later, and must not hand it to the next.
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public sealed class ServedScreenTests : IDisposable
 {
     // Design section 9: 0 the serve did what it was asked.
     private const int Ok = 0;
@@ -56,8 +58,7 @@ public class ServedScreenTests
     [SetUp]
     public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
 
-    [TearDown]
-    public void RemoveTheRunsFolder()
+    public void Dispose()
     {
         _screen?.Dispose();
         _screen = null;
