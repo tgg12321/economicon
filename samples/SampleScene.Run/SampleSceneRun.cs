@@ -7,6 +7,7 @@ using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
 using Economicon.DrivenHost;
+using Economicon.Moments;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
@@ -62,6 +63,11 @@ internal static class SampleSceneRun
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
+    // How many frames the glyphs the note box asked for are given to reach the GPU before the run lets go of
+    // the drawer (TheNoteBoxsGlyphsLanded). A box of text takes a pass or two of the rasterizer; this is many
+    // times that, and an atlas still carrying a write after it is the renderer's own refusal to answer for.
+    private const int MostFramesTheBoxsGlyphsTake = 64;
+
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
@@ -79,21 +85,23 @@ internal static class SampleSceneRun
 
     /// <summary>
     /// The packs a run loads out of <paramref name="content"/>, in load order: the sample's own
-    /// (<see cref="SamplePacks.RootsFor"/>), then whatever this build's development tools bring.
+    /// (<see cref="SamplePacks.RootsFor"/>), the moment report's, then whatever this build's development
+    /// tools bring. The report's pack is in every build, because the key a moment is collected on is a
+    /// binding def of it and a player's or a mod's pack moves that key by patching it.
     /// </summary>
     private static ImmutableArray<string> RootsFor(bool modded, string content) =>
-        [.. SamplePacks.RootsFor(modded, content), .. ThePacksTheToolsAdd];
+        [.. SamplePacks.RootsFor(modded, content), TheMomentsOfTheSample.ThePackItAdds, .. ThePacksTheToolsAdd];
 
     /// <summary>
     /// The modules whose def types and rule values those packs are read with, which is every pack this build
     /// loads: a pack of a type nothing here registered would be a fault of the load.
     /// </summary>
     internal static IModule[] TheModulesItsPacksAreReadWith =>
-        [new EngineDefsModule(), new SampleModule(), new SampleLookModule(), .. TheToolsDefTypes];
+        [new EngineDefsModule(), new SampleModule(), new SampleLookModule(), new ScreenDefsModule()];
 
     /// <summary>The order those packs are named in, with the sample's own order kept as it is.</summary>
     private static ImmutableArray<string> LoadOrderFor(bool modded) =>
-        [.. SamplePacks.LoadOrderFor(modded), .. ThePackIdsTheToolsAdd];
+        [.. SamplePacks.LoadOrderFor(modded), TheMomentsOfTheSample.ThePackIdItAdds, .. ThePackIdsTheToolsAdd];
 
     /// <summary>
     /// The pack folders the development tools bring with them, which is nothing at all in a release build of
@@ -110,17 +118,6 @@ internal static class SampleSceneRun
     private static ImmutableArray<string> ThePackIdsTheToolsAdd =>
 #if ECONOMICON_DEVELOPMENT_TOOLS
         DevelopmentToolsOverTheScene.ThePackIdsItAdds;
-#else
-        [];
-#endif
-
-    /// <summary>
-    /// The def types the tools' own packs are read against, which a release build of the program needs none
-    /// of: whoever draws a pack's screens is who registers the types they are written in.
-    /// </summary>
-    private static ImmutableArray<IModule> TheToolsDefTypes =>
-#if ECONOMICON_DEVELOPMENT_TOOLS
-        [DevelopmentToolsOverTheScene.TheDefTypesItNeeds];
 #else
         [];
 #endif
@@ -166,23 +163,23 @@ internal static class SampleSceneRun
         var (screens, themes) = TheInterfaceThisBuildDraws();
         var (look, loaded) = TheLookOfTheScene(packs, log, host.Bindings, screens, themes, sounds);
         var view = TheViewOf(look, sounds);
+        using var moments = TheMomentsOf(host, packs, log, screens, themes, arguments, recentLog, loaded);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        // Before the loading thread, whose passes carry the tools' glyphs to the GPU beside the scene's.
         using var tools = DevelopmentToolsOverTheScene.Over(host, packs, log, screens, themes);
-        using var loading = new SceneLoadingThread(() => _ = view.SendGlyphsToTheGpu() + tools.SendGlyphsToTheGpu());
+        using var loading = TheLoadingThread(view, moments, tools);
 #else
-        // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
-        using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
+        using var loading = TheLoadingThread(view, moments);
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded);
         var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
         var clock = TheClockFor(arguments, crash);
         TheViewThatFails(host, crash);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard, tools.ReadTheTunablesOf);
-        tools.DrawOverWhateverIsShowing(host);
+        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard, moments, tools.ReadTheTunablesOf);
+        TheInterfaceOverTheScene(host, moments, tools);
 #else
-        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard);
+        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard, moments);
+        TheInterfaceOverTheScene(host, moments);
 #endif
         StartTheSound(host, sounds);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
@@ -192,8 +189,8 @@ internal static class SampleSceneRun
 #else
         var (drawn, tunables) = (default(ToolsDrawn), default(string));
 #endif
-        frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, frame, longestWait, error);
-        var report = ReportOf(arguments, content, packs, frames, frame, view, host, drawn, tunables);
+        frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, moments, frame, longestWait, error);
+        var report = ReportOf(arguments, content, packs, frames, frame, view, host, drawn, tunables, moments);
         WriteThePictureOfACompleteRun(host, arguments, report);
         return report;
     }
@@ -221,13 +218,14 @@ internal static class SampleSceneRun
 #endif
 
     /// <summary>
-    /// The screens and the theme of whatever this build draws on the engine's own interface. A release build
-    /// of the program publishes none into them: no pack of its load order declares a screen, there being no
-    /// development tools to draw.
+    /// The screens and the theme of whatever this build draws on the engine's own interface: the note box a
+    /// moment's report is typed into in every build, and the development tools' own screens in a build that
+    /// has them.
     /// </summary>
     private static (ScreenLibrary Screens, ThemeLibrary Themes) TheInterfaceThisBuildDraws()
     {
         var views = new ViewModelTypes();
+        TheMomentsOfTheSample.RegisterTheViewModel(views);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         DevelopmentToolsOverTheScene.RegisterTheViewModel(views);
 #endif
@@ -245,29 +243,213 @@ internal static class SampleSceneRun
         }
     }
 
+    // The report surface composed over the run, or none where the line named no reports folder: a run that
+    // asks for no report writes none, notices no key and behaves exactly as it did before. Before the
+    // loading thread, whose passes carry the note box's glyphs to the GPU beside the scene's.
+    private static TheMomentsOfTheSample? TheMomentsOf(
+        GameHost host,
+        PackSet packs,
+        JsonLinesLog log,
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        SampleSceneArguments arguments,
+        RecentLines? recentLog,
+        ContentFingerprint loaded) =>
+        arguments.Reports is { } reports
+            ? TheMomentsOfTheSample.Over(
+                host, packs, log, screens, themes, reports, recentLog, TheFactsOfThisRun.Of(packs, loaded))
+            : null;
+
+    // The thread that rasterizes whatever the frames asked for and carries it to the GPU, for everything
+    // this build draws. After the host, so it stops before the renderer whose atlas pages its passes write
+    // to goes.
+    private static SceneLoadingThread TheLoadingThread(
+        SceneView view,
+        TheMomentsOfTheSample? moments
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        ,
+        DevelopmentToolsOverTheScene tools
+#endif
+        ) =>
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        new(() => _ = view.SendGlyphsToTheGpu() + tools.SendGlyphsToTheGpu() + (moments?.SendGlyphsToTheGpu() ?? 0));
+#else
+        new(() => _ = view.SendGlyphsToTheGpu() + (moments?.SendGlyphsToTheGpu() ?? 0));
+#endif
+
+    // What this build draws over the scene and what it takes of a frame's input, in the order the frames
+    // need it: the views after the scene's own, so the note box lands over everything the frame holds, and
+    // one interface step for the host. The report surface runs every frame, open box or not - that is where
+    // a press is read, where a copy of the world and a finished report are taken, and where the box closes.
+    // While the box is up it is the whole of the interface, holding the keyboard so nothing else may read
+    // it; while it is down the tools answer for whatever they are using, the report's own key being the only
+    // key it holds then.
+    private static void TheInterfaceOverTheScene(
+        GameHost host,
+        TheMomentsOfTheSample? moments
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        ,
+        DevelopmentToolsOverTheScene tools
+#endif
+        )
+    {
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        tools.DrawOverWhateverIsShowing(host);
+        host.InputStep = moments is not { } reporting
+            ? tools.WhatTheToolsTook
+            : input =>
+            {
+                var box = reporting.WhatTheReportTook(input);
+                if (reporting.TheBoxIsOpen)
+                {
+                    return box;
+                }
+
+                var taken = tools.WhatTheToolsTook(input);
+                return taken.PointerIsTaken || taken.TextIsBeingTyped || taken.KeysTaken?.Any == true
+                    ? taken
+                    : box;
+            };
+#else
+        if (moments is { } reporting)
+        {
+            host.InputStep = reporting.WhatTheReportTook;
+        }
+#endif
+        moments?.DrawOverWhateverIsShowing(host);
+    }
+
+    // The whole report flow a player's own press takes, driven from the line for a run nobody is watching:
+    // the key the report's pack bound, the note typed as the system sends typed text, and the box's submit
+    // control clicked. A run that asked for no moment draws nothing of this.
+    private static FrameReport TheMomentThisRunReports(
+        GameHost host,
+        TheMomentsOfTheSample? moments,
+        SceneLoadingThread loading,
+        SampleSceneArguments arguments,
+        FrameReport frame,
+        TimeSpan longestWait)
+    {
+        if (arguments.ReportAMoment is not { } note || moments is not { } reporting)
+        {
+            return frame;
+        }
+
+        if (!host.Bindings.TryKey(MomentReporting.ReportAction, out var key))
+        {
+            throw new InvalidOperationException(
+                $"No loaded pack binds a key to {MomentReporting.ReportAction}, so there is none to press.");
+        }
+
+        host.Injection.PressKey(key);
+        _ = Drawn(host, loading);
+        host.Injection.ReleaseKey(key);
+        if (!reporting.TheBoxIsOpen)
+        {
+            throw new InvalidOperationException(
+                $"The key bound to {MomentReporting.ReportAction} was pressed and no note box opened.");
+        }
+
+        host.Injection.TypeText(note);
+        _ = Drawn(host, loading);
+        var (x, y, width, height) = reporting.WhereTheBoxsControlIs(NoteBox.Submit);
+        var (overX, overY) = (x + (width / 2), y + (height / 2));
+        host.Injection.MoveMouse(overX, overY, 0, 0);
+        _ = Drawn(host, loading);
+        host.Injection.PressMouseButton(MouseButton.Left, overX, overY);
+        frame = Drawn(host, loading);
+        host.Injection.ReleaseMouseButton(MouseButton.Left, overX, overY);
+        return DrawUntilTheReportHasEnded(host, reporting, loading, frame, longestWait);
+    }
+
+    // Draws on until the report's own thread has published the bundle or given it up, which is the frame the
+    // run may be read on: every file of a published report is closed by then.
+    private static FrameReport DrawUntilTheReportHasEnded(
+        GameHost host,
+        TheMomentsOfTheSample reporting,
+        SceneLoadingThread loading,
+        FrameReport frame,
+        TimeSpan longestWait)
+    {
+        var waited = Stopwatch.StartNew();
+        while (reporting.TheReport?.Ended is null && waited.Elapsed < longestWait && !host.StopRequested)
+        {
+            frame = Drawn(host, loading);
+        }
+
+        return reporting.TheReport switch
+        {
+            { Ended: not null } => frame,
+            _ => throw new InvalidOperationException(
+                $"The moment report did not end within {longestWait}: {reporting.TheReport?.Stage ?? "nothing began"}."),
+        };
+    }
+
+    // One frame drawn and the loading thread woken for whatever it asked for, which is how every frame of a
+    // run is drawn (DrawUntilTheSceneIsReady says why no frame waits).
+    private static FrameReport Drawn(GameHost host, SceneLoadingThread loading)
+    {
+        var frame = host.NextFrame(Background);
+        loading.Wake();
+        return frame;
+    }
+
     private static SceneView TheViewOf(SceneLook look, SceneSounds? sounds) =>
         new(SampleSceneModule.DefaultFigures,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
             look,
             sounds);
 
-    // The frame a run ends on: a windowed run draws until its window is closed, a served one until a client
-    // stops it, and a capture keeps the frame after the scene was ready. Which it is was settled by the line.
+    // The frame a run ends on: the moment it was asked to report collected first, then a windowed run draws
+    // until its window is closed, a served one until a client stops it, and a capture keeps the frame after
+    // the scene was ready. Which it is was settled by the line.
     private static FrameReport TheFrameTheRunKeeps(
         GameHost host,
         SceneView view,
         SceneLoadingThread loading,
         SampleSceneArguments arguments,
         CaptureClock? clock,
+        TheMomentsOfTheSample? moments,
         FrameReport frame,
         TimeSpan longestWait,
-        TextWriter error) =>
-        clock is not { } held
+        TextWriter error)
+    {
+        frame = TheMomentThisRunReports(host, moments, loading, arguments, frame, longestWait);
+        frame = clock is not { } held
             ? DrawUntilClosed(host, loading, frame)
             : arguments.Control is { } runFolder
                 ? ServeUntilStopped(
                     host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
+        return TheNoteBoxsGlyphsLanded(host, moments, loading, frame);
+    }
+
+    // Draws on until every atlas page the note box's text asked for has reached the GPU. A frame asks for
+    // glyphs, a pass of the loading thread gives the atlas page a write and the frame after it submits that
+    // write, so a box opened near the end of a run leaves pages in flight; the drawer refuses to be given up
+    // while one of them has not landed, which it says in so many words. Each pass is waited for here, which
+    // no frame of a run ever does: this is the teardown, and what is outstanding has to be read after the
+    // pass that would add to it, not before.
+    private static FrameReport TheNoteBoxsGlyphsLanded(
+        GameHost host, TheMomentsOfTheSample? moments, SceneLoadingThread loading, FrameReport frame)
+    {
+        if (moments is not { } reporting)
+        {
+            return frame;
+        }
+
+        for (var more = 0; more < MostFramesTheBoxsGlyphsTake && loading.Failure is null; more++)
+        {
+            frame = host.NextFrame(Background);
+            loading.WakeAndWait();
+            if (reporting.PagesWaitingForTheGpu == 0)
+            {
+                return frame;
+            }
+        }
+
+        return frame;
+    }
 
     // What is wrong with the run itself, before a device or a world is spent on it.
     private static void RefuseWhatNoRunCanDraw(
@@ -292,6 +474,7 @@ internal static class SampleSceneRun
         CaptureClock? clock,
         CrashOnPurpose? crash,
         CrashGuard? guard,
+        TheMomentsOfTheSample? moments,
         Action<World>? readTheWorld = null)
     {
         host.StartSimulation(
@@ -299,7 +482,8 @@ internal static class SampleSceneRun
             16,
             128,
             jobs => Start(
-                host, view, log, metrics, jobs, arguments.Seed, clock, crash, guard, arguments.Reports, readTheWorld),
+                host, view, log, metrics, jobs, arguments.Seed, clock, crash, guard, arguments.Reports,
+                moments, readTheWorld),
             clock,
             guard: guard);
         log.CreateLogger(RunCategory).Write(
@@ -381,7 +565,7 @@ internal static class SampleSceneRun
                 FramesInFlight: 2,
                 SpritesPerFrame:
                     SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers
-                    + MostSpritesTheToolsDraw,
+                    + MostSpritesTheToolsDraw + TheMomentsOfTheSample.MostSpritesAFrame,
                 RendererSettings.DefaultUploadBytesPerFrame),
             arguments.Width,
             arguments.Height,
@@ -416,7 +600,8 @@ internal static class SampleSceneRun
         SceneView view,
         GameHost host,
         ToolsDrawn toolsDrawn,
-        string? tunablesListed) =>
+        string? tunablesListed,
+        TheMomentsOfTheSample? moments) =>
         new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
@@ -436,7 +621,8 @@ internal static class SampleSceneRun
             toolsDrawn,
             tunablesListed,
             host.GpuBackend,
-            host.Report.ToJson());
+            host.Report.ToJson(),
+            moments?.TheReport?.Folder);
 
     // The view is opened where the world is built, on the thread that owns it, which is where a module's own
     // connect hook runs: the subscription has to be in place before the world's first publish.
@@ -451,6 +637,7 @@ internal static class SampleSceneRun
         CrashOnPurpose? crash,
         CrashGuard? guard,
         string? reportsFolder,
+        TheMomentsOfTheSample? moments,
         Action<World>? readTheWorld)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
@@ -484,6 +671,10 @@ internal static class SampleSceneRun
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
+
+        // Here too, and for the same reason: the copy a report carries is taken on the thread that advances
+        // this world, so the surface is told which world and session it is before that thread exists.
+        moments?.TheRunPlays(world, session);
         var advance = crash is null || guard is null || reportsFolder is null
             ? session.TryAdvance
             : crash.Instead(

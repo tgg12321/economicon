@@ -5,6 +5,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -102,12 +103,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// <summary>What those packs call themselves, which is how a load order names them.</summary>
     internal static ImmutableArray<string> ThePackIdsItAdds => ["economicon.devtools", "economicon.ui"];
 
-    /// <summary>
-    /// The def types those packs are read against, registered by whoever draws the screens exactly as the
-    /// scene's own look is (<see cref="SampleLookModule"/>): the tools bring a pack, not code that reads one.
-    /// </summary>
-    internal static IModule TheDefTypesItNeeds => new ToolsDefsModule();
-
     /// <summary>How many sprites one frame of the tools may put on the GPU, on top of the scene's own.</summary>
     internal static int MostSpritesAFrame => MostQuads + MostGlyphs;
 
@@ -171,9 +166,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
                 log.CreateLogger("engine:text")),
             registered.Font,
             face);
-        host.InputStep = tools._tools.WhatTheToolsTook;
         return tools;
     }
+
+    /// <summary>
+    /// What the tools took of this frame's input. The program hands the host one interface step
+    /// (<c>SampleSceneRun.TheInputThisBuildTakes</c>), which is where this and the note box's own step meet.
+    /// </summary>
+    internal TakenInput WhatTheToolsTook(InputState input) => _tools.WhatTheToolsTook(input);
 
     /// <summary>
     /// Reads into the panel every tunable <paramref name="world"/>'s modules registered. Called where the

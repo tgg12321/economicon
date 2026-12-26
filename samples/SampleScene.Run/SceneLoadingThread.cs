@@ -16,6 +16,9 @@ internal sealed class SceneLoadingThread : IDisposable
     private readonly ManualResetEventSlim _asked = new(initialState: false);
     private bool _stopping;
 
+    // How many passes have run, for a teardown that waits for one (WakeAndWait).
+    private long _passes;
+
     public SceneLoadingThread(Action pass)
     {
         _pass = pass;
@@ -48,6 +51,19 @@ internal sealed class SceneLoadingThread : IDisposable
     /// <summary>Asks for a pass and returns at once. Allocates nothing, so a frame may call it.</summary>
     public void Wake() => _asked.Set();
 
+    /// <summary>
+    /// Asks for a pass and waits until one has run. For a teardown, which must leave nothing in flight: a
+    /// frame asks for glyphs, a pass gives the atlas page a write and the frame after it submits that write,
+    /// so a run that only woke the thread could read "nothing outstanding" before the pass had even run.
+    /// Never on a frame's own path - a frame never waits for a pass (see <see cref="Wake"/>).
+    /// </summary>
+    public void WakeAndWait()
+    {
+        var before = Volatile.Read(ref _passes);
+        _asked.Set();
+        SpinWait.SpinUntil(() => Volatile.Read(ref _passes) > before || this.Failure is not null);
+    }
+
     /// <summary>Ends the thread once the pass it is running finishes.</summary>
     public void Dispose()
     {
@@ -73,6 +89,7 @@ internal sealed class SceneLoadingThread : IDisposable
 
                 _asked.Reset();
                 _pass();
+                Interlocked.Increment(ref _passes);
             }
         }
         catch (Exception failure)
