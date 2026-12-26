@@ -25,6 +25,11 @@ namespace SampleScreen.Run;
 /// The run folder a control client finds this run through, or null for no control at all: a served run draws
 /// offscreen and goes on drawing and answering until a client stops it.
 /// </param>
+/// <param name="Content">
+/// The folder of packs the run loads, or null for the one beside the program. A third-party pack reaches
+/// this screen by being put in a folder of its own and named here, so no pack has to be written into the
+/// sample's own folders to be drawn (work/m5-sample-screen/goal.md, <i>A data mod restyles and extends it</i>).
+/// </param>
 internal sealed record SampleScreenArguments(
     string? Capture,
     string Screen,
@@ -35,7 +40,8 @@ internal sealed record SampleScreenArguments(
     bool Modded = false,
     bool Window = false,
     bool Show = false,
-    string? Control = null)
+    string? Control = null,
+    string? Content = null)
 {
     /// <summary>The percentage a player who asked for no change leaves the interface at.</summary>
     public const int NoPlayerScaling = 100;
@@ -52,7 +58,7 @@ internal sealed record SampleScreenArguments(
         "Usage: SampleScreen.Run (--window [--show] | --capture <file.png> | --control <run folder>)"
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
-        + " [--player-scale <percentage>] [--variant base|modded]"
+        + " [--player-scale <percentage>] [--variant base|modded] [--content <folder of packs>]"
         + " [--late-first-frame <milliseconds>]";
 
     /// <summary>
@@ -209,6 +215,9 @@ internal sealed record SampleScreenArguments(
                 return null;
             case "--control":
                 arguments = arguments with { Control = value };
+                return null;
+            case "--content":
+                arguments = arguments with { Content = value };
                 return null;
             case "--screen" when NamesAPackAndAName(value):
                 arguments = arguments with { Screen = value };

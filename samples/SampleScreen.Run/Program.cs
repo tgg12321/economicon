@@ -20,9 +20,9 @@ internal static class Program
     /// <summary>
     /// Runs one command line, writing to the given streams, and returns the code it exits with. A run that
     /// did not draw the screen writes no picture, so a failure is never read as a screen that was empty. The
-    /// pack is the one beside the program unless <paramref name="content"/> names another folder of packs.
+    /// packs are the ones beside the program unless the line named another folder of them.
     /// </summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error, string? content = null)
+    public static int Run(string[] args, TextWriter output, TextWriter error)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -36,16 +36,7 @@ internal static class Program
         // The top of the program, where a failure becomes a message and a code instead of a stack trace.
         try
         {
-            var report = SampleScreenRun.Draw(
-                arguments, LongestWait, content ?? SampleScreenRun.BesideTheProgram, error);
-            output.WriteLine(report.ToJson());
-            if (report.Complete)
-            {
-                return ExitCode.Ok;
-            }
-
-            error.WriteLine(report.WhatItDrewInstead);
-            return ExitCode.CheckFailed;
+            return WhatItDrew(arguments, output, error);
         }
         catch (DllNotFoundException unavailable)
         {
@@ -62,6 +53,16 @@ internal static class Program
             error.WriteLine(refused.Message);
             return ExitCode.CheckFailed;
         }
+        catch (ArgumentException shortage)
+        {
+            // A frame of the screen the loaded packs declare did not fit the draw list this program sized
+            // for it. The room comes from the screen that was opened, so a pack reaches this only by drawing
+            // more of something than the sample counted - more table rows than its own row height gives, say.
+            // The engine names what fell short and by how much; the sample says whose failure it is, because
+            // a stack trace tells whoever wrote the pack nothing about their pack.
+            error.WriteLine($"The sample screen could not draw the packs it loaded: {shortage.Message}");
+            return ExitCode.CheckFailed;
+        }
         catch (IOException destination)
         {
             error.WriteLine(CouldNotWrite(arguments, destination));
@@ -72,6 +73,22 @@ internal static class Program
             error.WriteLine(CouldNotWrite(arguments, destination));
             return ExitCode.CheckFailed;
         }
+    }
+
+    // One run of the screen, and the code whoever started it reads: what it drew on the output stream as one
+    // line of JSON, and a run that did not draw the whole screen named on the error stream beside it.
+    private static int WhatItDrew(SampleScreenArguments arguments, TextWriter output, TextWriter error)
+    {
+        var report = SampleScreenRun.Draw(
+            arguments, LongestWait, arguments.Content ?? SampleScreenRun.BesideTheProgram, error);
+        output.WriteLine(report.ToJson());
+        if (report.Complete)
+        {
+            return ExitCode.Ok;
+        }
+
+        error.WriteLine(report.WhatItDrewInstead);
+        return ExitCode.CheckFailed;
     }
 
     // Writing the picture is the last thing a run does, so a destination the file system refuses only once it

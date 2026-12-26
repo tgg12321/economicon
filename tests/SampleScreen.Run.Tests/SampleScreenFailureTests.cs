@@ -13,7 +13,7 @@ namespace SampleScreen.Run.Tests;
 public sealed class SampleScreenFailureTests
 {
     [Test]
-    public void Run_WithNoPackBesideIt_NamesTheContentAndWritesNoPicture()
+    public void Run_WithNoPackInTheContentFolderItWasGiven_NamesTheContentAndWritesNoPicture()
     {
         var empty = Directory.CreateTempSubdirectory("sample-screen-no-pack-").FullName;
         var capture = CaptureFile();
@@ -23,7 +23,7 @@ public sealed class SampleScreenFailureTests
         int code;
         try
         {
-            code = Program.Run(["--capture", capture], output, error, empty);
+            code = Program.Run(["--capture", capture, "--content", empty], output, error);
         }
         finally
         {

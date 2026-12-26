@@ -63,10 +63,6 @@ internal static class SampleScreenRun
 
     private const int TableRowHeight = 56;
 
-    // How many series the screen's chart draws, as the layout file writes them: one polyline each, and the
-    // points of each reduced to the pixel columns of its plot.
-    private const int ChartSeriesOnTheScreen = 2;
-
     // The tick a capture's simulation is held on before its frames begin, which is the first one it runs.
     private const long FirstTick = 0;
 
@@ -153,7 +149,7 @@ internal static class SampleScreenRun
         // window's own input now reaches the screen over the engine's one connection, and the sample's own
         // code of it is this line and the press it runs between frames.
         var windowInput = TheWindowsInputOn(view, keys, arguments, host);
-        var ui = DrawOnTheWayTheLineAsked(
+        var ui = TheFramesOf(
             host, view, screen, glyphWork, served, windowInput, arguments, clock, longestWait, error);
         var report = ReportOf(arguments, content, packs, host, view, screen, windowInput, ui);
         if (arguments.Capture is { } file && report.Complete)
@@ -162,6 +158,34 @@ internal static class SampleScreenRun
         }
 
         return report;
+    }
+
+    // The frames the line asked for, and the one failure a loaded pack can still cause inside them: a screen
+    // that draws more of something than the draw list this run sized for it (Program). The screen is told, so
+    // that what reaches whoever wrote the pack is that shortage and not an atlas page nobody could release
+    // (DrawnScreen.Dispose).
+    private static PassReport TheFramesOf(
+        GameHost host,
+        ScreenView view,
+        DrawnScreen screen,
+        GlyphWorkThread glyphWork,
+        ServedScreen? served,
+        WindowInput? windowInput,
+        SampleScreenArguments arguments,
+        CaptureClock? clock,
+        TimeSpan longestWait,
+        TextWriter error)
+    {
+        try
+        {
+            return DrawOnTheWayTheLineAsked(
+                host, view, screen, glyphWork, served, windowInput, arguments, clock, longestWait, error);
+        }
+        catch (ArgumentException)
+        {
+            screen.AFrameFailed();
+            throw;
+        }
     }
 
     // Everything the packs say that the run is composed from, all read before the host: the keys, the screens
@@ -256,19 +280,44 @@ internal static class SampleScreenRun
         var tableQuads = cells + tableRows + TableColumns;
         var tableRuns = cells + TableColumns;
 
-        // The chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
+        // Each chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
         // own backing quad on top of those, and one polyline per series. A series is reduced to at most two
         // points for each pixel column of its plot, which is never wider than the whole picture.
-        var chartLabels = 2 * ChartAxis.LargestTickCount;
+        var charts = TheChartsOf(view);
+        var chartLabels = charts.Charts * 2 * ChartAxis.LargestTickCount;
         var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns + chartLabels;
         var quads = (view.Widgets * MostQuadsAWidgetWrites)
-            + MostHeadersAStripShows + rows + tableQuads + chartLabels + 1;
+            + MostHeadersAStripShows + rows + tableQuads + chartLabels + charts.Charts;
         return new UiDrawList(
             new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],
             new LaidOutGlyph[slots * MostCharactersAWidgetShows],
-            new DrawPolyline[ChartSeriesOnTheScreen],
-            new Vector2[2 * ChartSeriesOnTheScreen * widthInPixels]);
+            new DrawPolyline[charts.Series],
+            new Vector2[2 * charts.Series * widthInPixels]);
+    }
+
+    // The line charts the opened screen holds and the series they draw between them, counted off the tree
+    // rather than taken from the one chart and two series the base layout writes. A pack may patch a chart
+    // with another series or declare a chart of its own (T15), and the room its lines and its labels need is
+    // the room the screen that was opened asks for, as every other count above is.
+    private static (int Charts, int Series) TheChartsOf(ScreenView view)
+    {
+        var tree = view.Tree;
+        var lineChart = tree.KindFor(WidgetTree.LineChart);
+        var charts = 0;
+        var series = 0;
+        for (var widget = 0; widget < tree.Count; widget++)
+        {
+            if (tree.KindOf(widget) != lineChart)
+            {
+                continue;
+            }
+
+            charts++;
+            series += tree.StateOf<LineChartWidget>(widget).SeriesCount;
+        }
+
+        return (charts, series);
     }
 
     // Every quad, line and glyph the interface pass may put on the GPU in one frame. The screen is small and

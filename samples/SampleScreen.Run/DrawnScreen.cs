@@ -28,6 +28,7 @@ internal sealed class DrawnScreen(
     // Built on the first frame and read by the thread that carries the glyphs, so both go through Volatile.
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+    private bool _failed;
 
     /// <summary>
     /// What the last frame's text drawing did: the glyphs it handed the renderer, the ones it asked for and
@@ -44,6 +45,12 @@ internal sealed class DrawnScreen(
     /// Nothing to do before the first frame, which is what builds the drawer.
     /// </summary>
     public int SendGlyphsToTheGpu() => Volatile.Read(ref _text)?.SendGlyphsToTheGpu() ?? 0;
+
+    /// <summary>
+    /// Says that a frame of this screen failed, so the pages are left where they are when it is disposed.
+    /// Called by the thread that draws, between frames.
+    /// </summary>
+    public void AFrameFailed() => _failed = true;
 
     /// <summary>Draws one frame of the screen. Called by the thread that draws, once a frame.</summary>
     public void Draw(ViewFrame frame, ViewLease<PublishedLine> lease)
@@ -66,6 +73,20 @@ internal sealed class DrawnScreen(
         _drawer!.Draw(list, scale, font);
     }
 
-    /// <summary>Releases the atlas pages, which are textures of the host's renderer.</summary>
-    public void Dispose() => Volatile.Read(ref _text)?.Dispose();
+    /// <summary>
+    /// Releases the atlas pages, which are textures of the host's renderer, and leaves them to the renderer
+    /// after a failed frame. A frame that threw submitted nothing it had handed the renderer, so a page of
+    /// glyphs is still on its way to the GPU, and a page under pixels in flight may not be released
+    /// (Texture.Dispose) by anyone but the renderer, which stops those uploads as it shuts down. Releasing
+    /// them here would leave the run reporting a page nobody could release rather than what really failed.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_failed)
+        {
+            return;
+        }
+
+        Volatile.Read(ref _text)?.Dispose();
+    }
 }
