@@ -405,3 +405,139 @@ own budget for the mode off is a byte count.
   drawn until its glyphs settle" would delete six copies. Still out of scope.
 - The two fast fixtures leave their pack folders under the machine's temporary folder, as every other bench
   scene with a generated pack does; nothing cleans them up and the next pass rewrites them.
+
+## 2026-12-26, T5: the idle game's frame on every screen, an autosave during play, an eight-hour catch-up
+
+Seven new rows of `econ bench idle`, beside the tick row that was already there: `presentation`-style drawn
+rows named `idle:frame-workshops`, `idle:frame-market`, `idle:frame-upgrades`, `idle:frame-yard`,
+`idle:frame-settings`, `idle:frame-saving` and `idle:catch-up` (`IdleFrameLoad` with `.Setup.cs` and
+`.Report.cs`, `IdleGamePacks`, `IdleGameSuite.Frames.cs`). Each opens the idle game as a player starts it -
+`IdleGameRun`, the program's own composition - over a copy of the game's shipped packs with the workshop kinds
+patched to stand 1,000 workshops from the first tick, draws it offscreen at 2560x1440, and shows one screen for
+the whole pass. The saving row turns the game's own save timer on and holds its measured window open until a
+save has been written in full; the catch-up row writes a save, puts its file back eight hours, opens the game
+again from it with a cap that carries the whole absence, and holds its window open until every missed tick has
+run. Every row reports its frame times against the 6.9 ms 99th percentile and the 13.9 ms maximum the goal
+states and says whether each held; the catch-up row alone is measured with nothing judging it and reports what
+it took, which is the number the epic sets its budget from.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 105.9s`. The tests:
+`IdleFrameLoadTests` (11) in `Economicon.Cli.Rendering.Tests`, which run a short version of each row through
+the same code and hold 1,000 workshops standing, 1,000 drawn on 1,000 patches of yard, the screen each row
+drew for every one of its frames, the fixture's own copy of the packs, a save of the game's own timer written
+inside the measured frames, every tick of a shorter absence run inside them with the time it took reported, the
+last frame as JSON, the row names, and the rows covering every screen the pack declares read out of the pack's
+own layout file; and `IdleGameBenchTests` in `Economicon.Cli.Tests`, which gained
+`Scenarios_TheIdleGamesSuite_HoldADrawnRowForEveryScreenTheSavingAndTheCatchUp` and
+`Scenarios_OfTheIdleGamesDrawnRows_AreJudgedAgainstTheGoalsFrameTimesAndNoByte`. Falsified both ways: with the
+pack patched to 999 workshops all five screen tests fail on the count, and with the save timer set past the
+row's window the saving test fails on the save that never came. The whole 11-test fixture runs in about 5 s,
+no test over 2 s (each timed on its own: 0.18 s a screen, 1 s saving, 2 s catch-up).
+
+**What I looked at, not only the tests.** `econ bench idle` in Release on this PC, which the owner was using,
+all eight rows in one process on direct3d12 at 2560x1440, 2 frames in flight:
+
+| Row | Median | 99th percentile | Maximum | Frames | Frame-thread bytes |
+|-----|--------|-----------------|---------|--------|--------------------|
+| `idle:frame-workshops` | 0.096 ms | 0.122 ms | 0.877 ms | 1,001 | **0** |
+| `idle:frame-market` | 0.103 ms | 0.124 ms | 0.154 ms | 1,001 | **0** |
+| `idle:frame-upgrades` | 0.092 ms | 0.122 ms | 1.341 ms | 1,001 | **0** |
+| `idle:frame-yard` | 0.090 ms | 0.108 ms | 0.150 ms | 1,001 | **0** |
+| `idle:frame-settings` | 0.096 ms | 0.154 ms | 1.105 ms | 1,001 | **0** |
+| `idle:frame-saving` | 0.095 ms | 0.112 ms | 1.221 ms | 9,597 | **0** |
+| `idle:catch-up` | 0.098 ms | 0.118 ms | 1.582 ms | 28,652 | **0** |
+
+**Whether each limit held.** Every screen is inside the 6.9 ms 99th percentile by a factor of about fifty and
+inside the 13.9 ms maximum by a factor of ten, and so is the frame while the game saves itself: **all seven
+held**, on a PC the owner was using. The saving row wrote 1 save inside its own frames and the catch-up row
+**carried eight hours - 576,000 ticks of the game - on in 2.819 s**, 573,800 of them inside its measured window
+and the rest during its warm-up, with none left to run. Each row drew 1,000 workshops on 1,000 patches of yard
+under its screen's own widgets (7 on the yard to 19 on the settings) and words (31 to 217 characters), in 2 or
+3 interface draw calls, with 0 frames on another screen. `econ bench idle --only idle:frame-market --json`
+carries the whole of it nested under the scenario, the budgets among it
+(`budgetPercentile99Nanoseconds 6900000`, `budgetMaximumNanoseconds 13900000`, `timeBudgetsJudged true`). These
+are not the quiet-PC measurement: they say the rows work and sit well inside their limits on a busy machine.
+The only failure any row reports is its missing baseline, which is T9's to record. `idle:game-load` reports
+the same, and did before this task: its stored baseline was recorded on this CPU at 16 logical processors and
+the machine now reports 32.
+
+### Decision: how econ's bench rows reach the idle game's drawing side (T5, 2026-12-26)
+
+**Options:** (a) reference the game's own program, `samples/IdleGame.Run`, and drive `IdleGameRun` as the
+game's rendering tests do; (b) reference `samples/IdleGame.Presentation` and compose the game inside econ, as
+`FrameLoad` composes the sample scene; (c) a documented command over `IdleGame.Run` itself rather than a bench
+row.
+**Sources:** read this session - `IdleGameRun` already exposes every hook a row needs (`Frame`, `Screens.Show`,
+`AskForASave`, `SavesWritten`, `CatchingUpStill`, `TicksCaughtUp`, `Away`, `HasPlayed`, `Host`) and is driven
+offscreen by `tests/IdleGame.Rendering.Tests` (`ScreensFromThePackTests`, `CarryingOnFromASaveTests`), which is
+where the backdated-save recipe and the 1,000-workshop pack patch come from; `IdleGameRun.cs` is over 1,200
+lines of composition, so (b) would be a second assembly of the same game; `IdleGameReport` carries no frame
+time and judges no limit, so (c) reports none of what the acceptance asks for. `PresentationArchitectureTests`
+bans no such reference, and econ already references `samples/IdleGame` and `samples/SampleScene.Presentation`
+for the same reason.
+**Chosen:** (a). A row that measured a game assembled differently would measure a game nobody plays, and (a)
+is also by far the least new code. The program's public API files stay empty by design, so econ reaches it from
+inside through `InternalsVisibleTo` as its two test projects already do - named `econ`, which is what the
+assembly is called. The experiment that settled the shape: the reference also brings the game's look, screens
+and keys packs beside econ with no content line of econ's own, which a build and a listing of
+`bin/Release/net10.0/samples` confirmed.
+
+### Decision: the reference is aliased (T5, 2026-12-26)
+
+**Options:** (a) an `Aliases="idlegame"` reference and `extern alias` in the four files that use it; (b) move
+the shared control wiring of `src/DrivenHost` into an assembly both programs reference; (c) make the game's own
+types public instead of visible, which needs no alias.
+**Sources:** the experiment. Without an alias the build failed with 21 CS0436 errors: every program serving a
+game host compiles `src/DrivenHost/*.cs` into itself rather than sharing it (`DrivenTicks.cs` says why), so
+`ScreenArguments`, `ScreenControl`, `AskedArguments`, `DrivenClick` and `Screenshotted` exist in both econ and
+`IdleGame.Run`, and internals visibility makes the game's copies visible in econ's compilation.
+**Chosen:** (a). Four `extern alias` lines against (b)'s change to a decision another goal took on purpose,
+or (c)'s change to the game program's stated invariant that nothing outside it consumes a type of its own.
+Nothing of either project's design moves.
+
+### Decision: whether a row is declared per screen or one row draws them all (T5, 2026-12-26)
+
+**Options:** (a) a row per screen, named after the screen, with a test holding the row list to every screen the
+pack declares; (b) one row that shows each screen in turn; (c) rows built by reading the pack when the suite
+lists its scenarios.
+**Sources:** the acceptance says "a row per screen", and a row's name is what a baseline is stored under
+(`BenchmarkScenario.MeasuredUnder`, `benchmarks/README.md`); `econ bench --list` and `BenchSuitesTests` call
+`Scenarios()` with no content loaded, so (c) would read pack files in the listing path.
+**Chosen:** (a). (b) would fold five screens into one median and give the epic one number where it asked for
+five. (c) would make the row set, and so the stored baselines, move with a mod. The coverage the acceptance
+asks for is proved instead by a test that reads every `engine:screen` out of the pack's own layout file and
+holds the suite's list equal to it, so a screen added to the pack and left out of the rows fails the check.
+
+### Notes for review this change adds
+
+- None of this change's own. The one note the scan reports, `src/Economicon.UI/PublicAPI.Unshipped.txt`, is
+  T1's and has its reason in that task's entry.
+- Two tests of `Economicon.Cli.Tests` changed because this task changes what the suite holds:
+  `Scenarios_TheIdleGamesSuite_HoldTheWholeGameOverAHundredThousandWorkshops` took the suite's one scenario
+  with `Single()` and now takes the first of eight, and
+  `Bench_TheIdleGamesSuite_RunsEveryTickOfTheGame_OverEveryWorkshopWithNoByteAllocated` now names
+  `--only idle:game-load`, because the suite's drawn rows need a GPU device and that project runs headless.
+
+### A bug this task's own review caught
+
+The three factories that make a row at the budget's size delegated to the overloads a test uses, so every
+measured row would have read and saved into the fixture's folders. Each now names its own
+(`IdleFrameLoad.SavingFolder`, `CatchUpFolder`, `NameOf`), and the fast tests hold a fixture's content root to
+the `-test` suffix, which fails if the two ever share a folder again.
+
+### Follow-ups noticed
+
+- The rows report no picture (`BenchmarkScenario.SavePicture`): `GameHost.TryCaptureFrame` asks the *next*
+  frame to be captured, so a row would have to draw one more frame after its pass to leave a file. What the
+  last frame drew is in the row's JSON instead, which is what an agent reads. A picture per row would need
+  that one extra frame and nothing in this goal asks for it.
+- The saving row's other-thread bytes are the host's loading threads' alone: the thread a save's bytes are
+  written on counts its own and `IdleGameRun` does not report it. A number for it would need a property on the
+  game's own `SavedGames`, which is the game's goal's to add.
+- `IdleGamePacks` repeats the pack copy and the `startingCount` patch that `tests/IdleGame.Rendering.Tests`
+  does in `ACrowdedGame`, because that helper is in a test project econ cannot reference. A shared fixture
+  would delete one of the two.
+- The catch-up row's absence ends inside the row's own frames here, but a few thousand of its ticks run during
+  the warm-up and are reported apart. A row whose warm-up were much longer than its absence would fault on
+  "the catch-up was over before the measured window opened" rather than report a short number, which the fast
+  test's thirty-minute absence is picked to stay clear of.
