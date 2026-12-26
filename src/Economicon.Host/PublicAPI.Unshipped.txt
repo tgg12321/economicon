@@ -200,3 +200,32 @@ static Economicon.Host.HitchZone.operator ==(Economicon.Host.HitchZone left, Eco
 ~override Economicon.Host.Hitch.ToString() -> string
 ~override Economicon.Host.HitchZone.Equals(object obj) -> bool
 ~override Economicon.Host.HitchZone.ToString() -> string
+Economicon.Host.FrameNumbers
+Economicon.Host.FrameNumbers.CollectionPause.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.CollectionPause.init -> void
+Economicon.Host.FrameNumbers.CpuTime.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.CpuTime.init -> void
+Economicon.Host.FrameNumbers.Deconstruct(out System.TimeSpan CpuTime, out System.TimeSpan WaitedForAFrameInFlight, out System.TimeSpan WaitedForTheWindowsNextImage, out System.TimeSpan CollectionPause, out System.TimeSpan? ProcessorTime) -> void
+Economicon.Host.FrameNumbers.Equals(Economicon.Host.FrameNumbers other) -> bool
+Economicon.Host.FrameNumbers.FrameNumbers() -> void
+Economicon.Host.FrameNumbers.FrameNumbers(System.TimeSpan CpuTime, System.TimeSpan WaitedForAFrameInFlight, System.TimeSpan WaitedForTheWindowsNextImage, System.TimeSpan CollectionPause, System.TimeSpan? ProcessorTime) -> void
+Economicon.Host.FrameNumbers.ProcessorTime.get -> System.TimeSpan?
+Economicon.Host.FrameNumbers.ProcessorTime.init -> void
+Economicon.Host.FrameNumbers.WaitedForAFrameInFlight.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.WaitedForAFrameInFlight.init -> void
+Economicon.Host.FrameNumbers.WaitedForTheWindowsNextImage.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.WaitedForTheWindowsNextImage.init -> void
+Economicon.Host.FrameNumbers.WhyItWasLate(System.TimeSpan budget) -> Economicon.Host.LateFrameCause
+Economicon.Host.HostFrameReport.WhereTheFrameWent.get -> Economicon.Host.FrameNumbers
+Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.ACollectionByTheRuntime = 3 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NoProcessorForTheThread = 4 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NotExplained = 5 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NotLate = 0 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.TheEnginesOwnWork = 1 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.WaitingForTheScreen = 2 -> Economicon.Host.LateFrameCause
+override Economicon.Host.FrameNumbers.GetHashCode() -> int
+static Economicon.Host.FrameNumbers.operator !=(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
+static Economicon.Host.FrameNumbers.operator ==(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
+~override Economicon.Host.FrameNumbers.Equals(object obj) -> bool
+~override Economicon.Host.FrameNumbers.ToString() -> string

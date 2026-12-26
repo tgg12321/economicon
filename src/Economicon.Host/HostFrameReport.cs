@@ -81,6 +81,13 @@ public sealed class HostFrameReport
     /// </summary>
     public CapturedHitches? Hitches { get; internal set; }
 
+    /// <summary>
+    /// Where this frame's wall clock went, which is what the cause of a late frame is judged from
+    /// (<see cref="FrameNumbers.WhyItWasLate"/>). Read on every frame, whether or not a hitch capture is
+    /// armed, and at no cost on the heap.
+    /// </summary>
+    public FrameNumbers WhereTheFrameWent { get; internal set; }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 

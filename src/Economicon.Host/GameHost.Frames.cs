@@ -108,11 +108,28 @@ public sealed partial class GameHost
     private void FinishTheFrame(FrameReport report)
     {
         AttributeCompletedResponse(report);
+        ReadWhereTheFrameWent(report);
         this.Hitches?.FrameClosed(
             report.SubmittedFrame,
-            Stopwatch.GetElapsedTime(_pumpStart),
+            Report.WhereTheFrameWent.CpuTime,
             report.WaitedForAFrameInFlight,
             report.WaitedForTheWindowsNextImage);
+    }
+
+    // Both the runtime's collection pause and the thread's processor time count from the start of the run, so
+    // this frame's share of each is the step since the frame before it: read on every frame, whether or not a
+    // capture is armed, because the report names the cause of a late frame either way (goal.md, A late frame
+    // says why). Nothing here allocates.
+    private void ReadWhereTheFrameWent(FrameReport report)
+    {
+        var paused = GC.GetTotalPauseDuration();
+        Report.WhereTheFrameWent = new FrameNumbers(
+            Stopwatch.GetElapsedTime(_pumpStart),
+            report.WaitedForAFrameInFlight,
+            report.WaitedForTheWindowsNextImage,
+            paused - _pausedBefore,
+            _processorTime.SinceTheLastRead());
+        _pausedBefore = paused;
     }
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.
@@ -205,8 +222,11 @@ public sealed partial class GameHost
         }
     }
 
+    private readonly ThreadProcessorTime _processorTime = new();
+
     private long _pumpStart;
     private long _frameShown = -1;
+    private TimeSpan _pausedBefore;
 
     /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
     public void WaitForFrame()
