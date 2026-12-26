@@ -114,9 +114,37 @@ public class ProgramsLeftRunningTests
     {
         var file = Beside(name + ".pid");
         Assert.That(SpinWait.SpinUntil(() => File.Exists(file), UntilAProgramRuns), Is.True, $"{name} started");
-        var program = Process.GetProcessById(int.Parse(File.ReadAllText(file), CultureInfo.InvariantCulture));
+        var program = Process.GetProcessById(int.Parse(TheNumberIn(file), CultureInfo.InvariantCulture));
         _programs.Add(program);
         return program;
+    }
+
+    // The file is moved into place whole, so the number is never half written - but on Windows a file that
+    // exists is not yet one this process may open: something else can still hold a file it has just seen
+    // appear, a virus scanner above all, and a busy PC widens that window. So the read waits on the file
+    // being readable, as the caller waits on it existing, and says which of the two gave out
+    // (work/m7-idle-mods/progress.md, T13).
+    private static string TheNumberIn(string file)
+    {
+        string? number = null;
+        Assert.That(
+            SpinWait.SpinUntil(() => (number = WhatItHolds(file)) is not null, UntilAProgramRuns),
+            Is.True,
+            $"{Path.GetFileName(file)} stayed held by another process");
+        return number!;
+    }
+
+    /// <summary>What the file holds, or null while something else still has it open.</summary>
+    private static string? WhatItHolds(string file)
+    {
+        try
+        {
+            return File.ReadAllText(file);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private const string Source = """

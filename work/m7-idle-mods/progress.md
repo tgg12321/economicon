@@ -1304,3 +1304,20 @@ touched here - a baseline is recorded on a quiet machine and only by the owner.
 - `check.ps1` reports a crashed test host without naming the project, because it reads trx files and a host
   that dies writes none. The raw `dotnet test` output names the assembly and `--blame` names the test; that
   file is the owner's.
+
+**A second flake the gate caught at the end of T13, fixed.** The stop gate's own fast run went red on
+`ProgramsLeftRunningTests.Start_InATestHostThatIsThenKilled_EndsTheProgramAndWhatItStarted` with
+`IOException: The process cannot access the file 'killed-starter.pid' because it is being used by another
+process`, at the line that reads the file. The helper waited for the pid file to *exist* and then read it at
+once; on Windows a file that exists is not yet one this process may open, because something else can still
+hold a file it has just seen appear - a virus scanner above all - and 60% of the PC in use widens that window.
+The number itself was never at risk: the fixture writes it under another name and moves it into place whole.
+`TheProgramNamed` now waits on the file being readable, the way it already waited on it existing, and says
+which of the two gave out ("stayed held by another process") instead of blaming a program that started fine.
+`Thread.Sleep` is banned here ("wait on a real condition"), so the wait is a `SpinWait.SpinUntil` over the
+read, like the one above it.
+
+No test was added for it: the change is to the fixture's own plumbing, and a test of it would have to hold a
+file open to watch a helper retry. The fault itself was not reproduced on demand - the fixture passes three
+times out of three on its own, before and after - so the evidence is the stack above and the mechanism it
+names. Fast check GREEN in 140.8s afterwards (the PC was 62% busy), with no new notes for review.
