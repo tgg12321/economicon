@@ -712,3 +712,10 @@ tests (`BenchChildPerScenario*`, `ChildrenEndWithTheParent`) 5 passed.
 of 33,400,000. It fails on `main` at the same byte count (checked in a detached worktree of
 `refs/remotes/origin/main`, since removed), and nothing in this goal touches content loading, so it is not
 this branch's. Listed for the owner in the summary.
+
+**The owner's first check, run (2026-12-26).** `econ bench presentation --only presentation:layout-load` reads
+24.7 us and the whole presentation suite reads 22.6 us for the same scenario, within a tenth of each other;
+all 21 rows of the suite say `a process of its own`, so every drawn scenario was measured in a child that
+opened its own hidden window, and the suite took 143 s. Every row of that run also reported "the baseline for
+this machine is missing": the run was left on all 32 processors, which is not the machine the stored rows
+were recorded for, and is the same trap the note in `benchmarks/README.md` now warns about.
