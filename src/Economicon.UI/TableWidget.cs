@@ -28,6 +28,13 @@ public sealed partial class TableWidget
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
     private readonly int _rowWidth;
+
+    /// <summary>
+    /// The clip the last layout put the table under, which every cell is drawn inside: the screen, cut down
+    /// by the scroll containers above the table. A column's own clip is this cut down to that column, so the
+    /// clip a cell is drawn under is the one the tree would have set for the whole table either way.
+    /// </summary>
+    private LaidOutRect _clip;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
     private int _firstPositionLaidOut;
@@ -272,6 +279,7 @@ public sealed partial class TableWidget
     {
         var rowsBox = LayOutTheHeaders(area);
         _rowsBox = rowsBox;
+        _clip = clip;
 
         // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
         // shorter than itself costs what that container shows and not what the table's own box would hold.

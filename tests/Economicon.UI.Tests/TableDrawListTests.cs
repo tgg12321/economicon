@@ -17,8 +17,13 @@ public class TableDrawListTests
     private const int FirstBaseline = 2 * PixelSize;
     private const int RowWidth = 180;
 
-    // The one clip these tests write under: the whole screen the tree was laid out in.
+    // The whole screen the tree was laid out in, which is the clip the quads are written under.
     private const int TheFrame = 0;
+
+    // The clips the table adds after it, one per column: a column's cells are drawn inside their own column.
+    private const int NameColumn = 1;
+    private const int StockColumn = 2;
+    private const int PriceColumn = 3;
 
     private static readonly int[] ColumnWidths = [80, 40, 60];
     private static readonly string[] Names = ["Grain", "Iron", "Cloth", "Wine", "", "Salt"];
@@ -80,8 +85,13 @@ public class TableDrawListTests
         }));
     }
 
+    /// <summary>
+    /// Column by column, because each column's cells are drawn under a clip of that column: the runs of one
+    /// column are together so that a renderer moves the clip once per column and not once per cell
+    /// (<see cref="TableCellClipTests"/>).
+    /// </summary>
     [Test]
-    public void WriteDrawList_ATableAtTheTopOfItsRows_WritesOneGlyphRunPerCellInRowThenColumnOrder()
+    public void WriteDrawList_ATableAtTheTopOfItsRows_WritesOneGlyphRunPerCellInColumnThenRowOrder()
     {
         LayOutAndStartFrame(RowWidth, 60);
 
@@ -89,15 +99,15 @@ public class TableDrawListTests
 
         Assert.That(_list.GlyphRuns.ToArray(), Is.EqualTo(new DrawGlyphRun[]
         {
-            new(0, 0, 0, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(80, 0, 5, 3, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(120, 0, 8, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(0, 20, 20, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(80, 20, 24, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(120, 20, 25, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(0, 40, 37, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(80, 40, 42, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
-            new(120, 40, 43, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(0, 0, 0, 5, PixelSize, Tints.Text, NameColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(0, 20, 5, 4, PixelSize, Tints.Text, NameColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(0, 40, 9, 5, PixelSize, Tints.Text, NameColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 0, 14, 3, PixelSize, Tints.Text, StockColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 20, 17, 1, PixelSize, Tints.Text, StockColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 40, 18, 1, PixelSize, Tints.Text, StockColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 0, 19, 12, PixelSize, Tints.Text, PriceColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 20, 31, 12, PixelSize, Tints.Text, PriceColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 40, 43, 12, PixelSize, Tints.Text, PriceColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen),
         }));
     }
 
@@ -109,7 +119,9 @@ public class TableDrawListTests
         _table.WriteDrawList(_list, Tints);
 
         var face = new FixedAdvanceFontFace();
-        var run = _list.GlyphRuns[3];
+
+        // The name of the row at position 1, which is the second run of the name column.
+        var run = _list.GlyphRuns[1];
         Assert.Multiple(() =>
         {
             Assert.That(_list.Glyphs.Length, Is.EqualTo(55));
@@ -194,7 +206,7 @@ public class TableDrawListTests
     {
         LayOutAndStartFrame(RowWidth, 60);
         _table.WriteDrawList(_list, Tints);
-        var glyphsBefore = _list.Glyphs[20..].ToArray();
+        var nameOfRowOne = GlyphsOfTheRun(1);
 
         _table.ScrollOffset = RowHeight;
         LayOutAndStartFrame(RowWidth, 60);
@@ -202,10 +214,12 @@ public class TableDrawListTests
 
         Assert.Multiple(() =>
         {
-            // The runs of rows 1 and 2 moved up a row; their glyphs, which are cell-relative, did not move.
-            Assert.That(_list.GlyphRuns[0], Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen)));
-            Assert.That(_list.GlyphRuns[5], Is.EqualTo(new DrawGlyphRun(120, 20, 23, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen)));
-            Assert.That(_list.Glyphs.Slice(0, glyphsBefore.Length).ToArray(), Is.EqualTo(glyphsBefore));
+            // Row 1 is the topmost row now, so its name moved up to the top of the table; its glyphs, which
+            // are cell-relative, did not move at all, because the row was not laid out again.
+            Assert.That(
+                _list.GlyphRuns[0],
+                Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text, NameColumn, UiDrawList.GlyphPages, UiDrawList.TheScreen)));
+            Assert.That(GlyphsOfTheRun(0), Is.EqualTo(nameOfRowOne));
         });
     }
 
@@ -288,6 +302,13 @@ public class TableDrawListTests
             Assert.That(_list.Quads.Length, Is.Zero);
             Assert.That(_list.GlyphRuns.Length, Is.Zero);
         });
+    }
+
+    /// <summary>The glyphs one run of the list is drawn from, copied out of the list's own buffer.</summary>
+    private LaidOutGlyph[] GlyphsOfTheRun(int run)
+    {
+        var written = _list.GlyphRuns[run];
+        return _list.Glyphs.Slice(written.FirstGlyph, written.GlyphCount).ToArray();
     }
 
     private static DrawQuad[] MovedUpByARow(DrawQuad[] quads)

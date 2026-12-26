@@ -86,24 +86,56 @@ public sealed partial class TableWidget
 
     /// <summary>
     /// One run per cell that has glyphs, placed from the cell's top left corner, because a glyph's own y
-    /// already holds the baseline it sits on inside its cell.
+    /// already holds the baseline it sits on inside its cell. Every cell of a column is written under a clip
+    /// of that column alone, so a value wider than its column is cut at the column's edge instead of being
+    /// drawn over the column beside it: the table never shortens a value to its column
+    /// (<see cref="LaidOutCell.TextWidth"/>), so the clip is what keeps it in.
+    ///
+    /// <para>
+    /// The runs go column by column rather than row by row because a renderer starts a batch wherever the
+    /// clip moves (<see cref="UiDrawer"/>): grouped this way a table costs one clip change per column
+    /// whatever its rows, where a run per cell under its own cell's clip would cost one per cell.
+    /// </para>
     /// </summary>
     private void WriteGlyphRuns(UiDrawList list, TableTints tints, int columns)
     {
-        for (var cell = 0; cell < RowsLaidOut * columns; cell++)
+        if (RowsLaidOut == 0)
         {
-            var laidOut = _cells[cell];
-            var glyphs = _cellText.GlyphsOf(laidOut.Position, laidOut.Column);
-            if (glyphs.Length == 0)
-            {
-                continue;
-            }
-
-            list.AddGlyphRun(
-                laidOut.Rectangle,
-                _cellText.PixelSize,
-                laidOut.Row == SelectedRow ? tints.SelectedRowText : tints.Text,
-                glyphs);
+            return;
         }
+
+        var x = _rowsBox.X;
+        for (var column = 0; column < columns; column++)
+        {
+            list.ClipTo(ColumnClipOf(x, _columnWidths[column]));
+            x += _columnWidths[column];
+            for (var row = 0; row < RowsLaidOut; row++)
+            {
+                var laidOut = _cells[(row * columns) + column];
+                var glyphs = _cellText.GlyphsOf(laidOut.Position, laidOut.Column);
+                if (glyphs.Length == 0)
+                {
+                    continue;
+                }
+
+                list.AddGlyphRun(
+                    laidOut.Rectangle,
+                    _cellText.PixelSize,
+                    laidOut.Row == SelectedRow ? tints.SelectedRowText : tints.Text,
+                    glyphs);
+            }
+        }
+
+        // The table leaves the list under the clip it was handed, so whatever writes next is not cut down to
+        // the last column: a tree sets the clip per widget, but a caller writing two widgets itself does not.
+        list.ClipTo(_clip);
     }
+
+    /// <summary>
+    /// The area one column's cells are drawn inside: the column's own width, over the whole height the
+    /// table's clip shows. Only the width is the column's, so a row scrolled part way out of the table is cut
+    /// exactly where it was before, by the clip the tree gave the table.
+    /// </summary>
+    private LaidOutRect ColumnClipOf(int x, int width) =>
+        new LaidOutRect(x, _clip.Y, width, _clip.Height).IntersectedWith(_clip);
 }

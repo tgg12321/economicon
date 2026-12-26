@@ -45,13 +45,18 @@ public class DrawListEntryTests
         _table.WriteDrawList(_list, Tints);
     }
 
+    /// <summary>
+    /// The frame's own area is the first clip the list holds and the one its entries start under. A kind that
+    /// cuts part of what it draws down further carries a clip inside that area and never outside it: a table
+    /// draws each column's cells under a clip of that column.
+    /// </summary>
     [Test]
     public void StartFrame_TheAreaAFrameDrawsInto_IsTheOneClipItsEntriesStartUnder()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(_list.Clips.ToArray(), Is.EqualTo(new[] { Frame }));
-            Assert.That(ClipsOfEveryEntry(), Is.All.EqualTo(Frame));
+            Assert.That(_list.Clips[0], Is.EqualTo(Frame));
+            Assert.That(ClipsOutsideTheFrame(), Is.Empty);
         });
     }
 
@@ -67,20 +72,22 @@ public class DrawListEntryTests
         Assert.That(TexturesOfTheGlyphRuns(), Is.All.EqualTo(new NamespacedId("engine:glyph-pages")));
     }
 
-    private LaidOutRect[] ClipsOfEveryEntry()
+    /// <summary>The clips the entries carry that reach beyond the frame's own area, which must be none.</summary>
+    private LaidOutRect[] ClipsOutsideTheFrame()
     {
-        var clips = new List<LaidOutRect>();
+        var outside = new List<LaidOutRect>();
         foreach (var quad in _list.Quads)
         {
-            clips.Add(_list.Clips[quad.Clip]);
+            outside.Add(_list.Clips[quad.Clip]);
         }
 
         foreach (var run in _list.GlyphRuns)
         {
-            clips.Add(_list.Clips[run.Clip]);
+            outside.Add(_list.Clips[run.Clip]);
         }
 
-        return [.. clips];
+        outside.RemoveAll(clip => clip.IntersectedWith(Frame) == clip);
+        return [.. outside];
     }
 
     private NamespacedId[] TexturesOfTheQuads()
