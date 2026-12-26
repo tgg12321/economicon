@@ -578,3 +578,14 @@ No baseline row was written by either: this PC was at about 89 % while another s
 were over their own budgets, and a run over its budget may not become a baseline ("not recorded: it must be
 within its own budget ... before a run of it may become its baseline"). Recording needs the same quiet window
 T8 does. The scratch folder was removed afterwards; no committed baseline was read or written.
+
+**Main has moved, and it does not clear the guard (2026-12-26).** Fetched: `origin/main` is now `80c637e2`
+("docs: record the two scrubber tests made exact"), ahead of the base the guard scans from. It still carries
+no file under `work/speed-test-isolation/`, so merging it into this branch would move the scan base without
+putting the approved goal statement on either side of the comparison, and the guard would still see this
+branch's two versions of `goal.md` as a change to an owner-controlled file. The parked question stands as
+written; merging main in is not a fourth way out of it.
+
+**The PC is still busy (2026-12-26).** 87 % across the processors, another session's `claude` the largest
+share. T8 stays blocked: its comparison and any recording need a quiet machine, because a pass over its own
+budget may not become a baseline.
