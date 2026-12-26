@@ -157,7 +157,8 @@ internal static partial class Verbs
         new(
             "report",
             "Lists and reads the reports on this machine, the ones a crash left behind and the ones a "
-                + "player asked for at a moment of play alike: a listing, newest first, of what each one is "
+                + "player asked for at a moment of play alike: a listing, newest first whichever kind each "
+                + "is, of what each one is "
                 + "about - what a run came to with the mod any error was raised in, or the note the player "
                 + "typed with the ticks his picture and his save stand at - and one report whole: its "
                 + "manifest, the whole chain of errors or the note as it was submitted, the records of the "
@@ -176,7 +177,11 @@ internal static partial class Verbs
                     "Where the reports are, over the folder this system keeps the engine's own in ("
                         + TheDefaultReportsFolder
                         + "); a game keeps its reports under its own name."),
-                new("--limit", "count", "How many reports to print before the total, newest first."),
+                new(
+                    "--limit",
+                    "count",
+                    "How many reports to print before the total, the ones written most recently first "
+                        + "whether a crash left them or a player asked for them."),
                 new("--skip", "count", "How many of them, newest first, to pass over, which is how a "
                         + "listing of more reports than one page holds is read a page at a time."),
                 new("--log-records", "count", "How many of the report's log records to print, the last first."),

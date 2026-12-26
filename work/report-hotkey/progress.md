@@ -1038,3 +1038,49 @@ own use, and each is a follow-up for the summary:
 - `MomentRequests.KeepOutOfReports` has no caller outside the tests (already a follow-up here).
 
 **Nothing disagreed with.** Both blocking findings reproduce.
+
+## 2026-12-26 - T11: reports are ordered by when they were written
+
+**What changed.** `ReportFolderName.OldestFirst` compares two report folder names by the stamp in them alone,
+with the name itself - and so the word for the kind in front of that stamp - only as a tie-break between two
+written in the same second. `ReportsInTheFolder.TheMostRecentIn` and `ReportOnDisk.In` sort with it instead of
+with an ordinal compare of the whole name, which grouped the reports by kind: every `moment-` folder sorted
+after every `crash-` folder whatever its stamp, so housekeeping removed the newest crash reports once twenty
+moments existed and `econ report list` was no longer newest first (adversary round 1, F1). `TheMostRecentIn`
+keeps folder names in its list and rebuilds the path when it removes one, so its sort is over names and not
+over paths. `WhenItWasWritten` now reads the same private `StampIn` the comparison does, which removed the
+duplicate offset arithmetic.
+
+Chose comparing by the stamp over renaming report folders to put the stamp in front: the folder name is the id
+every reader already holds and both format documents promise it, and the word in front is what tells a reader
+the kind without opening the folder. No real trade-off beyond that, so no decision record.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN. New tests, each run red against the old sort
+first and then green:
+- `ReportsInTheFolderTests.Install_WithOldMomentReportsAndNewerCrashReports_KeepsTheCrashesAndRemovesTheOldestMoments`
+  - twenty old moment reports and three newer crash reports. Red before the fix with the three crash reports
+  removed and the oldest moments kept, which is F1 exactly.
+- `ReportOnDiskTests.In_WithACrashNewerThanAMoment_AnswersTheCrashFirst`.
+- `ReportCommandTests.ReportList_WithACrashNewerThanAMoment_PrintsTheCrashFirstAndPagesThatOrder` - the
+  process test over `econ report list --json`, with `--limit 1 --skip 1` paging that order. Confirmed red
+  against the old sort by reverting `ReportOnDisk.In`'s comparison and running it (it printed the crash on
+  the second page), then restored from the commit.
+
+The existing helper in `ReportsInTheFolderTests` now takes the kind and the day, so a test can leave reports
+of either kind behind; its three existing callers are unchanged in behaviour.
+
+**What I looked at.** Built `econ` and listed a folder holding two old moment reports, a newer crash report and
+a newest moment report: `econ report list --reports tmp/order-look --json` printed them
+2026-12-26 moment, 2026-12-25 crash, 2026-12-01 moment, 2026-12-01 moment - interleaved by time, not grouped
+by kind. `econ help` shows the report verb reading "a listing, newest first whichever kind each is" and
+`--limit` reading "the ones written most recently first whether a crash left them or a player asked for them".
+
+**Wording that was wrong and is now right.** Both format documents said the names sort oldest first, which was
+only true of a folder of one kind; they now say the stamp is the order and the word only breaks a tie.
+`ReportOnDisk.In` and `TheMostRecentIn` say the same. A3 in questions.md told the owner "the newest twenty of
+either kind are kept"; that is what housekeeping now does, so A3 needed no change. `ReportListing`'s summary
+called the page "the crash reports a folder holds" and now names both kinds.
+
+**Notes for review added by this change:** none - no setting, golden, public API or CI file was touched.
+
+**Follow-ups noticed:** none new.

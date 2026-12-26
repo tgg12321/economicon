@@ -156,7 +156,7 @@
         "The help text, `ReportOnDisk.In`'s documentation and `docs/formats/moment-report-file.md` say what the order actually is, and A3's text in questions.md matches what housekeeping does"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
