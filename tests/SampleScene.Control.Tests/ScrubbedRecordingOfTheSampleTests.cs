@@ -59,6 +59,9 @@ public sealed class ScrubbedRecordingOfTheSampleTests
     /// <summary>And one behind it, to jump back to, which plays the recording again from its first tick.</summary>
     private const long BehindTheCommand = 2;
 
+    /// <summary>One tick past the last the recording holds, which the panel refuses by name.</summary>
+    private const long PastTheEnd = TheRecordingTheSampleScrubs.TicksRecorded;
+
     // How long a jump of a 32-tick recording of this world is given before the case says it never landed.
     // Generous: a deadline against a hang on a PC other agents are working on, not a budget.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
@@ -107,6 +110,53 @@ public sealed class ScrubbedRecordingOfTheSampleTests
             Assert.That(ahead, Is.EqualTo(TheRecordedHashAt(AheadOfTheCommand)), "the jump forward");
             Assert.That(back, Is.EqualTo(TheRecordedHashAt(BehindTheCommand)), "and the jump back");
             Assert.That(ahead, Is.Not.EqualTo(back), "the recorded command left the two ticks different");
+        });
+    }
+
+    /// <summary>
+    /// A tick the panel refused, corrected and jumped from in the real program with nothing but widget IDs:
+    /// the field the refused tick stands in is emptied by the editing actions the keyboard itself fires, so
+    /// an agent that typed a tick the recording does not hold is never left with a scrubber only a keyboard
+    /// could clear (work/m5-replay-scrubber/plan.json, T10; .claude/rules/visibility.md). The refusal stays
+    /// up while the field is corrected, and the jump that follows lands with the recording's own state.
+    /// </summary>
+    [Test]
+    public void TheScrubber_CorrectedAfterATickItRefused_IsJumpedByWidgetIdAloneToTheRecordingsOwnStateThere()
+    {
+        using var run = ControlledRun.StartScrubbing(_folder, Width, Height, Tick);
+        using var client = ControlCaller.ConnectTo(_folder);
+        this.OpenedTheRecording(client);
+        this.Type(client, TickField, PastTheEnd.ToString(CultureInfo.InvariantCulture));
+        this.Click(client, GoToTheTick);
+        this.Until(
+            client,
+            Answer,
+            said => said.Length > 0,
+            "the panel refused the tick the recording does not hold");
+
+        var refused = this.TextOf(client, Answer);
+        this.Emptied(client, TickField);
+        var emptied = this.TextOf(client, TickField);
+        var stillRefused = this.TextOf(client, Answer);
+        var landed = this.JumpedTo(client, AheadOfTheCommand);
+
+        _ = this.Call(client, "host:stop");
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok), run.Reported);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused,
+                Is.EqualTo(
+                    $"This recording holds ticks 0 to {TheRecordingTheSampleScrubs.TicksRecorded - 1}, so it "
+                    + $"has no tick {PastTheEnd}."),
+                "the panel said why it refused that tick");
+            Assert.That(emptied, Is.Empty, "and nothing is left standing in the field an agent cleared");
+            Assert.That(stillRefused, Is.EqualTo(refused), "with that sentence still up");
+            Assert.That(
+                landed,
+                Is.EqualTo(TheRecordedHashAt(AheadOfTheCommand)),
+                "the tick typed after it was jumped to, with the recording's own state there");
+            Assert.That(this.TextOf(client, Answer), Is.Empty, "and the refusal cleared by that jump");
         });
     }
 
@@ -226,13 +276,17 @@ public sealed class ScrubbedRecordingOfTheSampleTests
 
     // Draws frames until the panel's own state line says what the case is waiting for, or fails naming it:
     // a click never waits for the jump it asked for, so this is what a developer watching the panel does.
-    private void Until(ControlClient client, Func<string, bool> said, string what)
+    private void Until(ControlClient client, Func<string, bool> said, string what) =>
+        this.Until(client, State, said, what);
+
+    // The same for any one of the panel's lines, which is how a case waits for a refusal rather than a jump.
+    private void Until(ControlClient client, string widget, Func<string, bool> said, string what)
     {
         var giveUpAt = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * Patience.TotalSeconds);
         var state = string.Empty;
         while (Stopwatch.GetTimestamp() < giveUpAt)
         {
-            state = this.TextOf(client, State);
+            state = this.TextOf(client, widget);
             if (said(state))
             {
                 return;
@@ -264,6 +318,27 @@ public sealed class ScrubbedRecordingOfTheSampleTests
 
     private void Click(ControlClient client, string widget) =>
         this.Drove(client, "ui:click", widget, $$"""{"widget":"{{widget}}"}""");
+
+    // Empties one of the panel's fields with no keyboard: the field is given the keyboard, which the click
+    // on the button beside it took away, and the two editing actions a person would press then take all of
+    // what stood in it.
+    private void Emptied(ControlClient client, string widget)
+    {
+        this.Drove(client, "ui:focus", widget, $$"""{"widget":"{{widget}}"}""");
+        this.Edited(client, "economicon.ui:select-all", widget);
+        this.Edited(client, "economicon.ui:delete-back", widget);
+    }
+
+    // One editing action, which must be answered by the field that holds the keyboard: an action no widget
+    // answered would leave whatever was typed standing.
+    private void Edited(ControlClient client, string action, string widget)
+    {
+        using var answer = JsonDocument.Parse(this.Call(client, "ui:edit", $$"""{"action":"{{action}}"}"""));
+        Assert.That(
+            answer.RootElement.GetProperty("result").GetProperty("widget").GetString(),
+            Is.EqualTo(widget),
+            action);
+    }
 
     // One input by widget ID, which must reach the widget: a refusal shows as the step that was refused
     // rather than as an answer that did not move.

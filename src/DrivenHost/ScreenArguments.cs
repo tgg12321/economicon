@@ -36,8 +36,8 @@ internal readonly record struct ScreenArguments(
     int RowLimit)
 {
     /// <summary>
-    /// The navigation action a key fired, as <see cref="ScreenControl.Navigate"/> was asked for it. Null for
-    /// every other method: navigation is the one input that names no widget.
+    /// The action a key fired, as <see cref="ScreenControl.Navigate"/> and <see cref="ScreenControl.Edit"/>
+    /// were asked for it. Null for every other method: those two are the inputs that name no widget.
     /// </summary>
     public string? NamedAction { get; init; }
 
@@ -50,6 +50,13 @@ internal readonly record struct ScreenArguments(
     /// </summary>
     public NavigationAction Action =>
         TheActionNamed(NamedAction ?? throw Needs("the navigation action, named 'action'"));
+
+    /// <summary>
+    /// Which editing action fired, which <see cref="ScreenControl.Edit"/> needs: what a key bound to
+    /// selecting, deleting or the clipboard does to the text a field holds.
+    /// </summary>
+    public EditAction Editing =>
+        TheEditNamed(NamedAction ?? throw Needs("the editing action, named 'action'"));
 
     /// <summary>The text to type, which <see cref="ScreenControl.Type"/> needs.</summary>
     public string Text => TypedText ?? throw Needs("the text to type, named 'text'");
@@ -67,12 +74,13 @@ internal readonly record struct ScreenArguments(
     public static ScreenArguments Of(in ControlRequest request, string method) =>
         string.Equals(method, ScreenControl.Tree, StringComparison.Ordinal) ? OfARead(request, method)
         : string.Equals(method, ScreenControl.Navigate, StringComparison.Ordinal)
-            ? OfANavigation(request, method)
-            : OfAnInput(request, method);
+            || string.Equals(method, ScreenControl.Edit, StringComparison.Ordinal)
+                ? OfAnAction(request, method)
+                : OfAnInput(request, method);
 
-    // Which navigation action fired is the whole of what navigation takes: no widget, because which widget
-    // answers one is the focus's business and never the client's (NavigationAction).
-    private static ScreenArguments OfANavigation(in ControlRequest request, string method)
+    // Which action fired is the whole of what navigating and editing take: no widget, because which widget
+    // answers one is the focus's business and never the client's (NavigationAction, EditAction).
+    private static ScreenArguments OfAnAction(in ControlRequest request, string method)
     {
         string? action = null;
         if (AskedArguments.TryOpen(request, out var reader))
@@ -98,14 +106,8 @@ internal readonly record struct ScreenArguments(
     // see has no other way to learn which words the keyboard answers to.
     private static NavigationAction TheActionNamed(string named)
     {
-        if (NamespacedId.ReasonItIsNotAnId(named) is { } malformed)
-        {
-            throw new InvalidOperationException(
-                $"'{ScreenControl.Navigate}' takes 'action' as a navigation action's ID, and '{named}' is "
-                + $"not an ID at all: {malformed}");
-        }
-
-        if (!NavigationActions.TryOf(new NamespacedId(named), out var action))
+        var id = TheIdNamed(named, ScreenControl.Navigate, "a navigation action's ID");
+        if (!NavigationActions.TryOf(id, out var action))
         {
             var every = Enum.GetValues<NavigationAction>().Select(one => NavigationActions.IdOf(one).ToString());
             throw new InvalidOperationException(
@@ -114,6 +116,26 @@ internal readonly record struct ScreenArguments(
 
         return action;
     }
+
+    // And the editing action an ID names, read the same way and refused with the same list.
+    private static EditAction TheEditNamed(string named)
+    {
+        var id = TheIdNamed(named, ScreenControl.Edit, "an editing action's ID");
+        if (!EditActions.TryOf(id, out var action))
+        {
+            var every = Enum.GetValues<EditAction>().Select(one => EditActions.IdOf(one).ToString());
+            throw new InvalidOperationException(
+                $"'{named}' is no editing action of this engine. It answers to: {string.Join(", ", every)}.");
+        }
+
+        return action;
+    }
+
+    private static NamespacedId TheIdNamed(string named, string method, string what) =>
+        NamespacedId.ReasonItIsNotAnId(named) is { } malformed
+            ? throw new InvalidOperationException(
+                $"'{method}' takes 'action' as {what}, and '{named}' is not an ID at all: {malformed}")
+            : new NamespacedId(named);
 
     // A read is paged exactly as every other bounded answer of this engine is, and every part of the page is
     // optional: a client that names none reads the first page of the screen with the rows each widget shows.

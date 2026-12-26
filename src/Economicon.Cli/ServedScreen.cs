@@ -6,7 +6,8 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The methods a run showing a screen answers, and the arguments each takes: the tree read as data, and a
-/// click, a focus move, a navigation action, typed text, a scroll and a sort. A type of its own rather than
+/// click, a focus move, a navigation action, an editing action, typed text, a scroll and a sort. A type of
+/// its own rather than
 /// more of <see cref="ServedMethods"/>, because one type's static fields may not be split across files and
 /// be sure of their order; <see cref="ServedMethods.All"/> holds these beside the world's own, so an agent
 /// reaching a hosted screen needs no list of its own (.claude/rules/visibility.md: screens are data).
@@ -48,6 +49,17 @@ internal static class ServedScreen
             + "move-left, move-right, move-to-the-first, move-to-the-last, move-up-a-page, move-down-a-page, "
             + "activate and cancel are the focused widget's own. A key is never named: which key fires an "
             + "action is the pack's to say.");
+
+    /// <summary>Which editing action <c>ui:edit</c> fires.</summary>
+    public static readonly ConsoleArgument ActionToEdit = new(
+        "action",
+        ConsoleArgumentKind.Text,
+        "Which editing action the keyboard fired, by its own ID: economicon.ui:select-all, delete-back, "
+            + "delete-forward, copy, cut, paste, extend-left, extend-right, extend-word-left, "
+            + "extend-word-right, extend-to-the-first, extend-to-the-last, move-word-left and "
+            + "move-word-right. Select all and then delete-back empties a field, which is the only way to "
+            + "take back what was typed into one. A key is never named: which key fires an action is the "
+            + "pack's to say.");
 
     /// <summary>Which widget of the screen <c>ui:tree</c> answers from.</summary>
     public static readonly ConsoleArgument WidgetToStartAt = new(
@@ -93,6 +105,16 @@ internal static class ServedScreen
         "Gives the keyboard to one widget of the run's screen by ID and answers whether it could take it. "
             + "Nothing is hit tested: the keyboard goes where the focus goes.");
 
+    public static readonly ConsoleEntry Edit = new(
+        "ui:edit",
+        [ActionToEdit],
+        "Fires one editing action on the run's screen, which is what a key bound to selecting, deleting or "
+            + "the clipboard does to the text a field holds. No widget is named: the action goes wherever "
+            + "the keyboard is, so give the field the keyboard with ui:focus first. Answers the action, the "
+            + "widget that answered it or nothing where none did, and the frame it was applied at; the text "
+            + "it left is in the tree read after that frame. The clipboard copy, cut and paste go through "
+            + "is the control API's own and not the PC's.");
+
     public static readonly ConsoleEntry Navigate = new(
         "ui:navigate",
         [ActionToFire],
@@ -134,5 +156,5 @@ internal static class ServedScreen
 
     /// <summary>Every method a run showing a screen answers, in the order a request name sorts in.</summary>
     public static readonly IReadOnlyList<ConsoleEntry> Methods =
-        [Click, Focus, Navigate, Scroll, Sort, Tree, Type];
+        [Click, Edit, Focus, Navigate, Scroll, Sort, Tree, Type];
 }

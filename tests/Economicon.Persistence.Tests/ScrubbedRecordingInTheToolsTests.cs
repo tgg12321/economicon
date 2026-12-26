@@ -276,6 +276,45 @@ internal sealed class ScrubbedRecordingInTheToolsTests
         });
     }
 
+    /// <summary>
+    /// A tick the panel refused, corrected by widget ID alone and jumped to: the field a refused tick stands
+    /// in is emptied by the editing actions the keyboard itself fires, so an agent with no keyboard is never
+    /// left with a scrubber it cannot jump (work/m5-replay-scrubber/plan.json, T10). The refusal stays on
+    /// show while the field is corrected, and is cleared by the jump that follows it.
+    /// </summary>
+    [Test]
+    public void TheScrubber_TakenToAGoodTickAfterOneItRefused_IsCorrectedByWidgetIdAndLandsWithTheRecordingsHash()
+    {
+        var recorded = RecordedRuns.ReplayOf(Ticks);
+        using var tools = TheToolsOver(TheRecording, recorded);
+        OpenedTheRecording(tools, TheRecording);
+        tools.Type(ScrubberInTheTools.TickField, Ticks.ToString(null as IFormatProvider));
+        tools.Click(ScrubberInTheTools.GoToTheTick);
+        var refused = tools.Shown(ScrubberInTheTools.Answer);
+
+        EmptiedTheField(tools, ScrubberInTheTools.TickField);
+        var stillRefused = tools.Shown(ScrubberInTheTools.Answer);
+        TookTheScrubberTo(tools, TheCheckpointThatIsHashed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                refused,
+                Is.EqualTo($"This recording holds ticks 0 to {TheLastTick}, so it has no tick {Ticks}."),
+                "the panel refused the tick the recording does not hold");
+            Assert.That(stillRefused, Is.EqualTo(refused), "and leaves that sentence up while it is corrected");
+            Assert.That(
+                tools.Scrub.Tick,
+                Is.EqualTo(TheCheckpointThatIsHashed),
+                "the scrubber stands at the tick typed after it");
+            Assert.That(
+                tools.Scrub.HashThere,
+                Is.EqualTo(recorded.Checkpoints.Single(at => at.Tick == TheCheckpointThatIsHashed).Hash),
+                "with the recording's own hash for that checkpoint");
+            Assert.That(tools.Shown(ScrubberInTheTools.Answer), Is.Empty, "and the refusal cleared by the jump");
+        });
+    }
+
     private static Replay TheRecordingOfAnotherEngineVersion()
     {
         var bytes = RecordedRuns.BytesOf(Ticks);
@@ -397,6 +436,21 @@ internal sealed class ScrubbedRecordingInTheToolsTests
         tools.Type(ScrubberInTheTools.TickField, tick.ToString(null as IFormatProvider));
         tools.Click(ScrubberInTheTools.GoToTheTick);
         tools.FramesUntilThePlaybackStands();
+        tools.Frame();
+    }
+
+    // Empties one of the panel's fields with no keyboard at all: the field is given the keyboard, which a
+    // click on the button beside it took away, and the two editing actions a person would press then take
+    // everything in it. The field must answer both, or the agent is still typing after whatever stood there.
+    private static void EmptiedTheField(ScrubberInTheTools tools, string id)
+    {
+        tools.Focus(id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools.Edit("economicon.ui:select-all"), Is.EqualTo(id), "select all");
+            Assert.That(tools.Edit("economicon.ui:delete-back"), Is.EqualTo(id), "delete back");
+        });
+
         tools.Frame();
     }
 }

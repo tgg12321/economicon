@@ -178,6 +178,19 @@ internal sealed class ScrubberInTheTools : IDisposable
     /// <summary>Clicks one of the tools' buttons by widget ID.</summary>
     internal void Click(string id) => this.Drove("ui:click", id, $$"""{"widget":"{{id}}"}""");
 
+    /// <summary>Gives the keyboard to one of the panel's fields by widget ID.</summary>
+    internal void Focus(string id) => this.Drove("ui:focus", id, $$"""{"widget":"{{id}}"}""");
+
+    /// <summary>
+    /// Fires one editing action at whatever holds the keyboard, which is what a key bound to it does, and
+    /// answers the widget that answered it. This is how an agent with no keyboard corrects a field.
+    /// </summary>
+    internal string? Edit(string action)
+    {
+        using var answer = JsonDocument.Parse(_driven.Ask("ui:edit", $$"""{"action":"{{action}}"}"""));
+        return answer.RootElement.GetProperty("widget").GetString();
+    }
+
     /// <summary>One frame: the tools' own, then the host's.</summary>
     internal void Frame() => _playback.Frame();
 
