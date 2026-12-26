@@ -40,6 +40,16 @@ public class ReleaseBuildStepsTests
     private const string StartScript = "release-start.ps1";
     private const string ControlScript = "idle-control.ps1";
 
+    /// <summary>The script that installs the game's two sample mods beside a copy of the build.</summary>
+    private const string ModsScript = "release-mods.ps1";
+
+    /// <summary>
+    /// The packs the two sample mods are, which the modded run has to report having loaded: the data mod's
+    /// two and the C# mod's two (samples/IdleGameMod, samples/IdleGameCodeMod).
+    /// </summary>
+    private static readonly string[] ThePacksBothModsBring =
+        ["idle.mod", "idle.mod.screens", "idle.code", "idle.code.screens"];
+
     [Test]
     public void ReleaseJob_PacksTheGameWithTheSharedPackingStep()
     {
@@ -81,9 +91,12 @@ public class ReleaseBuildStepsTests
                 Is.EqualTo(TailOf(packedInto)),
                 "the one step that archives takes the folder that was packed");
             Assert.That(
-                ValueAfter(Only(StepsSaying("tar -xzf")), "-C"),
+                ValueAfter(
+                    Only([.. StepsSaying("tar -xzf")
+                        .Where(step => !step.Contains(ModsScript, StringComparison.Ordinal))]),
+                    "-C"),
                 Is.EqualTo(TailOf(playedFrom)),
-                "the one step that unpacks fills the folder the build is played from");
+                "the step that unpacks the download's own copy fills the folder it is played from");
         });
     }
 
@@ -192,7 +205,10 @@ public class ReleaseBuildStepsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(uploads, Has.Length.EqualTo(3), "the build, its symbols, and what the runs left");
+            Assert.That(
+                uploads,
+                Has.Length.EqualTo(4),
+                "the build, its symbols, what the runs left, and what the modded run left");
             Assert.That(uploads, Is.All.Contains("!cancelled()"), "a failed run is uploaded too");
             Assert.That(uploads, Is.All.Contains("if-no-files-found: error"));
             Assert.That(uploads, Is.All.Contains(TheSystem), "named for the system, so three can sit together");
@@ -334,6 +350,44 @@ public class ReleaseBuildStepsTests
         });
     }
 
+    /// <summary>
+    /// The goal's mod item, as the job that proves it: a second copy of the same archive with both of the
+    /// game's sample mods installed beside the program, started there and required to report each pack the
+    /// two mods bring (goal.md, <i>Mods work in it</i>). A copy of its own, so the runs of the download as it
+    /// is uploaded say nothing different; the mods are built while there is still an SDK on the machine, and
+    /// the run itself happens after there is not.
+    /// </summary>
+    [Test]
+    public void ReleaseJob_InstallsBothModsBesideASecondCopy_AndStartsItRequiringEachPackTheyBring()
+    {
+        var steps = CiWorkflow.StepsOfTheJob(Job);
+        var installing = Array.FindIndex(steps, step => step.Contains(ModsScript, StringComparison.Ordinal));
+        var sdkOff = Array.FindIndex(steps, step => step.Contains("DOTNET_ROOT=", StringComparison.Ordinal));
+        var started = ModdedStartStep();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(installing, Is.GreaterThanOrEqualTo(0), "a step installs both mods");
+            Assert.That(installing, Is.LessThan(sdkOff), "the C# mod is built while an SDK is still here");
+            Assert.That(
+                ValueAfter(steps[installing], "-Build"),
+                Is.EqualTo(ValueAfter(started, "-Build")),
+                "the copy the mods were installed beside is the copy that is started");
+            Assert.That(
+                ValueAfter(steps[installing], "-Build"),
+                Is.Not.EqualTo(ValueAfter(StartStep(), "-Build")),
+                "and it is not the copy the download's own runs are of");
+            Assert.That(
+                ValueAfter(started, "-Into"),
+                Is.Not.EqualTo(ValueAfter(StartStep(), "-Into")),
+                "its numbers are left beside the download's own, not over them");
+            foreach (var pack in ThePacksBothModsBring)
+            {
+                Assert.That(started, Does.Contain(pack), "the run must report having loaded it");
+            }
+        });
+    }
+
     /// <summary>The systems the packing job's matrix holds for one event, in the order the script writes them.</summary>
     private static async Task<string[]> SystemsPackedAsync(string eventName)
     {
@@ -346,7 +400,13 @@ public class ReleaseBuildStepsTests
         ];
     }
 
-    private static string StartStep() => Only(StepsSaying(StartScript));
+    // The step that starts the download as it is uploaded, which is the one that names no mod: the job
+    // starts the same build twice, once alone and once with both mods installed beside it.
+    private static string StartStep() =>
+        Only([.. StepsSaying(StartScript).Where(step => !step.Contains("-Mods ", StringComparison.Ordinal))]);
+
+    private static string ModdedStartStep() =>
+        Only([.. StepsSaying(StartScript).Where(step => step.Contains("-Mods ", StringComparison.Ordinal))]);
 
     private static string PlayingStep() => Only(StepsSaying(ControlScript));
 

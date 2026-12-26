@@ -7,6 +7,7 @@
 #
 #   pwsh -NoProfile -File .github/release-start.ps1 -Build <unpacked folder>
 #     -Program <the file a player starts> -Into <folder> -Saves <folder> -PlayerFolder <folder>
+#     [-Mods <pack ID>,<pack ID>...]
 #
 # What it prints, and writes into -Into as release-<system>.json so an agent reads it without the log:
 #
@@ -18,9 +19,12 @@
 # that run is the program started, its content loaded, its device made and a frame drawn, and nothing else.
 # The run's own report is kept beside the numbers as release-<system>-startup.json.
 #
+# -Mods names the packs the run must report having loaded, which is how a build started with mods installed
+# beside it (.github/release-mods.ps1) is told from one that quietly played the game alone.
+#
 # Every way this could go green having started nothing is a failure with a reason of its own: an SDK within
-# reach of the program, a folder with no build in it, a program that is not there, a run that refused, and a
-# run that drew no frame.
+# reach of the program, a folder with no build in it, a program that is not there, a run that refused, a run
+# that drew no frame, and a run that did not load a pack it was told to.
 #
 # Exit code 0 = the build started where a player would start it, 1 = it did not.
 
@@ -39,6 +43,11 @@ param(
     # so nothing of the machine's player folder is read or written (.github/idle-control.ps1 does the same).
     [Parameter(Mandatory)][string]$Saves,
     [Parameter(Mandatory)][string]$PlayerFolder,
+
+    # The packs the run must report having loaded, as each pack's own ID: left out, nothing is required of
+    # what the run loaded, which is a build with no mods installed beside it. A caller running this script
+    # with -File separates them with commas, which is how such a call hands a list over at all.
+    [string[]]$Mods = @(),
 
     # The window the run draws into, the size the base pack's own panel fits in.
     [int]$Width = 480,
@@ -162,6 +171,19 @@ if (-not (Test-Path -LiteralPath $runReport -PathType Leaf)) {
 $played = Get-Content -LiteralPath $runReport -Raw | ConvertFrom-Json
 if (-not $played.played) {
     Stop-WithReason "the program drew $($played.frames) frames and its world reached tick $($played.tick)."
+}
+
+# The mods the run was started with, read back out of what it says it loaded and what it says it would not
+# load: a mod installed beside the program that the run left out is this job's failure, not a player's.
+foreach ($refused in @($played.refusedMods)) {
+    Write-Host "The run would not load a mod beside it: $refused"
+}
+
+$loaded = @($played.packs)
+$required = @($Mods | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$notLoaded = @($required | Where-Object { $_ -notin $loaded })
+if ($notLoaded.Count -gt 0) {
+    Stop-WithReason "the run loaded $($loaded -join ', ') and not $($notLoaded -join ', ')."
 }
 
 $numbers = [ordered]@{

@@ -305,6 +305,172 @@ public class PackedGameTests
     }
 
     /// <summary>
+    /// The download as a player who installed both of the game's mods has it: the build packed for this
+    /// machine, both sample mods laid into the <c>mods</c> folder beside the program by the script the
+    /// release job uses, and the build then started there with no .NET SDK on the path - and the run has to
+    /// report having loaded every pack the two mods bring (goal.md, <i>Mods work in it</i>). Nothing of the
+    /// build itself changes when a mod arrives: the mods go beside the program, never into it.
+    /// </summary>
+    /// <remarks>
+    /// Packed for the system this machine runs, because the build is started: a build for another system is
+    /// a file the operating system refuses to execute. The game draws a window, so this needs a machine that
+    /// can draw, as the driven runs of the game beside it do (<see cref="IdleControlTests"/>).
+    /// </remarks>
+    [Category("Slow")]
+    [NonParallelizable]
+    public class APackedBuildWithBothModsInstalled
+    {
+        /// <summary>The packs the two sample mods bring, each of which the run must report having loaded.</summary>
+        private static readonly string[] ThePacksBothModsBring =
+            ["idle.mod", "idle.mod.screens", "idle.code", "idle.code.screens"];
+
+        /// <summary>The mods folder beside the program, under the one name every game on this engine reads.</summary>
+        private const string ModsFolder = "mods";
+
+        /// <summary>The configuration the C# mod is built in, as the build fixtures beside this one build it.</summary>
+        private const string ModConfiguration = "Debug";
+
+        /// <summary>Starting the build and playing a tick of it on a machine that draws takes seconds.</summary>
+        private static readonly TimeSpan StartTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(10));
+
+        private ScratchFolder _build = null!;
+        private ScratchFolder _symbols = null!;
+        private ScratchFolder _run = null!;
+        private ScratchFolder _work = null!;
+        private CommandResult _started = null!;
+
+        [OneTimeSetUp]
+        public async Task PackTheGameInstallBothModsAndStartItAsync()
+        {
+            _build = ScratchFolder.Create();
+            _symbols = ScratchFolder.Create();
+            _run = ScratchFolder.Create();
+
+            // Outside the repository: the C# mod is built there from the kit alone, and MSBuild and NuGet
+            // walk every ancestor of a project for their settings files.
+            _work = ScratchFolder.CreateOutsideTheRepository();
+
+            var packed = await PackAsync(_build.Root, ThisMachine.PackedSystem, PackTimeout, symbols: _symbols.Root);
+            Assert.That(packed.ExitCode, Is.Zero, packed.Output);
+
+            var installed = await InstallBothModsAsync();
+            Assert.That(installed.ExitCode, Is.Zero, installed.Output);
+
+            _started = await StartTheBuildAsync();
+        }
+
+        [OneTimeTearDown]
+        public void RemoveThePackAndTheModBuild()
+        {
+            _build.Dispose();
+            _symbols.Dispose();
+            _run.Dispose();
+            _work.Dispose();
+        }
+
+        /// <summary>
+        /// What the whole thing is for: the download started where a player would start it, with both mods
+        /// installed beside the program, playing the game and reporting every pack the mods bring. The bug
+        /// this catches is a packed build that reads no mods folder at all, which a player would see as two
+        /// mods that do nothing, and one that reads it and then refuses to start.
+        /// </summary>
+        [Test]
+        public void ThePackedBuild_StartedWithBothModsInstalledBesideIt_PlaysAndReportsEveryPackTheyBring()
+        {
+            using var report = JsonDocument.Parse(File.ReadAllText(TheRunsReport()));
+            var packs = report.RootElement.GetProperty("packs")
+                .EnumerateArray()
+                .Select(pack => pack.GetString())
+                .ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(_started.ExitCode, Is.Zero, _started.Output);
+                Assert.That(report.RootElement.GetProperty("played").GetBoolean(), Is.True, _started.Output);
+                foreach (var pack in ThePacksBothModsBring)
+                {
+                    Assert.That(packs, Does.Contain(pack));
+                }
+            });
+        }
+
+        /// <summary>
+        /// Nothing was left out: a mod the run could not load is named in the report, so a build that played
+        /// the game having quietly dropped half of what the player installed cannot read as a pass.
+        /// </summary>
+        [Test]
+        public void ThePackedBuild_WithBothModsInstalled_RefusesNoneOfThem()
+        {
+            using var report = JsonDocument.Parse(File.ReadAllText(TheRunsReport()));
+
+            Assert.That(
+                report.RootElement.GetProperty("refusedMods").EnumerateArray().Select(mod => mod.GetString()),
+                Is.Empty);
+        }
+
+        /// <summary>
+        /// The mods sit beside the program and nowhere else: a build is the same bytes whether a player has
+        /// installed a mod or not, so the packing step's own check still passes over the folder and the
+        /// report it wrote still counts what was packed.
+        /// </summary>
+        [Test]
+        public void TheModsFolder_IsBesideTheProgram_AndNothingOfTheBuildItselfHoldsAMod()
+        {
+            var inTheBuild = FilesUnder(_build.Root)
+                .Where(file => !file.StartsWith($"{ModsFolder}/", StringComparison.Ordinal))
+                .ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    FilesUnder(Path.Combine(_build.Root, ModsFolder)),
+                    Does.Contain("IdleGameCodeMod/pack/pack.json"));
+                Assert.That(
+                    inTheBuild.Where(file => file.Contains("IdleGameMod", StringComparison.Ordinal)),
+                    Is.Empty,
+                    "the download carries no mod of its own");
+            });
+        }
+
+        private string TheRunsReport() =>
+            _run.PathOf(Path.Combine("into", $"release-{ThisMachine.PackedSystem}-startup.json"));
+
+        private async Task<CommandResult> InstallBothModsAsync()
+        {
+            var feed = await PackedFeed.OfThisCheckoutAsync();
+
+            // The feed folders and nothing else, so the mod's one package comes off no network and out of no
+            // cache of this machine's (ModRestoreSettings).
+            return await Command.RunAsync(
+                Worktree.Root,
+                PackTimeout,
+                "pwsh",
+                ["-NoProfile", "-File", Path.Combine(Worktree.Root, ".github", "release-mods.ps1"),
+                 "-Build", _build.Root, "-Work", _work.Root, "-Configuration", ModConfiguration,
+                 // Commas, because a script run with -File reads a second path as a positional argument.
+                 "-Feed", string.Join(',', feed.Folder, feed.DependencyFolder)]);
+        }
+
+        // Started through the release job's own script, with the packs the mods bring named: the script is
+        // what refuses a run that started beside an SDK, and what reads the report back.
+        private async Task<CommandResult> StartTheBuildAsync()
+        {
+            using var running = RunningCommand.Start(
+                Worktree.Root,
+                WithoutAnSdk.Shell,
+                ["-NoProfile", "-File", Path.Combine(Worktree.Root, ".github", "release-start.ps1"),
+                 "-Build", _build.Root,
+                 "-Program", ThisMachine.ProgramNamed("IdleGame.Run"),
+                 "-Into", _run.PathOf("into"),
+                 "-Saves", _run.PathOf("saves"),
+                 "-PlayerFolder", _run.PathOf("player"),
+                 "-Mods", string.Join(',', ThePacksBothModsBring)],
+                WithoutAnSdk.OnThePath());
+            return await running.WaitAsync(StartTimeout);
+        }
+    }
+
+    /// <summary>
     /// The step is the engine's and not the idle game's: a second game, smaller than the idle game and
     /// outside this solution altogether, packs through the same step and runs out of the folder it left.
     /// The game is written as a game repo is - its own settings importing the engine's shared ones, its own

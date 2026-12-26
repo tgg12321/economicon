@@ -1034,6 +1034,17 @@ jobs:
             sleep 1
           done
           ls -l /tmp/.X11-unix/
+      # A second copy of the same archive with both of the game's sample mods installed beside the program,
+      # which is the game as a player who installed them has it (goal.md, *Mods work in it*). A copy of its
+      # own, so the runs above and below it are of the download exactly as it is uploaded. The C# mod is built
+      # from the kit here, while there is still an SDK on this machine.
+      - name: Unpack a second copy and install both mods beside it
+        run: |
+          $null = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/unpacked-mods"
+          tar -xzf release.tar.gz -C unpacked-mods
+          pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/.github/release-mods.ps1" `
+            -Build "$env:RUNNER_TEMP/unpacked-mods" -Work "$env:RUNNER_TEMP/release-mod-build"
+        working-directory: ${{ runner.temp }}
       # Everything after this step runs the way a player's machine does. The SDK's folder is moved aside rather
       # than taken off the path: the runner puts what setup-dotnet added back on the path at every step, and a
       # build that is not self-contained looks in the system's own dotnet folder without asking the path. The
@@ -1068,6 +1079,18 @@ jobs:
           -Into "$env:RUNNER_TEMP/release-run"
           -Saves "$env:RUNNER_TEMP/release-start-saves"
           -PlayerFolder "$env:RUNNER_TEMP/release-start-player"
+      # The same build started with both mods installed beside it, which is what says a download a player
+      # modded still plays: the run has to report having loaded each of the four packs the two mods are, so a
+      # build that quietly played the game alone fails here.
+      - name: Start the unpacked build with both mods installed
+        run: >
+          pwsh -NoProfile -File .github/release-start.ps1
+          -Build "$env:RUNNER_TEMP/unpacked-mods"
+          -Program "IdleGame.Run${{ matrix.extension }}"
+          -Into "$env:RUNNER_TEMP/release-mods-run"
+          -Saves "$env:RUNNER_TEMP/release-mods-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-mods-player"
+          -Mods idle.mod,idle.mod.screens,idle.code,idle.code.screens
       # The same three runs the gate drives on a built game, driven here on the unpacked build by the packed
       # client: a new game played by widget ID, the slot it saved carried on by a program of its own, and the
       # same slot played live to the tick the carried-on run was held at. The helper stops a run that hangs
@@ -1082,6 +1105,15 @@ jobs:
           -RunFolder "$env:RUNNER_TEMP/release-runs"
           -Saves "$env:RUNNER_TEMP/release-saves"
           -PlayerFolder "$env:RUNNER_TEMP/release-player"
+      # What the modded run played, under a name of its own so the job that gathers the download's numbers
+      # reads one report per system and not two.
+      - name: Upload what the modded release build played
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-mods
+          path: ${{ runner.temp }}/release-mods-run
+          if-no-files-found: error
       # The download the owner checks the goal with, uploaded after a failed run too: a build nobody can
       # download is a goal item nobody can check. The folder and not the archive, so unpacking the artifact
       # leaves a folder ready to run.
