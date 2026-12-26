@@ -1,3 +1,3 @@
-**Now:** The downloaded game loads mods from a folder beside it; every step of the goal now passes
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T05:55:07Z
+**Updated:** 2026-12-26T06:20:00Z
