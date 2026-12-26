@@ -88,7 +88,7 @@
         "An agent sees from the run's report that the opening work was done before the first game picture, with no window to look at."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

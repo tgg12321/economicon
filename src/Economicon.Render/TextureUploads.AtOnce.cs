@@ -38,8 +38,8 @@ internal sealed unsafe partial class TextureUploads
 
         try
         {
-            Stage(texture, buffer, bytes);
-            Copy(texture, buffer);
+            StageTheWholeTexture(texture, buffer, bytes);
+            CopyItAndWait(texture, buffer);
         }
         finally
         {
@@ -49,7 +49,9 @@ internal sealed unsafe partial class TextureUploads
         texture.RowsUploaded(texture.Height);
     }
 
-    private void Stage(Texture texture, SDL_GPUTransferBuffer* buffer, int bytes)
+    // Named apart from the upload thread's own Stage loop, which this never touches: the texture was
+    // never put in its queue, so nothing else is reading these pixels.
+    private void StageTheWholeTexture(Texture texture, SDL_GPUTransferBuffer* buffer, int bytes)
     {
         var mapped = SDL_MapGPUTransferBuffer(_app.Device, buffer, cycle: false);
         if (mapped == 0)
@@ -62,7 +64,7 @@ internal sealed unsafe partial class TextureUploads
         SDL_UnmapGPUTransferBuffer(_app.Device, buffer);
     }
 
-    private void Copy(Texture texture, SDL_GPUTransferBuffer* buffer)
+    private void CopyItAndWait(Texture texture, SDL_GPUTransferBuffer* buffer)
     {
         var commands = GpuCommands.Acquire(_app);
         var copy = SDL_BeginGPUCopyPass(commands);

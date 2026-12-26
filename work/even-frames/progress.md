@@ -576,3 +576,109 @@ renderer's declared API changed) are T1's and T2's, already explained in their e
   premise of this goal look like an engine fault for 19 runs. Naming it would be another cause or another
   reading beside the existing ones.
 - `IdleGame.Run` still arms no counting (noted in T3 and T4 too).
+
+## 2026-12-26, T6: the one-off work before the window's first game picture
+
+**What the opening spends its time on.** Measured on the owner's PC (Windows 11, RTX 3090, Direct3D 12), the
+sample served with a hidden window at 2560x1440, read as soon as the run had drawn over 200 frames, so every
+count below is of the window's opening and not of a settled run. Twelve runs, alternating the build a game
+ships (NativeAOT) with the development build (just-in-time) and with the same NativeAOT build from before this
+task's change:
+
+| Build | Runs | Frames read | Put down to the engine's own work | Other late frames |
+|-------|------|-------------|-----------------------------------|-------------------|
+| NativeAOT, after | 6 | 159 to 218 | **0, 0, 0, 0, 0, 0** | 0 to 21, all the screen or no processor |
+| NativeAOT, before | 6 | 160 to 238 | **0, 0, 0, 0, 0, 0** | 0 to 22, all the screen or no processor |
+| Just-in-time, after | 6 | 164 to 222 | **1, 2, 1, 1, 2, 2** | 0 to 29, all the screen or no processor |
+
+The development build's late frames are always frames 1 to 4, and the zones say the time is spread across the
+whole frame rather than sitting in one resource: `frame:pump` 9.9 to 13.5 ms, the sample's own view 4.5 to
+65.3 ms and `frame:submit` 9.2 to 63.1 ms. The shipped build has no frame like it: in six runs no frame of the
+first 159 to 218 went over 13.9 ms inside its own work, and the sample's view drew in 0.14 ms on the frame
+where the development build spends 65. That is the runtime compiling the frame path, not work the engine can
+build earlier, and it is recorded as assumption A4.
+
+**Up front or spread out.** The engine's own one-off work splits three ways, and only the third was still
+landing on the window's first pictures:
+
+- *The pipelines, samplers and buffers* are already built up front, in `SpriteQueue`'s constructor
+  (`SpriteQueue.cs:93`), before any frame exists. Measured cost of that construction: 20 to 78 ms once, on
+  this PC, which is the bulk of building a renderer.
+- *Atlas pages and art textures* are the game's own content, spread out at
+  `RendererSettings.UploadBytesPerFrame` (2 MB) a frame by the upload thread, which is the design's own policy
+  (section 4.2) and is left alone.
+- *The renderer's own white texel*, which every `DrawRectangle` is a sprite of, went the same spread-out way,
+  and a sprite whose texture has not arrived is skipped. So the first one or two pictures a window showed had
+  no filled shapes in them at all. Three places in this repo each ran frames of their own to get past it
+  before they drew anything (`HostStart.CarryTheRectangleTexelToTheGpu`, the test helper `Uploads.Carry`, and
+  two render fixtures).
+
+What each costs the first second, measured over twelve rounds on this PC: carrying that texel up front costs
+the renderer's construction **1.9 to 5.1 ms** (median 2.2, one outlier at 16.6 while the GPU was busy) and the
+first second nothing at all; leaving it spread out costs the first second no time but leaves the window's
+first pictures without their filled shapes, and makes every caller that needs one run warm-up frames. Up front
+was chosen (assumption A3).
+
+**What changed.** `TextureUploads.CarryAtOnce` carries a texture to the GPU on the calling thread, in a copy
+of its own that is submitted and waited for, and the renderer uses it for its own texel as the renderer is
+made (`Renderer.cs:96`). Nothing on the frame path changed, and the upload thread's spread-out path is
+untouched for everything else. The three hand-rolled waits are gone with it, and `HostStart` keeps only its
+wait on a session state.
+
+**What an agent sees.** `HostFrameReport.FirstPicture` holds how the run's very first picture came out and
+keeps it for the rest of the run, so a window that has drawn for hours still answers for its opening. It
+reaches a reader as the `firstPicture` object of `host:frame`: the frame it was, the sprites it had to skip,
+and the textures and meshes still on their way when it was shown. `docs/formats/late-frames.md` says how to
+read it. Because the engine's own work is built before any frame, anything that object reports is the game's
+own content loading, and the field says which: in every measured run the sample's first picture was frame 1
+with no texture pending, waiting only on the scene's own mesh, and on the shipped build - which gets there
+before the loading thread has decoded the scene's art - also skipping the 8 figures it had asked for.
+
+**Tests.** Three, each red before the change:
+
+- `GameHostTests.NextFrame_TheFirstOfAHost_PutsTheRectangleItsViewDrewInThePicture`: a host's very first frame
+  draws the rectangle its view asked for and the pixel really lands. Red on three assertions before the change
+  (1 sprite skipped, 0 drawn, a background pixel where the rectangle should be).
+- `GameHostTests.FirstPicture_OfARunThatDrewOne_SaysNothingWasStillReachingTheGpuWhenItWasShown`: the run still
+  answers for its first picture after a later frame, in code and in the JSON.
+- `SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut`: a real run of
+  the sample, driven with no window, serves that object, names frame 1 and names the scene's own mesh as the
+  one thing that had not arrived.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 210.8s` (build 29.2s, fast tests 169.6s,
+guard scan 11.9s). Every slow test of both touched suites in Release too, because this changes the upload
+path: `dotnet test tests/Economicon.Render.Tests -c Release` **323 of 323 passed**, `dotnet test
+tests/Economicon.Host.Tests -c Release` **266 of 266 passed**, and the new control test in Release passed on
+its own. The NativeAOT build was published twice (before and after) and run three times each, as above.
+
+**What was looked at, not only the tests.** The twelve runs above were read through `econ call host:frame
+--json` against a served run with no window, for `firstPicture`, `lateFrames.causes` and the captured hitches
+with their zones. That is also how the premise was found: the shipped build's opening is clean, the
+development build's is not, and the first picture was not whole.
+
+**A test that recorded the old behaviour, rewritten.** `WindowTargetTests.`
+`Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage` asserted that a renderer's first frame carries
+8 bytes - four of the test's texture and four of the texel - and waited for two staged chunks. The texel no
+longer goes through a frame, so it is 4 bytes and one chunk. The task changes that behavior; nothing was
+loosened, the assertion is still exact.
+
+**Notes for review this change added.** One: `src/Economicon.Host/PublicAPI.Unshipped.txt` changed, because
+`HostFrameReport.FirstPicture` and the `FirstPicture` record are new public API, which is how a game and a mod
+read the opening. The other two notes `check.ps1` lists are T1's and T2's, explained in their entries.
+
+**Decisions.** Both are in questions.md as assumptions: A3 (the renderer's own picture is carried as it is
+made, not over later frames) and A4 (what is left of the opening in a development build is the runtime
+compiling the frame path, and the build a game ships has none of it).
+
+**Follow-ups noticed, not tasks.**
+- **The shipped build's first picture shows none of the scene.** `firstPicture.spritesSkipped` is 8 on every
+  NativeAOT run: the window's first picture is drawn before the loading thread has decoded the scene's art, so
+  the figures are skipped and arrive a few frames later. That is the design's own policy (no frame waits for a
+  resource) and the sample draws on until the scene is whole, but a game that wants its first picture to hold
+  its content needs a loading screen or a wait of its own, and nothing in the engine says so today.
+- **`Renderer`'s constructor has no failure path.** If anything after `SpriteQueue` throws - the texel's copy
+  now, `CreateTexture` before it - the sprite queue, the uploads and their threads are leaked rather than
+  disposed. It was so before this change and is unchanged in kind; one try/catch like `SpriteQueue`'s own would
+  close it.
+- **A warm-up view left in a test.** `GameHostTests.Orders.cs` still opens a view and draws until a sprite
+  lands before it starts, which now takes one frame instead of several. Harmless, no longer needed.
