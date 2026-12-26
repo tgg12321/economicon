@@ -145,6 +145,46 @@
       "depends": ["T9"],
       "passes": false,
       "blocked_by": "The heavy timing pass waits for the quiet window on the owner's PC that the orchestrator arranges (progress.md, 2026-12-25)."
+    },
+    {
+      "id": "T11",
+      "title": "Order reports by when they were written, not by the kind in their name",
+      "acceptance": [
+        "`ReportOnDisk.In` and `ReportsInTheFolder.TheMostRecentIn` order reports by the stamp in the folder name, with the kind only as a tie-break, so a folder holding both kinds lists newest first whatever the kinds are",
+        "A test over a mixed folder - twenty old moment reports and three new crash reports - holds that housekeeping keeps the newest of either kind and removes the oldest, and fails when the ordering change is reverted (the adversary's probe in `tests/Economicon.Reports.Tests`)",
+        "A process test of `econ report list --json` over a folder holding an old moment and a new crash gives the crash first, and paging with `--limit`/`--skip` pages that order",
+        "The help text, `ReportOnDisk.In`'s documentation and `docs/formats/moment-report-file.md` say what the order actually is, and A3's text in questions.md matches what housekeeping does"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Keep a world copy with the request it was asked for",
+      "acceptance": [
+        "The report surface remembers which request an in-flight world copy was asked for and hands the copy only to that request, dropping and releasing it otherwise (`MomentReporting.Evidence.cs` `TakeTheCopyOfTheWorldIfItCameBack`)",
+        "`MomentBeingCollected.StateCopied` ignores a copy once the state stage has been answered, retaining nothing from it",
+        "An end-to-end test - hold the copy back, press the key, cancel, press again, release the copy, submit - holds that the second bundle names no save and says why, and fails when either fix is reverted (the adversary's probe in `tests/Economicon.Moments.Tests`, with the `LetTheWorldBeCopied()` release it added beside `HoldTheWorldCopyBack()`)",
+        "A unit test holds that a second `StateCopied` after the stage is answered writes no `save.esav` and leaves `notWritten` set",
+        "No manifest can name a save whose tick is older than the picture's shown tick; `ticksAfterThePicture` is never negative, with a test",
+        "The run-long stuck flag the review noted is no worse than before: a copy that never comes back still leaves later reports able to publish without a save, with the reason"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Teach the sample's content test about the moments pack so the full gate is green",
+      "acceptance": [
+        "`scripts/check.ps1 -Full` is green on the branch; the two `SampleSceneContentTests.SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesThe{Base,Modded}Scene` cases pass",
+        "The test names the moments pack among the packs the sample is made of rather than only raising a count, and its assertion about which packs come last still holds for a reason the test states",
+        "progress.md gives the one-line reason for the test change (the sample now loads `economicon.moments`)"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

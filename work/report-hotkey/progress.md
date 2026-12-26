@@ -981,3 +981,60 @@ eight figures in it. The log's thirteen lines carry the run's own, with the home
 Run the final review now, with T10 open: every other goal of this stretch did the same (`m5-devtools-console`,
 `m5-inspector-profiler`). The timing pass is measured with all the other waiting ones in one quiet window the
 orchestrator arranges. The summary lists T10 as open, with its command and budget. Then open the pull request.
+
+## 2026-12-26 - Adversary round 1 (ced03aec) and the full gate
+
+**Adversary round 1: FIX FIRST.** Two blocking findings, both on the goal's own use; the rest are notes and
+follow-ups. The review ran the fast check itself (GREEN in 736.8s in its own worktree) and read all ten
+"Notes for review" lines: each has a reason here, and it found no weakened check, no loosened budget, no
+re-recorded baseline and no process file touched. It confirmed T10 is open as briefed and that nothing in
+the goal's files claims its numbers already exist.
+
+- **F1, a bug (T11).** Report folders are still ordered by the folder name
+  (`ReportsInTheFolder.cs:50`, `ReportOnDisk.cs:58`), and the moment work put the kind in front of that name,
+  so every `moment-*` folder sorts after every `crash-*` folder whatever its stamp. Two consequences: the
+  next start of the game deletes the newest crash reports once twenty moments exist (`TheMostRecentIn` keeps
+  the tail of a name sort), and `econ report list` is no longer newest first, which its help, `ReportOnDisk.In`
+  and `docs/formats/moment-report-file.md` all promise and `--limit`/`--skip` page by. A3 told the owner "the
+  newest twenty of either kind are kept"; that is untrue as written. The existing cleanup tests only make
+  `crash-` folders, so nothing covered a mixed one. Probes supplied.
+- **F2, a bug (T12).** A world copy belonging to an already-ended request becomes the next report's save.
+  `MomentReporting.Evidence.cs:69` tracks only a bare `_theWorldIsBeingCopied` flag and hands whatever comes
+  back to whoever is collecting now, and `MomentBeingCollected.StateCopied` (`:158`) overwrites a state stage
+  that was already answered. Cancel a report whose copy is in flight, press again, submit: the second bundle's
+  manifest carries `save.esav` written from the first moment's copy with `notWritten: null` - it asserts an
+  older state is the state behind this picture, where the format document promises the save is never older.
+  Probes supplied at both the unit and the end-to-end level.
+
+**The full gate is RED (T13).** `pwsh -NoProfile -File scripts/check.ps1 -Full` here: build ok 92.1s, tests
+RED 969.2s, guard ok 10.6s. Two slow tests fail, both
+`Economicon.Quality.Tests/SampleSceneContentTests.cs:110`,
+`SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesThe{Base,Modded}Scene`: the sample
+loads one pack more than the test is made of (7 against 6, and 10 against 9), which is `economicon.moments`.
+The fast check does not run these, so T9 closed without seeing them; the full gate was run here because the
+goal changed what the card draws. The counts and the "last packs are the tools'" assertion have to learn
+about the moments pack.
+
+**Findings recorded, not made tasks.** All from the review's own notes list; none is reached by the goal's
+own use, and each is a follow-up for the summary:
+- A note over 256 units submitted through the public `MomentReporting.Submit` ends the request at the
+  manifest stage and removes the folder, so the picture, save and log go with it. The engine's own box cannot
+  make one; a mod could. A refusal before the evidence is discarded, or a documented clip, would be kinder.
+- The press frame does real file I/O (`Directory.CreateDirectory` in `MomentRequests.TryBegin`, under the
+  gate) and builds the box's widget tree. The decision record argues for it and it is one frame per report;
+  T10 measures it.
+- `MomentReportLimits.RecentLogBytes` and `RecentLogLines` validate nothing, unlike `Outstanding` and
+  `EvidenceWait`.
+- Moment reports are cleaned up only at the next start of the game, so one long sitting grows the folder.
+  The goal's bound list does not include it.
+- A report taken while the previous report's box still stands its six seconds captures that box in the
+  picture. `NoteInThePictureTests` asserts exactly this; correct by the letter, surprising to a player.
+- A third report kind would need `ReportFolderName.Words`, `ReportOnDisk.FormatVersionOf`/`TheKindInside`,
+  `ManifestFound`, `ReportListed` and `WhatTheManifestSays` edited together. The flat listing shape is A7's
+  on purpose; the kind-in-the-name scheme is what F1 settles first.
+- Once a copy is in flight and is never collected (the simulation stopped or faulted),
+  `_theWorldIsBeingCopied` stays true for the rest of the run and every later report publishes with no save.
+  Nothing in the repo stops or faults a simulation under a report; T12's fix should leave this no worse.
+- `MomentRequests.KeepOutOfReports` has no caller outside the tests (already a follow-up here).
+
+**Nothing disagreed with.** Both blocking findings reproduce.
