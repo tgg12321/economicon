@@ -66,3 +66,27 @@ which is this branch until panel-look reaches `main` (Q1). Every task is otherwi
 the plan waits on the answer. The guard's pattern for the file is `(^|/)work/[^/]+/goal\.md$`
 (quality/protected-paths.txt:15), and the only two ways to clear it, merging the pull request and adding a
 line to `quality/approved-exceptions.txt`, are both the owner's.
+
+## 2026-12-26 - The cut-off proved before T1 starts
+Ran the game twice from the built sample, same window, two scales, and read the tree it reports
+(`--ticks 2 --size 840x1240 --screen idle.screens:workshops`, with `economicon:interface-scale` in a scratch
+player folder):
+
+| Scale | Root, logical | Root, pixels | Panel, logical |
+|-------|---------------|--------------|----------------|
+| 100   | 840 x 1240    | 840 x 1240   | 420 x 620      |
+| 200   | 210 x 310     | 420 x 620    | 420 x 620      |
+
+So the hypothesis holds and T1 starts from a known cause rather than a search. `GameScreens.Draw`
+(samples/IdleGame.Presentation/GameScreens.cs:616) turns the frame's pixels into logical units with
+`scale.LogicalAt(width)` and hands them to `WidgetTree.LayOut`, whose parameters are pixels and which divides
+by the scale again (src/Economicon.UI/WidgetTree.Layout.cs:114). At 200 per cent the root comes out at half
+the window in logical units, while the panel keeps the 420 x 620 the layout file writes, so the panel is four
+times its own root: the draw list is started on the root's rectangle
+(`_list.StartFrame(_tree.RectangleOf(WidgetTree.Root))`), which is why everything past 420 x 620 pixels is
+neither drawn nor hit. At 100 per cent the two conversions cancel and the root is the whole window, which is
+why nothing caught it.
+
+The one-line fix is to hand `LayOut` the pixels it asks for. Whether the engine should also refuse or stop
+needing that conversion is T1's to decide and record; `src/Economicon.Cli/LayoutLoad.cs:231` is the only other
+call that passes a scale, and it passes pixels, so no second screen is cut off the same way.
