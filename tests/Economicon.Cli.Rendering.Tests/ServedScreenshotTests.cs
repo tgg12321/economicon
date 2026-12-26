@@ -107,7 +107,9 @@ public partial class ServedScreenshotTests
     {
         using var scenarios = ScenarioFolder.Create();
         var floor = new FloorView(BuffersOfTheFloor);
-        using var serving = StartServing(scenarios.Write(FloorWorld), floor.Open);
+        // As a lambda, not as the method itself: the mod's own view also takes the watch a game may give it
+        // of what the floor was drawn at, and a run that reports no moments gives it none.
+        using var serving = StartServing(scenarios.Write(FloorWorld), (host, world) => floor.Open(host, world));
 
         // The view subscribes when the first picture builds the host, and a world publishes only to readers
         // already listening, so the warmth it draws is that of the ticks asked for after this one.

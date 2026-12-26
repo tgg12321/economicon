@@ -70,7 +70,7 @@ internal sealed record RunMarker
     internal required EngineBuild Engine { get; init; }
 
     /// <summary>What the run had loaded when the marker was last written.</summary>
-    internal required CrashFacts Facts { get; init; }
+    internal required RunFacts Facts { get; init; }
 
     /// <summary>The machine the run was on, as its report names it.</summary>
     internal MachineFacts Machine { get; init; } = new();

@@ -1,0 +1,79 @@
+{
+  "formatVersion": 1,
+  "kind": "moment",
+  "engine": {
+    "name": "Economicon",
+    "build": "1.0.0+5fb05bb07ff076fc47762f63863c61532fbc6c59",
+    "contractVersion": 0,
+    "simulationVersion": 1
+  },
+  "game": "1.0.0+5fb05bb07ff076fc47762f63863c61532fbc6c59",
+  "mods": [],
+  "packs": [
+    {
+      "id": "economicon.audio",
+      "version": "1.0.0"
+    },
+    {
+      "id": "sample.sound",
+      "version": "1.0.0"
+    },
+    {
+      "id": "sample",
+      "version": "1.0.0"
+    },
+    {
+      "id": "sample.scene",
+      "version": "1.0.0"
+    },
+    {
+      "id": "economicon.moments",
+      "version": "1.0.0"
+    },
+    {
+      "id": "economicon.devtools",
+      "version": "1.0.0"
+    },
+    {
+      "id": "economicon.ui",
+      "version": "1.0.0"
+    }
+  ],
+  "contentFingerprint": "0x4228EE5C79A5AAFB",
+  "machine": {
+    "system": "Microsoft Windows 10.0.26300",
+    "processor": "AMD Ryzen 9 9950X3D 16-Core Processor, x64, 32 logical processors",
+    "memory": "31,800 MiB available to this process",
+    "graphicsDevice": "NVIDIA GeForce RTX 3090",
+    "graphicsDriver": "direct3d12"
+  },
+  "note": "the figures stood in a row and the ground went dark",
+  "picture": {
+    "file": "picture.png",
+    "bytes": 2363,
+    "notWritten": null,
+    "frame": 7,
+    "shownTick": 5,
+    "views": [
+      {
+        "id": "sample:scene",
+        "shownTick": 5
+      }
+    ]
+  },
+  "save": {
+    "file": "save.esav",
+    "bytes": 790,
+    "notWritten": null,
+    "tick": 6,
+    "ticksAfterThePicture": 1
+  },
+  "recentLog": {
+    "file": "log.jsonl",
+    "bytes": 2306,
+    "notWritten": null,
+    "firstLine": 1,
+    "lastLine": 13,
+    "linesNotKept": 0
+  }
+}

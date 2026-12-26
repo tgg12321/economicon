@@ -242,7 +242,7 @@ public class ModsInAReportTests
         new(new VersionedId("tilly", "1.0.0"), "tilly:till", typeof(ModsInAReportTests)) { ReportLines = lines };
 
     private static CrashedRun ARunWith(params ModInTheRun[] mods) =>
-        new(new CrashFacts()) { Mods = [.. mods] };
+        new(new RunFacts()) { Mods = [.. mods] };
 
     private CrashReport AReportWriter(ReportTimeLimit? limit = null) =>
         new(_reports, TimeProvider.System, () => 0, recentLog: null, limit ?? ReportTimeLimit.Default);

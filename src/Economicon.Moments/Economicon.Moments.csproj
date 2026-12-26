@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Collecting a moment report from a running Economicon game: the bound key a player presses, the picture, state copy and log it gathers, and what he is shown of where his report went. A game's program hands this to its host as the interface step; the host never references it.</Description>
+    <RootNamespace>Economicon.Moments</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The pack travels beside the assembly, so a game that references this finds the report's key under
+         packs/economicon.moments and adds that folder to its load order (MomentReporting.PackFolder). It is
+         ordinary pack content: nothing here reads it any way a mod could not. -->
+    <Content Include="../../packs/economicon.moments/**/*" LinkBase="packs/economicon.moments" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Moments are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A report is collected over a running game: the frame's input, the window's own picture and the
+         simulation's copy of its world all come from the host. The host never references this: the game's
+         own program is what puts the two together, which PresentationArchitectureTests holds it to. -->
+    <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
+    <!-- The note box is built out of the engine's own widgets and the layout files of the report pack, so
+         this surface sits above the interface as it sits above the host: a game that reports no moments
+         carries neither (work/report-hotkey/progress.md, T4, the decision record). -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The box's own input, which the report surface beside it drives and no game calls: the tests reach it
+         where MomentReporting reaches it rather than through a public surface nothing would use. -->
+    <InternalsVisibleTo Include="Economicon.Moments.Tests" />
+  </ItemGroup>
+</Project>

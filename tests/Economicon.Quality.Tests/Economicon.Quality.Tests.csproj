@@ -29,6 +29,9 @@
     <!-- The in-game development tools, read by the architecture rules that keep the game host and
          everything headless out of them (PresentationArchitectureTests). -->
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- The surface a game collects a moment report through, read by the same rules: they keep the game
+         host and everything headless out of it too (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
     <!-- Reading the mixer assembly's tier stamp and its static fields needs it in the output folder too. -->
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample game's presentation side and the program that runs it, held to the same rules. Reading

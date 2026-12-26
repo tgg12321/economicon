@@ -61,7 +61,9 @@ internal static class ScreenPacks
     /// <summary>
     /// Writes one pack holding both the screens and the look and wording they name, and loads the three
     /// libraries' stages over it in the order a game's host attaches them: a style class and a text ID a
-    /// layout writes are checked against the style and wording defs of the same load.
+    /// layout writes are checked against the style and wording defs of the same load. The pack ID is the
+    /// last word for a test whose defs are namespaced otherwise, as the documentation's own example is
+    /// (<see cref="DocumentedPanelTests"/>).
     /// </summary>
     internal static ContentLoad WrittenWithTheLook(
         ScreenLibrary screens,
@@ -69,14 +71,15 @@ internal static class ScreenPacks
         TextLibrary texts,
         TestFolder folder,
         string screenDefs,
-        string lookDefs)
+        string lookDefs,
+        string pack = Pack)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
         ArgumentNullException.ThrowIfNull(texts);
         using var opened = PackSet.Open(
             [TestPacks.PackAt(
-                folder, Pack, null, ("defs/screens.json", screenDefs), ("defs/look.json", lookDefs))]);
+                folder, pack, null, ("defs/screens.json", screenDefs), ("defs/look.json", lookDefs))]);
         return ContentLoad.Of(
             opened, DefTypes(), new RuleValueCatalogue([]), themes.Load, texts.Load, screens.Load);
     }

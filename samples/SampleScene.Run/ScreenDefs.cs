@@ -6,9 +6,9 @@ using Economicon.UI;
 namespace SampleScene.Run;
 
 /// <summary>
-/// The reader the development tools' screens and theme are read with, written by a source generator so
-/// reading one needs no reflection and the program keeps working in the build games ship as. Compiled only
-/// into a development build of the sample, with the tools themselves.
+/// The reader the screens and themes of this program's packs are read with, written by a source generator so
+/// reading one needs no reflection and the program keeps working in the build games ship as. Every build has
+/// it: a release build of the sample draws the moment report's own box, if not the development tools.
 /// </summary>
 [JsonSerializable(typeof(ThemeDef))]
 [JsonSerializable(typeof(StyleDef))]
@@ -17,4 +17,4 @@ namespace SampleScene.Run;
 [JsonSerializable(typeof(ViewDef))]
 [JsonSerializable(typeof(LanguageDef))]
 [JsonSerializable(typeof(TextDef))]
-internal sealed partial class ToolsDefs : JsonSerializerContext;
+internal sealed partial class ScreenDefs : JsonSerializerContext;

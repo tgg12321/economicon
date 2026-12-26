@@ -47,6 +47,12 @@ namespace SampleScene.Run;
 /// line asks for it: a capture is made on build servers and on the owner's PC while he is listening to
 /// something else, and neither should hear this program.
 /// </param>
+/// <param name="ReportAMoment">
+/// The note a run types into the moment report's box, or null for a run that reports no moment of its own.
+/// A run that names one presses the key the report's pack binds, types this and clicks the box's submit
+/// control, which is the whole flow a player's own press takes; <see cref="Reports"/> is where the bundle
+/// goes.
+/// </param>
 internal sealed record SampleSceneArguments(
     string? Capture,
     int Seed,
@@ -62,7 +68,8 @@ internal sealed record SampleSceneArguments(
     string? Reports = null,
     string? Crash = null,
     string? Content = null,
-    bool Sound = false)
+    bool Sound = false,
+    string? ReportAMoment = null)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
@@ -70,7 +77,7 @@ internal sealed record SampleSceneArguments(
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
         + " [--mod-development] [--content <folder>]"
-        + " [--reports <folder> [--crash frame|simulation|job-worker]]";
+        + " [--reports <folder> [--crash frame|simulation|job-worker] [--report-a-moment <note>]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -151,6 +158,18 @@ internal sealed record SampleSceneArguments(
             return "A run presses the scene's own key with --press or opens the tools with --open-the-tools, not both.";
         }
 
+        // And for the same reason: the report's own key would never reach the report, so the run would draw
+        // out its patience waiting for a bundle nothing began.
+        if (arguments.ReportAMoment is not null && arguments.OpenTheTools)
+        {
+            return "A run reports a moment with --report-a-moment or opens the tools with --open-the-tools, not both.";
+        }
+
+        if (arguments.ReportAMoment is not null && arguments.Reports is null)
+        {
+            return "A run reports a moment only where --reports names where its report goes.";
+        }
+
         if (arguments.Capture is not null && arguments.Control is not null)
         {
             return "A run writes a picture with --capture or serves control with --control, not both.";
@@ -196,8 +215,8 @@ internal sealed record SampleSceneArguments(
     }
 
     // What was wrong with one option and its value, or null when it was read into arguments. The options
-    // whose value is a place on disk are read here, where there is nothing to be wrong: a path is taken as
-    // it was written and whatever opens it says what is wrong with it.
+    // whose value is a place on disk or words of the caller's own are read here, where there is nothing to be
+    // wrong: a path is taken as it was written and whatever opens it says what is wrong with it.
     private static string? Read(string option, string value, ref SampleSceneArguments arguments)
     {
         switch (option)
@@ -213,6 +232,9 @@ internal sealed record SampleSceneArguments(
                 return null;
             case "--content":
                 arguments = arguments with { Content = value };
+                return null;
+            case "--report-a-moment":
+                arguments = arguments with { ReportAMoment = value };
                 return null;
             default:
                 return ReadANumberOrAWord(option, value, ref arguments);

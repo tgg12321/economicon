@@ -11,4 +11,4 @@ namespace Economicon.Reports;
 /// a log at all.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct RecentLogCopy(RecentLinesKept? Kept, string? NotWritten);
+public readonly record struct RecentLogCopy(RecentLinesKept? Kept, string? NotWritten);

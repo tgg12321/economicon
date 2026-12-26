@@ -115,27 +115,24 @@ public class ProgramsLeftRunningTests
         var file = Beside(name + ".pid");
         var id = 0;
         Assert.That(
-            SpinWait.SpinUntil(() => TheIdWrittenInto(file, out id), UntilAProgramRuns),
-            Is.True,
-            $"{name} started");
+            SpinWait.SpinUntil(() => TheIdNamedIn(file, out id), UntilAProgramRuns), Is.True, $"{name} started");
         var program = Process.GetProcessById(id);
         _programs.Add(program);
         return program;
     }
 
-    // The process ID a fixture program wrote, and false while it has not finished writing it: the name
-    // appears while the writer still holds the file for writing, and a read that asks to share readers
-    // alone is refused for as long as it does. Waiting for the name alone made the full gate red on a busy
-    // PC with a sharing violation (work/m5-mod-dev-mode/progress.md, T9).
-    private static bool TheIdWrittenInto(string file, out int id)
+    // The wait is for a name that can be read and not only for a file that is there: a file just moved into
+    // place can be held for a moment by something else on the machine - a scanner opening what appeared - and
+    // on a busy PC that moment is long enough for a reader to meet it. The number is never half of one,
+    // whenever it is read, because the program writes it elsewhere and moves it in whole (see NameThis).
+    private static bool TheIdNamedIn(string file, out int id)
     {
         id = 0;
         try
         {
-            return File.Exists(file)
-                && int.TryParse(File.ReadAllText(file), CultureInfo.InvariantCulture, out id);
+            return int.TryParse(File.ReadAllText(file), CultureInfo.InvariantCulture, out id);
         }
-        catch (IOException)
+        catch (Exception notYet) when (notYet is IOException or UnauthorizedAccessException)
         {
             return false;
         }

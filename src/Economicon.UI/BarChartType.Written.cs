@@ -28,6 +28,8 @@ internal sealed partial class BarChartType
             : null;
     }
 
+    protected internal override WidgetFields FieldsItReads => WidgetFields.Column | WidgetFields.Colour;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         var chart = written.Written;

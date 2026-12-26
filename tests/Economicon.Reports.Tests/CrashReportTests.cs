@@ -17,7 +17,7 @@ namespace Economicon.Reports.Tests;
 public class CrashReportTests
 {
     /// <summary>A run that has loaded no content: the engine's own tools, before a game is in the way.</summary>
-    private static readonly CrashFacts NoContentYet = new();
+    private static readonly RunFacts NoContentYet = new();
 
     /// <summary>
     /// A flush that never returns: a run whose log writer will never run again. Never set and never given
@@ -76,7 +76,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunWithAGameAndMods_HoldsTheirVersions()
     {
-        var facts = new CrashFacts
+        var facts = new RunFacts
         {
             Game = "1.2.0",
             Mods = [new VersionedId("econ:markets", "1.0.0"), new VersionedId("tilly:tills", "0.3.1")],
@@ -101,7 +101,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunWithContent_ListsThePacksInLoadOrderWithTheFingerprint()
     {
-        var facts = new CrashFacts
+        var facts = new RunFacts
         {
             Packs = [new VersionedId("base", "1.0.0"), new VersionedId("tilly", "0.3.1")],
             ContentFingerprint = "0x00000000deadbeef",
@@ -660,7 +660,7 @@ public class CrashReportTests
     /// content, nothing saved and nothing recorded leaves behind.
     /// </summary>
     private static CrashedRun ARun(
-        CrashFacts? facts = null,
+        RunFacts? facts = null,
         MachineFacts? machine = null,
         string? lastGoodSave = null,
         CommandLogBeingWritten? commandLog = null) =>
@@ -718,7 +718,7 @@ public class CrashReportTests
 
         internal void Breaks() => _broken = true;
 
-        internal CrashFacts FactsForAReport() => new()
+        internal RunFacts FactsForAReport() => new()
         {
             Game = Answer(GameVersion),
             Mods = [new VersionedId(Answer("econ:markets"), Answer("1.0.0"))],

@@ -20,9 +20,8 @@
   // The mod's own screen: the heap as a table of one row, and the way back to the game's screens.
   { "type": "engine:screen", "id": "idle.code:salvage", "view": "idle.code:salvage-view" },
   { "type": "engine:widget", "id": "idle.code:salvage-panel",
-    "screen": "idle.code:salvage", "kind": "engine:column",
-    "width": { "pixels": 420 }, "height": { "pixels": 620 },
-    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } },
+    "screen": "idle.code:salvage", "kind": "engine:column", "styleClass": "panel",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 } },
   { "type": "engine:widget", "id": "idle.code:salvage-heading",
     "screen": "idle.code:salvage", "kind": "engine:text", "holder": "idle.code:salvage-panel",
     "says": "idle.code:salvage-heading", "height": { "pixels": 28 } },
