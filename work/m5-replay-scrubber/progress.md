@@ -55,3 +55,104 @@ process file.
 Follow-ups noted while planning, not tasks of this goal:
 - Faster backward scrubbing through checkpoint snapshots kept in a replay (goal.md *Out*, the M2 epic's own
   follow-up): every backward jump re-simulates from the recording's first tick.
+
+## 2026-12-26 - T1: jumping a playback to a tick, forward and backward
+
+`ReplayScrub` (`src/Economicon.Persistence/ReplayScrub.cs`) opens a recording, jumps the playback to any tick
+of it either way, publishes how far it has got while it goes, and abandons a jump in progress when a newer one
+or another recording is asked for. Nine tests in
+`tests/Economicon.Persistence.Tests/ReplayScrubTests.cs`; the fast check is GREEN in 415.3s (build 112.1s,
+fast tests 289.0s, guard scan 14.1s).
+
+What I looked at beyond the assertions: the measurement the jump test prints. A jump of 1,000 ticks of the
+`core-load` recording took 528.5 ms and then 683.5 ms on two runs of a PC other agents were working on, and
+the tick it had reached was seen at 1,002 and 840 different values while it ran - so progress moves roughly
+every 0.6 to 0.8 ms, well inside the "at least once every few milliseconds" the task asks for. There is no
+`econ` verb to look at it through yet: the CLI side and the JSON an agent reads are T7.
+
+### Decision: how the re-simulation behind a jump is driven (T1, 2026-12-26)
+**Options:**
+- *A job of the engine's `JobScheduler` pool.* The pool is a fixed set of `threadCount - 1` worker threads
+  (`src/Economicon.Core/Jobs/JobScheduler.cs:49-58`) whose `Run` hands out the chunks of one tick, and a
+  world's own `Advance` is what runs on them. A jump is one long serial unit, not chunks: holding a worker for
+  a whole jump would take a worker away from every tick played during it, and a jump running on a worker would
+  re-enter `Run` from inside the pool. The repo already rules the pool out for long background work -
+  `tests/Economicon.Persistence.Tests/BackgroundLoadTests.cs:16` says no load stage may run on it. Microsoft's
+  own diagnostics page describes the general shape of this failure: "ThreadPool starvation occurs when the pool
+  has no available threads to process new work items and it often causes applications to respond slowly."
+- *The host's simulation thread in slices.* The host already owns a "Simulation" thread
+  (`src/Economicon.Host/SimulationDriver.cs:75`). Slicing a jump into that thread's tick budget makes the jump
+  advance at the rate the run is scheduled at, which this task's fourth criterion forbids outright, and a
+  backward jump's rebuild would stall the thread that answers the session port's queries.
+- *One background thread of the playback's own.* What the repo already does for long serial background work:
+  `SnapshotWriteThread` (`src/Economicon.Cli/SnapshotWriteThread.cs:47-53`) and the job pool's own workers
+  both use `new Thread { IsBackground = true, Name = ... }`. It is also what .NET's own scheduler does with
+  work declared long: `ThreadPoolTaskScheduler.QueueTask` sends a `TaskCreationOptions.LongRunning` task to
+  `new Thread(s_longRunningThreadWork) { IsBackground = true, Name = ".NET Long Task" }` instead of the pool.
+**Sources:** the three repo files above, read this session;
+https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-threadpool-starvation;
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/ThreadPoolTaskScheduler.cs;
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.taskcreationoptions, whose `LongRunning`
+description says the hint exists so a task "does not block the forward progress of other threads or work items
+on the local thread-pool queue". Measured here: the 1,000-tick jump above, 528.5 ms and 683.5 ms, with the
+reached tick published every tick.
+**Chosen:** one background thread of the scrub's own, kept for its whole life and fed orders, and the only
+thread that touches the world. It runs at the machine's own tick speed, it costs the sim's pool nothing, and
+one thread per open recording means a new jump never races an old one over the same world. Cancellation is one
+volatile read of an order counter per tick; progress is a volatile write per tick, as a save's progress
+counter does it (`src/Economicon.Persistence/SaveProgressCounter.cs:38-60`).
+**What it would cost to change later:** the thread and the order gate are inside `ReplayScrub` and nothing
+outside it names either, so moving to another driver changes that one file. The public surface - `Open`,
+`JumpTo`, `WaitUntilItStands` and the published ticks - stays as it is.
+
+### Decision: where the scrub lives, which reverses the plan's A1 (T1, 2026-12-26)
+A1 put the playback in `Economicon.DevTools` on the epic's proposal that DevTools may reference the headless
+stack. That is not buildable: `PresentationArchitectureTests.PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState`
+(`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:264-271`, with the list at `:90-91`) holds
+every engine presentation project, `src/Economicon.DevTools` named among them at `:42`, to reaching none of
+`Economicon.Sim`, `Economicon.Session`, `Economicon.Net` or `Economicon.Persistence`. Making DevTools
+reference the recording reader would mean loosening that test, which goal.md reserves for the owner.
+
+So the scrub lives in `Economicon.Persistence`, beside `ReplayedRun` and `RunDivergence`, which is where
+re-simulating a recording already lives. Nothing is lost: the scrub needs no part of presentation, and the
+tools reach it in T3 and T4 the way presentation reaches the sim everywhere else - through a seam the game's
+own program wires, as `CommandSubmission` already does for commands. A1 is rewritten in questions.md with
+this; the assembly question A1 raised is settled and no longer the owner's to reverse, because the test that
+settles it is one he already has.
+
+Chose `Economicon.Persistence` over a new `Economicon.Replay` project: a new project would mean its own
+declared public API, CI solution-filter entries and architecture-test list entries for a type that belongs
+beside the two that already re-simulate recordings.
+
+Other choices, each routine:
+- **One tick of `ReplayedRun.PlayTo` at a time** rather than one call for the whole range: the playback is
+  resumable by design, and driving it a tick at a time is what makes the reached tick publishable and a newer
+  order noticeable between any two ticks. One volatile read and one volatile write per tick is nothing beside
+  a tick of a 400-entity world.
+- **A `Monitor` gate rather than `Lock`**: the thread sleeps on the gate between orders, as the job pool's
+  workers sleep on theirs (`JobScheduler._workGate`); `Lock` has no wait.
+- **`Difference` and `Failure` are read behind that gate**, not published like the ticks: a nullable
+  difference is three words and an exception a reference, neither read nor written in one piece, and both are
+  read at most once a frame.
+
+Notes for review this task added, with their reason:
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - the fourteen
+  members of the new `ReplayScrub`, added as the build demands for a new public type. Purely additive.
+
+Bugs the tests caught while building, each now covered:
+- An `Open` that a `JumpTo` was ordered over was thrown away, leaving the scrub with no world at all and a
+  null reference on the next jump. Orders coalesce by design, but the recording to open has to survive one.
+- Reusing one `ReplayWorldHost` for a rebuild fails: a world registers its metric series into the sampler it
+  is given and a sampler takes the series of one world only. The scrub's seam is therefore
+  `Func<Replay, ReplayedRun>`, so each rebuild gets a host the caller composed, as a bisect of two runs
+  already gives each run its own.
+- The first cancellation test passed with cancellation removed, because two jumps ordered back to back
+  coalesce before the thread takes either. It now waits for the jump to be well under way first and asserts
+  how far the playback got: with the per-tick order check removed it reaches tick 1,199 and fails.
+
+Follow-ups noticed, not tasks of this goal:
+- A fresh metric sampler per playback means the plots panel has to re-bind after every backward jump. T5 is
+  where the tools follow a jump, so it will meet this; noting it here so it is not a surprise there.
+- `ReplayedRun` says how many checkpoints it compared but not which tick the last one was at, so the scrub
+  reads the tick out of the recording's own checkpoint list by that index. A `LastComparedCheckpoint` on
+  `ReplayedRun` would be tidier and is nobody's blocker.

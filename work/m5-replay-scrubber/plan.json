@@ -22,7 +22,7 @@
         "A jump asked for while one is running cancels it: the playback reaches the newer tick and stands nowhere near the older one (its tick and the hash there prove it), the caller waits for nothing, and opening another recording while a jump runs does the same."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

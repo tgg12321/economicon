@@ -1,25 +1,43 @@
 # Questions for the owner
 
-Nothing is parked. The assumption below was made while planning; it can be reversed.
+Nothing is parked. The assumption below can be reversed.
 
-## A1 (T1, 2026-12-26): Owner review: the playback of a recording lives with the tools, not in the game host
-**Question:** Which assembly holds the mechanism that plays a recording back under a game host and jumps it to
-a tick, given that it needs both the recording reader (`src/Economicon.Persistence/ReplayedRun.cs:29`, the same
-runner `econ replay` uses) and the host's own session port (`src/Economicon.Host/SessionPort.cs:6`)?
+## A1 (T1, 2026-12-26): The replay player sits with the save and replay code, not with the tools
+**Question:** Which assembly holds the mechanism that plays a recording back and jumps it to a tick, given
+that it needs the recording reader (`src/Economicon.Persistence/ReplayedRun.cs:29`, the same runner
+`econ replay` uses) and is driven, later in this goal, from a game host?
 **Options:**
-- `Economicon.DevTools`, which the epic already allows to reference the headless stack beside the host
-  (`work/m5-game-ui-tools/goal.md`, *Owner decides*, the DevTools dependency proposal). It is where every
-  other tool lives, it is loaded only by a program that composes the tools, and the game host keeps the three
-  references it has today (`src/Economicon.DevTools/Economicon.DevTools.csproj:19`).
-- `Economicon.Host`, which would mean the game host of every game - one that never opens a recording included -
-  references the recording reader and the simulation assemblies behind it. Playing a recording is a developer's
-  job, not a game's, so that would widen what a shipped game loads for a tool it does not have.
-**Chosen:** `Economicon.DevTools`. The epic grants it the headless stack for exactly this kind of work, and it
-keeps the host and the headless stack untouched by a feature only the tools use.
-**To change it later:** the playback type and its tests move to another assembly; the project reference moves
-with them and the declared public API files of both change. Nothing of the recording reader, the host's session
-port or the tools' own screens changes, so the move is a day's work, not a redesign.
-**Still open inside this choice:** how re-simulation is actually driven - the host's simulation thread in slices,
-a thread of the playback's own, or a job of the pool - is T1's first acceptance criterion, researched and
-recorded there. That research may also overturn this assembly choice, and then this entry is rewritten with
-what it found.
+- `Economicon.Persistence`, beside `ReplayedRun` and `RunDivergence`, which is where re-simulating a recording
+  already lives. The tools reach it through a seam the game's own program wires, which is how presentation
+  reaches the simulation everywhere else in this engine (`CommandSubmission`, for commands).
+- `Economicon.DevTools`, where the other tools live. This was the planning assumption, on the epic's proposal
+  that the tools may reference the headless stack
+  (`work/m5-game-ui-tools/goal.md`, *Owner decides*). It turns out not to be buildable without the owner:
+  `PresentationArchitectureTests.PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState`
+  (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:264-271`, list at `:90-91`, with
+  `src/Economicon.DevTools` named at `:42`) holds every engine presentation project to reaching none of
+  `Economicon.Sim`, `Economicon.Session`, `Economicon.Net` or `Economicon.Persistence`. Taking this option
+  means loosening that test, which goal.md reserves for the owner.
+- A new `Economicon.Replay` project of its own. Rejected as cost without benefit: its own declared public API,
+  CI solution-filter entries and architecture-test list entries, for one type that belongs beside the two that
+  already re-simulate recordings.
+**Chosen:** `Economicon.Persistence`. It needs no part of presentation, it crosses no rule, and it leaves the
+architecture test the owner already has standing exactly as it is. This replaces the planning assumption, which
+said `Economicon.DevTools`; that entry's own note said this research might overturn it, and it did.
+**To change it later:** the scrub and its tests move to another assembly and the declared public API files of
+both change. Nothing of the recording reader, the host's session port or the tools' screens changes, so it is
+a day's work, not a redesign.
+
+## A2 (T1, 2026-12-26): A playback gets fresh host services every time its world is rebuilt
+**Question:** A jump backward rebuilds the world from the recording. Can the rebuilt playback be given the same
+host services the one before it had?
+**Options:** Reuse one `ReplayWorldHost`, which is what the scrub did first and what fails: a world registers
+its metric series into the sampler it is given, and a sampler refuses a second world's
+(`src/Economicon.Core/MetricSampler.cs:296`). Or give each playback its own, which is already what a bisect of
+two runs does (`RunDivergence`, and `BisectCountTests` builds a host for each).
+**Chosen:** each playback gets its own. The scrub therefore takes a `Func<Replay, ReplayedRun>` rather than the
+modules and the host themselves, so the caller composes a playback however it wants and owns the services'
+lifetime, as every other caller of a playback already does.
+**To change it later:** it would take a way to tell a metric sampler to forget one world's series, which
+nothing in the engine has today. Until then the consequence to watch is that the plots panel re-binds after a
+backward jump, which T5 will meet.
