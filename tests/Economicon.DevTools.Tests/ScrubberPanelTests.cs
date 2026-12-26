@@ -233,6 +233,23 @@ public class ScrubberPanelTests
     }
 
     [Test]
+    public void JumpToTheTick_RefusedWithAStopOnShow_LeavesThatStopToBeRead()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        scrubbing.Where = scrubbing.Where with { Stopped = "The playback stopped at a reload.", StoppedAt = 42 };
+        tools.Frame();
+        tools.Type(ScrubberDriven.TickField, "10000");
+
+        tools.Click(ScrubberDriven.GoToTheTick);
+
+        Assert.That(
+            tools.Shown(ScrubberDriven.Stop),
+            Is.EqualTo("Stopped at tick 42. The playback stopped at a reload."),
+            "a click the panel refused asked the playback for nothing, so its stop still stands");
+    }
+
+    [Test]
     public void OpenTheRecording_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewRecording()
     {
         var scrubbing = new ScrubbingStandIn();

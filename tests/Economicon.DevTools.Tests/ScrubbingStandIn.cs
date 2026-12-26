@@ -51,7 +51,16 @@ internal sealed class ScrubbingStandIn
         this.Asked = new string(named);
         if (this.WhyItCannotOpen is not { } why)
         {
-            this.Where = NoRecordingOpen with { LastTick = TheRecordingsLastTick };
+            // The stop standing is left exactly as it is: the engine's own playback clears it on the thread
+            // that plays, some frames after the order, so a panel that waited for that would show the old
+            // stop over the new recording (ReplayScrub.Stop).
+            this.Where = this.Where with
+            {
+                Tick = ScrubbedPlayback.BeforeTheFirstTick,
+                GoingTo = ScrubbedPlayback.BeforeTheFirstTick,
+                Jumping = false,
+                LastTick = TheRecordingsLastTick,
+            };
             return 0;
         }
 
@@ -62,6 +71,9 @@ internal sealed class ScrubbingStandIn
     private void JumpTo(long tick)
     {
         this.Jumps.Add(tick);
-        this.Where = this.Where with { Tick = tick, GoingTo = tick, Stopped = null };
+
+        // As above: a jump leaves whatever stopped the playback standing until the thread that plays it
+        // carries the order, so what clears the panel's line is the panel.
+        this.Where = this.Where with { Tick = tick, GoingTo = tick };
     }
 }

@@ -75,3 +75,20 @@ hash trail the scrub publishes (`CheckpointTheTrailEndsAt` and `HashThere`), whi
 report read; the host's state hash is for the tick a playback stands at.
 **To change it later:** `SessionPort.StateHash` would answer a tick and a hash together, and every session
 that builds one would change with it.
+
+## A5 (T4, 2026-12-26): Owner review: a tick is typed into the scrubber, because the engine has no slider
+**Question:** The panel needs a way to take the playback to a tick. The engine's own interface has no slider
+widget kind at all (`src/Economicon.UI/WidgetTypes.cs` registers thirteen kinds, none of them one), so the
+goal's own words about dragging cannot be met without building one.
+**Options:** A field the tick is typed into beside a button, as the tools' console, tunables, inspector and
+plots all take what is typed (`packs/economicon.devtools/defs/scrubber.json`): nothing new in the interface,
+and the panel refuses a tick the recording does not hold with a sentence of its own. Or a new
+`engine:slider` widget kind: a widget type, a state type, a theme style, pointer dragging and its own tests,
+which is a feature of the interface rather than of this goal and nothing in the plan allows for. Or the
+engine's own number field (`engine:number-field`), which holds the whole numbers of a range written in the
+layout file: the range a recording holds is not known until one is open, and the tools' theme styles no such
+field.
+**Chosen:** the typed field with its button. Every other tool of the panel takes what is typed the same way,
+it is reachable by widget ID without a window, and a recording's own range is checked where it is known.
+**To change it later:** a slider kind added to the interface would replace one widget of the scrubber's
+layout file and nothing else: the command it gives and what the panel does with a tick stay as they are.

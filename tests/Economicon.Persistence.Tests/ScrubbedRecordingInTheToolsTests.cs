@@ -136,11 +136,27 @@ internal sealed class ScrubbedRecordingInTheToolsTests
     }
 
     [Test]
+    public void TheScrubber_WhileAJumpRuns_ShowsHowFarItHasGotWithoutWaitingForIt()
+    {
+        using var tools = TheToolsOverTheCoreLoad();
+        OpenedTheRecording(tools, TheRecording);
+
+        tools.Type(ScrubberInTheTools.TickField, ALongJump.ToString(null as IFormatProvider));
+        tools.Click(ScrubberInTheTools.GoToTheTick);
+        tools.Frame();
+
+        var shown = tools.Shown(ScrubberInTheTools.State);
+        Assert.That(
+            shown,
+            Does.StartWith($"Recording {TheRecording}: jumping to {ALongJump}, at tick ")
+                .And.EndWith($" of {CoreLoadTicks - 1}"),
+            "the panel shows the tick the jump is heading for and the one it has reached");
+    }
+
+    [Test]
     public void TheScrubber_TakenToATickWhileAJumpRuns_AbandonsItAndGoesToTheNewerTick()
     {
-        using var tools = ScrubberInTheTools.Open(
-            CoreLoadRuns.TheLoadAndTheDemo,
-            new Dictionary<string, Replay>(StringComparer.Ordinal) { [TheRecording] = _coreLoad });
+        using var tools = TheToolsOverTheCoreLoad();
         OpenedTheRecording(tools, TheRecording);
 
         // The first jump is asked for and not waited for: the second is given while the playback is still
@@ -258,6 +274,13 @@ internal sealed class ScrubbedRecordingInTheToolsTests
 
     private static Replay TheRecordingThatReloadedItsContent() =>
         RecordedRuns.ReloadedReplayOf(Ticks, TheReloadTick, ReplayContentTests.OfTheSamplePack());
+
+    // The tools over the core-load recording, which the two tests about a jump in flight use: a jump of it
+    // takes hundreds of milliseconds, so it is plainly still running on the frame after the click.
+    private ScrubberInTheTools TheToolsOverTheCoreLoad() =>
+        ScrubberInTheTools.Open(
+            CoreLoadRuns.TheLoadAndTheDemo,
+            new Dictionary<string, Replay>(StringComparer.Ordinal) { [TheRecording] = _coreLoad });
 
     // The tools over a host playing nothing yet, with those recordings for the panel to open by name.
     private static ScrubberInTheTools TheToolsOver(string name, Replay recording) =>

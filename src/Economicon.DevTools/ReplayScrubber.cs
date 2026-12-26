@@ -124,7 +124,7 @@ internal sealed class ReplayScrubber
 
         _recordingLength = Copied(named, _recording);
         this.TookTheName = true;
-        Answered(string.Empty);
+        Asked();
     }
 
     /// <summary>
@@ -141,7 +141,7 @@ internal sealed class ReplayScrubber
         }
 
         var where = scrubbing.WhereItStands();
-        if (where.LastTick < 0)
+        if (where.LastTick == ScrubbedPlayback.BeforeTheFirstTick)
         {
             Answered(NoRecordingOpen);
             return;
@@ -170,7 +170,7 @@ internal sealed class ReplayScrubber
 
         scrubbing.JumpTo(asked);
         this.TookTheTick = true;
-        Answered(string.Empty);
+        Asked();
     }
 
     /// <summary>
@@ -210,9 +210,14 @@ internal sealed class ReplayScrubber
     {
         this.Answer = answer;
         this.Moved = true;
+    }
 
-        // A click that asks for something takes the stop standing as read, so the line a developer has
-        // already seen is cleared rather than shown again over the recording or the jump that follows it.
+    // A recording opened or a tick asked for takes the stop standing as read, so the line a developer has
+    // already seen is cleared rather than left over the recording or the jump that follows it. A click the
+    // panel refused asks the playback for nothing, and leaves that line to be read.
+    private void Asked()
+    {
+        Answered(string.Empty);
         if (_scrubbing is { } scrubbing)
         {
             _stopShown = scrubbing.WhereItStands().Stopped;

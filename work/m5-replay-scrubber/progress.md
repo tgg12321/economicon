@@ -358,3 +358,166 @@ Follow-ups noticed, not tasks of this goal:
   test are in `src/Economicon.DevTools`. The repo already links test files across projects by
   `<Compile Include>` (this project links four), so `CoreLoadRuns.cs`, `RecordedRuns.cs` and `SnapshotHost.cs`
   can be linked into `tests/Economicon.DevTools.Tests` rather than copied, if those tasks need them there.
+
+## 2026-12-26 - T4: Open a recording and jump from the scrubber panel, driven by widget ID
+
+The tools' panel now opens a recording by name, takes the playback to a tick of it, and shows where that
+playback stands. Its widgets are a layout file of the tools' own pack
+(`packs/economicon.devtools/defs/scrubber.json`) under the screen the other tools fill, each with a stable ID,
+and the two commands and two bindings they use are declared in that pack's own view (`defs/tools.json`):
+`econ content validate packs/economicon.devtools` reads the pack with no world behind it and answers
+`no faults`. The panel itself is `src/Economicon.DevTools/ReplayScrubber.cs`, read by the tools' view model
+(`ToolsView.Scrubber.cs`) and told what is standing in its two fields by the screen (`ToolsScreen.cs`), which
+is how every other tool of the panel is built.
+
+### Decision: how the tools reach a playback they cannot name (T4, 2026-12-26)
+**Options:** Hold the engine's own playback in the tools and bind the panel straight to it: one type, no seam,
+and the panel would read the very members T3 wired a host's session port to. Or three calls a game's own
+program hands in, as the console line and the tunable change already are
+(`src/Economicon.DevTools/ConsoleRun.cs`, `TunableChange.cs`): one more small public surface, and the program
+that wires its host to a playback wires the panel to the same one.
+**Sources:** The repo's own architecture test decides it. A presentation project reaches no project that
+writes or orders sim state, and `Economicon.Persistence` is one of the four named
+(`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:90`, the rule at `:264`);
+`Economicon.DevTools` is a presentation project (`:35`). The first option is a project reference the gate is
+red on, and weakening that test is the owner's call and not a task's. The sample's own program already
+references `Economicon.Persistence` (`samples/SampleScene.Run`), which is where a game composes the two.
+**Chosen:** the three calls, handed in as one record (`ReplayScrubbing`): a `RecordingToScrub` shaped exactly
+like `ConsoleRun`, an `Action<long>` that asks for a tick, and a `Func<ScrubbedPlayback>` the panel reads once
+a frame. A program hands them in or leaves them out; one that leaves them out has the panel with nothing to
+scrub, and the panel says so. T7 wires the sample's own program to them.
+
+### Decision: how a jump's progress is shown without allocating on a frame (T4, 2026-12-26)
+**Options:** A bound text value, as the time strip and the tunables' answer are: a pack shows it wherever it
+likes, and every frame of a jump costs the one string it is shown as. Or characters written straight into the
+widget (`TextWidget.Say`), as the console's transcript and the profiler's frame passes are
+(`work/m5-devtools-console/progress.md`, T7): no bytes at all, and the widget is still a declared widget a
+pack may move, restyle or remove.
+**Sources:** Those two precedents, and the measurement the gate already takes: the tools' frame-allocation
+tests (`tests/Economicon.DevTools.Tests/ToolsFrameAllocationTests.cs`, `EveryToolOpenAllocationTests.cs`) are
+green with the scrubber read on every frame, which is the number this choice is about. T6 measures the warmed
+frame of a held playback.
+**Chosen:** characters into the widget for where the playback stands, because its tick moves on every frame of
+a jump; bound text values for what the last ask was answered with and why the playback stopped, because those
+move when a developer clicks and when a jump ends. The line is written with `Span<char>.TryWrite`, so every
+number formats into the buffer and nothing is built.
+
+**How a recording is chosen:** typed by name into the panel's own field. Finding it is the game's program's
+job - the engine's tools know nothing of where a game keeps its recordings, and reading a replay file is I/O
+no frame may do - so `RecordingToScrub` answers a reason only where it could not open one, and the panel then
+shows that reason and keeps the recording it had. A recording the playback itself refuses (another engine
+version, other content) comes back as a stop instead, which is T2's own answer.
+
+**The slider:** a tick typed into a field beside a `Go to tick` button, because the engine's interface has no
+slider widget kind at all and building one is a feature of the interface rather than of this goal. Recorded
+for the owner as A5 in questions.md, because he checks this goal by dragging.
+
+**A field whose text the panel took is emptied** (`ToolsScreen.EmptyWhatTheScrubberTook`). Text driven at a
+widget reaches the field at its caret, exactly as a typed key does, and nothing a developer or an agent can
+ask for over the control API empties one, so a second tick typed by widget ID would otherwise stand after the
+first: `5` then `1` asks for tick 51. A field the panel refused what was typed in is left exactly as it was,
+so the mistake can be corrected, and a click the panel refused leaves a stop on show to be read.
+
+**One member added to the playback:** `ReplayScrub.LastTick`, the last tick the recording open holds. The
+panel shows how far a recording goes and refuses a tick past it, and nothing a caller can reach says it: the
+count is the last checkpoint's tick plus one (`src/Economicon.Persistence/ReplayedRun.cs:56`), which is
+knowledge of how a playback counts its ticks and does not belong in every game's program.
+
+**Evidence:** `GREEN in 237.4s` (build 5.5s, fast tests 220.6s, guard scan 11.2s) on the PC with other
+programs using 71 % of it, and `GREEN in 261.1s` on the run before it. The run between the last two fixes came
+back `RED in 407.8s` with its guard scan green and its failing step's own lines lost to how I captured the
+output; it did not come back. What was re-run since: the whole fast gate twice, green, and the eleven
+end-to-end tests six times over, green each time. Twenty-nine new tests:
+
+- the panel's own sentences, refusals and clearing, driven by widget ID over a stand-in for a game's three
+  calls: `tests/Economicon.DevTools.Tests/ScrubberPanelTests.cs`, seventeen tests;
+- the real thing, over a recording and a game host with the tools open on it:
+  `tests/Economicon.Persistence.Tests/ScrubbedRecordingInTheToolsTests.cs`, eleven tests, every step a request
+  by widget ID over the six UI control methods, with no window and no graphics card;
+- the last tick a recording holds: three in `ReplayScrubTests`.
+
+Each acceptance item against a test:
+
+- **the widgets are a layout file of the pack, with stable IDs, and the view declares every binding and
+  command:** `econ content validate packs/economicon.devtools` answers `no faults` with no world behind it, and
+  `econ content def --id economicon.devtools:scrub-state packs/economicon.devtools` finds it at
+  `defs/scrubber.json:33`. The committed-layout-pack tests read the same pack as the base of four mods
+  (`tests/Economicon.Cli.Tests/ContentValidateLayoutPackTests.cs`), and a binding or command the view did not
+  declare would fail that load;
+- **opens, plays, holds, steps and jumps by widget ID, showing the recording, the tick, the recording's last
+  tick and how far a jump has got:**
+  `TheScrubber_DrivenByWidgetIdWithNoGraphics_OpensARecordingAndShowsWhereThePlaybackStands`,
+  `TheScrubber_PlayingHoldingAndSteppingByWidgetId_PlaysTheRecordingsOwnTicks`,
+  `TheScrubber_TakenToATickByWidgetId_JumpsThereAndShowsThatTick`,
+  `TheScrubber_TakenToATickBehindWhereItStands_PlaysTheRecordingAgainAndStandsThere` and
+  `TheScrubber_WhileAJumpRuns_ShowsHowFarItHasGotWithoutWaitingForIt`;
+- **taking the scrubber to a tick again while that jump runs:**
+  `TheScrubber_TakenToATickWhileAJumpRuns_AbandonsItAndGoesToTheNewerTick`, which asserts the first jump was
+  still running when the second was given: a jump of 1,100 core-load ticks takes hundreds of milliseconds
+  (T3's decision record) and the click that follows costs a frame;
+- **each of T2's three refusals with its reason and its tick, over real recordings:**
+  `TheScrubber_WhenACheckpointHashDiffers_ShowsThatReasonWithTheTickItStoppedAt`,
+  `TheScrubber_OpeningARecordingMadeByAnotherEngineVersion_ShowsThatReason` and
+  `TheScrubber_JumpingPastARecordedContentReload_ShowsThatReasonWithTheTickItAppliedAt`; cleared by the next
+  recording in `TheScrubber_OpeningAnotherRecordingAfterAStop_ClearsWhatItShowed` and by the next jump in
+  `JumpToTheTick_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewJump`.
+
+Each fix was reverted in turn to check the tests catch it:
+- not emptying a field whose text the panel took fails four of the eleven end-to-end tests, each with two
+  ticks or two names run together (`so it has no tick 16`, where `6` was typed after `1`);
+- not taking the stop standing as read when something is asked for fails
+  `JumpToTheTick_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewJump` and
+  `OpenTheRecording_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewRecording`. The stand-in had to be
+  written to leave its stop standing exactly as the engine's playback does - it is cleared on the thread that
+  plays, some frames after the order - because while it cleared its own, both tests passed with the panel's
+  clearing removed;
+- not publishing the recording's last tick does not compile (the field is then never written), and the three
+  tests of it were red with `ReplayScrub does not contain a definition for LastTick` before it was added.
+
+**What I looked at:** the panel as an agent reads it, rendered out of the end-to-end test rather than trusted -
+the tools' widget tree over a scrubbed recording, read with `ui:tree` while a jump of it was running:
+
+```
+{"id":"economicon.devtools:scrubber","kind":"engine:column","childCount":4,"bounds":{"x":16,"y":114,"width":2524,"height":140}}
+{"id":"economicon.devtools:scrubber-controls","kind":"engine:row","childCount":4}
+{"id":"economicon.devtools:scrub-state","kind":"engine:text","text":"Recording trade: jumping to 1100, at tick 8 of 1199"}
+{"id":"economicon.devtools:scrub-answer","kind":"engine:text","text":"","state":{"bound":"scrub-answer"}}
+{"id":"economicon.devtools:scrub-stop","kind":"engine:text","text":"","state":{"bound":"scrub-stop"}}
+{"id":"economicon.devtools:scrub-name","kind":"engine:text-field","text":"","state":{"caret":0}}
+{"id":"economicon.devtools:scrub-open","kind":"engine:button","text":"Open","state":{"command":"open-recording"}}
+{"id":"economicon.devtools:scrub-tick","kind":"engine:text-field","text":"","state":{"caret":0}}
+{"id":"economicon.devtools:scrub-go","kind":"engine:button","text":"Go to tick","state":{"command":"jump-to-tick"}}
+```
+
+The jump was still running when that frame was drawn, and the panel says so with both ticks; the two fields
+are empty, because the name and the tick the panel used were taken off them.
+
+Choices, each routine:
+- **The panel is a strip of its own under the time controls**, which is what it is: the time controls of a
+  recording. The tools' panel grew from 760 to 900 logical pixels for it, and the test fixture's layout height
+  with it (`ToolsOverTheControlApi.PanelHeight`, 788 to 928, so a click by ID still lands); the four tools
+  below keep the widths they had, where a fifth column beside them had none to take - 2,520 of that row's
+  2,540 are spoken for.
+- **The end-to-end test lives in `tests/Economicon.Persistence.Tests`**, where the recordings are, with the
+  tools' own loading and the six control methods compiled in by `<Compile Include>`, as that project already
+  compiles four test files of other projects. The three stops need recordings only this project can make, and
+  two of them are built by test classes of its own.
+- **`PlaybackUnderAHost` opens nothing unless it is given a recording**, and reads whatever the run answered
+  through a call a fixture may replace: a screen open over that host reads it in its own refresh, and a
+  control's answer is taken once.
+
+Notes for review this task added, with their reason:
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed (the declared public API)` - the three calls a
+  game's program hands the tools (`ReplayScrubbing`, `RecordingToScrub`, `ScrubbedPlayback`) and the
+  constructor parameter that takes them. Purely additive: the parameter is optional, and every program that
+  composed the tools before composes them unchanged.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - `LastTick`,
+  beside the playback's other published members. Purely additive.
+
+Follow-ups noticed, not tasks of this goal:
+- **Nothing over the control API empties a text field.** An agent types at the caret, so a second value driven
+  into a field stands after the first. The scrubber empties its own two fields once their text has been taken;
+  the console's entry, the tunables' two fields, the inspector's query and the plots' series all have the same
+  gap, and the tests that retype those reach into the tree (`Editable.Show`) instead of driving by ID. A
+  `ui:clear`, or a `replace` on `ui:type`, would close it for every panel at once.
+- **A slider widget kind for the engine's interface** (A5), which this panel would use for its tick.
