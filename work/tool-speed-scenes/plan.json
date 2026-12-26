@@ -18,7 +18,7 @@
         "A fast test runs a short version of the scene and holds the widget count, that each input is answered in the frame after it, and 0 bytes per frame over the frames where nobody asks for the tree."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

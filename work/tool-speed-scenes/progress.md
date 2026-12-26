@@ -65,3 +65,87 @@ the seven is covered.** The nearest existing rows and why each falls short:
 - T8 edits the documentation under `benchmarks/`.
 - Scenes made public for their tests change the declared public API file of the project they live in.
 - No process file is touched: no `scripts/`, no `.claude/`, no workflow document, no other goal's text.
+
+## 2026-12-26, T1: the survey, and the scene that reads a screen every frame
+
+### The survey: every number the seven open tasks ask for, what measures it today, what this goal builds
+
+Each row's numbers are read this session from that task's own `plan.json` acceptance on this branch, except
+the scrubber's, which is read from `origin/goal/m5-replay-scrubber` because that goal has not merged. The
+scenario names `econ bench` declares were listed from the source this session (`{Name}:` scenario constants,
+74 of them); the "measures it today" column names only rows that exist there now.
+
+| Open task | Every number its acceptance asks for | What measures it today | What this goal builds |
+|-----------|--------------------------------------|------------------------|-----------------------|
+| `m5-devtools-console` T9 | tools open over `table-load`, console one command a frame: p99 at most 6.9 ms, no frame over 13.9 ms; the same scene with the tools closed adds at most 0.05 ms to the median; 0 bytes a frame in both runs | nothing. `presentation:drawn-table-load` and `presentation:table-load` are the table it sits on; no row opens the tools or runs a command a frame | T2: a scene of the tools open over the drawn table with one console command a frame, a second row with them closed, the added-cost limit between them, and 0 bytes a frame |
+| `m5-inspector-profiler` T10 | inspector paging a 1,000,000-row store, 32 plots, a profiler view of 200 systems, over `table-load`'s heaviest tick, offscreen at 2560x1440: p99 at most 6.9 ms, no frame over 13.9 ms; the metric-series memory after 1,000 and after 1,000,000 ticks | nothing | T3: that scene, with the row, plot and system counts in its output, and the two memory figures reported |
+| `m5-mod-dev-mode` T8 | a layout, a theme and a text file edited under the running sample screen: each change on screen within 1 s, no frame over 13.9 ms; with the mode off, 0 bytes a frame and no watcher | nothing. `engine:reload-under-load` reloads content under a tick, not files under a screen | T4: a scene that edits the three files under the running screen and times each change onto the screen, and a second row with the mode off |
+| `m5-ui-control` T9 | the test screen's tree read every frame for 1,000 frames: no frame over 13.9 ms, each answer within 100 ms, at most 200 widgets in the default answer, each input answered in the frame after it, 0 bytes a frame while nobody asks | **not measurable as it stood.** `presentation:widgets-load` draws 2,000 widgets and never reads a tree (`WidgetsLoad` holds no `ScreenReads`, read this session); that goal's summary gives the command as the check screen started with `--host --control` plus `econ call ui:tree`, which reports no frame time and judges no limit (work/m5-ui-control/summary.md, *Still open*) | **T1, done here:** `presentation:tree-read` |
+| `m7-idle-game` T10 | 1,000 workshops at 2560x1440 on every screen: p99 at or under 6.9 ms, no frame over 13.9 ms; the same while an autosave is written during play; an eight-hour catch-up measured and reported, not bounded | **not measurable as it stands.** `idle:game-load` measures a *tick* of 100,000 workshops (`IdleGameSuite`, read this session): it draws nothing, opens no screen, writes no autosave and never catches up. `engine:autosave-load` measures the save path with no frame beside it | T5: the frame rows on every screen at 1,000 workshops, the autosave-during-play row and the catch-up row |
+| `report-hotkey` T10 | the visible 2560x1440 sample through capture, note entry and bundle writing over the representative snapshot world: no frame over 13.9 ms, the existing 6.9 ms p99 held, request-to-evidence-ready and submit-to-complete apart with typing excluded, background allocations and retained memory, the screenshot inside its upstream 1 s bound, no budget loosened, frames shown continuing while completion is held | nothing | T6: that flow as a scene, with the two spans timed apart and the frames shown continuing |
+| `m5-replay-scrubber` T8 | a jump to tick 9,000 of a 10,000-tick `core-load` recording on eight threads: no frame over 13.9 ms, the playback's tick median within 10 % of `core-load`'s own at eight threads, with its counts in `econ bench --json` | nothing. `engine:core-load-replay` is the playback the jump happens inside; it never jumps | T7, after `main` carries that goal |
+
+So: **none of the seven had a scene.** One of them has one now.
+
+### What T1 built
+
+`presentation:tree-read` (`TreeReadLoad`, `PresentationSuite.TreeRead.cs`): a screen of 200 widgets in 19
+panels at 2560x1440, drawn offscreen frame after frame while an agent on a thread of its own asks for the
+whole widget tree at every frame and drives an input by widget ID every hundredth ask. 200 widgets because
+that is what one default answer holds (`ScreenCopy.DefaultLimit`), so the agent reads the whole tree in one
+answer and that answer sits exactly at the limit the goal names.
+
+The row reports, and judges: the frames against the 13.9 ms maximum (median and 99th percentile against the
+6.9 ms frame every drawn scene has, since that task states only the maximum), each answer's own time against
+the 100 ms one is allowed, the widgets an answer held against the 200 a default answer holds, the frames an
+input waited against the frame after it was asked, and 0 bytes a frame on the frame thread and on the agent's.
+The scene faults the pass on each of those, so a miss is a failure of the row and not a number somebody has to
+read.
+
+**What I looked at, not only the tests.** `econ bench presentation --only presentation:tree-read --json` in
+Release on this PC, which the owner was using: 1,061 frames of 200 widgets in 19 panels on direct3d12 at
+2560x1440, median 0.282 ms, p99 0.420 ms, maximum 2.672 ms, no hitch, 0 bytes allocated; 542 whole-tree
+answers of 200 widgets each, the longest taking 2.261 ms of the 100 ms allowed; 5 inputs applied, none
+refused, each at the very frame it was asked at. The only failure the run reported is the missing baseline,
+which is T9's to record on a quiet PC. These numbers are not the quiet-PC measurement: they say the scene
+works and is inside its limits on a busy machine.
+
+**The agent answers about half the frames.** The scene asks at every frame, and `ScreenReads` serves one ask
+at a time by design, so a frame finds no ask pending while the agent is still writing the answer before: 514
+of the 1,061 frames above. Writing a 200-widget answer took about two of this scene's 0.28 ms frames; inside a
+game's 6.9 ms frame at 144 fps it is a fifth of one. The count is in the row's output
+(`framesTheAgentWasBusyAt`) so the quiet-window run records it rather than leaving it to be guessed.
+
+### Decision: how the scene counts the frames an input waited (T1, 2026-12-26)
+
+**Options:** (a) the agent reads the frame number just before it asks - what the scene did first; (b) the
+frame thread waits, between frames, for the ask to be lodged with the screen, and the agent's reading of the
+frame number is then the frame that runs next; (c) drop the frame count and hold the input's wait in time
+against a frame of 144 fps.
+**Sources:** the Release pass itself. Under (a) the same pass read a worst wait of 4 frames and then 2, and
+failed the row, while `ScreenReads` applies an input at the first frame after it is lodged and
+`Economicon.UI.Tests.ScreenReadsTests` proves that exactly. The frames in between were the agent's thread
+being woken: this scene's frames are 0.28 ms, so a wake-up of under a millisecond spans several of them,
+which is a fact about this PC's scheduler and not about the screen. Under (b) the same pass reads 0.
+**Chosen:** (b). The count then measures what the goal is about - the screen answering at the next frame -
+and not thread scheduling. The wait is between frames, where nothing is measured, and only for an input (one
+ask in a hundred); a read is never waited for, because the frame never waits for an agent (design section 9).
+It needed one new reading on the mechanism, `ScreenReads.AnAskIsWaitingForAFrame`, which is the pair of flags
+the frame thread already reads; (c) was not taken because the task's own acceptance asks for the frame after
+it, and a time limit would answer a different question.
+
+### Notes for review this change adds
+
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: one line, `ScreenReads.AnAskIsWaitingForAFrame`. A frame loop
+  that has to know the screen owes an answer before it runs the frame that gives it had no way to ask; the
+  decision above is why the scene needs it. Covered by a test of its own in `ScreenReadsTests`.
+
+### Follow-ups noticed
+
+- `bytesTheAgentAllocated` in the row's counts covers the warm-up frames too, where the buffers behind an
+  answer finish growing (138,992 bytes on this PC), so it reads as a figure about the pass when it is not.
+  The bench's own byte count over the measured window is 0 and is what judges the row. Other scenes report
+  their loads' bytes the same way (`ThemeSwitchLoad`), so this is left as it is.
+- Five scenes now carry a `FillTheAtlas` loop of their own, the same eight-quiet-frame shape each time
+  (`WidgetsLoad`, `ChartLoad`, `DrawnTableLoad`, `LayoutLoad`, and now `TreeReadLoad`). A shared helper on
+  `UiScene` would delete four copies; out of scope here.
