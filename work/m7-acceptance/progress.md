@@ -300,3 +300,146 @@ it; the case itself takes 453 ms.
   sending four different streams; nothing in the goal asks for it.
 - No `econ` verb drives a bot, so the four-peer run with bots exists only as a test. T4 settles how a bot is
   driven from the command line for the soak; if it gives the CLI a bot, a peered bot run becomes a verb too.
+
+## 2026-12-26 - T4: one command soaks a seed range of the idle game with every rule on
+
+`samples/IdleGame.Soak` is a program of the sample's own: it plays a named seed range for a named number of
+ticks with the world's invariants checked on every tick, and writes one line of JSON holding a row per seed
+and bot. A row carries the seed, the bot, the ticks played, the restarts, the commands refused, the invariant
+checks, the peak coins and stock, the final state hash, and the rule the run broke where it broke one.
+
+```
+dotnet run -c Release --project samples/IdleGame.Soak                      # the nightly: 16 seeds, both bots, a million ticks each
+dotnet run --project samples/IdleGame.Soak -- --seeds 3 --ticks 1000       # one seed, briefly
+dotnet run --project samples/IdleGame.Soak -- --seeds 8-11 --bots greedy   # a shard of the nightly, one bot
+```
+
+### Decision: what runs the soak, and how it is split (T4, 2026-12-26)
+
+**Options:**
+
+- *A test fixture in the slow tier.* `check.ps1 -Full` runs every slow test and CI runs the full gate on every
+  pull request, so a sixteen-seed million-tick fixture would land on every pull request: measured below at
+  about 77 seconds of play in Release on this PC, and more on a hosted runner. A nightly job also cannot hand
+  NUnit a seed range as a command - it would need an environment variable - so "one command plays a named seed
+  range" would not hold. T1 already recorded the first half of this.
+- *An `econ` verb.* The engine CLI references no sample, and the bots, the game's module and its four
+  invariants all live in `samples/IdleGame`. `econ run` plays a scenario's fixed command list and no verb can
+  drive a bot at all (progress.md, T1). A verb would mean either moving the sample into the engine or adding a
+  path for naming a bot that nothing else in the engine needs.
+- *A program of the sample's own.* `samples/IdleGame.Run` is the precedent: a sample program with its own
+  command line, its own JSON report, its own exit codes and its own test project. It draws nothing and listens
+  for nothing, so a nightly job on a machine with no GPU runs it, and a shard is a seed range on the line.
+
+**Sources:** the measurements below, run in this session; `tests/IdleGame.Tests/BotSoakTests.cs` for what the
+slow tier already plays; `src/Economicon.Cli/Verbs*.cs` for what the engine CLI's verbs reach;
+`samples/IdleGame.Run/Program.cs` and `IdleGameArguments.cs` for the shape a sample's program already takes.
+
+**Chosen:** a program of the sample's own, split by seed range on its command line. It keeps the game out of
+the engine, keeps 32 million ticks off every pull request, and gives T5 the only thing a nightly split needs:
+`--seeds <first>-<last>`. Its cost is two projects (`samples/IdleGame.Soak`, `tests/IdleGame.Soak.Tests`)
+listed in the solution and in the four gate filters.
+
+**What it would cost to change later:** the pass itself (`SoakedSeed`, `SoakRun`) is composition over the
+engine's public API and would move into a fixture or a verb unchanged; the command line and the report writer
+would be rewritten.
+
+### The ticks a second, and what the nightly costs
+
+Release, this PC, which the owner was using while these ran (the gate's own run reported other programs using
+43% of it). Wall time, process start included.
+
+| Pass | Ticks | Seconds | Ticks a second |
+|------|-------|---------|----------------|
+| 1 seed, greedy | 1,000,000 | 3.23 | ~310,000 |
+| 1 seed, random | 1,000,000 | 3.55 | ~280,000 |
+| 4 seeds, both bots | 8,000,000 | 19.6 | ~415,000 |
+
+So a **full nightly soak of 32,000,000 ticks** (16 seeds, both bots, a million ticks each, per A1) is about
+**77 seconds of play on this PC**, under two minutes. That is the number T5 splits across jobs, and it is why
+a hosted nightly job is affordable at all; it is also why the same soak as a slow test would have cost every
+pull request minutes rather than seconds. The million-tick pass itself is **not** claimed as passed here: T9
+holds that run and its baselines under the owner's pause.
+
+Debug, for sizing the short version: 200,000 ticks of the greedy bot in 2.2 seconds, about 110,000 ticks a
+second. The short soak plays the nightly's own sixteen seeds with both bots over 5,000 ticks each (160,000
+ticks) and the whole fixture takes about 5 seconds.
+
+### What the tests hold
+
+- **The command line.** `SoakArgumentsTests` (19 cases): the defaults are the nightly's sixteen seeds, both
+  bots and a million ticks; a range, a single seed and the largest seed there is are read; a range that ends
+  before it starts, one of more than 1,024 seeds, no ticks, a bot the game does not ship, one bot named twice
+  and an option a soak does not take are each refused with the part that was wrong and the usage line.
+- **A pass reports what each seed came to.** `SoakPassTests`: a row per seed and bot in play order; the greedy
+  bot's row restarts, earns coins, makes stock and checks its rules once per tick; the random bot's row is
+  refused commands; two passes of one seed write the same report, byte for byte.
+- **A planted break names the seed, the tick and the rule, and the range keeps going.**
+  `Run_GivenASeedWhoseWorldBreaksARule_NamesTheSeedTheTickAndTheRule_AndPlaysEverySeedAfterIt` soaks seeds 1
+  to 3 with `BreaksOnOneSeedModule`, whose rule breaks on seed 2's world at tick 3 alone. The command exits 1,
+  the report counts one broken row, seed 2's row stops at tick 3 and names `soakprobe:this-seed-is-allowed`
+  with its message, seeds 1 and 3 play their whole 500 ticks clean, and the error stream carries
+  "Seed 2 played by the greedy bot broke the rule 'soakprobe:this-seed-is-allowed' on tick 3".
+- **Nothing allocates per tick.** `AWarmedTickOfASoakedSeed_AllocatesNothing` reads zero bytes over 500
+  measured ticks for each bot, after 2,000 warm-up ticks (the warm-up T3 measured the bots' decision code to
+  need). It also holds that every measured tick really advanced the world and checked its rules.
+- **The short version runs with the slow tests.** `ShortSoakTests` plays the nightly's own range and both bots
+  over a two-hundredth of its ticks: 32 rows, every row played its ticks and had its rules checked on each of
+  them, no two rows ended on one state, every greedy row restarted and earned, every random row was refused.
+- **A world that cannot be built says so.** `SoakRefusalTests` hands the soak a second module claiming the
+  game's own ID: exit 1, the module named on the error stream, and no report written.
+- **The existing soak stays green beside it.** `dotnet test tests/IdleGame.Tests --filter
+  "FullyQualifiedName~BotSoakTests"`: 8 passed in 7 s.
+
+### What was looked at, not only the tests
+
+`dotnet run --project samples/IdleGame.Soak -- --seeds 1-2 --ticks 500` wrote four rows by hand-eye: seeds 1
+and 2 end on `a315606d349a1bbc` and `c5f12c681a2abc3a` under the greedy bot with 12 restarts each, and on
+`835d2f65564183e6` and `a9f5a96d143492f5` under the random bot with 425 and 411 commands refused. The
+eight-row Release pass in the table above is the same report at a million ticks a seed, where the greedy bot
+restarts 43,468 times and the random bot is refused 675,325. So what the tests assert is a thing an agent can
+ask the command for on any range, not only something a fixture knows.
+
+### Decisions made along the way
+
+Chose a seed **range** on the line over a list of seeds: a nightly job shards a range by arithmetic, which is
+all T5 needs, and a list would have to be written out in the workflow.
+
+Chose **both bots by default** over one: the nightly plays both, and because each row names its bot, two
+shards' reports merge without losing which bot a row was.
+
+Chose `Stream.Null` for the world's log over the memory stream the test fixture uses: a million ticks of log
+held in memory grows without end and nothing in a soak reads what a tick logged.
+
+Chose to report **the first rule** a failed tick broke rather than all of them. A tick reports every rule it
+broke, in the world's check order; the row names the first, which is stable, and carries that invariant's own
+words. A tick that broke two rules is still a tick that broke one.
+
+Chose to leave `ChecksStoreAccess` at its default (on), as `BotSoakTests` does: a soak is where a system
+writing a store it never declared should be caught, and the ticks a second above are measured with it on.
+
+`Program.Run` takes the modules its worlds are built with, defaulting to the game alone, the way
+`IdleGame.Run.Program.Run` takes a content folder: it is how a soak of a game whose packs carry code would be
+handed their modules, and how the probe module is handed in to drive the broken-rule path.
+
+### Notes for review, with their reasons
+
+- `.github/gate-cli.slnf`, `.github/gate-values.slnf`, `.github/gate-rest.slnf`, `.github/macos-gate.slnf`:
+  the two new projects have to appear in a gate filter or `GateSolutionTests` is red. Placed exactly as the
+  other idle game projects are - a sample in all three split filters and the macOS one, a test project in one
+  split filter and the macOS one.
+- `samples/IdleGame.Soak/PublicAPI.Shipped.txt`, `PublicAPI.Unshipped.txt`: the declared API files a new
+  project needs, empty for the same reason `IdleGame.Run`'s are - the program is a composition and nothing
+  outside it consumes a type of its own, so anything that leaks out fails the build.
+
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 275.8s (every project), with the six notes above.
+
+### Follow-ups
+
+- The greedy bot plays the same course on every seed: 43,468 restarts and a peak stock of 217,331 on all four
+  seeds measured at a million ticks, with only the peak coins differing through the market's price drift. So
+  sixteen seeds of the greedy bot soak sixteen slightly different markets and one identical course of play. A
+  bot that drew from its seed as well would spread that; nothing in the goal asks for it, and T3 noticed the
+  same about the two random bots on four peers.
+- No `econ` verb drives the soak: a game's long run is the game's own program, as decided above. If a later
+  goal wants the engine to soak any game, the seam is a bot the CLI can name.

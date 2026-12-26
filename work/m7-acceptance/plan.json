@@ -61,7 +61,7 @@
         "A seed whose world breaks an invariant fails the command with the seed, the tick and the rule named, and every other seed of the range still runs - proved by a planted break."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
