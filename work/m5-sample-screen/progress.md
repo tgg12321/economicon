@@ -2260,3 +2260,50 @@ through the new option instead of through the parameter it replaced.
   message rather than a picture. Every arrangement tried here (four extra tables, six extra lists, in the
   visible tab) was clipped off the edge of the screen and drew nothing, so nothing in the repo reaches it.
 - `SampleScreenPicture_CapturedWithItsFirstFrameFarBehind...` is the next task (T16) and is untouched here.
+
+## 2026-12-26 - T16 done: the late-frames guard names the chart it expects
+
+The guard held the late capture against the undisturbed one and nothing else, so two runs that both lost the
+chart's history agreed with each other and passed. Proven, not assumed: with the per-tick stepping loop in
+`SampleScreenRun.DrawUntilTheScreenShowsTheTickAsked` deleted, four of five runs gave **the same sha256 for
+both captures** (`a217439cec674e12...`, 2 line segments each) - the old test would have been green on those
+four and red only on the fifth, where the two broken pictures happened to differ.
+
+**What it names now.** `SegmentsAtTheRunTick = SeriesOnTheChart * RunTick` (2 x 120 = 240): a point a tick
+from tick 0 on each of the base chart's two series, and so a segment between every two of them. Both captures
+are held to 240 and to each other's bytes, so being as broken as the run beside it no longer passes.
+
+**Red five times, green five times** (`dotnet test tests/Economicon.Quality.Tests -c Release --filter
+"FullyQualifiedName~SampleScreenPicture_CapturedWithItsFirstFrameFarBehind"`):
+- loop deleted: 5 of 5 **failed**, every one on `Expected: 240 But was: 2` for the undisturbed capture and for
+  the late one; run 3 also on the bytes. The loop was restored from a copy and `git diff` on
+  `SampleScreenRun.cs` is empty, so nothing of the experiment is in the commit.
+- loop in place: 5 of 5 **passed** (17-24 s each).
+
+**Evidence.** Fast gate **GREEN in 212.6s** and again **GREEN in 247.1s**. The whole slow suite over this
+screen: `--filter "TestCategory=Slow&FullyQualifiedName~SampleScreen"` -> **96 passed, 0 failed, 1 m 42 s**,
+the same 96 as T15, and `git status .github/sample-screen-references/` is empty, so no committed reference
+picture moved. 240 was read off a run of the program itself before the constant was written
+(`--capture --tick 120 --size 1920x1080`: `lineSegmentsDrawn` 240, `publicationTick` 120, packs
+`["economicon.ui","samplescreen"]`, 16 widgets), which is what I looked at besides the tests.
+
+**One gate run was red and its cause is not known.** Between the two greens above, one `check.ps1` came back
+`RED in 151.0s`; `check.ps1` deletes its results folder (`scripts/check.ps1:183`) so the failing test was not
+captured, and the only `econ-check-*` folder left from that minute holds a failure over
+`samplepacks/SampleToolsModPack`, which belongs to the `goal/m5-mod-dev-mode` worktree, not this one - the
+temp folder is shared by every session on this PC. The source was byte for byte identical across all five gate
+runs (this change touches one slow test file, which the fast gate only compiles), so the red was not this
+change. Every green run reported the 3 s fast-test limit unjudged because other sessions used 69-86% of the
+PC; a run quiet enough to judge it would be red on any fast test over 3 s, but I could not reproduce it.
+Recorded as a follow-up rather than a cause.
+
+**Notes for review this change adds:** none. No test removed, renamed, skipped or loosened; no analyzer
+setting, package version, CI step or golden file touched. The `Take_ALineChartHoldingPoints...` rename note
+and the CI, public-API and golden notes the gate lists are all from earlier tasks on this branch.
+
+**Follow-ups noticed** (not tasks):
+- The fast gate's 3 s limit is judged only when this PC is quiet, and a run that judges it can be red where
+  four busy runs are green. Worth a look at which fast test sits nearest 3 s, in a session that owns the PC.
+- `SeriesOnTheChart` is written here as 2 rather than read from the opened screen's tree. A mod that adds a
+  series changes the count, but this test runs the base packs only and the modded cases pin their own counts
+  (`SampleScreenModChartTests`: 360 and 480), so nothing in the repo reaches the difference.

@@ -33,6 +33,16 @@ public class SampleScreenPictureTests
     /// <summary>How many captures are held against one another: two show a difference, three show a drift.</summary>
     private const int Repeats = 3;
 
+    /// <summary>The series the base screen's chart plots, each one a point a tick from tick 0 onwards.</summary>
+    private const int SeriesOnTheChart = 2;
+
+    /// <summary>
+    /// How many line segments a capture at <see cref="RunTick"/> holds: a segment between every two of each
+    /// series' points, so <see cref="RunTick"/> of them a series. Named here rather than only compared between
+    /// the two captures, because two runs that both lost the same history would agree with one another.
+    /// </summary>
+    private const int SegmentsAtTheRunTick = SeriesOnTheChart * RunTick;
+
     /// <summary>
     /// How long a capture's frames are held back on purpose: far longer than the simulation needs to run the
     /// whole way to <see cref="RunTick"/>, so a run whose hold on it is not in place before the frames begin
@@ -95,6 +105,8 @@ public class SampleScreenPictureTests
     /// asked for draws that same picture, with every point of the chart on it. The hand-over keeps only the
     /// newest publication, so a run that let the world tick on while nothing drew would plot the few
     /// publications its frames happened to land on: two points where there should be a hundred and twenty-one.
+    /// Both captures are held to <see cref="SegmentsAtTheRunTick"/> as well as to each other, so a run that
+    /// lost its history cannot pass by being as broken as the run beside it.
     /// </summary>
     [Test]
     public async Task SampleScreenPicture_CapturedWithItsFirstFrameFarBehind_HoldsTheSameChartAsAnUndisturbedRun()
@@ -107,8 +119,12 @@ public class SampleScreenPictureTests
         Assert.Multiple(() =>
         {
             Assert.That(
+                SegmentsOf(undisturbed),
+                Is.EqualTo(SegmentsAtTheRunTick),
+                $"an undisturbed run did not plot every tick: {Described([undisturbed])}");
+            Assert.That(
                 SegmentsOf(behind),
-                Is.EqualTo(SegmentsOf(undisturbed)),
+                Is.EqualTo(SegmentsAtTheRunTick),
                 $"the chart lost points to frames that began late: {Described([undisturbed, behind])}");
             Assert.That(
                 behind.Sha256,

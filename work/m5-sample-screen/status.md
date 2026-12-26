@@ -1,3 +1,3 @@
-**Now:** A mod can add chart lines to the sample screen; one review fix left
+**Now:** The chart check now names the points it expects; every step of the screen is done
 **Health:** on-track
-**Updated:** 2026-12-26T02:03:00Z
+**Updated:** 2026-12-26T02:56:59Z

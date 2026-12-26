@@ -237,7 +237,7 @@
         "The other captures' tests still pass unchanged and no committed reference picture moves."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
