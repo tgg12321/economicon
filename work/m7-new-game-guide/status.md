@@ -1,3 +1,3 @@
-**Now:** Moving a game to a newer engine is written up and tested; 7 of 8 steps done
+**Now:** The map of the engine is written and linked; all 8 steps done, ready to finish
 **Health:** on-track
-**Updated:** 2026-12-26T08:20:01Z
+**Updated:** 2026-12-26T08:43:00Z

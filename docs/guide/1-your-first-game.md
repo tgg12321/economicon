@@ -130,9 +130,9 @@ Three rules shape everything you add from here:
 `README.md` in your new game says the same in short. Read `LICENSE-NOTE.md` before you give the game to
 anybody.
 
-The engine has nineteen parts and your game references eight of them.
-[Parts of the engine](parts-of-the-engine.md) says what each one is for, where the engine's own sample
-game uses it, and the command that shows it working - come back to it when you are about to add
-something and want to know which part already does it.
+Your game references six parts of the engine, and the engine has more. [Parts of the
+engine](parts-of-the-engine.md) says what each one is for, where the engine's own sample game uses it, and
+the command that shows it working - come back to it when you are about to add something and want to know
+which part already does it.
 
 Next: [a kind of content of your own](2-a-def-of-your-own.md).

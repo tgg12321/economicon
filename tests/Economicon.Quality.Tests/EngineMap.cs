@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Economicon.Quality.Tests;
 
@@ -8,7 +10,7 @@ namespace Economicon.Quality.Tests;
 /// The map of the engine as a test reads it: the one page that lists every part of the engine a game
 /// compiles against, and what the engine's own projects say belongs on it.
 /// </summary>
-internal static class EngineMap
+internal static partial class EngineMap
 {
     /// <summary>The page, as a path from the root of the checkout.</summary>
     public const string Page = "docs/guide/parts-of-the-engine.md";
@@ -34,12 +36,46 @@ internal static class EngineMap
             .Select(static project => Path.GetFileName(project))
             .Order(StringComparer.Ordinal)];
 
+    /// <summary>The heading of the section that says which parts a created game references.</summary>
+    public const string TheStartersSection = "## What the starter references";
+
+    /// <summary>
+    /// The parts the starter's own project templates reference, which is what a created game is built
+    /// against - the one list the section above may not drift from.
+    /// </summary>
+    public static ImmutableArray<string> PartsTheStarterReferences() =>
+        [.. Directory.GetFiles(Path.Combine(Worktree.Root, "src", "Economicon.Cli", "starter"), "*.csproj.template")
+            .SelectMany(static template => XDocument.Load(template).Descendants("ProjectReference"))
+            .Select(static reference => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value))
+            .Where(static part => part.StartsWith("Economicon.", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>Every part named in backticks under <paramref name="heading"/>, up to the next heading.</summary>
+    public static ImmutableArray<string> PartsNamedUnder(string heading)
+    {
+        var page = File.ReadAllText(Path.Combine(Worktree.Root, Page));
+        var section = page[(page.IndexOf(heading, StringComparison.Ordinal) + heading.Length)..];
+        var next = section.IndexOf("\n## ", StringComparison.Ordinal);
+        return
+        [
+            .. PartInBackticks().Matches(next >= 0 ? section[..next] : section)
+                .Select(static named => named.Groups["part"].Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
     /// <summary>The rows of the page's table, in the order they stand.</summary>
     public static ImmutableArray<Part> Parts() =>
         [.. File.ReadLines(Path.Combine(Worktree.Root, Page))
             .Select(Cells)
             .Where(static cells => cells.Length == 4 && cells[0].StartsWith("Economicon.", StringComparison.Ordinal))
             .Select(static cells => new Part(cells[0], cells[1], cells[2], cells[3]))];
+
+    // A part of the engine as the page writes one: its assembly name in backticks.
+    [GeneratedRegex(@"`(?<part>Economicon\.[A-Za-z]+)`", RegexOptions.ExplicitCapture, 1000)]
+    private static partial Regex PartInBackticks();
 
     // A table row's cells, without the bars that hold them or the backticks around code, and no cells at all
     // for a line that is not a row.

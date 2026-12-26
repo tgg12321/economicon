@@ -830,3 +830,90 @@ code of a green build would have shown.
 - Nothing holds the starter's content to the engine's widget-field rules between TDD steps: the break this
   task found was visible only in the slow tier. `econ content validate` reads a pack's defs, so a fast test
   could validate the starter's own pack as written, without building a game at all. Worth a task of its own.
+
+## 2026-12-26 - T8: the map of the engine, linked, and tradegame-game's gate against this branch
+
+**What changed.** `docs/guide/parts-of-the-engine.md` is the map: every part of the engine a game or a mod
+compiles against, in three tables (the simulation, what a player sees, building and debugging), each row
+giving what the part is for, where the engine's own idle game uses it, and the `econ` command that shows it
+working without a window. Two sections follow it: what the starter's game references, and the parts a game
+adds later. `README.md` links the guide and the map; `docs/guide/1-your-first-game.md` links the map before
+its "next" line; `8-a-mod.md`'s closing sentence about "a map of its own", which T6 left without one, is now
+that link.
+
+**What a part of the map is.** A project of `src` that declares a public API (`PublicAPI.Shipped.txt`), which
+is the engine's own definition of a public surface - the analyzer gate fails a build whose public members that
+file does not declare. Nineteen projects qualify. The six that do not have no public surface to document: the
+`econ` tool, the two smoke programs, the analyzers, `Economicon.DrivenHost` and `Economicon.ModSdk`, which
+ships build files rather than an assembly. Chose this over the eight `ShippedPackagesTests` lists as the
+packaged engine assemblies: that list is what a *mod* installs, and the map is for a game's author, who
+references `Economicon.Session`, `Economicon.Persistence` and `Economicon.Testing` too.
+
+**Tests (`EngineMapTests`, fast tier, 7 of them).** Each was seen red for its own reason before it was made
+green:
+
+- `TheMap_AgainstTheEnginesProjects_NamesEveryPublicAssembly` and
+  `..._NamesNoAssemblyTheEngineNoLongerHas`: red together when `Economicon.Audio`'s row was renamed
+  `Economicon.Gone` - one for the part with no row, one for the row with no part.
+- `EveryRowOfTheMap_SaysWhatThePartIsForWhereItIsUsedAndWhatShowsIt`: no row leaves a column empty.
+- `EveryCommandTheMapNames_IsAVerbThisEconHas`: runs the built `econ` through `EconOfItsOwn` and reads the
+  verbs out of its own help, so a renamed verb makes the page red. Red when `econ call ui:tree` was written
+  `econ tree`.
+- `ThePartsTheMapSaysTheStarterReferences_AreThePartsItsTemplatesReference`: the names in "What the starter
+  references" against the `ProjectReference` items of `src/Economicon.Cli/starter/*.csproj.template`. Red when
+  `Economicon.Mods` was added to the sentence.
+- `TheGuidesFirstPage_LinksTheMap` and `TheEnginesReadme_LinksTheGuide`: both red before the links were
+  written.
+
+**The first draft had the starter's list wrong** and the test is why it is right now: it said eight parts
+(Core, Content, Sim, Platform, Render, UI, Host, Mods), and the templates reference six - Core, Content and
+Sim in `Game.csproj`, Host, Render and UI in `Game.Run.csproj`. Platform and Mods come in behind Render and
+Content, not as references of the game's own. The counts in the page's opening and on page 1 were cut back to
+the ones the repo can hold (three headless, six for the starter's game).
+
+**tradegame-game's gate, against this branch, unchanged.** Its `scripts/check.ps1` forwards to the engine's,
+found by walking up for a folder named `economicon`, and its `Directory.Build.props` resolves `EngineRoot` the
+same way, so running it in place would have built against the `main` checkout beside it. It was run in a
+layout that puts this branch there instead: a detached worktree of commit `8d2799b9` as `economicon`, and a
+local clone of `../tradegame-game` beside it, both under `tmp/` and both removed afterwards. The clone's
+working tree was untouched (`git status` and `git diff HEAD` both empty - its own files were never edited).
+
+- `scripts/check.ps1` GREEN in 18.5s (build 12.8s, fast tests 5.5s, guard scan 0.2s).
+- `scripts/check.ps1 -Full` GREEN in 50.1s (build 35.1s, all tests 14.8s, guard scan 0.2s).
+- It really built against this branch: `src/Game/obj/project.assets.json` names
+  `...\tmp\t8\against\economicon\src\Economicon.Core\Economicon.Core.csproj`, and the `Economicon.Core.dll`
+  beside the built game is byte-identical (sha1 `16a23f24`) to the one that worktree produced.
+
+**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~EngineMapTests"` 7
+passed in 0.4s. Fast check GREEN in 73.8s, no notes for review.
+
+**Looked at:** ran every command the page names that does not need a running world, against this build, and
+read what it printed: `econ info` (contract v0, 32 logical cores), `econ content validate samples/IdleGame/pack`
+(1 pack in load order, defs checked), `econ content validate packs/economicon.devtools` (same for the tools'
+pack), `econ content code`, `econ audio packs/economicon.audio` (0 voices of 64, 3 buses, no device opened),
+`econ settings list --game idle` (interface scale and window mode), `econ run scenarios/core-load.json` (200
+of 200 ticks, pass) and `econ run scenarios/single-machine/decimal-load.json` (8 of 8 ticks, pass). Two
+commands named in the page were corrected by this: the Sim row named a scenario that does not exist
+(`idle-game.json`, now `core-load.json`), and the audio row passed `--play` with no sound to play.
+`econ call ui:tree` and `econ call world:reloads` were read from `ServedScreen.cs:119` and
+`ServedMethods.cs:206` rather than run, since each needs a served world; the verb they use is checked by the
+test above.
+
+### Other choices
+
+- The page is not numbered, so `GuideTests` does not walk it and it carries no `run` blocks. Its claims are
+  held by `EngineMapTests` instead, which checks the facts that rot (the list of parts, the commands, the
+  starter's references) without adding minutes to the eight-step walk.
+- The "where the idle game uses it" column says plainly where it does not: eight of the nineteen parts the
+  idle game never touches, and the row says which sample or which part of a program does instead. A column
+  that invented a use would be worse than one that admits there is none.
+
+### Notes for review this change adds
+
+- None. No setting, golden file, analyzer or existing test was touched.
+
+### Follow-ups
+
+- The map's prose counts ("a headless game references three, the game the starter writes six") are held only
+  by the starter-references test for the six; the three is unheld. A sentence is cheap to fix and the number
+  is in the same templates, so this is a note, not a task.

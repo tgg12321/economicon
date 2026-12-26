@@ -1,7 +1,7 @@
 # Parts of the engine
 
-The engine is not one library. It is nineteen, and your game references only the ones it needs: a headless
-game references three, the game the starter writes references eight, and nothing forces the rest on you.
+The engine is not one library but a set of them, and your game references only the ones it needs: a headless
+game references three, the game the starter writes six, and nothing forces the rest on you.
 
 This page is the map. Each row is one part: what it is for, where the engine's own idle game uses it, and the
 command that shows you that part working without a window. It is not a step in building your first game -
@@ -54,13 +54,17 @@ Parts you reach for while the game is being built, and leave out of what a playe
 | `Economicon.HotReload` | Watching a pack's files and loading the change into a running world, so content can be edited while the game plays. | It does not. It is the run program's to install, and the idle game does not. | `econ call world:reloads` lists what a served run has reloaded and what became of each. |
 | `Economicon.Testing` | What a test needs and a game does not: measuring what a tick allocates, golden files, and holding the culture still. | `tests/IdleGame.Tests/WorkshopAllocationTests.cs` measures what a tick of the game allocates. | `econ bench engine` judges the same per-tick allocation this measures in a test. |
 
-## Which ones your game needs
+## What the starter references
 
-The game the starter writes references eight of them: Core, Content and Sim for the simulation; Platform,
-Render, UI and Host for the screen; and Mods, because its own content is a pack. Add the rest when you want
-what they do - a reference you do not use costs nothing but is one more thing to read.
+The game [the starter](1-your-first-game.md) writes references six of them: `Economicon.Core`,
+`Economicon.Content` and `Economicon.Sim` for the simulation, and `Economicon.Host`, `Economicon.Render` and
+`Economicon.UI` for the screen. A test holds this list to what the starter's own project files reference, so
+it cannot drift from the game you get.
 
-Three of them are never a game's own: `Economicon.Testing` belongs to your test projects,
+## The ones a game adds later
+
+Add a part when you want what it does; a reference you do not use costs nothing but is one more thing to read.
+Three of them are never the game's own: `Economicon.Testing` belongs to your test projects,
 `Economicon.DevTools` to a development build, and `Economicon.Authority` only to a game with land or weather
 to generate.
 

@@ -112,7 +112,7 @@
         "tradegame-game's gate is run against this branch unchanged and is green, with the result recorded in progress.md."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

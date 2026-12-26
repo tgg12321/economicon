@@ -57,6 +57,14 @@ public class EngineMapTests
     }
 
     [Test]
+    public void ThePartsTheMapSaysTheStarterReferences_AreThePartsItsTemplatesReference() =>
+        Assert.That(
+            EngineMap.PartsNamedUnder(EngineMap.TheStartersSection),
+            Is.EqualTo(EngineMap.PartsTheStarterReferences()),
+            $"\"{EngineMap.TheStartersSection}\" of {EngineMap.Page} is not what the starter's templates "
+                + "reference, so a reader is told to expect a game he does not get.");
+
+    [Test]
     public void TheGuidesFirstPage_LinksTheMap() =>
         Assert.That(
             File.ReadAllText(Path.Combine(Worktree.Root, TheGuidesFirstPage)),
