@@ -1,3 +1,3 @@
-**Now:** The window, screens and saves are finished; two mods for the game are next
+**Now:** The two mods for the game are finished; downloads for three systems are next
 **Health:** on-track
-**Updated:** 2026-12-25T19:05:00Z
+**Updated:** 2026-12-26T03:33:29Z

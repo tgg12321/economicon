@@ -1321,3 +1321,45 @@ No test was added for it: the change is to the fixture's own plumbing, and a tes
 file open to watch a helper retry. The fault itself was not reproduced on demand - the fixture passes three
 times out of three on its own, before and after - so the evidence is the stack above and the mechanism it
 names. Fast check GREEN in 140.8s afterwards (the PC was 62% busy), with no new notes for review.
+
+## Adversary round 2 (2026-12-25, commit 76116e11): SHIP
+
+**Verdict:** SHIP, no findings. Round 2 confirmed only round 1's four fixes, each by reverting it to its exact
+pre-fix source and seeing a named test go red:
+
+- *Finding 1, the both-mods CI trail.* `git checkout 8a104d78 -- .github/idle-mods-trail.ps1` reddens
+  `IdleModsTrailTests.TrailScript_InstallsBothCommittedFolders_AndReadsThePackFromTheProjectThatLaysItOut` on
+  three of its five legs. The round also ran the job verbatim as `ci.yml` does: exit 0, a 29-line trail,
+  `World built from 3 packs: idle 1.0.0, idle.code 1.0.0, idle.mod 1.0.0`, and the final hash
+  `0x99036c8d9d3f19a6` - bit-identical to T10's run in a different worktree, so the same code and the same mods
+  gave the same number in two folders. Three copies through `compare-trails.ps1 -Required "idle:both-mods"`
+  exited 0.
+- *Finding 2, the sweep over every folder of the game.* With one mod mention planted in each of the five
+  folders round 1 named, the new fixture fails exactly five cases, one per folder, and nothing else; with the
+  same five plants and round 1's version of the fixture restored, it passes all 12. The two tests the task
+  removed are the two it renamed and widened (4 cases to 24, 1 to 6).
+- *Item 3, the committed code-mod pack.* Removing the `IsAPackOfFilesAlone` guard reddens the fuzz sweep with
+  the exact round-1 message (`pack/pack.json:9:15: file-not-in-pack`), and writing `"carriesCode": false` into
+  the pack reddens the new guard over the exclusion. Of the five `samples/*/pack` folders only this one names
+  assemblies, so the narrowing lost no pack the sweep was fuzzing.
+- *Item 4, the mesh/device race.* Reverting `Mesh.cs`, `Renderer.Meshes.cs` and `Renderer.cs` to `8a104d78`
+  reddens `Shutdown_WhileAReplacementIsBeingPrepared_WaitsForItBeforeReleasingTheDevice` on its own line, and
+  only that test, out of 319. The round also checked the fix for a shutdown deadlock (the upload queue is
+  unbounded, so a preparation waits on no frame) and found none. `tests/Economicon.Render.Tests` 319 of 319
+  green with the fix in.
+
+`ec90b3da` having no test of its own was judged acceptable, not a finding: a bounded retry inside a test
+fixture's helper that changes no asserted behaviour and still fails loudly.
+
+**The round swept the round 1 to HEAD diff for a weakened check** and found none: no test removed but the two
+renamed and widened, no `Ignore` or `Explicit`, no new suppression, no budget raised, no baseline re-recorded,
+and the Notes-for-review list byte-identical to the one round 1 settled.
+
+**`check.ps1 -Full` at HEAD in this session: GREEN in 1,069.6s** (build 131.9s, tests 930.7s, guard scan
+7.0s), with the same notes. The round's own fast check was GREEN in 191.9s in its worktree.
+
+**Follow-ups the round raised (not tasks, for the summary):** `IdleModsTrailTests` pins the script by five
+literal strings, so a break outside those names would again show only in CI; `DefResolvingFuzzTests`'
+`IsAPackOfFilesAlone` also skips a folder with no manifest at all, wider than the stale-build-output reason it
+was added for; and T12's own follow-up stands, that `samples/IdleGameCodeMod.Screens/screens` is a pack of
+files alone but sits outside `CommittedPackTests.TheOrderTheCommittedPacksLoadIn`.
