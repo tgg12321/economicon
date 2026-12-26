@@ -235,3 +235,126 @@ Follow-ups noticed, not tasks of this goal:
 - A rebuild for a backward jump cannot be refused, because the recording was built once already when it was
   opened, so only the open is guarded. If a later goal ever lets a playback's content change under it, that
   stops being true.
+
+## 2026-12-26 - T3: a game host whose simulation is a scrubbed recording
+
+A `GameHost` now plays a recording as its own simulation. `ReplayScrub` grew the five members a game's own
+program wires its session port to (`src/Economicon.Persistence/ReplayScrub.Hosted.cs`), and nothing of the
+host changed to take them: `TryPlayTheNextTick` for the port's `TryAdvance`, `NextTick` for its `Tick`,
+`StateHashNow` for its `StateHash`, `WriteTheState` for its `WriteState`, and `RefuseACommand` for its
+`Submit`. The tools' own `TimeControls` drive it unchanged, so holding, stepping and changing speed answer at
+the recording's own ticks.
+
+`TryPlayTheNextTick` answers false while a jump is running - the host waits its turn, as it does for any
+session whose next tick is not ready - and true without playing anything once there is nothing left to play: a
+stop standing, the recording's last tick reached, or no recording open. The tick then stays where it is and the
+host goes on answering its controls, where refusing for ever would leave a step the tools asked for unanswered
+and the tools waiting on it with every later control refused.
+
+A command never reaches a scrubbed world. Both ways in meet the same refusal, because both end at the port's
+`Submit`: a host order (`GameHost.QueueOrder`) and a view model's command (`GameHost.Commands`, the
+`ActionCommands` every panel submits through). The scrub keeps the count and the sentence for a panel to read,
+because a command is submitted between frames and answered on the host's own thread, so whoever submitted it
+is not there to be told.
+
+### Decision: which thread owns a scrubbed world when a host drives it (T3, 2026-12-26)
+**Options:** Leave the scrub's own thread the only one that touches the world and hand it the host's three
+asks - play a tick, hash the state, write a state answer - as orders of their own, answered between two of its
+ticks: no shared gate, but a request slot, a wait and an answer slot for each, and every read of a held
+playback paying for a thread hop. Or give the world one gate, taken for each tick the scrub plays and taken by
+the host's simulation thread for each of the three: one mechanism, and a caller blocked for at most one tick.
+**Sources:** The repo's own two patterns, which are the only prior art that matters here: the job pool's
+workers sleep on a `Monitor` gate between work (`src/Economicon.Core/Jobs/JobScheduler.cs`, `_workGate`), and
+a save publishes its progress without any gate for a frame to draw
+(`src/Economicon.Persistence/SnapshotWriter.cs`, `Progress`). Measured with the second option built: a jump of
+1,000 ticks of the `core-load` recording, the frame thread running frames throughout, printed by
+`AJumpOfAThousandTicks_LeavesEveryFrameGoingOnWithTheProgressItHasMade` - 387 to 490 ms for the jump, 776 to
+1,000 different progress readings seen from the frame, longest single frame 0.64 ms quiet and 25.9 ms loaded.
+With the gate held for the whole jump instead of per tick, five state hashes asked for mid-jump all came back
+at tick 1,001, after it landed.
+**Chosen:** one gate, taken per tick. The frame path takes no gate at all - the tick, the tick it is going to,
+whether it is jumping, why it stopped and the hash trail are all published and read without waiting - and the
+world for a backward jump is built outside the gate and only swapped in under it, so the longest anything
+waits is one tick of the playback. The mailbox would have bought nothing the measurement shows missing and
+cost three slots and three waits. Recorded for the owner as A3 in questions.md.
+
+**Evidence:** `GREEN in 208.2s` (build 26.6s, fast tests 177.4s, guard scan 4.2s). Eleven new tests in
+`ReplayScrubUnderAHostTests`, green with the eighteen other scrub tests (29 in all). Each criterion against a
+test:
+
+- plays, holds, steps, changes speed, at the recording's own ticks:
+  `StepOneTick_OverAPlaybackHeldAtATick_PlaysExactlyOneTickOfTheRecording`,
+  `Resume_OverAPlayback_PlaysTheRecordingOnAndHoldsAtItsOwnTick`,
+  `ChangeSpeedTo_OverAPlaybackThatIsRunning_IsAnsweredAtTheRecordingsOwnTick` and
+  `AStepAtTheRecordingsLastTick_PlaysNoTickPastItAndLeavesTheHostRunning`;
+- a command refused, the recording's own hash standing, its own logged commands playing on:
+  `AHostOrderSubmittedToAPlayback_IsRefusedAndLeavesTheRecordingsOwnHashStanding` and
+  `AViewModelsCommandSubmittedToAPlayback_IsRefusedAndTheRecordingsOwnCommandsPlayOn`, which jumps on after
+  the refusal and finds the recording's hash at the later checkpoint;
+- the frame goes on through a jump of a thousand ticks:
+  `AJumpOfAThousandTicks_LeavesEveryFrameGoingOnWithTheProgressItHasMade`;
+- the world a backward jump now holds answers the host:
+  `AJumpBackward_AnswersTheHostsStateHashFromTheWorldThePlaybackNowHolds` and
+  `..._AnswersTheHostsStateQueryFromTheWorldThePlaybackNowHolds`;
+- a stopped playback leaves the host running:
+  `APlaybackStoppedAtACheckpointThatDiffers_LeavesTheHostAnsweringItsControls`;
+- and `StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`, which pins the gate the world is
+  touched under being taken per tick and not for a whole jump.
+
+Measured on this PC with other agents working on it, printed by the jump test: a jump of 1,000 ticks of the
+`core-load` recording took 387 to 490 ms, over which the frame thread ran 776 to 1,000 different progress
+readings and its longest single frame was 0.64 ms on a quiet run and 25.9 ms on a loaded one. A frame that
+waited on the jump would have been most of the jump's own length, so the test allows a third of it.
+
+Each fix was reverted in turn to check the tests catch it:
+- refusing for ever instead of answering true when there is nothing left to play fails
+  `APlaybackStoppedAtACheckpointThatDiffers_LeavesTheHostAnsweringItsControls` (the step never answers and
+  every control after it is refused);
+- dropping the guard on the recording's last tick fails
+  `AStepAtTheRecordingsLastTick_PlaysNoTickPastItAndLeavesTheHostRunning` with
+  `Simulation failed at tick 10` - the playback is asked for a tick the recording does not hold and the host
+  faults;
+- holding the gate for a whole jump instead of per tick fails
+  `StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`: all five hashes come back at tick
+  1,001, which is after the jump landed, instead of at ticks inside it.
+
+**What I looked at:** the scrub has no `econ` verb of its own until T7, so I read what the host answers an
+agent, rendered out of the tests rather than trusted:
+
+- a state query of the replayed world, before and after a jump backward, each at the tick the playback holds:
+  `at tick 9: {"query":"a:ledger/0/0","shape":"field","store":"a:ledger","row":0,"field":0,"type":"long","value":45}`
+  and `after a jump back, at tick 3: {... "value":6}`. The host's own state-query shapes answer over a
+  replayed world with nothing added for it, which is what T5 needs of the inspector;
+- the refusal a panel will show:
+  `The command 'a:post' did not reach the world: a recording is being scrubbed, and a playback plays the
+  commands the recording logged and nothing else.`
+
+Choices, each routine:
+- **The host's tests live beside the recordings, in `tests/Economicon.Persistence.Tests`**, which gained
+  project references to `Economicon.Host` and `Economicon.DevTools`. A scrub is wired into a host the way a
+  game's own program wires it, so the test that proves it has to reach the host, the tools' time controls and
+  a recording at once; the recording fixtures (`SnapshotHost`, `RecordedRuns`, `CoreLoadRuns`) are 200 lines
+  that only this project has. The architecture test that holds projects apart from presentation covers the
+  engine's own projects and the samples, not test projects
+  (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`, the list at `:128`).
+- **One more partial file, `ReplayScrub.Hosted.cs`**, beside the caller's side and the thread's side the type
+  already splits into: nothing in it runs on the scrub's own thread, and every member of it is called on a
+  host's simulation thread.
+- **A sentence and a count for a refused command, not a type of its own.** A panel and the console both want
+  the command's name and why it was refused, which one string carries; nothing compares two refusals.
+
+Notes for review this task added, with their reason:
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - the eight members
+  of `ReplayScrub` a host's session port is wired to, plus the `NoTickOfItsOwn` a refused command answers
+  with, added as the build demands. Purely additive.
+
+Follow-ups noticed, not tasks of this goal:
+- `tests/Economicon.Host.Tests`'s `AskingAndReadingAStateQueryEveryFrameAllocatesNothingOnTheFrameThread`
+  failed once under load with "The simulation answered no query in a thousand frames" and passed on its own
+  and on every run since. It spins a thousand frames with no yield, so on a PC where other agents hold the
+  cores the simulation thread can miss that window. It is nobody's blocker here and loosening it is the
+  owner's call, but it is a flake worth a look.
+- The recording fixtures T4 to T6 will want are in `tests/Economicon.Persistence.Tests` and the panels they
+  test are in `src/Economicon.DevTools`. The repo already links test files across projects by
+  `<Compile Include>` (this project links four), so `CoreLoadRuns.cs`, `RecordedRuns.cs` and `SnapshotHost.cs`
+  can be linked into `tests/Economicon.DevTools.Tests` rather than copied, if those tasks need them there.

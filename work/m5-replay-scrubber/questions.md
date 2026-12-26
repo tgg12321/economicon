@@ -1,6 +1,6 @@
 # Questions for the owner
 
-Nothing is parked. The assumption below can be reversed.
+Nothing is parked. The assumptions below can be reversed.
 
 ## A1 (T1, 2026-12-26): The replay player sits with the save and replay code, not with the tools
 **Question:** Which assembly holds the mechanism that plays a recording back and jumps it to a tick, given
@@ -41,3 +41,37 @@ lifetime, as every other caller of a playback already does.
 **To change it later:** it would take a way to tell a metric sampler to forget one world's series, which
 nothing in the engine has today. Until then the consequence to watch is that the plots panel re-binds after a
 backward jump, which T5 will meet.
+
+## A3 (T3, 2026-12-26): A host plays and reads a scrubbed recording under one gate of its own
+**Question:** A game host whose simulation is a playback has to play its ticks, hash its state and answer its
+state queries, all from the host's own simulation thread, while the scrub's thread may be re-simulating the
+recording for a jump. Which thread owns the world?
+**Options:** Leave the scrub's thread the only one that touches the world and hand it the host's reads as
+orders of their own, answered between two of its ticks: no shared gate, but a mailbox, a wait and an answer
+slot for each of the three things a host asks, and every read of a held playback paying for a thread hop. Or
+give the world one gate (`src/Economicon.Persistence/ReplayScrub.Playing.cs`, `PlayedOneTick`), taken for each
+tick the scrub plays and taken by the host's simulation thread to play a tick, hash the state or write an
+answer: one mechanism, and the host's thread blocks for at most one tick of the playback.
+**Chosen:** one gate. The gate is taken per tick and never for a whole jump, and the world is built for a
+backward jump outside it and only swapped in under it, so the longest a caller waits is one tick. Measured
+with a jump of 1,000 ticks of the `core-load` recording running: the frame thread, which takes no gate at all,
+ran 776 to 977 different progress readings over the 450 to 490 ms the jump took, its longest single frame
+1.6 ms on a quiet run. The progress a frame draws - the tick, the tick it is going to, whether it is jumping,
+and why it stopped - is published without any gate, as a save's progress is.
+**To change it later:** the three host-facing members and the one per-tick lock in the scrub would be replaced
+by a request slot each; nothing of the recording reader, the host's session port or the tools' screens
+changes.
+
+## A4 (T3, 2026-12-26): A state hash read while a jump runs can name a tick the jump has since passed
+**Question:** A host reads the tick an answer is of beside the hash and not in one breath
+(`src/Economicon.Host/SimulationDriver.Steps.cs`, `AnswerStateHash`). While a jump is running the playback
+moves between those two reads. Should the pair be made exact?
+**Options:** Leave it, and say so where a caller reads it: a playback being scrubbed is held while a person
+reads it, and there the two agree exactly, which is what every test of a jump's landing asserts. Or make the
+session port answer the tick and the hash together, which changes the port every host in the engine is built
+on for a case only a playback has.
+**Chosen:** leave it, documented on `ReplayScrub.StateHashNow`. A jump's own landing is stated exactly by the
+hash trail the scrub publishes (`CheckpointTheTrailEndsAt` and `HashThere`), which is what a panel and a
+report read; the host's state hash is for the tick a playback stands at.
+**To change it later:** `SessionPort.StateHash` would answer a tick and a hash together, and every session
+that builds one would change with it.

@@ -60,21 +60,9 @@ public sealed partial class ReplayScrub
         }
     }
 
-    private void Failed(Exception failed)
-    {
-        lock (_gate)
-        {
-            _failure = failed;
-        }
-    }
+    private void Failed(Exception failed) => Volatile.Write(ref _failure, failed);
 
-    private void TheStop(ReplayScrubStop? stop)
-    {
-        lock (_gate)
-        {
-            _stop = stop;
-        }
-    }
+    private void TheStop(ReplayScrubStop? stop) => Volatile.Write(ref _stop, stop);
 
     private void Carried(long order)
     {
@@ -138,13 +126,20 @@ public sealed partial class ReplayScrub
 
     // The world as the recording leaves it before a tick of it has been played, which a jump backward starts
     // again from: a replay holds no snapshot of a tick in the middle, so there is nowhere nearer to start.
+    // The playback is built outside the gate the world is touched under and only swapped in under it: the
+    // world being built is one nothing else can reach yet, and building it is the longest piece of work this
+    // thread does, which a caller asking for another tick must not wait behind.
     private void Rebuild()
     {
-        _run = _playback(_recording!);
-        TheStop(stop: null);
-        Volatile.Write(ref _tick, _run.World.Tick - 1);
-        Volatile.Write(ref _trailEndsAt, BeforeTheFirstTick);
-        Volatile.Write(ref _hashThere, 0);
+        var rebuilt = _playback(_recording!);
+        lock (_gate)
+        {
+            _run = rebuilt;
+            TheStop(stop: null);
+            Volatile.Write(ref _tick, _run.World.Tick - 1);
+            Volatile.Write(ref _trailEndsAt, BeforeTheFirstTick);
+            Volatile.Write(ref _hashThere, 0);
+        }
     }
 
     // One tick of the recording at a time, so that the tick reached is published and a newer order is
@@ -153,30 +148,47 @@ public sealed partial class ReplayScrub
     private void PlayUpTo(long tick, long order)
     {
         var run = _run!;
-        try
+
+        // The order counter is read without the gate: a newer order noticed one tick late is one tick of work
+        // wasted and nothing else.
+        while (run.World.Tick <= tick
+            && run.FirstDifference is null
+            && Volatile.Read(ref _ordered) == order
+            && !_stopped)
         {
-            // The order counter and the stop flag are read without the gate: a tick of the playback must not
-            // take a lock, and a newer order noticed one tick late is one tick of work wasted and nothing
-            // else.
-            while (run.World.Tick <= tick
-                && run.FirstDifference is null
-                && Volatile.Read(ref _ordered) == order
-                && !_stopped)
+            if (!PlayedOneTick(run))
             {
-                run.PlayTo(run.World.Tick);
-                Volatile.Write(ref _tick, run.World.Tick - 1);
-                PublishTheTrail(run);
+                return;
             }
-        }
-        catch (ReplayStoppedAtAReloadException stopped)
-        {
-            // The playback stands at the reload, having not run that tick, and so does every jump past it
-            // asked for afterwards: the playback throws this again rather than playing on.
-            TheStop(ReplayScrubStop.Of(stopped));
-            return;
         }
 
         TheStop(run.FirstDifference is { } difference ? ReplayScrubStop.Of(difference) : null);
+    }
+
+    // One tick of the recording, under the gate the world is touched under so that a host reading the world
+    // between ticks never reads one this is changing. The gate is taken per tick and not for a whole jump,
+    // so a host's state hash or state query waits for one tick of the playback and never for the jump.
+    // False once a recorded content reload has stopped the playback: it stands at the reload, having not run
+    // that tick, and so does every jump past it asked for afterwards, because the playback throws this again
+    // rather than playing on.
+    private bool PlayedOneTick(ReplayedRun run)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                run.PlayTo(run.World.Tick);
+            }
+            catch (ReplayStoppedAtAReloadException stopped)
+            {
+                TheStop(ReplayScrubStop.Of(stopped));
+                return false;
+            }
+
+            Volatile.Write(ref _tick, run.World.Tick - 1);
+            PublishTheTrail(run);
+            return true;
+        }
     }
 
     // Where the playback's hash trail now ends: the tick of the last checkpoint it compared, and the hash it

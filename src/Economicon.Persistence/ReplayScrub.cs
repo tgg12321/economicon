@@ -10,8 +10,7 @@ namespace Economicon.Persistence;
 /// <remarks>
 /// <para>
 /// The re-simulation runs on one background thread of this scrub's own, started here and kept for its whole
-/// life, and that thread is the only one that touches the world
-/// (work/m5-replay-scrubber/progress.md, the T1 decision record). The engine's job pool is not used for it:
+/// life (work/m5-replay-scrubber/progress.md, the T1 decision record). The engine's job pool is not used for it:
 /// its workers are sized for the chunks of one tick and a world's own <c>Advance</c> runs on them, so a jump
 /// held one for its whole length would take a worker from every tick played during it. A caller asks for a
 /// tick (<see cref="JumpTo"/>) or another recording (<see cref="Open"/>) and returns at once; the thread
@@ -19,9 +18,17 @@ namespace Economicon.Persistence;
 /// </para>
 /// <para>
 /// What a caller reads while a jump runs - <see cref="Tick"/>, <see cref="GoingTo"/>,
-/// <see cref="Jumping"/>, <see cref="CheckpointTheTrailEndsAt"/> and <see cref="HashThere"/> - is published
-/// as the thread plays and read without a lock, as a save's progress is
-/// (<see cref="SnapshotWriter.Progress"/>). The world itself is not: it is being ticked.
+/// <see cref="Jumping"/>, <see cref="CheckpointTheTrailEndsAt"/>, <see cref="HashThere"/>,
+/// <see cref="Stop"/> and <see cref="Failure"/> - is published as the thread plays and read without a lock,
+/// as a save's progress is (<see cref="SnapshotWriter.Progress"/>), so a frame drawing a jump's progress
+/// never waits for a tick of it.
+/// </para>
+/// <para>
+/// The world itself is reached only between two of the playback's ticks, under one gate: the scrub's own
+/// thread takes it for each tick it plays, and a game host whose simulation this playback is takes it to play
+/// a tick (<see cref="TryPlayTheNextTick"/>), to hash the state (<see cref="StateHashNow"/>) and to answer a
+/// state query (<see cref="WriteTheState"/>). A host's simulation thread is the only other thread that
+/// touches the world, and never while this one is ticking it.
 /// </para>
 /// <para>
 /// A playback that cannot reach the tick asked for answers with a <see cref="ReplayScrubStop"/> rather than
@@ -45,29 +52,32 @@ public sealed partial class ReplayScrub : IDisposable
     private readonly Thread _thread;
 
     // What a caller has asked for and what the thread has carried, which together say whether a jump is still
-    // running. Monitor, not Lock, because the thread sleeps on this gate between orders, as the job pool's
-    // workers sleep on theirs (JobScheduler).
+    // running, and the gate the world is touched under. Monitor, not Lock, because the thread sleeps on this
+    // gate between orders, as the job pool's workers sleep on theirs (JobScheduler).
     private readonly object _gate = new();
     private Replay? _recordingToOpen;
     private long _tickAsked = BeforeTheFirstTick;
-    private long _ordered;
-    private long _carried;
     private volatile bool _stopped;
 
-    // Behind the gate rather than published like the ticks: a stop and an exception are references, neither
-    // of which is read or written in one piece beside the field it names, and both are read at most once a
-    // frame.
-    private ReplayScrubStop? _stop;
-    private Exception? _failure;
-
-    // Published by the thread as it plays and read by any thread without waiting.
+    // Published by the thread as it plays and read by any thread without waiting. The two counters are only
+    // ever written under the gate and only ever grow, so reading them apart cannot see a jump that was never
+    // ordered. A stop, a failure and a refusal are references, each written and read in one piece.
+    private long _ordered;
+    private long _carried;
     private long _tick = BeforeTheFirstTick;
     private long _goingTo = BeforeTheFirstTick;
     private long _trailEndsAt = BeforeTheFirstTick;
     private ulong _hashThere;
+    private int _commandsRefused;
+    private string? _commandRefusal;
+    private ReplayScrubStop? _stop;
+    private Exception? _failure;
 
-    // The thread's own, touched by nothing else.
+    // The recording being played, which is the thread's own and touched by nothing else.
     private Replay? _recording;
+
+    // The playback: the scrub's own thread builds it and ticks it, and the simulation thread of a host whose
+    // simulation it is plays a tick of it and reads the world it holds. Both under the gate above.
     private ReplayedRun? _run;
 
     /// <summary>
@@ -110,16 +120,7 @@ public sealed partial class ReplayScrub : IDisposable
     public long GoingTo => Volatile.Read(ref _goingTo);
 
     /// <summary>Whether an order this scrub was given has still to be carried.</summary>
-    public bool Jumping
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _carried != _ordered;
-            }
-        }
-    }
+    public bool Jumping => Volatile.Read(ref _ordered) != Volatile.Read(ref _carried);
 
     /// <summary>
     /// The recording's last checkpoint tick the playback has compared its own hash at, which is where its
@@ -136,31 +137,13 @@ public sealed partial class ReplayScrub : IDisposable
     /// stands until another recording is opened or another jump is asked for, and a jump behind the stop
     /// plays the recording again from its first tick, so a person who has read it can go on scrubbing.
     /// </summary>
-    public ReplayScrubStop? Stop
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _stop;
-            }
-        }
-    }
+    public ReplayScrubStop? Stop => Volatile.Read(ref _stop);
 
     /// <summary>
     /// What the scrub's own thread threw, or null. A jump fails on that thread and not on the one that asked
     /// for it, so without this a caller would never hear of a recording it could not play.
     /// </summary>
-    public Exception? Failure
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _failure;
-            }
-        }
-    }
+    public Exception? Failure => Volatile.Read(ref _failure);
 
     /// <summary>
     /// Opens <paramref name="replay"/>, leaving the playback before its first tick, and abandons any jump in

@@ -44,5 +44,11 @@
     <!-- The sample base pack, whose def types and files give these tests a world built over real content:
          what a snapshot's content section names (work/m3-save-pack-changes/goal.md, "What a save records"). -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <!-- The game host and the tools' time controls, for the tests that drive a playback of a recording as a
+         host's own simulation: a scrub is wired into a host's session port the way a game's own program wires
+         it, so the test that proves it has to be where the recordings are made
+         (work/m5-replay-scrubber/plan.json, T3). -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
   </ItemGroup>
 </Project>

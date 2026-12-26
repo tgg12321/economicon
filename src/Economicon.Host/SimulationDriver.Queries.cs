@@ -117,7 +117,7 @@ internal sealed partial class SimulationDriver
         }
 
         _answerLength = (int)_answer.Length;
-        _queryTick = Tick;
+        _queryTick = BoundaryItStandsAt;
         Volatile.Write(ref _queryState, AnswerToRead);
     }
 

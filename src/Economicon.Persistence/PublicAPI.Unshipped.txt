@@ -172,6 +172,13 @@ Economicon.Persistence.ReplayScrub.ReplayScrub(System.Func<Economicon.Persistenc
 Economicon.Persistence.ReplayScrub.Tick.get -> long
 Economicon.Persistence.ReplayScrub.WaitUntilItStands() -> void
 Economicon.Persistence.ReplayScrub.Stop.get -> Economicon.Persistence.ReplayScrubStop?
+Economicon.Persistence.ReplayScrub.CommandRefusal.get -> string?
+Economicon.Persistence.ReplayScrub.CommandsRefused.get -> int
+Economicon.Persistence.ReplayScrub.NextTick.get -> long
+Economicon.Persistence.ReplayScrub.RefuseACommand(Economicon.Core.NamespacedId type) -> long
+Economicon.Persistence.ReplayScrub.StateHashNow() -> ulong
+Economicon.Persistence.ReplayScrub.TryPlayTheNextTick() -> bool
+Economicon.Persistence.ReplayScrub.WriteTheState(Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
 Economicon.Persistence.ReplayScrubStop
 Economicon.Persistence.ReplayScrubStop.Difference.get -> Economicon.Persistence.ReplayDifference?
 Economicon.Persistence.ReplayScrubStop.Difference.init -> void
@@ -419,6 +426,7 @@ const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
 const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
 const Economicon.Persistence.ReplayScrub.BeforeTheFirstTick = -1 -> long
+const Economicon.Persistence.ReplayScrub.NoTickOfItsOwn = -1 -> long
 const Economicon.Persistence.ReplayWriter.Format = 4 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 const Economicon.Persistence.SaveWriter.Format = 2 -> int
