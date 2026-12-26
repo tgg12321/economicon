@@ -41,3 +41,18 @@ What the plan is shaped by, found while reading:
 - Eight tasks, inside the six-to-eight range. T5 carries the carrying-on line and the yard together because
   the yard is content-only and short; T8 is the goal's own "looked at, not only tested" item, which is real
   work in four states rather than a doc record.
+
+## 2026-12-25 - Split WidgetType so the branch builds green
+The gate was red at hand-over, on two things this branch inherited rather than wrote (`git diff main...HEAD`
+shows both arrived with the merge of `goal/panel-look`, before the planning commit):
+
+- `src/Economicon.UI/WidgetType.cs` stood at 407 lines, over the 400-line guard limit. Neither branch that
+  fed the merge was over it; the merge added both sides' members to the one file, so no branch's own gate saw
+  it. Split along the convention the repo already uses for a long kind (`TextFieldType.Written.cs`,
+  `WidgetTree.Pointer.cs`): the pointer, keyboard and wheel members moved to `WidgetType.Input.cs`, leaving
+  the laying out, the drawing and what a layout file may write in `WidgetType.cs` (294 and 125 lines). No
+  member changed, so no test changed; `using Economicon.Platform` moved with the one member that used it.
+- `work/panel-look/goal.md` is flagged as an owner-controlled file changed, and no agent can clear it: the
+  guard exempts only the branch's own goal statement, and panel-look's reaches this branch by the merge while
+  `main` does not have it yet. Parked for the owner as Q1; the gate stays red on that one line until
+  panel-look is merged.
