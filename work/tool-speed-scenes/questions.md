@@ -43,3 +43,42 @@ pass of this task read 0.0279 ms of the 0.05 ms allowed.
 
 **To change it later:** Move the allowance onto the closed row and name the row it is over; the scene itself
 does not change, only which row carries the limit.
+
+## A3 (T3, 2026-12-26): "The heaviest tick" of the tools' scene is the big table's own re-sort
+
+**Question:** The tools' budget is written "over `table-load` with the heaviest tick". Which tick: the table
+scene's own heaviest frame, or the engine's heaviest simulation tick (one tick in a hundred held open for
+50 ms, as the frame goals define it)?
+
+**Options:** (a) The table's own: the task's wording in this goal's plan is "the `table-load` table with its
+heaviest tick", and the table's heaviest frames are its re-sorts, which the measured window already holds, as
+the drawn table's and the console's rows hold them. (b) The engine's heaviest simulation tick, by holding one
+tick in a hundred of the inspected world open for 50 ms with the engine's own heavy-tick fixture.
+
+**Chosen:** (a). The possessive in the task's own wording points at the table, and the table's re-sort is
+really its heaviest frame: the Release pass measured a sorting frame at a median of 0.392 ms against 0.010 ms
+for the frames between sorts, and the slowest frame of the whole pass, 1.709 ms, was a sorting one. (b) would
+also have added two systems to a world the budget names two hundred systems for, and the engine's heaviest
+tick is already measured beside a drawn frame by its own row.
+
+**To change it later:** Add the heavy-tick fixture to the inspected world's modules and let the tick hold
+start once the world is filled, as the heaviest-world scene does; the rest of the scene is unchanged, and the
+systems the profiler reads would go from 202 to 203.
+
+## A4 (T3, 2026-12-26): The tools' scene reports its frame bytes instead of being held to none
+
+**Question:** Every other drawn row fails on a single byte allocated by a measured frame. Should this one?
+
+**Options:** (a) Report the bytes and let the frame times be what judges the row, as the theme-switch row
+does. (b) Hold the row to zero bytes a frame.
+
+**Chosen:** (a). The task's acceptance asks this scene for frame times and counts and not for a byte count,
+unlike the console row's, and (b) cannot hold: the engine's own inspector and profiler read a state answer
+with a JSON document on the thread that draws, so every page a developer turns costs bytes there. Measured:
+723,632 bytes over 10,000 frames, which is the 643 pages that run turned at about 1,125 bytes each; a fast
+test holds the frames that neither ask for a page nor are answered one to not one byte, so nothing is
+allocated per plot, per point, per system or per pass. Making the panels read an answer without a document is
+out of this goal's scope.
+
+**To change it later:** Have the inspector and the profiler read their answers with a reader over the bytes,
+as the plots already do, and then hold the row to zero like the others.

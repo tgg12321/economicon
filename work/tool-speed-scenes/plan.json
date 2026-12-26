@@ -44,7 +44,7 @@
         "A fast test runs a short version and holds the row, page, plot and system counts, and the two metric-series readings being reported."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

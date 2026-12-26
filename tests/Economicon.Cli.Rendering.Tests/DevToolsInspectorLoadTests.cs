@@ -68,7 +68,9 @@ public sealed class DevToolsInspectorLoadTests
                 _load.InspectorPageLine,
                 Does.Contain("of 1000000"),
                 "the page line says how many rows there are in all");
-            Assert.That(_load.PlotsHoldingPoints, Is.EqualTo(32), "the plots drawing a series");
+            Assert.That(_load.PlotsHoldingPoints, Is.EqualTo(32), "the plots holding points of a series");
+            Assert.That(_load.PlotsDrawn, Is.EqualTo(32), "the plots the frame drew");
+            Assert.That(_load.PlotPointsDrawn, Is.GreaterThan(0), "the points those lines drew");
             Assert.That(
                 _load.SystemsInTheWorld,
                 Is.EqualTo(ScheduleLoadModule.Systems + 2),
@@ -138,6 +140,7 @@ public sealed class DevToolsInspectorLoadTests
             Assert.That(counts["rowsAPage"], Is.EqualTo(16));
             Assert.That(counts["inspectorRowsShown"], Is.EqualTo(16));
             Assert.That(counts["plotsHoldingPoints"], Is.EqualTo(32));
+            Assert.That(counts["plotsDrawn"], Is.EqualTo(32));
             Assert.That(counts["systemsInTheWorld"], Is.EqualTo(ScheduleLoadModule.Systems + 2));
             Assert.That(counts["systemsTheProfilerShows"], Is.EqualTo(16));
             Assert.That(counts["pagesRefused"], Is.Zero);
@@ -163,6 +166,7 @@ public sealed class DevToolsInspectorLoadTests
             Assert.That(frame.GetProperty("inspectorRowsShown").GetInt32(), Is.EqualTo(16));
             Assert.That(frame.GetProperty("inspectorPage").GetString(), Does.Contain("of 1000000"));
             Assert.That(frame.GetProperty("plotsHoldingPoints").GetInt32(), Is.EqualTo(32));
+            Assert.That(frame.GetProperty("plotsDrawn").GetInt32(), Is.EqualTo(32));
             Assert.That(frame.GetProperty("systemsTheProfilerShows").GetInt32(), Is.EqualTo(16));
             Assert.That(frame.GetProperty("toolsQuads").GetInt32(), Is.GreaterThan(0));
             Assert.That(frame.GetProperty("toolsGlyphs").GetInt32(), Is.GreaterThan(0));

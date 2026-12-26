@@ -104,6 +104,16 @@ internal sealed partial class DevToolsInspectorLoad
         }
     }
 
+    /// <summary>
+    /// The plots the last frame really drew, one line each: a plot the run has fed but whose chart the
+    /// layout left no room for would hold points and draw none, so this and
+    /// <see cref="PlotsHoldingPoints"/> are both counted.
+    /// </summary>
+    internal int PlotsDrawn => _plotsDrawn;
+
+    /// <summary>The points of those lines the last frame drew, after each chart's own reduction.</summary>
+    internal int PlotPointsDrawn => _plotPointsDrawn;
+
     /// <summary>The characters of the tools the last frame drew, or none on a frame with them shut.</summary>
     internal int ToolsGlyphsDrawn => _toolsGlyphs;
 
@@ -126,7 +136,7 @@ internal sealed partial class DevToolsInspectorLoad
     internal string Produced =>
         $"{_table.Produced}, the tools open over it, "
         + FormattableString.Invariant(
-            $"the inspector showing {InspectorRowsShown} of {StoreRows} rows ({_pagesAsked} pages turned), {PlotsHoldingPoints} plots drawing, the profiler showing {SystemsTheProfilerShows} of {SystemsInTheWorld} systems, {_toolsQuads} boxes and {_toolsGlyphs} characters of the tools drawn in {UiDrawCalls} interface draw calls");
+            $"the inspector showing {InspectorRowsShown} of {StoreRows} rows ({_pagesAsked} pages turned), {_plotsDrawn} of {PlotsHoldingPoints} plots drawn in {_plotPointsDrawn} points, the profiler showing {SystemsTheProfilerShows} of {SystemsInTheWorld} systems, {_toolsQuads} boxes and {_toolsGlyphs} characters of the tools drawn in {UiDrawCalls} interface draw calls");
 
     /// <summary>
     /// What the last frame laid out, read and drew, as one JSON object, or the JSON <c>null</c> before the
@@ -162,6 +172,8 @@ internal sealed partial class DevToolsInspectorLoad
                 writer.WriteNumber("pagesRefused", _pagesRefused);
                 writer.WriteString("lastRefusal", _lastRefusal.ToString());
                 writer.WriteNumber("plotsHoldingPoints", PlotsHoldingPoints);
+                writer.WriteNumber("plotsDrawn", _plotsDrawn);
+                writer.WriteNumber("plotPointsDrawn", _plotPointsDrawn);
                 writer.WriteNumber("systemsInTheWorld", SystemsInTheWorld);
                 writer.WriteNumber("systemsTheProfilerShows", SystemsTheProfilerShows);
                 writer.WriteNumber("metricSeriesBytesOverAThousandTicks", _seriesBytesOverAShortRun);
@@ -195,6 +207,8 @@ internal sealed partial class DevToolsInspectorLoad
             ["pagesShown"] = _pagesShown,
             ["pagesRefused"] = _pagesRefused,
             ["plotsHoldingPoints"] = PlotsHoldingPoints,
+            ["plotsDrawn"] = _plotsDrawn,
+            ["plotPointsDrawn"] = _plotPointsDrawn,
             ["systemsInTheWorld"] = SystemsInTheWorld,
             ["systemsTheProfilerShows"] = SystemsTheProfilerShows,
             ["metricSeriesBytesOverAThousandTicks"] = _seriesBytesOverAShortRun,
@@ -222,10 +236,25 @@ internal sealed partial class DevToolsInspectorLoad
             return faults;
         }
 
+        AddWhatTheInspectorFailedAt(faults);
+        AddWhatThePlotsTheProfilerAndTheSeriesFailedAt(faults);
+        return faults;
+    }
+
+    // The inspector's own promises: every page it was asked for turned, at least one of them answered, and a
+    // page of the store on show rather than the line a panel stands at before anything is asked.
+    private void AddWhatTheInspectorFailedAt(List<string> faults)
+    {
         if (_pagesRefused > 0)
         {
             faults.Add(FormattableString.Invariant(
                 $"the tools would not turn {_pagesRefused} of the inspector's pages: the last was refused as {_lastRefusal}"));
+        }
+
+        if (_pagesAsked > 0 && _pagesShown == 0)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"the inspector was asked for {_pagesAsked} pages of the store and the run answered none of them"));
         }
 
         if (!InspectorShowsAPage)
@@ -233,11 +262,22 @@ internal sealed partial class DevToolsInspectorLoad
             faults.Add(
                 $"the inspector is not showing a page of '{InspectedWorld.StoreId}': it says '{InspectorPageLine}'");
         }
+    }
 
+    // What the plots, the profiler and the metric series promise: a chart drawing every series the scene
+    // plots, a page of the world's systems on show, and the same memory for a series whatever the run.
+    private void AddWhatThePlotsTheProfilerAndTheSeriesFailedAt(List<string> faults)
+    {
         if (PlotsHoldingPoints != InspectedWorld.SeriesCount)
         {
             faults.Add(FormattableString.Invariant(
                 $"{PlotsHoldingPoints} of the tools' plots hold points, where the scene plots {InspectedWorld.SeriesCount} series"));
+        }
+
+        if (_plotsDrawn != InspectedWorld.SeriesCount)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"the last frame drew {_plotsDrawn} of the tools' plots, where the scene plots {InspectedWorld.SeriesCount} series"));
         }
 
         if (SystemsTheProfilerShows == 0)
@@ -251,8 +291,6 @@ internal sealed partial class DevToolsInspectorLoad
             faults.Add(FormattableString.Invariant(
                 $"a metric series allocated {_seriesBytesOverAShortRun} bytes over {MetricSeriesMemory.ShortRunTicks} ticks and {_seriesBytesOverALongRun} over {MetricSeriesMemory.LongRunTicks}, where it costs the same memory whatever the run"));
         }
-
-        return faults;
     }
 
     // The entries of a listing that the panels indent under a heading, which is how the profiler writes one

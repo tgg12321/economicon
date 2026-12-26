@@ -221,3 +221,79 @@ it), and ships `packs/economicon.devtools` beside the binary as it already ships
 - `DevToolsConsoleLoad` builds its own font library, glyph supply, glyph thread and interface drawer over the
   host, which is the third place in this project that does so (`FrameLoad`, `UiScene`). A shared piece for
   "an interface drawn over a host" would delete two copies; out of scope here.
+
+## 2026-12-26, T3: the inspector, the plots and the profiler view over the drawn table
+
+One row of `econ bench presentation`, `presentation:devtools-inspector` (`DevToolsInspectorLoad`, `.Setup.cs`,
+`.Drawing.cs`, `.Report.cs`; `PresentationSuite.DevToolsInspector.cs`): the `table-load` table of 10,000 rows
+by 8 columns drawn at 2560x1440 with the engine's development tools composed over it, their inspector paging a
+1,000,000-row store, all thirty-two of their plots drawing a metric series and their profiler view showing the
+systems of a two-hundred-system world. The row is held to a 99th percentile of 6.9 ms and a maximum of 13.9 ms
+and reports whether each held. The goal's second budget - what one metric series costs in memory after 1,000
+and after 1,000,000 ticks - is read in the scene's setup (`MetricSeriesMemory`) and reported in the row's
+counts.
+
+The world the tools inspect is new (`InspectedWorld`): one table store of a million rows the inspector pages,
+thirty-two metric counters the plots draw, and one system that writes a row and records every series on each
+tick, run beside `ScheduleLoadModule`'s two hundred systems - the number the budget names. The host plays it at
+its fastest rate, 1,000 ticks a second, so the one state channel answers about as often as a frame runs. The
+composition of the tools is the sample program's, now shared with the console row (`ToolsOverAHost`), and the
+three panels are driven exactly as a developer or an agent drives them: the store typed into the inspector's
+field and its open button clicked, the systems button clicked, each series typed into the plots' field and
+the add button clicked, and the forward button clicked every sixteenth frame of the measured window.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 109.3s`. The tests: `DevToolsInspectorLoadTests`
+in `Economicon.Cli.Rendering.Tests`, 9 tests, which hold the store's million rows, the sixteen a page shows,
+the sixteen the inspector is showing, all thirty-two plots holding points and all thirty-two drawn, the 202
+systems and the sixteen the profiler shows, the pages turned with none refused, the two metric-series
+readings, and the row's own faults empty; `InspectedWorldTests` and `MetricSeriesMemoryTests` in
+`Economicon.Cli.Tests`, 7 tests, which hold the store, the series and the systems as the state queries answer
+them and the two readings of what a series costs;
+`InterfaceSceneBudgetTests.DevToolsInspector_IsHeldToItsGoalsTimesAndReportsItsBytes`; and
+`PresentationSuiteTests.Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem`, which
+gained the row (a test the task changes by adding a row to the suite).
+
+**What I looked at, not only the tests.** `econ bench presentation --only presentation:devtools-inspector --json`
+in Release on this PC, which the owner was using: 10,288 frames at 2560x1440 on direct3d12, median 0.470 ms,
+99th percentile 0.774 ms, maximum 1.709 ms, 0 hitches. The row's own counts say it was the scene asked for: a
+store of 1,000,000 rows paged 16 at a time, 643 pages turned and 643 answered with none refused, 32 of 32
+plots drawn in 3,392 points, 202 systems with 16 of them on the profiler's page, 231 boxes and 2,726
+characters of the tools drawn in 5 interface draw calls, and both metric-series readings 0 bytes. The table's
+re-sort really is its heaviest frame: a sorting frame's median was 0.392 ms against 0.010 ms for the frames
+between sorts, and the slowest frame of the pass was a sorting one. The only failure the run reported is the
+missing baseline, which is T9's to record on a quiet PC. These numbers are not the quiet-PC measurement: they
+say the scene works and is inside its limits on a busy machine.
+
+### Decision: how one metric series' memory is read (T3, 2026-12-26)
+
+**Options:** (a) the bytes the sampling thread allocates between a series' first sample and its last, for a
+run of 1,000 ticks and a run of 1,000,000; (b) the managed memory a live sampler holds, taken as the change in
+`GC.GetTotalMemory(true)` around building and sampling it; (c) the bytes the series' own arrays occupy, worked
+out from its capacity and its merged levels.
+**Sources:** the experiment itself. `MetricSeriesMemory.BytesOverTicks` reads 0 for both runs and a million
+ticks of it take about 60 ms, so both readings fit in a fast test (`MetricSeriesMemoryTests`, 3 tests in
+59 ms). `MetricSampler` merges ten points of each level into one of the level above over three levels
+(`MetricSampler`, `LevelCount`), so a series can only keep more history by allocating.
+**Chosen:** (a). It is exact on every machine, where (b) is a figure that moves with whatever else the process
+is holding and would be read differently on each run, and (c) would restate the shape of the sampler's own
+arrays rather than measure anything. The goal's own budget line calls this reading "a count".
+
+### Notes for review this change adds
+
+- None of this change's own. The one note the scan reports, `src/Economicon.UI/PublicAPI.Unshipped.txt`, is
+  T1's and has its reason in that task's entry.
+
+### Follow-ups noticed
+
+- Every page the inspector turns costs the frame thread about 1,125 bytes, because the inspector and the
+  profiler read their answer with a JSON document where the plots read theirs with a reader over the bytes
+  (`Inspector.ReadWhatTheRunAnswered`, `ProfilerPanel.ReadWhatTheRunAnswered`, against
+  `MetricPlots.Answers.cs`). A developer holding the forward button down pays it once a click; nothing is
+  allocated per plot, per point, per system or per pass, which a fast test holds. Making the two panels read
+  the way the plots do is a follow-up for the tools' own goal, not for this one (questions.md, A4).
+- The tools' composition over a host is now one place (`ToolsOverAHost`), which deleted the copy T2 had left
+  in `DevToolsConsoleLoad.Setup.cs`. The `FillTheAtlas` loop is still copied in six scenes, as T1 noted.
+- The scene puts a value in the tools' entry fields through `EditableText.Show` rather than typing it, because
+  a field keeps what was typed into it and thirty-two series names would land on the end of one another. A
+  developer's select-all-and-retype comes to the same thing; typing with a clear between would need a way to
+  clear a field by widget ID, which nothing in the engine has yet.
