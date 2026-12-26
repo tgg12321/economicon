@@ -103,13 +103,7 @@
         "progress.md gives the full check's wall-clock time before and after this goal, and names the CI jobs on Windows x64, Linux x64 and macOS ARM64 the record rests the last item on.",
         "Every gap T1 found is either closed and its row answered, or named in the summary as a follow-up with the reason it does not break an item of the epic."
       ],
-      "depends": [
-        "T2",
-        "T3",
-        "T4",
-        "T5",
-        "T6"
-      ],
+      "depends": ["T2", "T3", "T4", "T5", "T6"],
       "passes": false,
       "blocked_by": null
     },
