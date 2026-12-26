@@ -1,0 +1,4 @@
+[
+  { "type": "engine:widget", "id": "testpack.floor:footer",
+    "patch": { "text": "Back again" } }
+]

@@ -1,0 +1,87 @@
+[
+  // The theme at the bottom: every widget kind the engine has is styled here, so a theme built on this one
+  // only has to say what it changes.
+  {
+    "type": "engine:ui-theme",
+    "id": "testpack.themes:plain"
+  },
+  // A second theme built on the first, which is what a game offers as a light and a dark look.
+  {
+    "type": "engine:ui-theme",
+    "id": "testpack.themes:dark",
+    "basedOn": "testpack.themes:plain"
+  },
+  // A table in the plain theme: every field a style can set, so a test can read each of them back.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-table",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:table",
+    "background": "#f0f0f0",
+    "surface": "#ffffff",
+    "foreground": "#1b1b1b",
+    "accent": "#3b6ea5",
+    "hoveredSurface": "#e8e8e8",
+    "disabledSurface": "#d0d0d0",
+    "disabledForeground": "#8c8c8c",
+    "font": "testpack.themes:body",
+    "icon": "testpack.themes:icon",
+    "fontSize": { "pixels": 14 },
+    "height": { "pixels": 22 },
+    "padding": { "left": 8, "top": 4, "right": 8, "bottom": 4 }
+  },
+  // A class over that table: it sets two fields and leaves the rest to the style above.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-table-header",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:table",
+    "styleClass": "header",
+    "foreground": "#000000",
+    "hoveredSurface": "#404040",
+    "fontSize": { "pixels": 16 }
+  },
+  // A column in the plain theme, which is where the spacing and the two choices are set.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-column",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:column",
+    "gap": { "pixels": 6 },
+    "mainAlignment": "start",
+    "crossAlignment": "stretch"
+  },
+  // The mark round the widget holding the keyboard, which belongs to the screen and not to any widget kind:
+  // a theme styles it by the slot the engine reads it from, with its colour as the accent and its thickness
+  // as the thickness, exactly as it styles a widget.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-focus-mark",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:focus-mark",
+    "accent": "#3b6ea5",
+    "thickness": { "pixels": 2 }
+  },
+  // A line chart in the plain theme: the plot behind it, the grid across it and the ink of its axis labels,
+  // which are the three colours a chart takes from its style rather than from the screen that built it.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-line-chart",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:line-chart",
+    "background": "#101820",
+    "grid": "#2b3542",
+    "foreground": "#c8d0d8"
+  },
+  // The dark theme changes the two colours of a table and nothing else. Its cell fill is half transparent,
+  // which is what a style with alpha in it looks like.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:dark-table",
+    "theme": "testpack.themes:dark",
+    "widget": "engine:table",
+    "background": "#1b1b1b",
+    "surface": "#ffffff80",
+    "foreground": "#e6e6e6"
+  }
+]

@@ -17,6 +17,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     // The passes of RenderPass, which a frame runs in the order they are declared.
     internal const int PassCount = (int)RenderPass.Ui + 1;
 
+    // The kinds of DrawnKind, one stream of records each.
+    private const int DrawnKinds = (int)DrawnKind.Line + 1;
+
     private const string VertexShader = "Sprite.vert";
     private const string FragmentShader = "Sprite.frag";
 
@@ -35,6 +38,13 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private readonly ulong[] _keys;
     private readonly int[] _itemsPerPass = new int[PassCount];
     private readonly SpriteOrder _order;
+
+    // What each of the frame's ordered items is and where in its own stream it sits, so one sort can order
+    // sprites, meshes and lines together and the pass that draws them knows which pipeline each needs. The
+    // place each record lands in its GPU buffer is filled while the frame's records are gathered, so the
+    // drawing does not have to count the items of each kind as it goes.
+    private readonly byte[] _kinds;
+    private readonly int[] _places;
 
     // The clip each pass is drawing under, as its four edges rather than a rectangle, because every sprite is
     // tested against them (the draw list measured the same thing in T5). A pass that was given no clip holds
@@ -61,23 +71,30 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// <summary>Creates the pipeline, the samplers and the buffers for a frame of at most that many sprites.</summary>
     /// <exception cref="PlatformException">SDL could not create one of them.</exception>
     /// <exception cref="NotSupportedException">The sprite shaders have no compiled form for the App's GPU backend.</exception>
-    internal SpriteQueue(App app, int spritesPerFrame, int meshesPerFrame = 1)
+    internal SpriteQueue(App app, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1)
     {
         _app = app;
         _capacity = spritesPerFrame;
         _records = new SpriteInstance[spritesPerFrame];
         _batchedBy = new Batched[spritesPerFrame];
-        _keys = new ulong[checked(spritesPerFrame + meshesPerFrame)];
+        _keys = new ulong[checked(spritesPerFrame + meshesPerFrame + lineSegmentsPerFrame)];
         _slots = new int[_keys.Length];
+        _kinds = new byte[_keys.Length];
+        _places = new int[_keys.Length];
         _order = new SpriteOrder(_keys.Length);
         _meshes = new MeshDraw[meshesPerFrame];
         _sorted = new MeshInstance[meshesPerFrame];
+        _lines = new LineInstance[lineSegmentsPerFrame];
+        _lineRuns = new LineRun[lineSegmentsPerFrame];
         ClipNothing();
 
         try
         {
             _pipeline = CreatePipeline(false);
             _scene = CreatePipeline(true);
+            _linePipeline = CreateLinePipeline(false);
+            _sceneLines = CreateLinePipeline(true);
+            CreateLineBuffers(lineSegmentsPerFrame);
             _opaque = new MeshPipeline(app);
             _transparent = new MeshPipeline(app, opaque: false);
             _textured = new MeshPipeline(app, opaque: false, textured: true);
@@ -130,17 +147,31 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         // The record the GPU reads is built here, where the sprites are walked in the order they were given:
         // building it in the gather below instead meant touching a sprite twice, the second time out of
         // order (progress.md, T8).
-        _records[_count] = left >= _clipLeft[which] && top >= _clipTop[which]
-            && right <= _clipRight[which] && bottom <= _clipBottom[which]
-            ? SpriteInstance.Of(sprite, texture)
-            : SpriteInstance.CutTo(
+        ref var record = ref _records[_count];
+        if (left >= _clipLeft[which] && top >= _clipTop[which]
+            && right <= _clipRight[which] && bottom <= _clipBottom[which])
+        {
+            record.Take(sprite, texture);
+        }
+        else
+        {
+            record = SpriteInstance.CutTo(
                 sprite, texture, _clipLeft[which], _clipTop[which], _clipRight[which], _clipBottom[which]);
+        }
+
         _batchedBy[_count] = new Batched(texture, material);
-        _slots[_count + _meshCount] = _count;
-        _keys[_count + _meshCount] = KeyOf(pass, sprite.SortKey);
+        _kinds[Items] = (byte)DrawnKind.Sprite;
+        _slots[Items] = _count;
+        _keys[Items] = KeyOf(pass, sprite.SortKey);
         _itemsPerPass[which]++;
         _count++;
     }
+
+    // How many items the frame holds across every kind, which is where the next one's order entry goes.
+    private int Items => _count + _meshCount + _lineRunCount;
+
+    /// <summary>Whether the frame holds anything for this pass to draw.</summary>
+    internal bool Draws(RenderPass pass) => _itemsPerPass[(int)pass] != 0;
 
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
@@ -148,11 +179,6 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private static ulong KeyOf(RenderPass pass, int sortKey) =>
         ((ulong)(uint)pass << 32) | ((uint)sortKey ^ 0x8000_0000u);
 
-    /// <summary>
-    /// Gathers the frame's sprites pass by pass and sends their records to the GPU in that order, in one copy
-    /// pass before any of the frame's drawing.
-    /// </summary>
-    /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
     /// <summary>Reads the SDL time this frame's draws spent and starts the next frame's count.</summary>
     internal (long Bind, long DrawCalls, long Primitives) TakeDrawTicks()
     {
@@ -163,41 +189,90 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         return spent;
     }
 
+    /// <summary>
+    /// Gathers the frame's items into the streams the GPU reads, pass by pass, and sends each stream in one
+    /// copy pass before any of the frame's drawing.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not map or upload one of the frame's streams.</exception>
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
-        _order.Take(_keys.AsSpan(0, _count + _meshCount), _itemsPerPass);
+        _order.Take(_keys.AsSpan(0, Items), _itemsPerPass);
+        GatherEveryStream();
         if (_meshCount != 0)
         {
-            UploadMeshes(commands);
+            _meshBuffer.Upload(commands, _sorted.AsSpan(0, _meshCount));
         }
 
-        if (_count == 0)
+        if (_lineCount != 0)
         {
-            return;
+            CopyLines(commands);
         }
 
-        // A submitted copy can still read staging, and earlier draws can still read instances.
-        // Cycle both writes. Each frame replaces the entire prefix that its draws will read.
-        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: true);
-        if (mapped == 0)
+        if (_count != 0)
         {
-            throw GpuCommands.Failure("map the frame's sprite buffer");
+            CopySprites(commands);
         }
+    }
 
-        var records = new Span<SpriteInstance>((void*)mapped, _count);
+    // One walk over the drawing order writes every item's record into its own stream, in that order, and
+    // where in the stream it landed: neighbouring items of one kind occupy a run of that stream and one draw
+    // call reads the run. The streams and the places used to take a walk each, which read every item's kind
+    // and slot again; over a frame-load frame's 130,130 items a walk is about 60 us (progress.md, T16).
+    private void GatherEveryStream()
+    {
+        var sprites = _count == 0 ? default : MapSprites();
+        var lines = _lineCount == 0 ? default : MapLines();
+        Span<int> next = stackalloc int[DrawnKinds];
         var drawn = _order.Drawn;
-        var next = 0;
-        foreach (var index in drawn)
+        for (var position = 0; position < drawn.Length; position++)
         {
+            var index = drawn[position];
+            var kind = (DrawnKind)_kinds[index];
+            var place = next[(int)kind];
+            _places[position] = place;
             var slot = _slots[index];
-            if (slot >= 0)
+            var records = 1;
+            switch (kind)
             {
-                records[next++] = _records[slot];
+                case DrawnKind.Sprite:
+                    sprites[place] = _records[slot];
+                    break;
+                case DrawnKind.Mesh:
+                    _sorted[place] = _meshes[slot].Instance;
+                    break;
+                default:
+                    var run = _lineRuns[slot];
+                    _lines.AsSpan(run.First, run.Segments).CopyTo(lines[place..]);
+                    records = run.Segments;
+                    break;
             }
+
+            next[(int)kind] += records;
         }
 
-        SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
+        if (_lineCount != 0)
+        {
+            SDL_UnmapGPUTransferBuffer(_app.Device, _lineStaging);
+        }
 
+        if (_count != 0)
+        {
+            SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
+        }
+    }
+
+    // A submitted copy can still read staging, and earlier draws can still read instances. Cycle both
+    // writes. Each frame replaces the entire prefix that its draws will read.
+    private Span<SpriteInstance> MapSprites()
+    {
+        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: true);
+        return mapped == 0
+            ? throw GpuCommands.Failure("map the frame's sprite buffer")
+            : new Span<SpriteInstance>((void*)mapped, _count);
+    }
+
+    private void CopySprites(SDL_GPUCommandBuffer* commands)
+    {
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
         {
@@ -219,6 +294,8 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     {
         _meshes.AsSpan(0, _meshCount).Clear();
         _meshCount = 0;
+        _lineCount = 0;
+        _lineRunCount = 0;
         _count = 0;
         _itemsPerPass.AsSpan().Clear();
         ClipNothing();
@@ -236,6 +313,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
 
     public void Dispose()
     {
+        DisposeLines();
         _meshBuffer?.Dispose();
         _opaque?.Dispose();
         _textured?.Dispose();

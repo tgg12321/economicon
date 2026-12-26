@@ -18,6 +18,15 @@ internal static class Program
     /// <summary>How long a run waits for the figures' picture to reach the GPU before it gives up.</summary>
     public static TimeSpan LongestUploadWait => TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How much of the run's log a crash report may hold, in bytes and in lines. A start and the ticks around
+    /// a crash, with room for what the engine says between them, and small enough that a dying process writes
+    /// it in a moment.
+    /// </summary>
+    private const int RecentLogBytes = 64 * 1024;
+
+    private const int RecentLogLines = 512;
+
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
     /// <summary>
@@ -36,18 +45,49 @@ internal static class Program
             return ExitCode.UsageError;
         }
 
-        // The top of the program, where a failure becomes a message and a code instead of a stack trace.
+        // Before anything else the run does, so that a failure while its packs load leaves a report too. A
+        // run whose line named no reports folder gets none, keeps none of its log in memory, and goes on
+        // exactly as it did before.
+        var ticks = new TheTickTheRunReached();
+        var recentLog = arguments.Reports is null
+            ? null
+            : new Economicon.Core.RecentLines(RecentLogBytes, RecentLogLines);
+        using var guard = TheCrashGuardOfTheSample.InstalledFor(arguments, output, ticks, recentLog);
+        if (guard is null)
+        {
+            return WhatTheRunCameTo(arguments, output, error, content, guard: null, ticks, recentLog: null);
+        }
+
+        // The guard goes outside the program's own catches, not inside them: a failure this program answers
+        // with a message and a code is no crash, and only what nothing here caught leaves a report naming the
+        // frame thread and ends the process with it. OnThread returns only where the run came to a code.
+        var code = ExitCode.CheckFailed;
+        guard.OnThread(
+            Economicon.Reports.EngineThread.Frame,
+            () => code = WhatTheRunCameTo(arguments, output, error, content, guard, ticks, recentLog));
+        return code;
+    }
+
+    // What one run of the sample comes to: the code it exits with, and the message for whatever it could not
+    // do. The top of the program, where a failure it knows becomes a message and a code instead of a stack
+    // trace.
+    private static int WhatTheRunCameTo(
+        SampleSceneArguments arguments,
+        TextWriter output,
+        TextWriter error,
+        string? content,
+        Economicon.Reports.CrashGuard? guard,
+        TheTickTheRunReached ticks,
+        Economicon.Core.RecentLines? recentLog)
+    {
         try
         {
-            var report = SampleSceneRun.Draw(arguments, Frames, LongestUploadWait, content ?? SampleSceneRun.BesideTheProgram);
-            output.WriteLine(report.ToJson());
-            if (report.Complete)
-            {
-                return ExitCode.Ok;
-            }
-
-            error.WriteLine(WhatItDrewInstead(report));
-            return ExitCode.CheckFailed;
+            // What a caller handed in wins over the line: a test harness names the content it copied, and a
+            // run started from a command line names its own with --content.
+            var where = content ?? arguments.Content ?? SampleSceneRun.BesideTheProgram;
+            var drawn = SampleSceneRun.Draw(
+                arguments, Frames, LongestUploadWait, error, where, guard, ticks, recentLog, ModeOf(arguments));
+            return Reported(drawn, output, error);
         }
         catch (DllNotFoundException unavailable)
         {
@@ -59,7 +99,11 @@ internal static class Program
             error.WriteLine($"The sample cannot render on this machine: {unavailable.Message}");
             return ExitCode.SdlFailed;
         }
+        // Not a failure an engine thread handed over: those are crashes, and a run with a guard leaves a
+        // report for them instead (SimulationDriver.Crashes, CrashOnPurpose). What is left is what this
+        // program refuses itself - packs it could not load, a scene that was not ready in time.
         catch (InvalidOperationException refused)
+            when (Economicon.Reports.ThreadAFailureCameFrom.Of(refused) is null)
         {
             error.WriteLine(refused.Message);
             return ExitCode.CheckFailed;
@@ -74,6 +118,34 @@ internal static class Program
             error.WriteLine(CouldNotWrite(arguments, destination));
             return ExitCode.CheckFailed;
         }
+    }
+
+    // The run's mod-development mode, declared over a settings registry of this program's own and turned
+    // on where the line asked for it. The launch option goes through the same engine call a game's settings
+    // screen makes, so there is one switch and one reader of it (ModDevelopmentMode).
+    private static ModDevelopmentMode ModeOf(SampleSceneArguments arguments)
+    {
+        var mode = new ModDevelopmentMode(new PlayerSettings());
+        if (arguments.ModDevelopment)
+        {
+            _ = mode.TurnOn();
+        }
+
+        return mode;
+    }
+
+    // What a run that drew says for itself: the report as one line of JSON, and a code saying whether the
+    // scene it drew was whole.
+    private static int Reported(SampleSceneReport report, TextWriter output, TextWriter error)
+    {
+        output.WriteLine(report.ToJson());
+        if (report.Complete)
+        {
+            return ExitCode.Ok;
+        }
+
+        error.WriteLine(WhatItDrewInstead(report));
+        return ExitCode.CheckFailed;
     }
 
     // What an incomplete run got as far as drawing, so a scene short a figure or a glyph can be told from one

@@ -330,6 +330,7 @@ Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
 Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
 Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read, Economicon.Sim.CommandEntityTarget<TInput>? target = null) -> void
+Economicon.Sim.ModuleBuilder.AddConsoleCommand(Economicon.Core.NamespacedId id, string! means, Economicon.Core.ControlMethod! runs, params System.ReadOnlySpan<Economicon.Core.ConsoleArgument> takes) -> void
 Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
 Economicon.Sim.ModuleBuilder.AddEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void
@@ -607,6 +608,7 @@ Economicon.Sim.World.ChecksStoreAccess.get -> bool
 Economicon.Sim.World.ChunkSize.get -> int
 Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
 Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.ConsoleCommandCount.get -> int
 Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> long
 Economicon.Sim.World.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
@@ -615,6 +617,7 @@ Economicon.Sim.World.EventQueueIsEmpty.get -> bool
 Economicon.Sim.World.Fault.get -> Economicon.Sim.WorldFault?
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetConsoleCommand(int index) -> Economicon.Core.RunnableEntry
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetModule(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
@@ -1085,3 +1088,31 @@ const Economicon.Sim.BindLoadModule.ValuesPerEntity = 7 -> int
 static Economicon.Sim.BindLoadModule.ChangeId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.BindLoadModule.RowsId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.BindLoadModule.ValueId(int value) -> Economicon.Core.NamespacedId
+Economicon.Sim.IModule.WriteCrashReportLines(System.IO.TextWriter! lines) -> void
+Economicon.Sim.InspectorRowWriter
+Economicon.Sim.InspectorRows
+Economicon.Sim.InspectorRows.Add(string! label, string! value) -> void
+Economicon.Sim.InspectorView
+Economicon.Sim.InspectorView.Deconstruct(out Economicon.Core.NamespacedId Id, out string! Title, out Economicon.Sim.InspectorRowWriter! Writes) -> void
+Economicon.Sim.InspectorView.Equals(Economicon.Sim.InspectorView other) -> bool
+Economicon.Sim.InspectorView.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InspectorView.Id.init -> void
+Economicon.Sim.InspectorView.InspectorView() -> void
+Economicon.Sim.InspectorView.InspectorView(Economicon.Core.NamespacedId Id, string! Title, Economicon.Sim.InspectorRowWriter! Writes) -> void
+Economicon.Sim.InspectorView.Title.get -> string!
+Economicon.Sim.InspectorView.Title.init -> void
+Economicon.Sim.InspectorView.Writes.get -> Economicon.Sim.InspectorRowWriter!
+Economicon.Sim.InspectorView.Writes.init -> void
+Economicon.Sim.ModuleBuilder.AddInspectorView(Economicon.Core.NamespacedId id, string! title, Economicon.Sim.InspectorRowWriter! writes) -> void
+Economicon.Sim.World.GetInspectorView(int index) -> Economicon.Sim.InspectorView
+Economicon.Sim.World.InspectorViewCount.get -> int
+Economicon.Sim.World.ModuleOfInspectorView(int index) -> Economicon.Core.NamespacedId
+const Economicon.Sim.InspectorRows.MostRowsAViewMayWrite = 4096 -> int
+const Economicon.Sim.Tunables.View = "engine:tunables" -> string!
+const Economicon.Sim.Tunables.ViewTitle = "Tunables, with what each is set to" -> string!
+override Economicon.Sim.InspectorView.GetHashCode() -> int
+static Economicon.Sim.InspectorView.operator !=(Economicon.Sim.InspectorView left, Economicon.Sim.InspectorView right) -> bool
+static Economicon.Sim.InspectorView.operator ==(Economicon.Sim.InspectorView left, Economicon.Sim.InspectorView right) -> bool
+virtual Economicon.Sim.InspectorRowWriter.Invoke(Economicon.Sim.InspectorRows! rows) -> void
+~override Economicon.Sim.InspectorView.Equals(object obj) -> bool
+~override Economicon.Sim.InspectorView.ToString() -> string

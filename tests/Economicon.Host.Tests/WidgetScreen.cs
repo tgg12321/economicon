@@ -43,12 +43,13 @@ internal sealed class WidgetScreen : IDisposable
     // differs from the one before it because the screen answered and for no other reason.
     private const int SettlingFrames = 3;
 
+    // How long a screen may go on leaving something out because its texture is still on its way to the GPU:
+    // a machine that draws in software took more than the settling frames to carry the one the boxes are
+    // drawn from, and read a black picture. Only a texture that never arrives waits this out.
+    private static readonly TimeSpan TexturesGiveUpAfter = TimeSpan.FromSeconds(30);
+
     private readonly JsonLinesLog _log = new(Stream.Null, world: 0, LogLevel.Warning);
 
-    // The keys the screen used over a frame and whether a field is being typed in, which is the whole of
-    // what a game tells the host about the keyboard: the set is kept and cleared each frame, as TakenInput
-    // asks of whoever fills it.
-    private readonly KeySet _keysTaken = new();
     private readonly PackSet _packs;
     private readonly GameHost _host;
     private readonly WidgetTree _tree = new(WarmthBarType.RegisteredBesideTheEngineKinds());
@@ -68,8 +69,9 @@ internal sealed class WidgetScreen : IDisposable
     private TextDrawer? _text;
     private UiDrawer? _drawer;
     private int _drawnLastFrameCount = -1;
-    private int _atMilliseconds;
+    private long _atMilliseconds;
     private UiFrameReport _frame;
+    private int _spritesSkipped;
 
     /// <summary>
     /// A host showing the screen <paramref name="build"/> puts in the tree, which answers the widget the
@@ -92,7 +94,8 @@ internal sealed class WidgetScreen : IDisposable
             _moveTheFocusOn = TheKeyBoundTo(NavigationActions.IdOf(NavigationAction.FocusTheNext));
             Widget = build(_tree);
             _tree.LayOut(Pixels, Pixels);
-            _host.InputStep = ReportThePointerAndTheKeyboard;
+            Input = new ScreenInput(_tree, _host.Bindings, Clipboard, () => _atMilliseconds);
+            _host.InputStep = Input.WhatTheScreenTook;
             _host.OpenView(new NamespacedId("test:widgets"), Draw);
 
             // The pointer starts in the furthest corner, so a test that puts it on a widget is what first
@@ -120,6 +123,12 @@ internal sealed class WidgetScreen : IDisposable
     /// <summary>The screen itself, for a widget whose state is read against the tree it sits in.</summary>
     public WidgetTree Tree => _tree;
 
+    /// <summary>
+    /// The engine's connection from the window's input to the screen, which is the whole of what a game
+    /// writes to put a screen in front of its own input and is the host's one interface step here.
+    /// </summary>
+    public ScreenInput Input { get; }
+
     /// <summary>The clipboard the screen's copying, cutting and pasting go through, never the PC's own.</summary>
     public InMemoryClipboard Clipboard { get; } = new();
 
@@ -140,13 +149,25 @@ internal sealed class WidgetScreen : IDisposable
         return Encoding.UTF8.GetString(json.ToArray());
     }
 
-    /// <summary>Frames of nothing, so what the next frame changes is the test's own doing.</summary>
+    /// <summary>
+    /// Frames of nothing, until one drew everything it was given, so what the next frame changes is the test's
+    /// own doing.
+    /// </summary>
     public void Settle()
     {
         for (var frame = 0; frame < SettlingFrames; frame++)
         {
             Frame();
         }
+
+        var everythingDrawn = _spritesSkipped == 0 || SpinWait.SpinUntil(
+            () =>
+            {
+                Frame();
+                return _spritesSkipped == 0;
+            },
+            TexturesGiveUpAfter);
+        Assert.That(everythingDrawn, Is.True, "every texture of the screen reached the GPU");
     }
 
     /// <summary>The colour of one pixel of the last picture the host submitted.</summary>
@@ -160,6 +181,26 @@ internal sealed class WidgetScreen : IDisposable
     public void MoveTo(int x, int y)
     {
         _host.Injection.MoveMouse(x, y, 0, 0);
+        Frame();
+    }
+
+    /// <summary>
+    /// Gives the window the keyboard focus, as the system does when the player brings it to the front, and
+    /// pumps the one frame that answers it.
+    /// </summary>
+    public void GiveTheWindowTheFocus()
+    {
+        _host.Injection.GainFocus();
+        Frame();
+    }
+
+    /// <summary>
+    /// Takes the window's focus away, as the system does when the player goes to another window, and pumps
+    /// the one frame that answers it.
+    /// </summary>
+    public void TakeTheWindowsFocusAway()
+    {
+        _host.Injection.LoseFocus();
         Frame();
     }
 
@@ -253,7 +294,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         for (var x = 0; x < Pixels; x++)
         {
-            if (ColourAt(x, y) == WidgetLooks.Neutral.TextField.Caret)
+            if (ColourAt(x, y) == NeutralLook.Caret)
             {
                 return x;
             }
@@ -296,7 +337,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         ArgumentNullException.ThrowIfNull(tooltip);
 
-        return tooltip.IsOpen(_tree, WidgetLooks.Neutral);
+        return tooltip.IsOpen(_tree, NeutralLook.TooltipDelay);
     }
 
     /// <summary>Whether the host counted the last frame as one a press was pumped in.</summary>
@@ -315,6 +356,30 @@ internal sealed class WidgetScreen : IDisposable
         _host.Injection.PressKey(_moveTheFocusOn);
         _host.NextFrame(new Rgba(0, 0, 0, 255));
         _host.Injection.ReleaseKey(_moveTheFocusOn);
+    }
+
+    /// <summary>
+    /// One frame with the pointer moved a pixel along, which is the frame the pointer does its most work in:
+    /// the window reports it somewhere new, the screen hit tests the widget under it and answers whatever
+    /// that widget's hovered face is. The run walks the pointer across the screen and back, so no frame is
+    /// answered by a hit test the frame before it had already made.
+    /// </summary>
+    public void MoveThePointerOverAFrame(int run)
+    {
+        var along = run % Pixels;
+        _host.Injection.MoveMouse(along, along, 1, 1);
+        _host.NextFrame(new Rgba(0, 0, 0, 255));
+    }
+
+    /// <summary>
+    /// One frame with nothing happening, which is what nearly every frame of a game at rest is: the host
+    /// still asks the screen what it took, the pointer is still reported where it already is, and the
+    /// bindings are still resolved against the answer.
+    /// </summary>
+    public void IdleFrame(int run)
+    {
+        _ = run;
+        _host.NextFrame(new Rgba(0, 0, 0, 255));
     }
 
     /// <summary>
@@ -377,81 +442,6 @@ internal sealed class WidgetScreen : IDisposable
         _log.Dispose();
     }
 
-    // Which button is the pointer's, how far its wheel turned and when the frame happened are the host's to
-    // say, and this is the whole of what a game writes to put a screen in front of its own input.
-    private TakenInput ReportThePointerAndTheKeyboard(InputState input)
-    {
-        _keysTaken.Clear();
-        TellTheScreenWhatTheKeyboardDid(input);
-        _tree.ReportPointer(
-            new PointerFrame((int)input.MouseX, (int)input.MouseY)
-            {
-                WentDown = input.WasMouseButtonPressed(MouseButton.Left),
-                WentUp = input.WasMouseButtonReleased(MouseButton.Left),
-                IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-                WheelNotches = (int)input.WheelY,
-                AtMilliseconds = _atMilliseconds,
-            },
-            WidgetLooks.Neutral);
-        return new TakenInput
-        {
-            PointerIsTaken = _tree.PointerIsTaken,
-            KeysTaken = _keysTaken,
-            TextIsBeingTyped = _tree.KeyboardIsTaken,
-        };
-    }
-
-    // The frame's keyboard, event by event in the order it happened: text the system made of the keys goes
-    // into whatever is being typed in, an input method's composition is shown there, and every press and
-    // repeat is looked up in the bindings and told to the screen as the navigation move or the edit it names.
-    // The repeats are the system's own, so the screen keeps no timer, and nothing here names a key: which key
-    // does what is the pack's to say. A key the screen used goes into the set the host is told about, and a
-    // field being typed in takes the whole keyboard, because every letter is then the field's.
-    private void TellTheScreenWhatTheKeyboardDid(InputState input)
-    {
-        if (_tree.KeyboardIsTaken)
-        {
-            _keysTaken.AddEveryKey();
-        }
-
-        for (var at = 0; at < input.EventCount; at++)
-        {
-            var happened = input.EventAt(at);
-            switch (happened.Kind)
-            {
-                case InputEventKind.TypedText:
-                    _tree.Type(happened.Text);
-                    break;
-                case InputEventKind.Composition:
-                    _tree.Compose(happened.Text, happened.CompositionCaret);
-                    break;
-                default:
-                    TellTheScreenWhatAKeyDid(input, happened.Key);
-                    break;
-            }
-        }
-    }
-
-    private void TellTheScreenWhatAKeyDid(InputState input, Key key)
-    {
-        if (!_host.Bindings.TryAction(key, input, out var action))
-        {
-            return;
-        }
-
-        if (NavigationActions.TryOf(action, out var navigation))
-        {
-            if (_tree.Navigate(navigation) != WidgetTree.NoWidget)
-            {
-                _keysTaken.Add(key);
-            }
-        }
-        else if (EditActions.TryOf(action, out var edit) && _tree.Edit(edit, Clipboard) != WidgetTree.NoWidget)
-        {
-            _keysTaken.Add(key);
-        }
-    }
-
     private void LoadTheNavigationKeys()
     {
         var load = ContentLoad.Of(
@@ -472,7 +462,7 @@ internal sealed class WidgetScreen : IDisposable
         _text.StartFrame();
         _tree.LayOut(Pixels, Pixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         _drawer.Draw(_list, UiScale.One, Font);
         if (WhatIsDrawnChanged())
         {
@@ -504,6 +494,7 @@ internal sealed class WidgetScreen : IDisposable
         _host.WaitForFrame();
         Assert.That(_host.Report.HostFrame, Is.EqualTo(before + 1), "the frame pumped");
         _frame = UiFrameReport.Of(_tree, render.Passes[(int)RenderPass.Ui]);
+        _spritesSkipped = render.SpritesSkipped;
         _host.ReadPixels(_pixels);
     }
 

@@ -214,12 +214,22 @@ public sealed partial class WidgetTree
             : NoWidget;
     }
 
-    // Whether the screen shows a widget at all: a kind that shows one child at a time hides the rest, and a
-    // widget inside one of those is as far out of reach as the tab it belongs to.
-    private bool IsShown(int widget)
+    /// <summary>
+    /// Whether the screen shows a widget at all: a kind that shows one child at a time hides the rest, a
+    /// widget inside one of those is as far out of reach as the tab it belongs to, and a kind that is on the
+    /// screen only at times says so itself (<see cref="WidgetType.ShownNow"/>).
+    /// </summary>
+    public bool IsShown(int widget)
     {
+        ThrowIfNotAWidget(widget);
         for (var at = widget; at != Root; at = _widgets[at].Parent)
         {
+            // A container has no kind object of its own and is on the screen whenever its own holder shows it.
+            if (_types.TypeOf(_widgets[at].Kind)?.ShownNow(this, at) == false)
+            {
+                return false;
+            }
+
             var parent = _widgets[at].Parent;
             if (_widgets[parent].ShownChild != EveryChild
                 && _widgets[parent].FirstChild + _widgets[parent].ShownChild != at)

@@ -81,6 +81,10 @@ public sealed class FolderPack : ContentPack
         return CopyWithinTheLimits(path, file, capacity, static _ => null);
     }
 
+    /// <inheritdoc/>
+    protected override PackFileOpen OpenWithinTheLimits(string path) =>
+        new(new FileStream(FullPathOf(path), FileMode.Open, FileAccess.Read, FileShare.Read), null);
+
     private static ContentError? Refusal(string pack, Entry entry, Dictionary<string, string> byFoldedPath)
     {
         if (entry.IsLink)

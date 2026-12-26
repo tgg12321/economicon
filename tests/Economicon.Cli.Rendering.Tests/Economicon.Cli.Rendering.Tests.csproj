@@ -1,6 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.Rendering.Tests</RootNamespace>
+    <!-- Smoke entry point keeps the serve's GPU work on the process main thread on macOS. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
@@ -13,6 +15,23 @@
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <Compile Include="../Economicon.Cli.Tests/MaterialJson.cs" Link="MaterialJson.cs" />
     <Compile Include="../Economicon.Cli.Tests/PackMaterialFixture.cs" Link="PackMaterialFixture.cs" />
+    <!-- A serve is driven here exactly as the serve tests drive one - started on a thread, found by its
+         connection file, asked through 'econ call', stopped by a request - so the same helpers do it, rather
+         than a second set that could drift from them (the CLI makes its internals visible here for them). -->
+    <Compile Include="../Economicon.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
+    <Compile Include="../Economicon.Cli.Tests/FakeClock.cs" Link="FakeClock.cs" />
+    <Compile Include="../Economicon.Cli.Tests/RunsFolder.cs" Link="RunsFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ScenarioFolder.cs" Link="ScenarioFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/IServeThread.cs" Link="IServeThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/MainThreadServes.cs" Link="MainThreadServes.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnItsOwnThread.cs" Link="ServeOnItsOwnThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnTheMainThread.cs" Link="ServeOnTheMainThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeThread.cs" Link="ServeThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
+    <!-- The mod's drawn benchmark is judged here through 'econ bench' as the bench tests judge a scene. -->
+    <Compile Include="../Economicon.Cli.Tests/BaselinesFolder.cs" Link="BaselinesFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/StandingClock.cs" Link="StandingClock.cs" />
+    <Compile Include="../Economicon.Cli.Tests/TestBench.cs" Link="TestBench.cs" />
     <!-- The atlas pictures a scenario writes are read back here the way the other tests of them read them:
          the PNG reader that trusts nothing the encoder wrote, and the folder that refuses to delete anything
          but a page picture. -->

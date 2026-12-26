@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The language the tools' own words are written in, and nothing else: their labels stand in their layout
+// files, where a pack patches them like any other field of a widget, so none of them is a wording def yet.
+//
+// A game reads its look and its wording together - a reload of its pack folders switches both, and the engine
+// refuses a switch to a language no loaded pack declares (PresentationSwitch) - so the pack that brings the
+// screens a modder reloads is where the language they are in is declared
+// (work/m5-mod-dev-mode/progress.md, T7).
+[
+  {
+    "type": "engine:ui-language",
+    "id": "economicon.devtools:english",
+    "code": "en",
+    "isDefault": true
+  }
+]

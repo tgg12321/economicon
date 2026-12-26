@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Rendering.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The game's program, opened here a frame at a time. A project of its own because these need a GPU
+         device, which the macOS build server gives only to a program's main thread, where no test runs: the
+         macOS gate's solution filter leaves these out as it leaves the render tests out
+         (work/m4-gpu-spike, question 3). -->
+    <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
+    <!-- The allocation counter the warmed frame is measured with. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Where the worktree is, so a test can hand the run a pack folder a player would install beside the
+         game. Nothing of a mod is copied into this project's output: a test project that shipped one would
+         be a path into loading that a modder has not got (SamplePackNamesTests). -->
+    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+    <!-- What builds the game's C# mod the way a modder builds it: the engine's packages packed into a feed,
+         a folder outside the checkout to restore and build in, and the child process that runs the build.
+         Linked rather than referenced, as Worktree.cs is, because Economicon.Quality.Tests is in the macOS
+         gate's solution and these tests are not - the mod's screen needs a GPU device and that server gives
+         one only to a program's main thread (work/m4-gpu-spike, question 3). -->
+    <Compile Include="../Economicon.Quality.Tests/PackedFeed.cs" Link="PackedFeed.cs" />
+    <Compile Include="../Economicon.Quality.Tests/PackedFeedRemoval.cs" Link="PackedFeedRemoval.cs" />
+    <Compile Include="../Economicon.Quality.Tests/RepoCopy.cs" Link="RepoCopy.cs" />
+    <Compile Include="../Economicon.Quality.Tests/ScratchFolder.cs" Link="ScratchFolder.cs" />
+    <Compile Include="../Economicon.Quality.Tests/ModRestoreSettings.cs" Link="ModRestoreSettings.cs" />
+    <Compile Include="../Economicon.Quality.Tests/ShippedPackageSettings.cs" Link="ShippedPackageSettings.cs" />
+    <Compile Include="../Economicon.Quality.Tests/DotnetBuild.cs" Link="DotnetBuild.cs" />
+    <Compile Include="../Economicon.Quality.Tests/BuildResult.cs" Link="BuildResult.cs" />
+    <Compile Include="../Economicon.Quality.Tests/BuildError.cs" Link="BuildError.cs" />
+    <Compile Include="../Economicon.Quality.Tests/Command.cs" Link="Command.cs" />
+    <Compile Include="../Economicon.Quality.Tests/CommandResult.cs" Link="CommandResult.cs" />
+    <Compile Include="../Economicon.Quality.Tests/RunningCommand.cs" Link="RunningCommand.cs" />
+    <Compile Include="../Economicon.Quality.Tests/ChildProcessTimeout.cs" Link="ChildProcessTimeout.cs" />
+    <Compile Include="../Economicon.Quality.Tests/TempFolder.cs" Link="TempFolder.cs" />
+    <Compile Include="../Economicon.Quality.Tests/FolderRemoval.cs" Link="FolderRemoval.cs" />
+    <Compile Include="../Economicon.Quality.Tests/GateSolution.cs" Link="GateSolution.cs" />
+    <Compile Include="../Economicon.Quality.Tests/ProgramsLeftRunning.cs" Link="ProgramsLeftRunning.cs" />
+  </ItemGroup>
+</Project>

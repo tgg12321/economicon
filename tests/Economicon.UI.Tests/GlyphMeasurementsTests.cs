@@ -24,6 +24,9 @@ internal sealed class GlyphMeasurementsTests
     /// <summary>Spread over this many glyphs each way, so all of the pairs are different pairs.</summary>
     private const int GlyphsPairedWith = 100;
 
+    /// <summary>More code points than the table a face is made with holds at once.</summary>
+    private const int ManyCodePoints = 20_000;
+
     private static readonly GlyphMetrics ABox = new(Advance: 9, Left: 1, Top: -11, Width: 7, Height: 10);
 
     [TestCase(0)]
@@ -125,6 +128,30 @@ internal sealed class GlyphMeasurementsTests
         Assert.That(measurements.TryGlyphFor('B', out _), Is.False);
     }
 
+    // The code points a face keeps are a table of slots as the kerned pairs are, so more of them than it
+    // holds at once has to lose answers rather than cross them.
+    [Test]
+    public void TryGlyphFor_MoreCodePointsThanTheTableHoldsAtOnce_NeverAnswersAnotherCodePointsGlyph()
+    {
+        var measurements = new GlyphMeasurements(Glyphs);
+        for (var codePoint = 0; codePoint < ManyCodePoints; codePoint++)
+        {
+            measurements.RememberGlyphFor(codePoint, GlyphForCodePoint(codePoint));
+        }
+
+        var wrong = 0;
+        for (var codePoint = 0; codePoint < ManyCodePoints; codePoint++)
+        {
+            if (measurements.TryGlyphFor(codePoint, out var glyph)
+                && glyph != GlyphForCodePoint(codePoint))
+            {
+                wrong++;
+            }
+        }
+
+        Assert.That(wrong, Is.Zero);
+    }
+
     /// <summary>
     /// Layout reads measurements on the frame thread while a glyph is rasterized on another, so both
     /// threads read and fill one cache at once (see <see cref="IFontFace"/>).
@@ -142,6 +169,9 @@ internal sealed class GlyphMeasurementsTests
         Assert.That(wrongHere, Is.Zero, "answers on this thread");
         Assert.That(wrongOnTheOtherThread, Is.Zero, "answers on the other thread");
     }
+
+    /// <summary>A glyph that is this code point's own, so an answer meant for another one shows up.</summary>
+    private static int GlyphForCodePoint(int codePoint) => codePoint % Glyphs;
 
     /// <summary>A kerning that is this pair's own, so an answer meant for another pair shows up.</summary>
     private static int KerningOf(int pair) => (pair % 23) - 11;

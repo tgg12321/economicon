@@ -26,7 +26,8 @@ public class BenchJsonReportTests
 
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-        + "[--pictures <folder>] [--only <scenario>] (repeatable).";
+        + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
+        + "[--nightly].";
 
     // What a scenario below says its pass produced: a Fixed64 with a digit in every decimal place, so the
     // text the report carries is the whole of the form Fixed64.ToString() gives.
@@ -122,7 +123,7 @@ public class BenchJsonReportTests
         Assert.That(run.ExitCode, Is.Zero);
         using var report = JsonDocument.Parse(run.Output);
         var scenario = report.RootElement.GetProperty("scenarios")[0];
-        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("failures").EnumerateArray().Select(static f => f.GetString()), Is.Empty);
         Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.Zero);
         Assert.That(Baseline(scenario), Is.EqualTo(new ScenarioBaseline(25_000, 50_000, 50_000)));
         Assert.That(
@@ -179,6 +180,48 @@ public class BenchJsonReportTests
         Assert.That(scenario.GetProperty("hitches").GetInt32(), Is.EqualTo(TestBench.MeasuredTicks));
         Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.GreaterThan(0));
         Assert.That(asText.Output, Does.Contain(TextLineOf(scenario)));
+    }
+
+    // A drawn scenario that loads while it draws is judged on the frame thread's own bytes, so the report
+    // says which of the pass's bytes were the tick thread's and leaves the rest to be read off the total
+    // (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof").
+    [Test]
+    public void BenchJson_AScenarioThatAllocatesOnItsOtherThreads_ReportsTheTickThreadsOwnBytesApart()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var onOtherThreads = 0L;
+
+        BenchmarkScenario[] LoadingWhileItTicks(FakeClock clock) =>
+        [
+            new(
+                "test:loads-while-it-ticks",
+                TestBench.WarmUpTicks,
+                TestBench.MeasuredTicks,
+                TestBench.Budget,
+                _ =>
+                {
+                    onOtherThreads = 0;
+                    return _ =>
+                    {
+                        onOtherThreads += 64;
+                        clock.Advance(49);
+                    };
+                })
+            {
+                MayAllocate = true,
+                TickThreadMustAllocateNothing = true,
+                AllocatedOnOtherThreads = () => onOtherThreads,
+            },
+        ];
+
+        var run = TestBench.Run(["bench", "test", "--json", "--baselines", path], LoadingWhileItTicks);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.EqualTo(6_400));
+        Assert.That(scenario.GetProperty("allocatedOnTheTickThread").GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("failures").ToString(), Does.Not.Contain("bytes"));
     }
 
     // A usage error is a line on standard error and nothing on standard output, whether --json was asked for

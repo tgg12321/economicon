@@ -35,7 +35,9 @@
         "`econ inspect` on that run shows the store's own values changing from tick to tick",
         "A warmed tick of that run allocates 0 bytes, with the number and the machine recorded in progress.md"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "The system reads those defs when the world is built, so each row starts from its own def and no tick asks the database anything",
         "`econ content` shows the mod's def type and its defs with the pack they came from"
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -58,7 +62,9 @@
         "A data-only sample pack patches one of the mod's own defs, and a run loading pack, mod and patch together shows the patched value in the mod's store",
         "No file under `src/` and no file of `samples/SampleBasePack` names the sample code mod, in a test that also proves the same search finds what it is pointed at"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -71,7 +77,9 @@
         "Recording and replaying that run gives the same state hash",
         "A save made with the mod loaded loads back and the run carries on from it"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -83,7 +91,9 @@
         "CI builds the sample mod and runs its scenario on Windows, Linux and macOS, comparing the state hash and the content fingerprint across the three",
         "The CI and workflow files the step needed are listed in progress.md with a one-line reason"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -94,7 +104,9 @@
         "A tier A variant of the mod is refused at the start of a two-peer session, naming the mod's own system, and the same world runs alone",
         "A variant of the mod that calls a banned API fails its own build with the engine's own error, built from the SDK package only"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -106,7 +118,10 @@
         "A test runs every command the guide gives, in the order it gives them, in a folder of its own",
         "Every gap in the public API the guide had to work around is a follow-up line in progress.md, or the smallest public member that closes it, with its declared API file updated and the reason in progress.md"
       ],
-      "depends": ["T4", "T5"],
+      "depends": [
+        "T4",
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -118,9 +133,11 @@
         "The screen's widgets are in the UI tree a test reads",
         "A screenshot of the screen matches its committed reference on Windows, Linux and macOS"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": false,
-      "blocked_by": "waits on m5-layout-files and m5-sample-screen reaching main"
+      "blocked_by": null
     }
   ]
 }

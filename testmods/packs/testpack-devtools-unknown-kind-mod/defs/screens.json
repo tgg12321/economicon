@@ -1,0 +1,13 @@
+[
+  // A widget under the tools' own panel, of a kind no pack of this load registers.
+  {
+    "type": "engine:widget",
+    "id": "testpack.devtools-unknown-kind:gauge",
+    "add": {
+      "screen": "economicon.devtools:tools",
+      "kind": "testpack.devtools-unknown-kind:gauge",
+      "holder": "economicon.devtools:panel",
+      "height": { "pixels": 20 }
+    }
+  }
+]

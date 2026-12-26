@@ -87,7 +87,7 @@ public sealed partial class TypingLoad : IDisposable
         var panels = WidgetPanels.PanelsThatFit(widgets - 1);
         var extraLabels = widgets - 1 - WidgetPanels.WidgetsOf(panels);
         _scene = UiScene.Of(
-            name, widthInPixels, heightInPixels, SpritesOf(panels, extraLabels));
+            name, widthInPixels, heightInPixels, SpritesOf(panels, extraLabels), UiScene.NoLines);
         try
         {
             (_tree, _panels, _field, _fieldWidget, _list) =
@@ -146,8 +146,6 @@ public sealed partial class TypingLoad : IDisposable
     /// <summary>The bytes the upload and glyph threads have allocated since the scene started.</summary>
     public long BytesTheOtherThreadsAllocated => _scene.BytesTheOtherThreadsAllocated;
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>
     /// What happens between frames and is not measured as part of one: the system is told to report a typed
     /// character and a press of the next-widget key, which the frame itself then takes off the queue.
@@ -169,7 +167,7 @@ public sealed partial class TypingLoad : IDisposable
         TellTheScreenWhatTheKeyboardDid();
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, UiScale.One);
 
         // The key goes up once the frame it was pressed in has answered it, as a player's finger does. A
@@ -178,6 +176,12 @@ public sealed partial class TypingLoad : IDisposable
         _frame++;
         _framesRun++;
     }
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
@@ -234,7 +238,8 @@ public sealed partial class TypingLoad : IDisposable
                 column,
                 screen.KindFor(WidgetTree.TextField),
                 new WidgetLayout { Height = WidgetPanels.LabelHeight },
-                field));
+                field,
+                id: "typed-field"));
         var list = new UiDrawList(
             new DrawQuad[WidgetPanels.QuadsOf(panels) + QuadsOfTheField + EdgesOfTheFocusMark],
             new DrawGlyphRun[WidgetPanels.GlyphRunsOf(panels, extraLabels) + GlyphRunsOfTheField],

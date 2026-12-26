@@ -25,20 +25,21 @@ public sealed partial class WidgetTree
     public int WidgetUnder(int xInPixels, int yInPixels)
     {
         ThrowIfThereAreNoPixelsYet();
-        return Under(xInPixels, yInPixels, onlyThoseTakingThePointer: false);
+        return Under(xInPixels, yInPixels, onlyThoseBlockingThePointer: false);
     }
 
     /// <summary>
-    /// The topmost widget under a point whose kind answers the pointer, so that the press and hover a
-    /// pointer report leaves behind land on a button rather than on the container drawn under it.
+    /// The topmost widget under a point that keeps the pointer from what is behind it, so that the press and
+    /// hover a pointer report leaves behind land on a button rather than on the container drawn under it, and
+    /// on a disabled button rather than on whatever that covers.
     /// </summary>
-    private int WidgetTakingThePointerUnder(int xInPixels, int yInPixels) =>
-        Under(xInPixels, yInPixels, onlyThoseTakingThePointer: true);
+    private int WidgetBlockingThePointerUnder(int xInPixels, int yInPixels) =>
+        Under(xInPixels, yInPixels, onlyThoseBlockingThePointer: true);
 
     /// <summary>Starts a frame's count of hit tests, which the pointer report that opens the frame does.</summary>
     private void StartCountingHitTests() => HitTests = 0;
 
-    private int Under(int xInPixels, int yInPixels, bool onlyThoseTakingThePointer)
+    private int Under(int xInPixels, int yInPixels, bool onlyThoseBlockingThePointer)
     {
         HitTests++;
         var under = NoWidget;
@@ -57,7 +58,7 @@ public sealed partial class WidgetTree
             }
 
             if (_scale.PixelsOf(_widgets[widget].Rectangle).Contains(xInPixels, yInPixels)
-                && (!onlyThoseTakingThePointer || TakesPointer(widget)))
+                && (!onlyThoseBlockingThePointer || BlocksPointer(widget)))
             {
                 // A widget drawn later covers one drawn earlier, so the last match is the topmost.
                 under = widget;

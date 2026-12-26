@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TestMod.Presentation.Bench</AssemblyName>
+    <RootNamespace>TestMod.Presentation.Bench</RootNamespace>
+    <!-- No EconomiconSimTier: the program composes a mod's presentation side, where the floating point a
+         frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
+    <!-- The same collector this suite's rows were measured under when econ ran them alone: a pass measures
+         what the process's GC does between its frames, and the acceptance's rows are judged against
+         baselines econ's own runs recorded (src/Economicon.Cli/Economicon.Cli.csproj). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Its own test drives the command line from inside, as econ's tests drive econ's. -->
+    <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine's command line, which this program hands the mod's drawn scene to, and the mod's own
+         presentation side, which declares it. Nothing else: the program is the hand-off and no more. -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../TestMod.Presentation/TestMod.Presentation.csproj" />
+  </ItemGroup>
+</Project>

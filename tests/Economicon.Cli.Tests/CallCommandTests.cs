@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -103,6 +103,23 @@ public class CallCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error, Does.Contain("No world is being served").And.Contain(_runs.Path));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
+    // A windowed game host holds a run that is going on, so it answers a pause and a resume; a served world
+    // runs only when it is asked to and has nothing to hold. Both are in the client's vocabulary all the
+    // same, so a call of one reaches for a host instead of being turned back as a name nothing answers.
+    [TestCase("world:pause")]
+    [TestCase("world:resume")]
+    public void Call_OfAMethodOnlyAGameHostAnswers_ReachesForARun_AndIsNoUsageError(string method)
+    {
+        var exitCode = TheBinary(["call", method, "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError), error);
             Assert.That(error, Does.Contain("No world is being served").And.Contain(_runs.Path));
             Assert.That(output, Is.Empty);
         });
@@ -328,6 +345,38 @@ public class CallCommandTests
         });
     }
 
+    /// <summary>
+    /// The UI methods a game host showing a screen answers are in the shipped listing with the arguments
+    /// each takes, so an agent reaching a hosted screen needs no list of its own
+    /// (work/m5-ui-control/goal.md, <i>Over the control API</i>). Without this they would be methods only a
+    /// client that already knew their names could ask for.
+    /// </summary>
+    [TestCase("ui:tree", "from,limit,fromRow,rowLimit")]
+    [TestCase("ui:click", "widget")]
+    [TestCase("ui:focus", "widget")]
+    [TestCase("ui:navigate", "action")]
+    [TestCase("ui:type", "widget,text")]
+    [TestCase("ui:scroll", "widget,notches")]
+    [TestCase("ui:sort", "widget,column")]
+    public void Call_WithNoMethod_ListsTheScreenMethodsAGameHostAnswersAndWhatEachTakes(
+        string method, string takes)
+    {
+        var exitCode = TheBinary(["call", "--json"], out var output, out var error);
+
+        using var listed = JsonDocument.Parse(output);
+        var named = listed.RootElement.GetProperty("methods").EnumerateArray()
+            .Single(entry => string.Equals(entry.GetProperty("name").GetString(), method, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(error, Is.Empty);
+            Assert.That(
+                named.GetProperty("takes").EnumerateArray()
+                    .Select(argument => argument.GetProperty("name").GetString()),
+                Is.EqualTo(takes.Split(',')).AsCollection);
+        });
+    }
+
     // The list is this binary's own, so it is an answer whether or not a world is being served: a method it
     // does not name is a mistake in the command line and is said so before anything is connected to.
     [Test]
@@ -345,7 +394,7 @@ public class CallCommandTests
 
     // Every name the list holds, asked of a world that is really being served: a listing is a promise, and
     // a method named here that the host does not answer would break it.
-    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.Names))]
+    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.NamesAServedWorldAnswers))]
     public void Call_OfAMethodItLists_IsAnsweredByAServedWorld(string method)
     {
         using var scenarios = ScenarioFolder.Create();
@@ -359,7 +408,10 @@ public class CallCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(Ok), error);
-            Assert.That(TheResultIn(output).TryGetProperty("tick", out _), Is.True, output);
+            Assert.That(
+                TheResultIn(output).TryGetProperty(WhatTheAnswerHolds.GetValueOrDefault(method, "tick"), out _),
+                Is.True,
+                output);
         });
     }
 
@@ -381,6 +433,27 @@ public class CallCommandTests
         [ServedMethods.StateToQuery.Name] = "testmod:desk/0/0",
         [ServedMethods.RowToStartAt.Name] = "0",
         [ServedMethods.RowsInThePage.Name] = "1",
+
+        // A player setting of the engine's own that a run with no screen declares.
+        [ServedMethods.SettingToWorkOn.Name] = "economicon:interface-scale",
+    };
+
+    // Where two methods name an argument the same and no one value answers for both, the value for that one
+    // method: a tunable of this world holds 0 to 3, and the interface scale holds 50 to 300.
+    private static readonly Dictionary<string, string> AValueForTheArgumentOf = new(StringComparer.Ordinal)
+    {
+        [$"{ServedMethods.SetSetting.Name} {ServedMethods.SettingValueToSet.Name}"] = "150",
+    };
+
+    // What the answer to a method must hold for it to count as answered. Most answer where the world now is,
+    // so a method not named here answers the tick; the player settings are not the world's, so theirs answer
+    // the setting or the listing instead (work/window-settings/progress.md, T7).
+    private static readonly Dictionary<string, string> WhatTheAnswerHolds = new(StringComparer.Ordinal)
+    {
+        [ServedMethods.Settings.Name] = "settings",
+        [ServedMethods.ReadSetting.Name] = "setting",
+        [ServedMethods.SetSetting.Name] = "setting",
+        [ServedMethods.ResetSetting.Name] = "setting",
     };
 
     // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a
@@ -405,7 +478,13 @@ public class CallCommandTests
         "call",
         method,
         .. ServedMethods.Named(method)!.Takes
-            .SelectMany(argument => new[] { $"--{argument.Name}", AValueFor[argument.Name] }),
+            .SelectMany(argument => new[]
+            {
+                $"--{argument.Name}",
+                AValueForTheArgumentOf.TryGetValue($"{method} {argument.Name}", out var only)
+                    ? only
+                    : AValueFor[argument.Name],
+            }),
     ];
 
     // Far enough on that a call reaching the wrong tick cannot pass for the right one.

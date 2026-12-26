@@ -26,4 +26,22 @@ public readonly record struct PassReport(RenderPass Pass, int DrawCalls, int Bat
     public int MeshUploadedBytes { get; init; }
 
     public int MeshesPending { get; init; }
+
+    /// <summary>How many line segments the pass drew (<see cref="IRenderer.DrawLine"/>).</summary>
+    public int LineSegmentsDrawn { get; init; }
+
+    /// <summary>How many runs of neighbouring line segments the pass drew.</summary>
+    public int LineBatches { get; init; }
+
+    /// <summary>How many times the pass told the GPU to draw line segments.</summary>
+    public int LineDrawCalls { get; init; }
+
+    /// <summary>
+    /// What the pass cost the frame thread: beginning it, recording its draw calls and ending it. Always
+    /// measured, on every frame, whether or not anything is capturing zones, because this is what a profiler
+    /// screen reads to say where a frame's CPU time went (work/m5-inspector-profiler/progress.md, T7). It is
+    /// CPU time and not the GPU's: how long the GPU then took over these commands is not in it. Zero for a pass
+    /// that drew nothing, which is never begun.
+    /// </summary>
+    public TimeSpan CpuTimeToRecord { get; init; }
 }

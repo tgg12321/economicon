@@ -24,11 +24,11 @@ public sealed partial class PresentationSuite
     private BenchmarkScenario HostScenario(int rate) =>
         new(rate == 0 ? "presentation:host-paused" : FormattableString.Invariant($"presentation:host-{rate}"),
             HostLoad.Warmup, HostLoad.Measured, new TickBudget(TimeSpan.FromMilliseconds(2),
-                TimeSpan.FromMilliseconds(6.9), TimeSpan.FromMilliseconds(13.9)), _ =>
+                TimeSpan.FromMilliseconds(6.9), TimeSpan.FromMilliseconds(13.9)), time =>
             {
                 ReleaseTheLatestPass();
                 _hostLoad = new HostLoad(rate, FramesInFlight, TraceFences);
-                return _hostLoad.Start();
+                return _hostLoad.Start(time);
             })
         {
             LastTickJson = () => _hostLoad!.Report(),

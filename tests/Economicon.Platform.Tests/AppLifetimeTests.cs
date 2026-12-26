@@ -105,6 +105,81 @@ public class AppLifetimeTests
         }
     }
 
+    // The one door to SDL's own account of a failing driver: a fault inside the driver (the Windows software
+    // driver's uniform push, work/m4-frame-bench/progress.md T11) leaves nothing behind unless SDL is in debug
+    // mode and its driver's messages are being written somewhere a dead run keeps.
+    [Test]
+    [Category("Slow")]
+    public void Create_WithTheDriverDiagnosticsHintSet_PutsTheDeviceInSdlsDebugModeAndRaisesItsDriverLog()
+    {
+        SDL3.SDL_SetHintWithPriority(App.DriverDiagnosticsHint, "1", SDL_HintPriority.SDL_HINT_OVERRIDE);
+        try
+        {
+            using var app = new App();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.DriverDiagnostics, Is.True);
+                Assert.That(
+                    SDL3.SDL_GetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU),
+                    Is.EqualTo(SDL_LogPriority.SDL_LOG_PRIORITY_VERBOSE));
+            });
+        }
+        finally
+        {
+            SDL3.SDL_ResetHint(App.DriverDiagnosticsHint);
+            SDL3.SDL_ResetLogPriorities();
+        }
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_WithNoDriverDiagnosticsHint_LeavesTheDriversOwnMessagesWhereSdlHadThem()
+    {
+        SDL3.SDL_ResetHint(App.DriverDiagnosticsHint);
+        var before = SDL3.SDL_GetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU);
+
+        using var app = new App();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(app.DriverDiagnostics, Is.False);
+            Assert.That(SDL3.SDL_GetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU), Is.EqualTo(before));
+        });
+    }
+
+    // A message SDL writes while the device is failing has to outlive the run: standard error is what a
+    // process killed mid-frame still leaves in a log, whether or not its standard output is a console.
+    [Test]
+    [Category("Slow")]
+    public unsafe void DriverDiagnostics_WhenSdlWritesAboutTheGpu_PutTheMessageOnStandardError()
+    {
+        SDL3.SDL_SetHintWithPriority(App.DriverDiagnosticsHint, "1", SDL_HintPriority.SDL_HINT_OVERRIDE);
+        var standardError = Console.Error;
+        var written = new StringWriter();
+        try
+        {
+            using var app = new App();
+            var writing = default(delegate* unmanaged[Cdecl]<IntPtr, int, SDL_LogPriority, byte*, void>);
+            IntPtr given;
+            SDL3.SDL_GetLogOutputFunction(&writing, &given);
+            Console.SetError(written);
+            fixed (byte* message = "the driver said something\0"u8)
+            {
+                writing(given, (int)SDL_LogCategory.SDL_LOG_CATEGORY_GPU, SDL_LogPriority.SDL_LOG_PRIORITY_ERROR, message);
+            }
+        }
+        finally
+        {
+            Console.SetError(standardError);
+            SDL3.SDL_ResetHint(App.DriverDiagnosticsHint);
+            SDL3.SDL_ResetLogPriorities();
+            SDL3.SDL_SetLogOutputFunction(SDL3.SDL_GetDefaultLogOutputFunction(), IntPtr.Zero);
+        }
+
+        Assert.That(written.ToString(), Does.Contain("the driver said something"));
+    }
+
     [Test]
     public void Create_WhenSdlCannotStartItsVideoSubsystem_ThrowsSdlsErrorAndLeavesSdlShutDown()
     {

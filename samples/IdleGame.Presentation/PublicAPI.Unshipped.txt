@@ -1,0 +1,403 @@
+﻿#nullable enable
+IdleGame.Presentation.GameReadings
+IdleGame.Presentation.GameReadings.ActionInForce.get -> string!
+IdleGame.Presentation.GameReadings.ActionInForce.set -> void
+IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
+IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
+IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
+IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
+IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void
+IdleGame.Presentation.GameReadings.ChooseTheNextWindowMode() -> void
+IdleGame.Presentation.GameReadings.ChooseTheNextWindowSize() -> void
+IdleGame.Presentation.GameReadings.ChosenGood.get -> int
+IdleGame.Presentation.GameReadings.ChosenGood.set -> void
+IdleGame.Presentation.GameReadings.ChosenKind.get -> int
+IdleGame.Presentation.GameReadings.ChosenKind.set -> void
+IdleGame.Presentation.GameReadings.ChosenRestart.get -> int
+IdleGame.Presentation.GameReadings.ChosenRestart.set -> void
+IdleGame.Presentation.GameReadings.ChosenUpgrade.get -> int
+IdleGame.Presentation.GameReadings.ChosenUpgrade.set -> void
+IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, int goods, int kinds, System.Collections.Generic.IReadOnlyList<long>! upgradeCosts) -> void
+IdleGame.Presentation.GameReadings.Give(int command) -> void
+IdleGame.Presentation.GameReadings.Goods.get -> Economicon.UI.RowsOf<IdleGame.Presentation.GoodRow>!
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> string!
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.set -> void
+IdleGame.Presentation.GameReadings.KeyInForce.get -> string!
+IdleGame.Presentation.GameReadings.KeyInForce.set -> void
+IdleGame.Presentation.GameReadings.Kinds.get -> Economicon.UI.RowsOf<IdleGame.Presentation.KindRow>!
+IdleGame.Presentation.GameReadings.MapCommands(Economicon.Platform.ActionCommands! commands) -> void
+IdleGame.Presentation.GameReadings.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+IdleGame.Presentation.GameReadings.Purse.get -> long
+IdleGame.Presentation.GameReadings.Purse.set -> void
+IdleGame.Presentation.GameReadings.PutTheKeyBack() -> void
+IdleGame.Presentation.GameReadings.Restart() -> void
+IdleGame.Presentation.GameReadings.Rows(int property) -> Economicon.UI.RowSource!
+IdleGame.Presentation.GameReadings.SaveGame() -> void
+IdleGame.Presentation.GameReadings.SavesWith(System.Action! askForASave) -> void
+IdleGame.Presentation.GameReadings.ScaleTheInterface(long percent) -> bool
+IdleGame.Presentation.GameReadings.SecondsAway.get -> long
+IdleGame.Presentation.GameReadings.SecondsAway.set -> void
+IdleGame.Presentation.GameReadings.SecondsCaughtUp.get -> long
+IdleGame.Presentation.GameReadings.SecondsCaughtUp.set -> void
+IdleGame.Presentation.GameReadings.Sell() -> void
+IdleGame.Presentation.GameReadings.ShowTheGoods(long tick, System.ReadOnlySpan<IdleGame.Presentation.GoodRow> goods) -> int
+IdleGame.Presentation.GameReadings.ShowTheKinds(long tick, System.ReadOnlySpan<IdleGame.Presentation.KindRow> kinds) -> int
+IdleGame.Presentation.GameReadings.ShowTheNextAction() -> void
+IdleGame.Presentation.GameReadings.ShowThePurse(long tick, System.ReadOnlySpan<long> coins) -> int
+IdleGame.Presentation.GameReadings.ShowTheUpgrades(long tick, System.ReadOnlySpan<IdleGame.Presentation.UpgradeRow> upgrades) -> int
+IdleGame.Presentation.GameReadings.ShowWhatIsInForce() -> void
+IdleGame.Presentation.GameReadings.ShownPrice.get -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.ShownPrice.set -> void
+IdleGame.Presentation.GameReadings.ShownTick.get -> long
+IdleGame.Presentation.GameReadings.StopCatchingUp() -> void
+IdleGame.Presentation.GameReadings.StopsTheCatchUpWith(System.Action! stop) -> void
+IdleGame.Presentation.GameReadings.SwitchAutoSell() -> void
+IdleGame.Presentation.GameReadings.Text(int property) -> string!
+IdleGame.Presentation.GameReadings.UnitsToSell.get -> long
+IdleGame.Presentation.GameReadings.UnitsToSell.set -> void
+IdleGame.Presentation.GameReadings.Upgrades.get -> Economicon.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
+IdleGame.Presentation.GameReadings.UseTheNextKey() -> void
+IdleGame.Presentation.GameReadings.VersionOf(int property) -> int
+IdleGame.Presentation.GameReadings.WhenTheChangeActs.get -> string!
+IdleGame.Presentation.GameReadings.WhenTheChangeActs.set -> void
+IdleGame.Presentation.GameReadings.Whole(int property) -> long
+IdleGame.Presentation.GameReadings.WindowModeInForce.get -> string!
+IdleGame.Presentation.GameReadings.WindowModeInForce.set -> void
+IdleGame.Presentation.GameReadings.WindowSizeInForce.get -> string!
+IdleGame.Presentation.GameReadings.WindowSizeInForce.set -> void
+IdleGame.Presentation.GameScreens
+IdleGame.Presentation.GameScreens.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.Dispose() -> void
+IdleGame.Presentation.GameScreens.Focused.get -> string?
+IdleGame.Presentation.GameScreens.GameScreens(IdleGame.Presentation.ScreenLook! look, IdleGame.Presentation.GameReadings! readings, System.Collections.Immutable.ImmutableArray<IdleGame.Presentation.ScreensOfAPack!> fromThePacks = default(System.Collections.Immutable.ImmutableArray<IdleGame.Presentation.ScreensOfAPack!>)) -> void
+IdleGame.Presentation.GameScreens.GlyphsDrawn.get -> int
+IdleGame.Presentation.GameScreens.GlyphsPending.get -> int
+IdleGame.Presentation.GameScreens.LanguageInUse.get -> string?
+IdleGame.Presentation.GameScreens.LookInUse.get -> Economicon.Core.NamespacedId?
+IdleGame.Presentation.GameScreens.Navigate(Economicon.UI.NavigationAction action) -> string?
+IdleGame.Presentation.GameScreens.Open(Economicon.Host.GameHost! host) -> void
+IdleGame.Presentation.GameScreens.PagesWaitingForTheGpu.get -> int
+IdleGame.Presentation.GameScreens.PressWhatWasClicked() -> bool
+IdleGame.Presentation.GameScreens.Reads.get -> Economicon.UI.ScreenReads!
+IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.Screen.get -> Economicon.Core.NamespacedId?
+IdleGame.Presentation.GameScreens.SendGlyphsToTheGpu() -> int
+IdleGame.Presentation.GameScreens.Show(Economicon.Core.NamespacedId screen) -> void
+IdleGame.Presentation.GameScreens.TakeTheWindowsInput(Economicon.Host.GameHost! host, Economicon.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
+IdleGame.Presentation.GameScreens.TreeAsJson(long frame) -> string?
+IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.Widgets.get -> int
+IdleGame.Presentation.GoodRow
+IdleGame.Presentation.GoodRow.GoodRow() -> void
+IdleGame.Presentation.GoodRow.Price -> Economicon.Core.Fixed64
+IdleGame.Presentation.GoodRow.Stock -> long
+IdleGame.Presentation.IdleGameReport
+IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
+IdleGame.Presentation.IdleGameReport.Away.get -> IdleGame.Presentation.TimeAwayShown!
+IdleGame.Presentation.IdleGameReport.Away.init -> void
+IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
+IdleGame.Presentation.IdleGameReport.ContentRoot.init -> void
+IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops, out IdleGame.Presentation.ReadingsShown! Readings, out IdleGame.Presentation.ScreenShown! Screen, out IdleGame.Presentation.SavesShown! Saves, out IdleGame.Presentation.TimeAwayShown! Away) -> void
+IdleGame.Presentation.IdleGameReport.Equals(IdleGame.Presentation.IdleGameReport? other) -> bool
+IdleGame.Presentation.IdleGameReport.Frames.get -> long
+IdleGame.Presentation.IdleGameReport.Frames.init -> void
+IdleGame.Presentation.IdleGameReport.GpuBackend.get -> string?
+IdleGame.Presentation.IdleGameReport.GpuBackend.init -> void
+IdleGame.Presentation.IdleGameReport.Height.get -> int
+IdleGame.Presentation.IdleGameReport.Height.init -> void
+IdleGame.Presentation.IdleGameReport.Host.get -> string!
+IdleGame.Presentation.IdleGameReport.Host.init -> void
+IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops, IdleGame.Presentation.ReadingsShown! Readings, IdleGame.Presentation.ScreenShown! Screen, IdleGame.Presentation.SavesShown! Saves, IdleGame.Presentation.TimeAwayShown! Away) -> void
+IdleGame.Presentation.IdleGameReport.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+IdleGame.Presentation.IdleGameReport.Packs.init -> void
+IdleGame.Presentation.IdleGameReport.Played.get -> bool
+IdleGame.Presentation.IdleGameReport.Readings.get -> IdleGame.Presentation.ReadingsShown!
+IdleGame.Presentation.IdleGameReport.Readings.init -> void
+IdleGame.Presentation.IdleGameReport.RequestedTicks.get -> long
+IdleGame.Presentation.IdleGameReport.RequestedTicks.init -> void
+IdleGame.Presentation.IdleGameReport.Saves.get -> IdleGame.Presentation.SavesShown!
+IdleGame.Presentation.IdleGameReport.Saves.init -> void
+IdleGame.Presentation.IdleGameReport.Screen.get -> IdleGame.Presentation.ScreenShown!
+IdleGame.Presentation.IdleGameReport.Screen.init -> void
+IdleGame.Presentation.IdleGameReport.Seed.get -> int
+IdleGame.Presentation.IdleGameReport.Seed.init -> void
+IdleGame.Presentation.IdleGameReport.Tick.get -> long
+IdleGame.Presentation.IdleGameReport.Tick.init -> void
+IdleGame.Presentation.IdleGameReport.ToJson() -> string!
+IdleGame.Presentation.IdleGameReport.Visible.get -> bool
+IdleGame.Presentation.IdleGameReport.Visible.init -> void
+IdleGame.Presentation.IdleGameReport.Width.get -> int
+IdleGame.Presentation.IdleGameReport.Width.init -> void
+IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.WorkshopsDrawn!
+IdleGame.Presentation.IdleGameReport.Workshops.init -> void
+IdleGame.Presentation.KindRow
+IdleGame.Presentation.KindRow.KindRow() -> void
+IdleGame.Presentation.KindRow.NextCost -> long
+IdleGame.Presentation.KindRow.Standing -> long
+IdleGame.Presentation.PlayerChoices
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Economicon.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Economicon.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.Engine.get -> Economicon.Platform.EngineSettings!
+IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings) -> void
+IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Economicon.Platform.SettingEffect?
+IdleGame.Presentation.PlayerChoices.Settings.get -> Economicon.Platform.PlayerSettings!
+IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
+IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)
+IdleGame.Presentation.PlayerChoices.WindowSizeInForce.get -> string!
+IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
+IdleGame.Presentation.PriceHistory
+IdleGame.Presentation.PriceHistory.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+IdleGame.Presentation.PriceHistory.Follow(IdleGame.Presentation.GameReadings! readings) -> void
+IdleGame.Presentation.PriceHistory.PointsHeld.get -> int
+IdleGame.Presentation.PriceHistory.PriceHistory() -> void
+IdleGame.Presentation.PriceHistory.Prices.get -> Economicon.UI.ChartSeries!
+IdleGame.Presentation.PriceHistory.Record(long tick) -> bool
+IdleGame.Presentation.ReadingsShown
+IdleGame.Presentation.ReadingsShown.<Clone>$() -> IdleGame.Presentation.ReadingsShown!
+IdleGame.Presentation.ReadingsShown.Bought.get -> int
+IdleGame.Presentation.ReadingsShown.Bought.init -> void
+IdleGame.Presentation.ReadingsShown.Deconstruct(out long? ShownTick, out long Purse, out int Goods, out int Kinds, out int Upgrades, out int Bought, out int ShownGood, out double ShownPrice, out int PricePoints) -> void
+IdleGame.Presentation.ReadingsShown.Equals(IdleGame.Presentation.ReadingsShown? other) -> bool
+IdleGame.Presentation.ReadingsShown.Goods.get -> int
+IdleGame.Presentation.ReadingsShown.Goods.init -> void
+IdleGame.Presentation.ReadingsShown.Kinds.get -> int
+IdleGame.Presentation.ReadingsShown.Kinds.init -> void
+IdleGame.Presentation.ReadingsShown.PricePoints.get -> int
+IdleGame.Presentation.ReadingsShown.PricePoints.init -> void
+IdleGame.Presentation.ReadingsShown.Purse.get -> long
+IdleGame.Presentation.ReadingsShown.Purse.init -> void
+IdleGame.Presentation.ReadingsShown.ReadingsShown(long? ShownTick, long Purse, int Goods, int Kinds, int Upgrades, int Bought, int ShownGood, double ShownPrice, int PricePoints) -> void
+IdleGame.Presentation.ReadingsShown.ShownGood.get -> int
+IdleGame.Presentation.ReadingsShown.ShownGood.init -> void
+IdleGame.Presentation.ReadingsShown.ShownPrice.get -> double
+IdleGame.Presentation.ReadingsShown.ShownPrice.init -> void
+IdleGame.Presentation.ReadingsShown.ShownTick.get -> long?
+IdleGame.Presentation.ReadingsShown.ShownTick.init -> void
+IdleGame.Presentation.ReadingsShown.Upgrades.get -> int
+IdleGame.Presentation.ReadingsShown.Upgrades.init -> void
+IdleGame.Presentation.ReadingsShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.SavedSlot
+IdleGame.Presentation.SavedSlot.<Clone>$() -> IdleGame.Presentation.SavedSlot!
+IdleGame.Presentation.SavedSlot.Bytes.get -> long
+IdleGame.Presentation.SavedSlot.Bytes.init -> void
+IdleGame.Presentation.SavedSlot.Deconstruct(out int Slot, out long? Tick, out System.DateTimeOffset? WrittenAt, out long Bytes, out string? Refused) -> void
+IdleGame.Presentation.SavedSlot.Equals(IdleGame.Presentation.SavedSlot? other) -> bool
+IdleGame.Presentation.SavedSlot.Refused.get -> string?
+IdleGame.Presentation.SavedSlot.Refused.init -> void
+IdleGame.Presentation.SavedSlot.SavedSlot(int Slot, long? Tick, System.DateTimeOffset? WrittenAt, long Bytes, string? Refused) -> void
+IdleGame.Presentation.SavedSlot.Slot.get -> int
+IdleGame.Presentation.SavedSlot.Slot.init -> void
+IdleGame.Presentation.SavedSlot.Tick.get -> long?
+IdleGame.Presentation.SavedSlot.Tick.init -> void
+IdleGame.Presentation.SavedSlot.Write(System.Text.Json.Utf8JsonWriter! json) -> void
+IdleGame.Presentation.SavedSlot.WrittenAt.get -> System.DateTimeOffset?
+IdleGame.Presentation.SavedSlot.WrittenAt.init -> void
+IdleGame.Presentation.SavesShown
+IdleGame.Presentation.SavesShown.<Clone>$() -> IdleGame.Presentation.SavesShown!
+IdleGame.Presentation.SavesShown.AutosaveSeconds.get -> int
+IdleGame.Presentation.SavesShown.AutosaveSeconds.init -> void
+IdleGame.Presentation.SavesShown.Deconstruct(out string! Folder, out int AutosaveSeconds, out long Written, out string? Failure, out System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.SavedSlot!>! Slots) -> void
+IdleGame.Presentation.SavesShown.Equals(IdleGame.Presentation.SavesShown? other) -> bool
+IdleGame.Presentation.SavesShown.Failure.get -> string?
+IdleGame.Presentation.SavesShown.Failure.init -> void
+IdleGame.Presentation.SavesShown.Folder.get -> string!
+IdleGame.Presentation.SavesShown.Folder.init -> void
+IdleGame.Presentation.SavesShown.SavesShown(string! Folder, int AutosaveSeconds, long Written, string? Failure, System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.SavedSlot!>! Slots) -> void
+IdleGame.Presentation.SavesShown.Slots.get -> System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.SavedSlot!>!
+IdleGame.Presentation.SavesShown.Slots.init -> void
+IdleGame.Presentation.SavesShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.SavesShown.Written.get -> long
+IdleGame.Presentation.SavesShown.Written.init -> void
+IdleGame.Presentation.ScreenLook
+IdleGame.Presentation.ScreenLook.<Clone>$() -> IdleGame.Presentation.ScreenLook!
+IdleGame.Presentation.ScreenLook.Content.get -> Economicon.UI.PresentationContent!
+IdleGame.Presentation.ScreenLook.Content.init -> void
+IdleGame.Presentation.ScreenLook.Equals(IdleGame.Presentation.ScreenLook? other) -> bool
+IdleGame.Presentation.ScreenLook.Face.get -> Economicon.UI.IFontFace!
+IdleGame.Presentation.ScreenLook.Face.init -> void
+IdleGame.Presentation.ScreenLook.Glyphs.get -> Economicon.UI.GlyphSupply!
+IdleGame.Presentation.ScreenLook.Glyphs.init -> void
+IdleGame.Presentation.ScreenLook.ScreenLook() -> void
+IdleGame.Presentation.ScreenLook.Screens.get -> Economicon.UI.ScreenLibrary!
+IdleGame.Presentation.ScreenLook.Screens.init -> void
+IdleGame.Presentation.ScreenLook.Switching.get -> Economicon.UI.PresentationSwitch!
+IdleGame.Presentation.ScreenLook.Switching.init -> void
+IdleGame.Presentation.ScreenLook.Texts.get -> Economicon.UI.TextLibrary!
+IdleGame.Presentation.ScreenLook.Texts.init -> void
+IdleGame.Presentation.ScreenShown
+IdleGame.Presentation.ScreenShown.<Clone>$() -> IdleGame.Presentation.ScreenShown!
+IdleGame.Presentation.ScreenShown.Deconstruct(out string? Screen, out string? Look, out string? Language, out string? Focused, out int Widgets, out int GlyphsDrawn, out int GlyphsPending, out int Sprites, out int DrawCalls, out string? Tree) -> void
+IdleGame.Presentation.ScreenShown.DrawCalls.get -> int
+IdleGame.Presentation.ScreenShown.DrawCalls.init -> void
+IdleGame.Presentation.ScreenShown.Equals(IdleGame.Presentation.ScreenShown? other) -> bool
+IdleGame.Presentation.ScreenShown.Focused.get -> string?
+IdleGame.Presentation.ScreenShown.Focused.init -> void
+IdleGame.Presentation.ScreenShown.GlyphsDrawn.get -> int
+IdleGame.Presentation.ScreenShown.GlyphsDrawn.init -> void
+IdleGame.Presentation.ScreenShown.GlyphsPending.get -> int
+IdleGame.Presentation.ScreenShown.GlyphsPending.init -> void
+IdleGame.Presentation.ScreenShown.Language.get -> string?
+IdleGame.Presentation.ScreenShown.Language.init -> void
+IdleGame.Presentation.ScreenShown.Look.get -> string?
+IdleGame.Presentation.ScreenShown.Look.init -> void
+IdleGame.Presentation.ScreenShown.Screen.get -> string?
+IdleGame.Presentation.ScreenShown.Screen.init -> void
+IdleGame.Presentation.ScreenShown.ScreenShown(string? Screen, string? Look, string? Language, string? Focused, int Widgets, int GlyphsDrawn, int GlyphsPending, int Sprites, int DrawCalls, string? Tree) -> void
+IdleGame.Presentation.ScreenShown.Sprites.get -> int
+IdleGame.Presentation.ScreenShown.Sprites.init -> void
+IdleGame.Presentation.ScreenShown.Tree.get -> string?
+IdleGame.Presentation.ScreenShown.Tree.init -> void
+IdleGame.Presentation.ScreenShown.Widgets.get -> int
+IdleGame.Presentation.ScreenShown.Widgets.init -> void
+IdleGame.Presentation.ScreenShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.ScreensOfAPack
+IdleGame.Presentation.ScreensOfAPack.<Clone>$() -> IdleGame.Presentation.ScreensOfAPack!
+IdleGame.Presentation.ScreensOfAPack.Bindings.get -> System.Func<Economicon.UI.ScreenBindings!>!
+IdleGame.Presentation.ScreensOfAPack.Bindings.init -> void
+IdleGame.Presentation.ScreensOfAPack.Deconstruct(out Economicon.Core.NamespacedId View, out System.Func<Economicon.UI.ScreenBindings!>! Bindings) -> void
+IdleGame.Presentation.ScreensOfAPack.Equals(IdleGame.Presentation.ScreensOfAPack? other) -> bool
+IdleGame.Presentation.ScreensOfAPack.ScreensOfAPack(Economicon.Core.NamespacedId View, System.Func<Economicon.UI.ScreenBindings!>! Bindings) -> void
+IdleGame.Presentation.ScreensOfAPack.View.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.ScreensOfAPack.View.init -> void
+IdleGame.Presentation.TimeAwayShown
+IdleGame.Presentation.TimeAwayShown.<Clone>$() -> IdleGame.Presentation.TimeAwayShown!
+IdleGame.Presentation.TimeAwayShown.AwaySeconds.get -> double
+IdleGame.Presentation.TimeAwayShown.AwaySeconds.init -> void
+IdleGame.Presentation.TimeAwayShown.CapSeconds.get -> int
+IdleGame.Presentation.TimeAwayShown.CapSeconds.init -> void
+IdleGame.Presentation.TimeAwayShown.Deconstruct(out int? Slot, out string? Refused, out System.DateTimeOffset? SavedAt, out double AwaySeconds, out int CapSeconds, out long TicksMissed, out long TicksRun, out long TicksLeft, out int Slices, out bool Stopped) -> void
+IdleGame.Presentation.TimeAwayShown.Equals(IdleGame.Presentation.TimeAwayShown? other) -> bool
+IdleGame.Presentation.TimeAwayShown.Refused.get -> string?
+IdleGame.Presentation.TimeAwayShown.Refused.init -> void
+IdleGame.Presentation.TimeAwayShown.SavedAt.get -> System.DateTimeOffset?
+IdleGame.Presentation.TimeAwayShown.SavedAt.init -> void
+IdleGame.Presentation.TimeAwayShown.Slices.get -> int
+IdleGame.Presentation.TimeAwayShown.Slices.init -> void
+IdleGame.Presentation.TimeAwayShown.Slot.get -> int?
+IdleGame.Presentation.TimeAwayShown.Slot.init -> void
+IdleGame.Presentation.TimeAwayShown.Stopped.get -> bool
+IdleGame.Presentation.TimeAwayShown.Stopped.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksLeft.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksLeft.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksMissed.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksMissed.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksRun.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksRun.init -> void
+IdleGame.Presentation.TimeAwayShown.TimeAwayShown(int? Slot, string? Refused, System.DateTimeOffset? SavedAt, double AwaySeconds, int CapSeconds, long TicksMissed, long TicksRun, long TicksLeft, int Slices, bool Stopped) -> void
+IdleGame.Presentation.TimeAwayShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.UpgradeRow
+IdleGame.Presentation.UpgradeRow.Bought -> long
+IdleGame.Presentation.UpgradeRow.Cost -> long
+IdleGame.Presentation.UpgradeRow.UpgradeRow() -> void
+IdleGame.Presentation.WorkshopsDrawn
+IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
+IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Economicon.Core.NamespacedId Picture, out Economicon.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.Equals(IdleGame.Presentation.WorkshopsDrawn? other) -> bool
+IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.get -> int
+IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Patches.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Patches.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Picture.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Picture.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Ready.get -> bool
+IdleGame.Presentation.WorkshopsDrawn.Ready.init -> void
+IdleGame.Presentation.WorkshopsDrawn.ShownTick.get -> long?
+IdleGame.Presentation.WorkshopsDrawn.ShownTick.init -> void
+IdleGame.Presentation.WorkshopsDrawn.SpriteDrawCalls.get -> int
+IdleGame.Presentation.WorkshopsDrawn.SpriteDrawCalls.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Sprites.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Sprites.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Workshops.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Workshops.init -> void
+IdleGame.Presentation.WorkshopsDrawn.WorkshopsDrawn(Economicon.Core.NamespacedId Picture, Economicon.Core.NamespacedId Yard, long? ShownTick, int Workshops, int Sprites, int SpriteDrawCalls, int Patches, int PatchDrawCalls, bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.WorkshopsDrawn.Yard.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Yard.init -> void
+IdleGame.Presentation.WorkshopsView
+IdleGame.Presentation.WorkshopsView.Drawn.get -> int
+IdleGame.Presentation.WorkshopsView.Failure.get -> System.Exception?
+IdleGame.Presentation.WorkshopsView.Handover.get -> Economicon.Sim.PublicationHandover<long>!
+IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+IdleGame.Presentation.WorkshopsView.Ready.get -> bool
+IdleGame.Presentation.WorkshopsView.ShownTick.get -> long?
+IdleGame.Presentation.WorkshopsView.Subscribe(Economicon.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Economicon.Render.PackMaterials! materials) -> void
+IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
+const IdleGame.Presentation.GameScreens.MostSprites = 2304 -> int
+const IdleGame.Presentation.GameScreens.PixelSize = 14 -> int
+const IdleGame.Presentation.PriceHistory.TicksKept = 1024 -> int
+override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
+override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
+override IdleGame.Presentation.IdleGameReport.ToString() -> string!
+override IdleGame.Presentation.ReadingsShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.ReadingsShown.GetHashCode() -> int
+override IdleGame.Presentation.ReadingsShown.ToString() -> string!
+override IdleGame.Presentation.SavedSlot.Equals(object? obj) -> bool
+override IdleGame.Presentation.SavedSlot.GetHashCode() -> int
+override IdleGame.Presentation.SavedSlot.ToString() -> string!
+override IdleGame.Presentation.SavesShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.SavesShown.GetHashCode() -> int
+override IdleGame.Presentation.SavesShown.ToString() -> string!
+override IdleGame.Presentation.ScreenLook.Equals(object? obj) -> bool
+override IdleGame.Presentation.ScreenLook.GetHashCode() -> int
+override IdleGame.Presentation.ScreenLook.ToString() -> string!
+override IdleGame.Presentation.ScreenShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.ScreenShown.GetHashCode() -> int
+override IdleGame.Presentation.ScreenShown.ToString() -> string!
+override IdleGame.Presentation.ScreensOfAPack.Equals(object? obj) -> bool
+override IdleGame.Presentation.ScreensOfAPack.GetHashCode() -> int
+override IdleGame.Presentation.ScreensOfAPack.ToString() -> string!
+override IdleGame.Presentation.TimeAwayShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.TimeAwayShown.GetHashCode() -> int
+override IdleGame.Presentation.TimeAwayShown.ToString() -> string!
+override IdleGame.Presentation.WorkshopsDrawn.Equals(object? obj) -> bool
+override IdleGame.Presentation.WorkshopsDrawn.GetHashCode() -> int
+override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
+static IdleGame.Presentation.GameReadings.BoundCommandNames.get -> string!
+static IdleGame.Presentation.GameReadings.BoundPropertyNames.get -> string!
+static IdleGame.Presentation.GameReadings.BoundViewName.get -> string!
+static IdleGame.Presentation.GameReadings.ColumnsOf(int property) -> int
+static IdleGame.Presentation.GameReadings.KindOf(int property) -> Economicon.UI.BoundKind
+static IdleGame.Presentation.GameReadings.NothingPublished.get -> long
+static IdleGame.Presentation.GameReadings.OneUnit.get -> long
+static IdleGame.Presentation.GameReadings.TryCommandNamed(string! name, out int command) -> bool
+static IdleGame.Presentation.GameReadings.TryPropertyNamed(string! name, out int property) -> bool
+static IdleGame.Presentation.GameReadings.WasBought(IdleGame.Presentation.UpgradeRow row) -> bool
+static IdleGame.Presentation.GameScreens.BodyFont.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Drawn.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Dusk.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Market.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Upgrades.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.View.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Workshops.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Yard.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.ReadingsShown.operator !=(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
+static IdleGame.Presentation.ReadingsShown.operator ==(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
+static IdleGame.Presentation.SavedSlot.operator !=(IdleGame.Presentation.SavedSlot? left, IdleGame.Presentation.SavedSlot? right) -> bool
+static IdleGame.Presentation.SavedSlot.operator ==(IdleGame.Presentation.SavedSlot? left, IdleGame.Presentation.SavedSlot? right) -> bool
+static IdleGame.Presentation.SavesShown.operator !=(IdleGame.Presentation.SavesShown? left, IdleGame.Presentation.SavesShown? right) -> bool
+static IdleGame.Presentation.SavesShown.operator ==(IdleGame.Presentation.SavesShown? left, IdleGame.Presentation.SavesShown? right) -> bool
+static IdleGame.Presentation.ScreenLook.operator !=(IdleGame.Presentation.ScreenLook? left, IdleGame.Presentation.ScreenLook? right) -> bool
+static IdleGame.Presentation.ScreenLook.operator ==(IdleGame.Presentation.ScreenLook? left, IdleGame.Presentation.ScreenLook? right) -> bool
+static IdleGame.Presentation.ScreenShown.operator !=(IdleGame.Presentation.ScreenShown? left, IdleGame.Presentation.ScreenShown? right) -> bool
+static IdleGame.Presentation.ScreenShown.operator ==(IdleGame.Presentation.ScreenShown? left, IdleGame.Presentation.ScreenShown? right) -> bool
+static IdleGame.Presentation.ScreensOfAPack.operator !=(IdleGame.Presentation.ScreensOfAPack? left, IdleGame.Presentation.ScreensOfAPack? right) -> bool
+static IdleGame.Presentation.ScreensOfAPack.operator ==(IdleGame.Presentation.ScreensOfAPack? left, IdleGame.Presentation.ScreensOfAPack? right) -> bool
+static IdleGame.Presentation.TimeAwayShown.operator !=(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
+static IdleGame.Presentation.TimeAwayShown.operator ==(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
+static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
+static IdleGame.Presentation.WorkshopsDrawn.operator ==(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
+static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int
+static IdleGame.Presentation.WorkshopsView.ColourOf(long kind) -> Economicon.Render.Rgba
+static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int
+static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.WorkshopsView.WorkshopPixels.get -> int
+static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Economicon.Core.NamespacedId

@@ -34,15 +34,31 @@ public class CommittedPackTests
     /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
     /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
-    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6).
-    /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
-    /// and the mod that rebinds it sits where its ID puts it rather than after it
-    /// (work/m5-keyboard-text-entry/progress.md, T3). A pack
+    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6), and the pack
+    /// of neutral themes that came with styles as pack content (work/m5-themes-text/progress.md, T1), with
+    /// the data mod that restyles and rewords it following it (work/m5-themes-text/progress.md, T9).
+    /// The engine's own navigation pack sorts ahead of every other committed pack but the engine's own audio
+    /// pack, which opens the order from the day the engine shipped volume buses as data
+    /// (work/engine-audio/progress.md, T3), and the mod that rebinds the navigation keys sits where its ID
+    /// puts it rather than after it (work/m5-keyboard-text-entry/progress.md, T3).
+    /// The looks the presentation bench switches between (economicon.switch-load) sort between those two,
+    /// behind the development tools' own pack.
+    /// The five that showed a data mod changing a screen came
+    /// in as a pack of screens and four mods of it, two of them mods of the mod: each of the two whose ID
+    /// puts it right after the pack it depends on follows that dependency, and the other two sit where their
+    /// IDs put them (work/m5-layout-files/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
-    /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
+    /// (<see cref="TheOrderWithTheSamplesDataMods"/>) or a pack a build lays out
+    /// (<see cref="IsNotLaidOutByABuild"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "economicon.audio IdTieBreak -",
+
+        // The engine's own in-game tools, whose ID sorts behind the audio pack and ahead of every other
+        // (work/m5-devtools-console/progress.md, T5).
+        "economicon.devtools IdTieBreak -",
+        "economicon.switch-load IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",
@@ -55,14 +71,46 @@ public class CommittedPackTests
         "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
+
+        // The sample screen's own base pack, which holds that screen as layout data and the def types its
+        // simulation side brings (work/m5-sample-screen/progress.md, T1).
+        "samplescreen IdTieBreak -",
+
+        // The pack of the mod that adds a panel of its own to the development tools, built of a widget kind
+        // that mod registered (work/m5-inspector-profiler/progress.md, T9). Its ID sorts ahead of every
+        // testpack, and it depends on the tools' own pack.
+        "testmod.devtools IdTieBreak -",
+
+        // The pack of the mod that carries code of its own, whose layout file names a widget kind that mod
+        // registered (work/m5-layout-files/progress.md, T7). Its ID sorts ahead of every testpack.
+        "testmod.floor IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
         "testpack.bindings IdTieBreak -",
+
+        // The mod that moves the development tools onto another key, which depends on the tools' pack and
+        // so would follow it, except that packs of other IDs sort between the two
+        // (work/m5-devtools-console/progress.md, T6).
+        "testpack.devtools-rebind IdTieBreak -",
+
+        // The data mod that restyles the tools and the two whose restyle the content tool refuses, which
+        // depend on the tools' pack the same way and so sit where their IDs put them
+        // (work/m5-devtools-console/progress.md, T8).
+        "testpack.devtools-restyle IdTieBreak -",
+        "testpack.devtools-unknown-kind IdTieBreak -",
+        "testpack.devtools-unknown-style IdTieBreak -",
+        "testpack.floor IdTieBreak -",
+        "testpack.floor-broken FollowsDependency testpack.floor",
+        "testpack.floor-mod IdTieBreak -",
+        "testpack.floor-clash FollowsDependency testpack.floor-mod",
+        "testpack.floor-later IdTieBreak -",
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.rebind IdTieBreak -",
+        "testpack.themes IdTieBreak -",
+        "testpack.themes-mod FollowsDependency testpack.themes",
         "testpack.ui-rebind IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
 
@@ -126,27 +174,59 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with the sample packs that are files alone, each where its ID puts it. They are found on
-    /// disk rather than named here, because no test but its own may name one (<see cref="SamplePackNamesTests"/>).
-    /// A pack follows a pack it depends on only when that pack is the one loaded right before it; where it is
-    /// not, nothing holds the pack back and its ID decides its place.
+    /// The order above with the sample packs that are files alone, each where its ID puts it unless a pack it
+    /// depends on loads later than that, which holds it back to just after that pack. They are found on disk
+    /// rather than named here, because no test but its own may name one
+    /// (<see cref="SamplePackNamesTests"/>). A pack follows a pack it depends on only when that pack is the
+    /// one loaded right before it; where it is not, nothing holds the pack back and its ID decides its place.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
         var order = TheOrderTheCommittedPacksLoadIn.ToList();
-        foreach (var pack in TheSamplesDataPacks())
+        var packs = TheSamplesDataPacks();
+        foreach (var pack in packs)
         {
-            var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
-            var before = IdIn(order[place - 1]);
-            order.Insert(
-                place,
-                pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
-                    ? $"{pack.Id} FollowsDependency {before}"
-                    : $"{pack.Id} IdTieBreak -");
+            Place(order, pack, packs);
         }
 
         return [.. order];
     }
+
+    // Puts one data pack where it loads, after putting there any data pack it depends on: a pack is held
+    // back to just behind the packs it changes, so a mod whose ID sorts ahead of the pack it depends on
+    // still loads behind it.
+    private static void Place(List<string> order, PackManifest pack, PackManifest[] packs)
+    {
+        if (At(order, pack.Id) >= 0)
+        {
+            return;
+        }
+
+        foreach (var dependency in pack.Dependencies)
+        {
+            if (Array.Find(packs, other => string.Equals(other.Id, dependency.Id, StringComparison.Ordinal))
+                is { } earlier)
+            {
+                Place(order, earlier, packs);
+            }
+        }
+
+        var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
+        foreach (var dependency in pack.Dependencies)
+        {
+            place = At(order, dependency.Id) >= place ? At(order, dependency.Id) + 1 : place;
+        }
+
+        var before = IdIn(order[place - 1]);
+        order.Insert(
+            place,
+            pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
+                ? $"{pack.Id} FollowsDependency {before}"
+                : $"{pack.Id} IdTieBreak -");
+    }
+
+    private static int At(List<string> order, string id) =>
+        order.FindIndex(other => string.Equals(IdIn(other), id, StringComparison.Ordinal));
 
     private static string IdIn(string place) => place[..place.IndexOf(' ', StringComparison.Ordinal)];
 
@@ -165,26 +245,24 @@ public class CommittedPackTests
     ];
 
     /// <summary>
-    /// Each committed pack as the loading call takes it: the folder its manifest sits in. A mod built from the
-    /// SDK package is left out - the folder committed beside its project is what the build reads, and the pack
-    /// it lays out beside the assembly is the one a game loads, so the committed folder names an assembly that
-    /// is not in it by design (docs/modding/code-mods.md). A pack that depends on such a mod is left out with
-    /// it: the mod it needs is not among the folders this sweep can hand the loader, so loading it here would
-    /// say only that its dependency is missing. Both are still read above with every other manifest, and the
-    /// pack that mods the sample mod loads over it in SampleCodeModRunTests, where that mod has been built.
+    /// Each committed pack that is a pack where it is committed, as the loading call takes it: the folder its
+    /// manifest sits in. A pack that depends on one a build lays out is left out with it: the mod it needs is
+    /// not among the folders this sweep can hand the loader, so loading it here would say only that its
+    /// dependency is missing. The pack that mods the sample mod loads over it in SampleCodeModRunTests, where
+    /// that mod has been built.
     /// </summary>
     private static string[] PackFolders()
     {
-        var folders = Manifests().Select(manifest => Path.GetDirectoryName(manifest)!).ToArray();
-        var builtByAMod = folders
-            .Where(IsLaidOutByItsOwnBuild)
+        var laidOut = ThePackFoldersABuildLaysOut()
             .Select(folder => ManifestIn(folder).Id)
             .ToHashSet(StringComparer.Ordinal);
 
         return
         [
-            .. folders.Where(folder => !IsLaidOutByItsOwnBuild(folder)
-                && !ManifestIn(folder).Dependencies.Any(dependency => builtByAMod.Contains(dependency.Id))),
+            .. Manifests()
+                .Select(manifest => Path.GetDirectoryName(manifest)!)
+                .Where(folder => IsNotLaidOutByABuild(folder)
+                    && !ManifestIn(folder).Dependencies.Any(dependency => laidOut.Contains(dependency.Id))),
         ];
     }
 
@@ -193,12 +271,81 @@ public class CommittedPackTests
             .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
             .Manifest!;
 
-    // Derived from the project beside the pack rather than named here, so a mod committed later is left out
-    // the day it is written.
-    private static bool IsLaidOutByItsOwnBuild(string packFolder) =>
-        Directory
-            .EnumerateFiles(Path.GetDirectoryName(packFolder)!, "*.csproj")
-            .Any(project => File.ReadAllText(project).Contains("Economicon.ModSdk", StringComparison.Ordinal));
+    /// <summary>
+    /// Whether the folder is a pack as it stands. A mod whose code is built from a project beside its pack
+    /// folder has no loadable pack committed at all: the mod kit mirrors that folder into the build output
+    /// and adds the assemblies under code/, so what is committed names an assembly it does not hold until a
+    /// build has run. The pack those files make is read where the build writes it, by the fixture that
+    /// builds the mod (<c>IdleGameCodeModBuildTests</c>); its manifest is still read here, by the test above.
+    /// </summary>
+    private static bool IsNotLaidOutByABuild(string pack) =>
+        Directory.GetParent(pack) is not { } beside
+        || !Directory
+            .EnumerateFiles(beside.FullName, "*.csproj")
+            .Any(static project => File.ReadAllText(project).Contains(TheModKit, StringComparison.Ordinal));
+
+    /// <summary>The package a project installs to have its pack laid out for it.</summary>
+    private const string TheModKit = "Economicon.ModSdk";
+
+    /// <summary>
+    /// What reading the manifest of a pack a build lays out, from the committed folder itself, has to say:
+    /// the pack names a file under code/ that it does not hold. The path after it is the mod's own and is
+    /// not written here, because no test but a sample pack's own may name it
+    /// (<see cref="SamplePackNamesTests"/>).
+    /// </summary>
+    private const string TheFaultOfAFolderABuildLaysOut = "file-not-in-pack code/";
+
+    // The bug this catches: the sweeps over committed packs leave a pack out because a build lays it out,
+    // and nothing says so once no pack is laid out by a build any more - an assembly committed beside the
+    // pack's files, or a manifest that stopped naming one, would turn those sweeps into sweeps of every
+    // committed pack while they still read as skipping one. One folder of a mod carries the pack the build
+    // lays out and another may carry a pack of files alone beside it, so this asks that one of them names
+    // the assembly rather than that every one does; the message lists what each read as.
+    [Test]
+    public void ReadFromItsOwnFolder_EveryCommittedPackABuildLaysOut_NamesAnAssemblyUnderCodeItHasNot()
+    {
+        var read = ThePackFoldersABuildLaysOut()
+            .Select(static folder => $"{RepoPathOf(folder)}: {WhatTheReaderMakesOfItsFolder(folder)}")
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read, Is.Not.Empty, "no committed pack is laid out by a build any more");
+            Assert.That(
+                read,
+                Has.Some.Contains($": {TheFaultOfAFolderABuildLaysOut}"),
+                string.Join("; ", read));
+        });
+    }
+
+    /// <summary>Each committed pack folder whose pack a build lays out, which <see cref="PackFolders"/> leaves out.</summary>
+    private static string[] ThePackFoldersABuildLaysOut() =>
+    [
+        .. Manifests()
+            .Select(static manifest => Path.GetDirectoryName(manifest)!)
+            .Where(static pack => !IsNotLaidOutByABuild(pack)),
+    ];
+
+    /// <summary>
+    /// What the engine's own reader makes of one committed pack folder: the kind of the fault reading its
+    /// manifest out of the folder reports and the files that fault names, or that it read clean.
+    /// </summary>
+    private static string WhatTheReaderMakesOfItsFolder(string folder)
+    {
+        var opened = FolderPack.Open(RepoPathOf(folder), folder);
+        if (opened.Pack is not { } pack)
+        {
+            return ContentError.NameOf(opened.Error!.Kind);
+        }
+
+        using (pack)
+        {
+            var read = PackManifest.ReadFrom(pack);
+            return read.Error is { } fault
+                ? $"{ContentError.NameOf(fault.Kind)} {string.Join(",", fault.Ids)}"
+                : "read clean";
+        }
+    }
 
     private static bool IsNotThePackCommittedToFault(string folder) =>
         !string.Equals(Path.GetFileName(folder), TheFolderOfThePackCommittedToFault, StringComparison.Ordinal);

@@ -74,7 +74,8 @@ public sealed partial class WidgetsLoad : IDisposable
 
         var panels = WidgetPanels.PanelsThatFit(widgets);
         var extraLabels = widgets - WidgetPanels.WidgetsOf(panels);
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, WidgetPanels.SpritesOf(panels, extraLabels));
+        _scene = UiScene.Of(
+            name, widthInPixels, heightInPixels, WidgetPanels.SpritesOf(panels, extraLabels), UiScene.NoLines);
         try
         {
             _tree = new WidgetTree();
@@ -127,8 +128,6 @@ public sealed partial class WidgetsLoad : IDisposable
     /// <summary>The bytes the upload and glyph threads have allocated since the scene started.</summary>
     public long BytesTheOtherThreadsAllocated => _scene.BytesTheOtherThreadsAllocated;
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>
     /// What happens to the screen between frames and is not measured as part of one: where the pointer is
     /// about to be and what the clock will say. The cycle's last frame rests the pointer where the frame
@@ -148,7 +147,7 @@ public sealed partial class WidgetsLoad : IDisposable
         {
             // The same point at a later time: the pointer has rested on the button for the whole delay, which
             // is what opens the tooltip. The point is left where the frame before put it.
-            _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+            _atMilliseconds += NeutralLook.TooltipDelay;
         }
         else
         {
@@ -167,13 +166,13 @@ public sealed partial class WidgetsLoad : IDisposable
     public void RunTick()
     {
         _tree.ReportPointer(
-            new PointerFrame(_pointerX, _pointerY) { AtMilliseconds = _atMilliseconds }, Looks);
+            new PointerFrame(_pointerX, _pointerY) { AtMilliseconds = _atMilliseconds });
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, UiScale.One);
 
-        _tooltipIsOpen = _panels.TooltipOf(_restingPanel).IsOpen(_tree, Looks);
+        _tooltipIsOpen = _panels.TooltipOf(_restingPanel).IsOpen(_tree, NeutralLook.TooltipDelay);
         if (_tooltipIsOpen)
         {
             _tooltipsOpened++;
@@ -183,9 +182,14 @@ public sealed partial class WidgetsLoad : IDisposable
         _framesRun++;
     }
 
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
+
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
-
 
     // Where the pointer is about to be: the middle of a widget's own box, so the frame's hit test really
     // lands on it.
@@ -215,7 +219,7 @@ public sealed partial class WidgetsLoad : IDisposable
             }
 
             var cached = _scene.LastText.Atlas.GlyphsCached;
-            _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+            _atMilliseconds += NeutralLook.TooltipDelay;
             RunTick();
             _scene.FillTheAtlas(_list, UiScale.One);
             quiet = _scene.LastText.Atlas.GlyphsCached == cached ? quiet + 1 : 0;

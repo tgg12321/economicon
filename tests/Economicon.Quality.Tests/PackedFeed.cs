@@ -91,6 +91,7 @@ internal sealed class PackedFeed : IDisposable
             "dotnet",
             "pack",
             copy.PathOf("Economicon.slnx"),
+            DotnetBuild.AtMostTheHelpersAllowed,
             "--nologo",
             "--configuration",
             ConfigurationTheseTestsWereBuiltIn,
@@ -130,7 +131,10 @@ internal sealed class PackedFeed : IDisposable
     {
         Directory.CreateDirectory(folder);
         using var assets = JsonDocument.Parse(
-            File.ReadAllText(copy.PathOf("src/Economicon.Sim/obj/project.assets.json")));
+            // Economicon.Mods, because the kit's reference graph runs from there: it brings the simulation
+            // half through Economicon.Sim and the presentation half through Economicon.UI, so one restore
+            // names every package a mod of either kind resolves (work/m7-idle-mods/progress.md, T8).
+            File.ReadAllText(copy.PathOf("src/Economicon.Mods/obj/project.assets.json")));
 
         var packageFolders = assets
             .RootElement.GetProperty("packageFolders")

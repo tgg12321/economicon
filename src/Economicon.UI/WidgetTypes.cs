@@ -38,6 +38,8 @@ public sealed class WidgetTypes
         // text field is, and only the state behind it reads a number out of the text (NumberFieldWidget).
         Register(Engine, new TextFieldType(WidgetTree.NumberField));
         Register(Engine, new TooltipType());
+        Register(Engine, new LineChartType());
+        Register(Engine, new BarChartType());
     }
 
     /// <summary>How many kinds are registered.</summary>
@@ -113,7 +115,12 @@ public sealed class WidgetTypes
         return Count++;
     }
 
-    private int IndexOf(NamespacedId id)
+    /// <summary>
+    /// The index a kind is known by in this run, or -1 when nothing is registered under that ID: what a
+    /// layout file's <c>kind</c> is checked against, where naming an unregistered kind is a fault of the pack
+    /// rather than of the caller.
+    /// </summary>
+    internal int IndexOf(NamespacedId id)
     {
         for (var kind = 0; kind < Count; kind++)
         {

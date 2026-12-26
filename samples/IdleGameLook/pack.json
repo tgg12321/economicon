@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The look of the idle game's workshops, as a pack over the game's own: the material a frame draws the yard
+// under a workshop with is a def like any other, so a mod patches it by ID.
+//
+// This folder is itself the pack root, with no inner folder named for a pack. Every load of the game's own
+// pack that runs the simulation alone - its tests, the engine's command line - registers the simulation's def
+// types only, and those cannot register a material def type, which lives in the render assembly
+// (work/m4-sample/questions.md, A2).
+{
+  "id": "idle.look",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"]
+}

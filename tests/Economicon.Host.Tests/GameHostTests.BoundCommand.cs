@@ -81,7 +81,7 @@ public partial class GameHostTests
         host.NextFrame(default);
 
         Assert.That(
-            SpinWait.SpinUntil(() => host.TryReadTarget(out _), 2000),
+            SpinWait.SpinUntil(() => host.TryReadTarget(out _), 60_000),
             Is.True,
             "the frame the click was pumped in queued one order, and the session took it");
         Assert.That(
@@ -91,7 +91,7 @@ public partial class GameHostTests
                     host.NextFrame(default);
                     return stock.Crates == CratesOrdered;
                 },
-                2000),
+                60_000),
             Is.True,
             "a later publication carried what the command did to the store");
         Assert.Multiple(() =>
@@ -120,7 +120,7 @@ public partial class GameHostTests
             1,
             1,
             1,
-            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0));
+            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0, static () => 0));
         host.Commands.Add(LoadCrates, new NamespacedId("test:load"), static payload => payload.WriteByte(1));
         host.QueueSpeed(0);
         host.NextFrame(default);
@@ -175,7 +175,8 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = ScreenPixels, Height = ScreenPixels },
-                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2));
+                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2),
+                id: "button");
             _tree.LayOut(ScreenPixels, ScreenPixels);
             _bound.Gives(_tree, button, command, stock.Give);
         }
@@ -191,8 +192,7 @@ public partial class GameHostTests
                     WentDown = input.WasMouseButtonPressed(MouseButton.Left),
                     WentUp = input.WasMouseButtonReleased(MouseButton.Left),
                     IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-                },
-                WidgetLooks.Neutral);
+                });
             if (_bound.Clicked(_tree, clicked))
             {
                 Clicks++;

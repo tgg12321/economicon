@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.HotReload.Tests;
 using Economicon.Sim;
+using Economicon.Testing;
 using NUnit.Framework;
 using SampleBasePack;
 

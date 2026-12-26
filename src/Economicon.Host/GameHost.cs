@@ -44,7 +44,7 @@ public sealed partial class GameHost : IDisposable
     public bool TextInputStarted => _window?.TextInputStarted ?? false;
 
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
-    public InputBindings Bindings { get; } = new();
+    public InputBindings Bindings { get; }
 
     /// <summary>
     /// The interface's one say over input, set between frames, run on every frame after the pump and before
@@ -66,16 +66,23 @@ public sealed partial class GameHost : IDisposable
     /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
     /// <paramref name="art"/> so the pictures its views name come out of its packs; with none, a view can
     /// only draw textures it made itself. A window reports its own display scale, so
-    /// <paramref name="displayScale"/> is for offscreen hosts alone.
+    /// <paramref name="displayScale"/> is for offscreen hosts alone. A host that is to open the machine's
+    /// own sound device is built with <paramref name="playsSound"/> set, which starts the audio side of the
+    /// platform with the rest of it; a host that makes no sound should not pay for that and does not
+    /// (<see cref="OpenSound(Economicon.Audio.Mixer)"/>). A game whose player may move an action onto a key
+    /// of their own hands over the run's registry as <paramref name="playerSettings"/>, which is where
+    /// <see cref="InputBindings.Rebind"/> keeps the change; a host given none has the packs' bindings and
+    /// refuses a rebinding.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
     /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
         string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null,
-        float displayScale = 1)
+        float displayScale = 1, bool playsSound = false, PlayerSettings? playerSettings = null)
     {
         ArgumentNullException.ThrowIfNull(log);
+        Bindings = new InputBindings(playerSettings);
         // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
         if (!(displayScale > 0))
         {
@@ -92,7 +99,9 @@ public sealed partial class GameHost : IDisposable
         _displayScale = displayScale;
         _logger = log.CreateLogger("Host");
         // App defaults to offscreen on Windows and Linux, which cannot supply a swapchain.
-        _app = new App(videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11");
+        _app = new App(
+            videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11", playSound: playsSound);
+        _playsSound = playsSound;
         try
         {
             _events = new EventPump(_app, _logger);
@@ -103,7 +112,7 @@ public sealed partial class GameHost : IDisposable
             }
             else
             {
-                _window = new Window(_app, windowTitle, width, height, visible, focusable, log: _logger);
+                _window = new Window(_app, windowTitle, width, height, visible: visible, focusable: focusable, log: _logger);
                 _screen = _renderer.CreateWindowTarget(_window);
             }
 
@@ -203,6 +212,10 @@ public sealed partial class GameHost : IDisposable
     private (int Width, int Height) PixelSize =>
         _screen is null ? (_offscreen!.Width, _offscreen.Height) : (_screen.Width, _screen.Height);
 
+    // What a view is told about the display: the window's own reading where there is a window, and otherwise
+    // what the host was told at construction. A picture of a view is drawn for the same display as a frame.
+    private float DisplayScale => _screen is null ? _displayScale : _screen.DisplayScale;
+
     /// <summary>Requests a new logical window size. The next frame uses the actual pixel size.</summary>
     public void Resize(int width, int height)
     {
@@ -215,6 +228,21 @@ public sealed partial class GameHost : IDisposable
 
     /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
     public string? GpuDevice => _app.GpuDevice;
+
+    /// <summary>
+    /// How many times a frame of this host found the handover of staged texture rows held by the thread that
+    /// carries them to the GPU. The frame never waits for a load (docs, design section 4.2), so a host that
+    /// loads while it draws reports this as the evidence that it did not.
+    /// </summary>
+    public long TimesAFrameWaitedForALoad => _renderer.TimesAFrameBlockedOnTheTextureHandoff;
+
+    /// <summary>
+    /// The bytes the threads this host loads on have allocated: the one that reads and decodes art files and
+    /// the one that carries pixels to the GPU. A measurement of a frame counts them apart from the frame
+    /// thread's own, which allocates nothing (work/m4-frame-bench/goal.md).
+    /// </summary>
+    public long BytesTheLoadingThreadsAllocated =>
+        _renderer.BytesTheLoadingThreadAllocated + _renderer.BytesTheUploadThreadAllocated;
 
     /// <summary>Where each frame's time goes, off unless a diagnostic sets a trace before the first frame.</summary>
     public FenceTrace? Fences
@@ -269,11 +297,24 @@ public sealed partial class GameHost : IDisposable
 
     private void Release()
     {
+        // Captures first: one still being written reads the target it was taken from and the device itself.
+        _captures?.Dispose();
+
         // Drain GPU submissions before releasing the target. Construction may have failed partway.
         _renderer?.Dispose();
         _screen?.Dispose();
         _offscreen?.Dispose();
+        _viewPicture?.Dispose();
         _window?.Dispose();
+
+        // Before the App, which owns the SDL the device was opened through. Only a host that opened one of
+        // its own has anything to close, and the call is kept out of this body so that releasing a host that
+        // made no sound names no type of the audio assembly (PumpTheSound says why).
+        if (_sounding)
+        {
+            CloseWhateverDeviceItOpened();
+        }
+
         _app.Dispose();
     }
 }

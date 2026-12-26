@@ -15,8 +15,14 @@ namespace Economicon.UI;
 /// The reader of each kind comes in as a method of the view model (<c>view.Text</c>, <c>view.Truth</c>,
 /// <c>view.Rows</c>): a view model holding no property of a kind has no reader of it, so binding a widget to
 /// a kind it could never hold does not compile.
+/// <para>
+/// One of these serves one building of one screen. It keeps every widget bound through it, so a screen built
+/// again, in a tree of its own or in the same one, is bound through a new one and the old one is let go with
+/// the old widgets: bound through the old one too, both screens' widgets would be kept and refreshed every
+/// frame.
+/// </para>
 /// </remarks>
-public sealed class BoundValues<TView>
+public sealed partial class BoundValues<TView>
     where TView : class, IBoundView
 {
     private readonly TView _view;
@@ -45,6 +51,7 @@ public sealed class BoundValues<TView>
         var index = PropertyOf(name, BoundKind.Text, "a text widget");
         Room(ref _texts, _textCount);
         _texts[_textCount++] = new ShownText(widget, text, index, _view.VersionOf(index));
+        widget.BoundTo = name;
         widget.Text = text(index);
     }
 
@@ -60,6 +67,7 @@ public sealed class BoundValues<TView>
         var index = PropertyOf(name, BoundKind.Truth, "a checkbox");
         Room(ref _truths, _truthCount);
         _truths[_truthCount++] = new ShownTruth(widget, truth, index, _view.VersionOf(index));
+        widget.BoundTo = name;
         widget.Checked = truth(index);
     }
 
@@ -90,7 +98,13 @@ public sealed class BoundValues<TView>
         }
 
         Room(ref _commands, _commandCount);
-        _commands[_commandCount++] = new GivenCommand(tree.HandleOf(widget), give, index);
+        _commands[_commandCount++] = new GivenCommand(tree, tree.HandleOf(widget), give, index);
+        // Only a button reports what it submits, and a command bound to another kind is left as it was
+        // rather than refused: binding is not what says which kinds a click reaches.
+        if (tree.StateIfItHolds<ButtonWidget>(widget) is { } button)
+        {
+            button.Submits = name;
+        }
     }
 
     /// <summary>
@@ -109,7 +123,10 @@ public sealed class BoundValues<TView>
         for (var given = 0; given < _commandCount; given++)
         {
             ref var bound = ref _commands[given];
-            if (tree.WidgetOf(bound.Widget) != widget)
+
+            // A handle is one tree's: another tree numbers its widgets from the start too, so the same handle
+            // is some widget of its own there.
+            if (!ReferenceEquals(tree, bound.Tree) || tree.WidgetOf(bound.Widget) != widget)
             {
                 continue;
             }
@@ -123,9 +140,20 @@ public sealed class BoundValues<TView>
 
     /// <summary>
     /// Writes the value of every bound property whose version moved into its widget, and answers how many
-    /// widgets it wrote into. A widget it left alone is not stale, so the next layout skips it.
+    /// widgets it wrote into. A widget it left alone is not stale, so the next layout skips it. Allocates
+    /// nothing.
     /// </summary>
-    public int Refresh() => RefreshedTexts() + RefreshedTruths();
+    /// <param name="tick">
+    /// The tick of the publication this frame is drawing, which is where a charted series puts the point it
+    /// records. A frame drawing a publication the charts already hold records none, and so does -1, the tick
+    /// before the world has published once. Widgets that are not charts pay it no attention.
+    /// </param>
+    public int Refresh(long tick) =>
+        RefreshedTexts()
+        + RefreshedTruths()
+        + RefilledTexts()
+        + AppendedPoints(tick)
+        + ShownBarCharts();
 
     private int RefreshedTexts()
     {
@@ -225,8 +253,9 @@ public sealed class BoundValues<TView>
         internal int Version = version;
     }
 
-    private readonly struct GivenCommand(WidgetHandle widget, BoundCommand give, int index)
+    private readonly struct GivenCommand(WidgetTree tree, WidgetHandle widget, BoundCommand give, int index)
     {
+        internal readonly WidgetTree Tree = tree;
         internal readonly WidgetHandle Widget = widget;
         internal readonly BoundCommand Give = give;
         internal readonly int Index = index;

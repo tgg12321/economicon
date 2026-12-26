@@ -1,0 +1,25 @@
+{
+  "picture": "screen-macos-arm64-quadhd.png",
+  "system": "macos",
+  "architecture": "arm64",
+  "case": "quadhd",
+  "gpuBackend": "metal",
+  "gpu": "The Apple Paravirtual device, the virtualised Apple GPU of the macos-latest runner, drawing through Metal. Unlike the other two runners this is a real graphics card and not a software rasterizer.",
+  "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100 --variant base",
+    "tick": 120,
+    "width": 2560,
+    "height": 1440,
+    "displayScale": "4/3",
+    "playerScale": 100,
+    "scale": "4/3",
+    "variant": "base",
+    "publicationTick": 120
+  },
+  "sha256": "bac3fa79846a95a7e9130b3cbd46ebf3ee19b13e60c93b1e197f5d4be3055498",
+  "bytes": 105743,
+  "obtained": "The macos-latest runner drew this picture in the quadhd capture step of run 51755783928 at revision 7360e7b9, in job 160007795569, the second attempt at that job after the first was refused a hosted runner; the file committed here is that step's own uploaded artifact, sha256 bac3fa79846a95a7e9130b3cbd46ebf3ee19b13e60c93b1e197f5d4be3055498 of 105743 bytes. It is this machine's own picture and no other's: a Metal GPU draws the screen differently from the Direct3D and Vulkan software rasterizers the other two runners use, whose quadhd pictures are byte-identical to each other and not to this one. That is why a reference is per system.",
+  "reason": "The committed picture the macos-arm64 check compares its quadhd capture with. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}

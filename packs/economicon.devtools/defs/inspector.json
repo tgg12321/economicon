@@ -1,0 +1,92 @@
+[
+  // The inspector: what the world holds, a page of one store's rows, one entity in every component it is in,
+  // and one def's fields with the pack each value came from. Every value shown here is an answer the running
+  // game wrote at a tick boundary, which is the one way a game or a mod reads a running world's state
+  // (work/m5-inspector-profiler/goal.md, Never from live state), and the strip says which boundary it is of.
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "text": "Inspector", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-state",
+    "height": { "pixels": 20 } },
+
+  // What to open, and the clicks that open it: the field holds a state query, so one field and one button
+  // reach a store, one of its rows, one field of one row, an entity and a def alike. The two page buttons
+  // walk whatever is on show, which is how a store of a million rows is read a page at a time.
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-entry",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:inspector", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-query",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:inspector-entry",
+    "width": { "pixels": 440 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-open",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-entry", "text": "Open", "command": "inspect",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-buttons",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:inspector", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-what-it-holds",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "What it holds", "command": "inspect-ids",
+    "width": { "pixels": 130 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-which-metrics",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "Metrics", "command": "inspect-metrics",
+    "width": { "pixels": 92 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-which-views",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "Views", "command": "inspect-views",
+    "width": { "pixels": 82 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-back",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "Back", "command": "page-back",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-forward",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "Forward", "command": "page-forward",
+    "width": { "pixels": 92 }, "height": { "pixels": 24 } },
+
+  // Which part of the answer is on show: where the page starts, how much there is in all and where the next
+  // page starts, which is also where a refused query says why it was refused.
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-page",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-page",
+    "height": { "pixels": 20 } },
+
+  // The seven listings, each keeping the last answer of its own kind, so the strip shows a store's rows, an
+  // entity, a def, the metric series and an inspector view at once rather than one at a time. The views listing is what a
+  // reader picks a view out of: the engine's own and a mod's stand in it side by side, since a module
+  // registers both the same way (work/m5-inspector-profiler/goal.md, Mods).
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-stores",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-stores",
+    "height": { "pixels": 70 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-rows",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-rows",
+    "height": { "pixels": 140 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-entity",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-entity",
+    "height": { "pixels": 70 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-def",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-def",
+    "height": { "pixels": 94 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-metrics",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-metrics",
+    "height": { "pixels": 60 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-views",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-views",
+    "height": { "pixels": 60 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-view-rows",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-view-rows",
+    "height": { "pixels": 70 } }
+]

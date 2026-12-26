@@ -26,6 +26,12 @@ public sealed partial class EditableText
         IsComposing ? _text.AsSpan(_composingFrom, _composingLength) : [];
 
     /// <summary>
+    /// Where in <see cref="Text"/> the composition begins, in UTF-16 units, and zero while nothing is being
+    /// composed: what a field marks the composed characters under the text by.
+    /// </summary>
+    public int ComposingFrom => IsComposing ? _composingFrom : 0;
+
+    /// <summary>
     /// Puts an input method's composition in the field in place of whatever it last composed, which is how
     /// every one of its events arrives: the method sends the whole of what it has so far each time. Empty
     /// text ends the composition and leaves nothing of it behind.

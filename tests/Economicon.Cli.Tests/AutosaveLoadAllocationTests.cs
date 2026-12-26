@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime;
 using System.Text;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -13,11 +14,12 @@ namespace Economicon.Cli.Tests;
 /// that a query can read one store's page (questions.md, Q26's answer, which reverses A3's flat bound;
 /// work/m2-snapshots/goal.md, <c>autosave-load</c>, "Background cost").
 ///
-/// The writing thread's own byte counter is only ever too high, never too low: a garbage collection retires
-/// the thread's allocation context, and the counter then reads bytes the thread never allocated. So the bound
-/// is held against the lowest of a run's readings, which is the reading closest to what the save allocated and
-/// still an upper bound on it, and one save is deliberately collected through to show what the highest reading
-/// is worth (progress.md, T14).
+/// A garbage collection that lands in a save puts bytes on the writing thread's count that are the runtime's
+/// and not the save's: the runtime makes a compressor's handle through a cache it holds weakly
+/// (<c>RuntimeTypeCache</c>), so a collection drops the cache and the next chunk makes it again, 224 bytes each
+/// time. The macOS machine once counted 7, 9 and 13 of them in a run's three saves. So no collection is let
+/// land while the saves are measured, but for one save deliberately collected through to show that the count
+/// sees what a collection adds.
 /// </summary>
 // Apart from the fixtures that run in parallel: both runs read their own threads' byte counts.
 [NonParallelizable]
@@ -46,6 +48,21 @@ public class AutosaveLoadAllocationTests
 
     /// <summary>The run's last measured save, which is the one a run may deliberately collect through.</summary>
     private const int LastSaveTick = WarmUpTicks + MeasuredTicks - 1;
+
+    /// <summary>
+    /// What the whole process may allocate over a run's saves before the runtime collects after all: hundreds of
+    /// times what the saves do, for whatever another fixture left running, and far below a machine's memory.
+    /// </summary>
+    private const long RoomWithNoCollection = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// The runs a world's saves are measured over before the test gives up finding one no collection touched.
+    /// The runtime may collect in spite of being asked not to, which it did on a hosted Linux machine in run
+    /// after run, so each save is told apart by the collections counted around it. Five runs were too few on one
+    /// of those machines (run 51871771829); a run takes about half a second, and only a
+    /// machine that keeps collecting needs more than one.
+    /// </summary>
+    private const int MostRuns = 40;
 
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
@@ -76,8 +93,8 @@ public class AutosaveLoadAllocationTests
     // copy of a chunk's bytes, or a second object for every chunk, each of which passes the bound at the
     // larger world even though the smaller world's save stays under it. The smaller world's last save is
     // collected through on purpose, which proves the other half of the reading in the run itself: that save
-    // counts more bytes than the same save counts over a window no collection landed in, which is why the
-    // bound is held against the lowest reading.
+    // counts more bytes than the same save counts over a window no collection landed in, which is why
+    // collections are held off everywhere else.
     [Test]
     [Category("Slow")]
     public void Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks()
@@ -87,26 +104,24 @@ public class AutosaveLoadAllocationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(small.Saves, Is.Not.Empty, "the smaller world took a measured save");
-            Assert.That(large.Saves, Is.Not.Empty, "the larger world took a measured save");
             Assert.That(
                 large.UncompressedBytes,
                 Is.GreaterThan(4 * small.UncompressedBytes),
                 "the larger world's snapshot is more than four times the smaller's");
             Assert.That(
-                Lowest(small.Saves),
+                Lowest(small.Untouched),
                 Is.LessThanOrEqualTo(BoundFor(small.UncompressedBytes)),
                 Told(small.UncompressedBytes, small.Saves));
             Assert.That(
-                Lowest(large.Saves),
+                Lowest(large.Untouched),
                 Is.LessThanOrEqualTo(BoundFor(large.UncompressedBytes)),
                 Told(large.UncompressedBytes, large.Saves));
             Assert.That(
                 Highest(small.Saves),
-                Is.GreaterThan(Lowest(small.Saves)),
+                Is.GreaterThan(Lowest(small.Untouched)),
                 "the save the smaller world collected through counts more bytes than the same save counts "
-                + "over a window no collection landed in, which is why the bound is held against the lowest "
-                + "reading. " + Told(small.UncompressedBytes, small.Saves));
+                + "over a window no collection landed in, which is why collections are held off for the others. "
+                + Told(small.UncompressedBytes, small.Saves));
         });
     }
 
@@ -152,8 +167,25 @@ public class AutosaveLoadAllocationTests
         return told.ToString();
     }
 
-    // One run at a grid of that width and height, and what the writing thread counted for each measured save.
-    private static (long UncompressedBytes, List<long> Saves) SavesOfAGridOf(
+    // What the writing thread counted for each measured save at a grid of that width and height, and for the
+    // ones of them no collection touched, over the first run that has one.
+    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) SavesOfAGridOf(
+        int side,
+        bool collectThroughTheLastSave)
+    {
+        for (var run = 0; run < MostRuns; run++)
+        {
+            var measured = MeasureSavesOfAGridOf(side, collectThroughTheLastSave);
+            if (measured.Untouched.Count > 0)
+            {
+                return measured;
+            }
+        }
+
+        throw new AssertionException($"a collection touched every save of each of {MostRuns} runs");
+    }
+
+    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) MeasureSavesOfAGridOf(
         int side,
         bool collectThroughTheLastSave)
     {
@@ -170,20 +202,31 @@ public class AutosaveLoadAllocationTests
                 MeasuredTicks),
             Saving,
             static () => new SaveToNowhereStream());
-        for (var tick = 0; tick < WarmUpTicks + MeasuredTicks; tick++)
+        var collectionsBy = RunTicksHoldingCollectionsOff(
+            load, collectThroughTheLastSave ? LastSaveTick : LastSaveTick + 1);
+        if (collectThroughTheLastSave)
         {
-            RunTheTickAndWaitForItsSave(load, tick, collectThroughTheLastSave && tick == LastSaveTick);
+            RunTheLastTickCollectingThroughItsSave(load);
         }
 
         var measured = new List<long>();
+        var untouched = new List<long>();
         var uncompressed = 0L;
         foreach (var save in load.Saves())
         {
+            // The counts start with the warm-up's save. A collection between two saves touches the second,
+            // whose first compressor makes again what the collection dropped.
             measured.Add(save.BackgroundAllocatedBytes);
+            if (measured.Count < collectionsBy.Count
+                && collectionsBy[measured.Count] == collectionsBy[measured.Count - 1])
+            {
+                untouched.Add(save.BackgroundAllocatedBytes);
+            }
+
             uncompressed = save.UncompressedBytes;
         }
 
-        return (uncompressed, measured);
+        return (uncompressed, measured, untouched);
     }
 
     // The writing thread catching up with what has been asked for, so the next save is never refused. A real
@@ -197,23 +240,47 @@ public class AutosaveLoadAllocationTests
         }
     }
 
-    // One tick and the wait for the save it takes. Collecting through it puts collections in the window the
-    // writing thread counts over, which is what the run needs one save measured through to show what the
-    // highest count is worth. The collecting starts before the tick because the window opens inside it, when
-    // the tick hands the writing thread its copy.
-    private static void RunTheTickAndWaitForItsSave(AutosaveLoad load, long tick, bool collectThrough)
+    // The run's first ticks, each waiting for the save it takes, answering how many collections there had been
+    // by the end of each save. They are held off from before the warm-up's save, because holding them off
+    // starts with one, whose bytes are then the warm-up's.
+    private static List<int> RunTicksHoldingCollectionsOff(AutosaveLoad load, int ticks)
     {
-        if (!collectThrough)
+        var collectionsBy = new List<int>(ticks);
+        Assert.That(GC.TryStartNoGCRegion(RoomWithNoCollection), Is.True, "the runtime held collections off");
+        try
         {
-            load.RunTick(tick);
-            WaitForTheSaveToBeWritten(load);
-            return;
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                var taken = load.SavesTaken;
+                load.RunTick(tick);
+                WaitForTheSaveToBeWritten(load);
+                if (load.SavesTaken > taken)
+                {
+                    collectionsBy.Add(GC.CollectionCount(0));
+                }
+            }
+        }
+        finally
+        {
+            // The runtime leaves the mode by itself when it has to collect, and ending it then throws.
+            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+            {
+                GC.EndNoGCRegion();
+            }
         }
 
+        return collectionsBy;
+    }
+
+    // The last tick, with collections landing in the window the writing thread counts over, which is what
+    // shows the count sees what a collection adds. The collecting starts before the tick because the window
+    // opens inside it, when the tick hands the writing thread its copy.
+    private static void RunTheLastTickCollectingThroughItsSave(AutosaveLoad load)
+    {
         using var stop = new CancellationTokenSource();
         var collecting = new Thread(() => CollectUntilStopped(stop.Token)) { IsBackground = true };
         collecting.Start();
-        load.RunTick(tick);
+        load.RunTick(LastSaveTick);
         WaitForTheSaveToBeWritten(load);
         stop.Cancel();
         collecting.Join();

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScene.Control.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The sample's program, started here asking for control exactly as a developer and CI start it. A project
+         of its own, beside SampleScene.Run.Tests: these cases need a real device, which the macOS gate
+         leaves out, and the client they drive the run with brings econ's own content into this output,
+         which a test that takes the packs away from a run next door must not have to move. -->
+    <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <!-- The client that ships: what a developer and CI reach a served run with is what these reach it with. -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Finding a served run by its connection file, as econ call does; shared with the CLI's own tests
+         rather than written again here. -->
+    <Compile Include="../Economicon.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
+    <!-- And how long to wait for a run on this machine: a hosted runner is given longer than the owner's PC,
+         which one place in the suite decides, so a case here waits the same multiple as every other. -->
+    <Compile Include="../Economicon.Quality.Tests/ChildProcessTimeout.cs" Link="ChildProcessTimeout.cs" />
+  </ItemGroup>
+</Project>

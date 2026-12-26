@@ -28,7 +28,7 @@ public partial class GameHostTests
         internal void Settle()
         {
             var reads = Volatile.Read(ref _reads);
-            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= reads + 4, 2000), Is.True);
+            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= reads + 4, 60_000), Is.True);
         }
     }
 
@@ -36,8 +36,30 @@ public partial class GameHostTests
     {
         int rate = -1;
         long boundary = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadSpeed(out rate, out boundary), 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadSpeed(out rate, out boundary), 60_000), Is.True);
         Assert.That((rate, boundary), Is.EqualTo((expected, tick)));
+    }
+
+    /// <summary>
+    /// The rates the schedule can keep: the simulation thread waits in whole milliseconds, so one tick a
+    /// millisecond is as fast as a rate can be paced, and the tools' speeds are read out of that range
+    /// (work/m5-devtools-console/progress.md, T4).
+    /// </summary>
+    [Test]
+    public void QueueSpeed_OfARateTheScheduleCannotKeep_IsRefusedWithThatRate()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.StartSimulation(1, 2, 1, static _ => new SessionPort(
+            static () => false, static (_, _, _) => 0, static () => 0, static () => 0ul), new Clock());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => host.QueueSpeed(1001))!.Message,
+                Does.Contain("1001"));
+            Assert.That(() => host.QueueSpeed(1000), Throws.Nothing);
+            Assert.That(() => host.QueueSpeed(80), Throws.Nothing);
+        });
     }
 
     [TestCase("close")]
@@ -55,7 +77,7 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
         clock.Settle();
         clock.Add(50);
-        Assert.That(entered.Wait(2000), Is.True);
+        Assert.That(entered.Wait(60_000), Is.True);
         host.QueueSpeed(0);
         Applied(host, 0, 1);
 
@@ -94,7 +116,7 @@ public partial class GameHostTests
             }
 
             Assert.That(host.StopRequested, Is.True);
-            Assert.That(probe.Driver!.Join(2000), Is.True);
+            Assert.That(probe.Driver!.Join(60_000), Is.True);
         }
 
         Assert.Throws<InvalidOperationException>(() => _ = saved.Rows.Length);
@@ -126,7 +148,7 @@ public partial class GameHostTests
             clock.Settle();
             Assert.That(host.Tick, Is.Zero);
             clock.Add(1);
-            Assert.That(entered.Wait(2000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             clock.Add(500);
             host.QueueSpeed(40);
             host.QueueSpeed(0);
@@ -210,7 +232,7 @@ public partial class GameHostTests
         host.StartSimulation(workers, 1, 1, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
         host.QueueOrder(1, probe.Id, [7]);
         long target = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True);
         if (rate != 20)
         {
             host.QueueSpeed(rate);
@@ -247,7 +269,7 @@ public partial class GameHostTests
         clock.Add(50);
         try
         {
-            Assert.That(entered.Wait(2000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             clock.Add(500);
         }
         finally

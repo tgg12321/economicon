@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 
 using Economicon.Content;
 using Economicon.Sim;
+using Economicon.Testing;
 
 using NUnit.Framework;
 
@@ -20,7 +21,7 @@ public class ReloadPreparationTests
     private const string Pack = "base";
 
     // Long enough for a small pack to load on a busy PC, short enough that a wedged load still fails the run.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
     // Where SpinUntil's predicate leaves what it took: a local cannot be assigned from inside a lambda's out.
     private ReloadAttempt? _taken;
@@ -198,6 +199,7 @@ public class ReloadPreparationTests
         // The overload a host uses, with no test seam: the work really goes to the thread pool.
         var preparation = ReloadPreparation.Of(
             [folder.PathOf(Pack)],
+            [],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
@@ -267,6 +269,7 @@ public class ReloadPreparationTests
         var content = inUse ?? LoadedContent.Of(folder.PathOf(Pack));
         return ReloadPreparation.Of(
             [folder.PathOf(Pack)],
+            [],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,

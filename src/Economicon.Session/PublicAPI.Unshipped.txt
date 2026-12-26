@@ -1,10 +1,28 @@
 #nullable enable
+Economicon.Session.ConnectionFile
+Economicon.Session.ConnectionFile.<Clone>$() -> Economicon.Session.ConnectionFile!
+Economicon.Session.ConnectionFile.ConnectionFile(int FormatVersion, string! RunId, string! Endpoint, string! Token) -> void
+Economicon.Session.ConnectionFile.Deconstruct(out int FormatVersion, out string! RunId, out string! Endpoint, out string! Token) -> void
+Economicon.Session.ConnectionFile.Endpoint.get -> string!
+Economicon.Session.ConnectionFile.Endpoint.init -> void
+Economicon.Session.ConnectionFile.Equals(Economicon.Session.ConnectionFile? other) -> bool
+Economicon.Session.ConnectionFile.FormatVersion.get -> int
+Economicon.Session.ConnectionFile.FormatVersion.init -> void
+Economicon.Session.ConnectionFile.RunId.get -> string!
+Economicon.Session.ConnectionFile.RunId.init -> void
+Economicon.Session.ConnectionFile.Token.get -> string!
+Economicon.Session.ConnectionFile.Token.init -> void
+Economicon.Session.ConsoleRegistry
+Economicon.Session.ConsoleRegistry.ConsoleRegistry(System.Collections.Generic.IReadOnlyList<Economicon.Core.RunnableEntry>! methods, Economicon.Sim.World! world) -> void
+Economicon.Session.ConsoleRegistry.Entries.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleEntry!>!
+Economicon.Session.ConsoleRegistry.IndexOf(System.ReadOnlySpan<char> name) -> int
+Economicon.Session.ConsoleRegistry.NamesStartingWith(System.ReadOnlySpan<char> prefix) -> System.Range
+Economicon.Session.ConsoleRegistry.Runs(int index) -> Economicon.Core.ControlMethod!
 Economicon.Session.ControlConnection
-Economicon.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Session.ControlMethod!>! methods) -> void
+Economicon.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Core.ControlMethod!>! methods) -> void
 Economicon.Session.ControlConnection.Dispose() -> void
 Economicon.Session.ControlConnection.IsAnswering.get -> bool
 Economicon.Session.ControlConnection.Serve() -> void
-Economicon.Session.ControlMethod
 Economicon.Session.ControlRefusal
 Economicon.Session.ControlRefusal.Code.get -> int
 Economicon.Session.ControlRefusal.Code.init -> void
@@ -14,22 +32,34 @@ Economicon.Session.ControlRefusal.Deconstruct(out int Code, out string! Message)
 Economicon.Session.ControlRefusal.Equals(Economicon.Session.ControlRefusal other) -> bool
 Economicon.Session.ControlRefusal.Message.get -> string!
 Economicon.Session.ControlRefusal.Message.init -> void
-Economicon.Session.ControlRequest
-Economicon.Session.ControlRequest.Arguments.get -> System.ReadOnlyMemory<byte>
-Economicon.Session.ControlRequest.Arguments.init -> void
-Economicon.Session.ControlRequest.ControlRequest() -> void
-Economicon.Session.ControlRequest.ControlRequest(string! Method, System.ReadOnlyMemory<byte> Id, System.ReadOnlyMemory<byte> Arguments) -> void
-Economicon.Session.ControlRequest.Deconstruct(out string! Method, out System.ReadOnlyMemory<byte> Id, out System.ReadOnlyMemory<byte> Arguments) -> void
-Economicon.Session.ControlRequest.Equals(Economicon.Session.ControlRequest other) -> bool
-Economicon.Session.ControlRequest.Id.get -> System.ReadOnlyMemory<byte>
-Economicon.Session.ControlRequest.Id.init -> void
-Economicon.Session.ControlRequest.Method.get -> string!
-Economicon.Session.ControlRequest.Method.init -> void
 Economicon.Session.ControlRequestReader
 Economicon.Session.ControlRequestReader.ControlRequestReader(System.IO.Stream! from, System.ReadOnlySpan<byte> token) -> void
 Economicon.Session.ControlRequestReader.Refusal.get -> Economicon.Session.ControlRefusal?
-Economicon.Session.ControlRequestReader.TryRead(out Economicon.Session.ControlRequest request) -> bool
+Economicon.Session.ControlRequestReader.TryRead(out Economicon.Core.ControlRequest request) -> bool
+Economicon.Session.ControlServer
+Economicon.Session.ControlServer.ClientCount.get -> int
+Economicon.Session.ControlServer.ControlServer(string! runFolder, string! runId, System.IO.TextWriter! error, System.Collections.Generic.IReadOnlyList<(string! Name, Economicon.Core.ControlMethod! Method)>! methods, int requestCapacity, Economicon.Net.ControlListener? listener = null) -> void
+Economicon.Session.ControlServer.Dispose() -> void
+Economicon.Session.ControlServer.EndTheServe() -> void
+Economicon.Session.ControlServer.Endpoint.get -> string!
+Economicon.Session.ControlServer.Failed.get -> string?
+Economicon.Session.ControlServer.OpenTheServe() -> void
+Economicon.Session.ControlServer.RequestsWaiting.get -> int
+Economicon.Session.ControlServer.RunWhatArrived() -> void
+Economicon.Session.ControlServer.Serve() -> void
+Economicon.Session.ControlServer.Stop() -> void
+Economicon.Session.DeveloperConsole
+Economicon.Session.DeveloperConsole.Answer.get -> System.ReadOnlySpan<byte>
+Economicon.Session.DeveloperConsole.DeveloperConsole(Economicon.Session.ConsoleRegistry! registry) -> void
+Economicon.Session.DeveloperConsole.Dispose() -> void
+Economicon.Session.DeveloperConsole.LineRun(int index) -> System.ReadOnlySpan<char>
+Economicon.Session.DeveloperConsole.LinesRun.get -> int
+Economicon.Session.DeveloperConsole.NamesStartingWith(System.ReadOnlySpan<char> prefix) -> System.Range
+Economicon.Session.DeveloperConsole.RefusedBecause.get -> string?
+Economicon.Session.DeveloperConsole.Run(System.ReadOnlySpan<char> line) -> bool
 Economicon.Session.PeerGroup
+Economicon.Session.PeerGroup.CheckpointsCompared.get -> long
+Economicon.Session.PeerGroup.Mismatches.get -> System.Collections.Generic.IReadOnlyList<Economicon.Session.PeerHashMismatch>!
 Economicon.Session.PeerGroup.PeerAt(int peer) -> Economicon.Session.PlaySession!
 Economicon.Session.PeerGroup.PeerCount.get -> int
 Economicon.Session.PeerGroup.PeerOwning(int playerSlot) -> int
@@ -43,16 +73,35 @@ Economicon.Session.PeerGroupBuilder.CommandLogs.get -> System.Collections.Generi
 Economicon.Session.PeerGroupBuilder.CommandLogs.init -> void
 Economicon.Session.PeerGroupBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Session.PeerGroupBuilder.CommandTypes.init -> void
+Economicon.Session.PeerGroupBuilder.Fingerprints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Sim.ContentFingerprint!>!
+Economicon.Session.PeerGroupBuilder.Fingerprints.init -> void
 Economicon.Session.PeerGroupBuilder.PeerGroupBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.World!>! worlds) -> void
 Economicon.Session.PeerGroupBuilder.SlotCount.get -> int
 Economicon.Session.PeerGroupBuilder.SlotCount.init -> void
 Economicon.Session.PeerGroupBuilder.TurnDelay.get -> int
 Economicon.Session.PeerGroupBuilder.TurnDelay.init -> void
+Economicon.Session.PeerHashMismatch
+Economicon.Session.PeerHashMismatch.Deconstruct(out long Tick, out int Peer, out Economicon.Core.NamespacedId Store, out ulong Expected, out ulong Found) -> void
+Economicon.Session.PeerHashMismatch.Equals(Economicon.Session.PeerHashMismatch other) -> bool
+Economicon.Session.PeerHashMismatch.Expected.get -> ulong
+Economicon.Session.PeerHashMismatch.Expected.init -> void
+Economicon.Session.PeerHashMismatch.Found.get -> ulong
+Economicon.Session.PeerHashMismatch.Found.init -> void
+Economicon.Session.PeerHashMismatch.Peer.get -> int
+Economicon.Session.PeerHashMismatch.Peer.init -> void
+Economicon.Session.PeerHashMismatch.PeerHashMismatch() -> void
+Economicon.Session.PeerHashMismatch.PeerHashMismatch(long Tick, int Peer, Economicon.Core.NamespacedId Store, ulong Expected, ulong Found) -> void
+Economicon.Session.PeerHashMismatch.Store.get -> Economicon.Core.NamespacedId
+Economicon.Session.PeerHashMismatch.Store.init -> void
+Economicon.Session.PeerHashMismatch.Tick.get -> long
+Economicon.Session.PeerHashMismatch.Tick.init -> void
 Economicon.Session.PlaySession
 Economicon.Session.PlaySession.LastGatheredTurnTick.get -> long
 Economicon.Session.PlaySession.NextSequenceFor(int playerSlot) -> long
 Economicon.Session.PlaySession.RecordsCommands.get -> bool
+Economicon.Session.PlaySession.RestoreFrom(Economicon.Persistence.SaveSession! saved) -> void
 Economicon.Session.PlaySession.SlotCount.get -> int
+Economicon.Session.PlaySession.StateToSave() -> Economicon.Persistence.SaveSession!
 Economicon.Session.PlaySession.Submit(int playerSlot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 Economicon.Session.PlaySession.Tick.get -> long
 Economicon.Session.PlaySession.TryAdvance() -> bool
@@ -77,6 +126,25 @@ Economicon.Session.PlaySessionBuilder.SlotCount.get -> int
 Economicon.Session.PlaySessionBuilder.SlotCount.init -> void
 Economicon.Session.PlaySessionBuilder.TurnDelay.get -> int
 Economicon.Session.PlaySessionBuilder.TurnDelay.init -> void
+Economicon.Session.SessionStartRefusedException
+Economicon.Session.SessionStartRefusedException.Expected.get -> string?
+Economicon.Session.SessionStartRefusedException.Expected.init -> void
+Economicon.Session.SessionStartRefusedException.ExpectedContent.get -> string?
+Economicon.Session.SessionStartRefusedException.ExpectedContent.init -> void
+Economicon.Session.SessionStartRefusedException.Found.get -> string!
+Economicon.Session.SessionStartRefusedException.Found.init -> void
+Economicon.Session.SessionStartRefusedException.FoundContent.get -> string?
+Economicon.Session.SessionStartRefusedException.FoundContent.init -> void
+Economicon.Session.SessionStartRefusedException.Peer.get -> int
+Economicon.Session.SessionStartRefusedException.Peer.init -> void
+Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
+Economicon.Session.SessionStartRefusedException.What.get -> string!
+Economicon.Session.SessionStartRefusedException.What.init -> void
+Economicon.Session.ControlServer.Token.get -> string!
+const Economicon.Session.ConnectionFile.Format = 1 -> int
+const Economicon.Session.ConnectionFile.Name = "control.json" -> string!
+const Economicon.Session.ConnectionFile.SharedSoTheServeCanWithdrawIt = System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete -> System.IO.FileShare
+const Economicon.Session.ConsoleRegistry.NoEntry = -1 -> int
 const Economicon.Session.ControlRefusal.InternalError = -32603 -> int
 const Economicon.Session.ControlRefusal.InvalidRequest = -32600 -> int
 const Economicon.Session.ControlRefusal.MethodNotFound = -32601 -> int
@@ -84,6 +152,9 @@ const Economicon.Session.ControlRefusal.ParseError = -32700 -> int
 const Economicon.Session.ControlRefusal.Unauthorized = -32001 -> int
 const Economicon.Session.ControlRequestReader.ContentByteLimit = 65536 -> int
 const Economicon.Session.ControlRequestReader.HeaderByteLimit = 256 -> int
+const Economicon.Session.ControlServer.DefaultRequestCapacity = 16 -> int
+const Economicon.Session.DeveloperConsole.LinesOfHistoryKept = 64 -> int
+const Economicon.Session.DeveloperConsole.MostCharactersALineHolds = 256 -> int
 const Economicon.Session.PeerGroup.FewestPeers = 2 -> int
 const Economicon.Session.PeerGroup.MostPeers = 16 -> int
 const Economicon.Session.PeerGroup.OrderingPeer = 0 -> int
@@ -91,54 +162,23 @@ const Economicon.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 102
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultGatheredPayloadByteCapacity = 65536 -> int
 const Economicon.Session.PlaySessionBuilder.DefaultMessageByteLimit = 163853 -> int
+override Economicon.Session.ConnectionFile.Equals(object? obj) -> bool
+override Economicon.Session.ConnectionFile.GetHashCode() -> int
+override Economicon.Session.ConnectionFile.ToString() -> string!
 override Economicon.Session.ControlRefusal.GetHashCode() -> int
-override Economicon.Session.ControlRequest.GetHashCode() -> int
+override Economicon.Session.PeerHashMismatch.GetHashCode() -> int
+static Economicon.Session.ConnectionFile.NewToken() -> string!
+static Economicon.Session.ConnectionFile.NewestServedIn(string! runsFolder) -> string?
+static Economicon.Session.ConnectionFile.ReadFrom(string! runFolder) -> Economicon.Session.ConnectionFile?
+static Economicon.Session.ConnectionFile.Remove(string! runFolder) -> void
+static Economicon.Session.ConnectionFile.Write(string! runFolder, string! runId, string! endpoint, string! token) -> void
+static Economicon.Session.ConnectionFile.operator !=(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
+static Economicon.Session.ConnectionFile.operator ==(Economicon.Session.ConnectionFile? left, Economicon.Session.ConnectionFile? right) -> bool
 static Economicon.Session.ControlRefusal.operator !=(Economicon.Session.ControlRefusal left, Economicon.Session.ControlRefusal right) -> bool
 static Economicon.Session.ControlRefusal.operator ==(Economicon.Session.ControlRefusal left, Economicon.Session.ControlRefusal right) -> bool
-static Economicon.Session.ControlRequest.operator !=(Economicon.Session.ControlRequest left, Economicon.Session.ControlRequest right) -> bool
-static Economicon.Session.ControlRequest.operator ==(Economicon.Session.ControlRequest left, Economicon.Session.ControlRequest right) -> bool
-virtual Economicon.Session.ControlMethod.Invoke(in Economicon.Session.ControlRequest request, System.Text.Json.Utf8JsonWriter! result) -> void
-~override Economicon.Session.ControlRefusal.Equals(object obj) -> bool
-~override Economicon.Session.ControlRefusal.ToString() -> string
-~override Economicon.Session.ControlRequest.Equals(object obj) -> bool
-~override Economicon.Session.ControlRequest.ToString() -> string
-Economicon.Session.PeerGroup.CheckpointsCompared.get -> long
-Economicon.Session.PeerGroup.Mismatches.get -> System.Collections.Generic.IReadOnlyList<Economicon.Session.PeerHashMismatch>!
-Economicon.Session.PeerHashMismatch
-Economicon.Session.PeerHashMismatch.Deconstruct(out long Tick, out int Peer, out Economicon.Core.NamespacedId Store, out ulong Expected, out ulong Found) -> void
-Economicon.Session.PeerHashMismatch.Equals(Economicon.Session.PeerHashMismatch other) -> bool
-Economicon.Session.PeerHashMismatch.Expected.get -> ulong
-Economicon.Session.PeerHashMismatch.Expected.init -> void
-Economicon.Session.PeerHashMismatch.Found.get -> ulong
-Economicon.Session.PeerHashMismatch.Found.init -> void
-Economicon.Session.PeerHashMismatch.Peer.get -> int
-Economicon.Session.PeerHashMismatch.Peer.init -> void
-Economicon.Session.PeerHashMismatch.PeerHashMismatch() -> void
-Economicon.Session.PeerHashMismatch.PeerHashMismatch(long Tick, int Peer, Economicon.Core.NamespacedId Store, ulong Expected, ulong Found) -> void
-Economicon.Session.PeerHashMismatch.Store.get -> Economicon.Core.NamespacedId
-Economicon.Session.PeerHashMismatch.Store.init -> void
-Economicon.Session.PeerHashMismatch.Tick.get -> long
-Economicon.Session.PeerHashMismatch.Tick.init -> void
-override Economicon.Session.PeerHashMismatch.GetHashCode() -> int
 static Economicon.Session.PeerHashMismatch.operator !=(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
 static Economicon.Session.PeerHashMismatch.operator ==(Economicon.Session.PeerHashMismatch left, Economicon.Session.PeerHashMismatch right) -> bool
+~override Economicon.Session.ControlRefusal.Equals(object obj) -> bool
+~override Economicon.Session.ControlRefusal.ToString() -> string
 ~override Economicon.Session.PeerHashMismatch.Equals(object obj) -> bool
 ~override Economicon.Session.PeerHashMismatch.ToString() -> string
-Economicon.Session.PeerGroupBuilder.Fingerprints.get -> System.Collections.Generic.IReadOnlyList<Economicon.Sim.ContentFingerprint!>!
-Economicon.Session.PeerGroupBuilder.Fingerprints.init -> void
-Economicon.Session.SessionStartRefusedException
-Economicon.Session.SessionStartRefusedException.Expected.get -> string?
-Economicon.Session.SessionStartRefusedException.Expected.init -> void
-Economicon.Session.SessionStartRefusedException.ExpectedContent.get -> string?
-Economicon.Session.SessionStartRefusedException.ExpectedContent.init -> void
-Economicon.Session.SessionStartRefusedException.FoundContent.get -> string?
-Economicon.Session.SessionStartRefusedException.FoundContent.init -> void
-Economicon.Session.SessionStartRefusedException.Found.get -> string!
-Economicon.Session.SessionStartRefusedException.Found.init -> void
-Economicon.Session.SessionStartRefusedException.Peer.get -> int
-Economicon.Session.SessionStartRefusedException.Peer.init -> void
-Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
-Economicon.Session.SessionStartRefusedException.What.get -> string!
-Economicon.Session.SessionStartRefusedException.What.init -> void
-Economicon.Session.PlaySession.RestoreFrom(Economicon.Persistence.SaveSession! saved) -> void
-Economicon.Session.PlaySession.StateToSave() -> Economicon.Persistence.SaveSession!

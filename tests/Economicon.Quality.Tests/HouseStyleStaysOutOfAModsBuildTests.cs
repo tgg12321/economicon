@@ -37,11 +37,13 @@ public class HouseStyleStaysOutOfAModsBuildTests
     ];
 
     /// <summary>
-    /// Everything the SDK package installs into a mod's build: the engine from its top, and the one analyzer
+    /// Everything the SDK package installs into a mod's build: the engine from the top of each of its two
+    /// halves - Economicon.Sim for the simulation and Economicon.Mods, which carries the contract for the
+    /// screens a pack brings and reaches the interface library, for the presentation - and the one analyzer
     /// the banned-call lists are read by. A house-style analyzer arriving as a dependency fails this.
     /// </summary>
     private static readonly string[] WhatTheSdkInstallsInAMod =
-        ["Economicon.Sim", "Microsoft.CodeAnalysis.BannedApiAnalyzers"];
+        ["Economicon.Mods", "Economicon.Sim", "Microsoft.CodeAnalysis.BannedApiAnalyzers"];
 
     private string[] _theEnginesOwnBuild = null!;
     private string[] _whatAModsBuildIsHanded = null!;

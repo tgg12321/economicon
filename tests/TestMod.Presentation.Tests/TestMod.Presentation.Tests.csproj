@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>TestMod.Presentation.Tests</RootNamespace>
+    <!-- A background collection charges this thread bytes nobody allocated, which the engine's allocation
+         measurement refuses outright, so the mod's allocation tests need it off as every other test project
+         that measures does. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
@@ -9,6 +13,12 @@
          It is also the only test project that may reach the mod: Economicon.Render.Tests is held to
          reaching the engine's own projects alone. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- A theme reaches the mod's own widget kind as pack content, which is loaded through the content
+         loader and its def type registry (work/m5-themes-text, T7). -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
+         own are (performance rule). -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of
@@ -20,7 +30,41 @@
     <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <!-- Writing, loading and resolving a theme the way the engine's own widget tests do, so the mod's kind is
+         styled through the same path a modder's pack takes. -->
+    <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <!-- The switch of a look a mod's own kinds are on screen for (WarmthBarTests). -->
+    <Compile Include="../Economicon.UI.Tests/SwitchScene.cs" Link="SwitchScene.cs" />
+    <Compile Include="../Economicon.UI.Tests/SwitchDefs.cs" Link="SwitchDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the fault a layout test
+         here reads is the fault a modder's own pack would get. Shared with Economicon.Content.Tests rather
+         than written twice, as Economicon.UI.Tests shares it. -->
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
     <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The sound fixtures the audio tests own, linked rather than copied as the interface's helpers above
+         are: the scratch pack writer, the def files a modder would write, and the module that registers the
+         sound def types, which is the host's job and which a test stands in for here. -->
+    <Compile Include="../Economicon.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
+    <Compile Include="../Economicon.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
+    <Compile Include="../Economicon.Audio.Tests/WaveFile.cs" Link="WaveFile.cs" />
+    <!-- The engine's own audio pack, where a game puts it in its load order: the buses the mod's sounds play
+         under are read off disk exactly as a mod's own defs are. -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The committed test packs, the mod's own among them: copied beside the tests so a load reads the same
+         bytes on every machine and from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

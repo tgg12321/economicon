@@ -17,21 +17,35 @@ internal sealed class NumberFieldWidgetTests
     private const int Screen = 100;
     private const int PixelSize = 2;
 
-    private static readonly TextFieldLooks Fields = new()
-    {
-        Background = new Rgba(1, 1, 1, 255),
-        DisabledBackground = new Rgba(2, 2, 2, 255),
-        RefusedBackground = new Rgba(9, 9, 9, 255),
-        Text = new Rgba(3, 3, 3, 255),
-        DisabledText = new Rgba(4, 4, 4, 255),
-        Selection = new Rgba(5, 5, 5, 255),
-        Caret = new Rgba(6, 6, 6, 255),
-        CaretThickness = 1,
-        DoubleClickMilliseconds = 400,
-    };
+    /// <summary>What a style of either field kind sets, as a def file writes it.</summary>
+    private const string Fields = """
+        "background": "#010101",
+        "disabledSurface": "#020202",
+        "refusedSurface": "#090909",
+        "foreground": "#030303",
+        "disabledForeground": "#040404",
+        "accent": "#050505",
+        "caret": "#060606",
+        "thickness": { "pixels": 1 }
+        """;
 
-    private static readonly WidgetLooks Looks =
-        WidgetLooks.Neutral with { TextField = Fields, FocusMarkThickness = 0 };
+    /// <summary>The faces this fixture's theme gives a number field, each unlike the others.</summary>
+    private static readonly Rgba Face = new(1, 1, 1, 255);
+
+    private static readonly Rgba DisabledFace = new(2, 2, 2, 255);
+
+    private static readonly Rgba RefusedFace = new(9, 9, 9, 255);
+
+    /// <summary>
+    /// A theme styling both field kinds the same, and marking no focus, so the quads of a frame are the
+    /// fields' own and a plain text field beside a number field is drawn from the same colours.
+    /// </summary>
+    private static readonly ResolvedTheme Look = Themes.Resolved(
+        Themes.Style(WidgetTree.NumberField, Fields),
+        Themes.Style(WidgetTree.TextField, Fields),
+        Themes.Style(WidgetTree.FocusMark, """
+            "thickness": { "pixels": 0 }
+            """));
 
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
@@ -42,6 +56,7 @@ internal sealed class NumberFieldWidgetTests
     public void BuildTheScreen()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Look);
         _field = new NumberFieldWidget(
             new FixedAdvanceFontFace(), PixelSize, NumberRange.OfWholeNumbers(0, 1000));
         _widget = _tree.Add(
@@ -57,7 +72,7 @@ internal sealed class NumberFieldWidgetTests
 
         Draw();
 
-        Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.Background));
+        Assert.That(_list.Quads[0].Tint, Is.EqualTo(Face));
     }
 
     // A number field shows its value through the same call a text field does, so the composition a view
@@ -88,7 +103,7 @@ internal sealed class NumberFieldWidgetTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.RefusedBackground));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(RefusedFace));
             Assert.That(_list.GlyphRuns[0].GlyphCount, Is.EqualTo("42kg".Length), "what was typed is drawn");
         });
     }
@@ -100,7 +115,7 @@ internal sealed class NumberFieldWidgetTests
 
         Draw();
 
-        Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.RefusedBackground));
+        Assert.That(_list.Quads[0].Tint, Is.EqualTo(RefusedFace));
     }
 
     [Test]
@@ -112,7 +127,7 @@ internal sealed class NumberFieldWidgetTests
 
         Assert.That(
             _list.Quads[0].Tint,
-            Is.EqualTo(Fields.DisabledBackground),
+            Is.EqualTo(DisabledFace),
             "a field nobody can type in is drawn as disabled, whatever it holds");
     }
 
@@ -127,7 +142,7 @@ internal sealed class NumberFieldWidgetTests
         Draw();
 
         // Neither field holds the keyboard or a selection, so each wrote one quad: its own face.
-        Assert.That(_list.Quads[1].Tint, Is.EqualTo(Fields.Background));
+        Assert.That(_list.Quads[1].Tint, Is.EqualTo(Face));
     }
 
     [Test]
@@ -190,6 +205,6 @@ internal sealed class NumberFieldWidgetTests
     {
         _tree.LayOut(Screen, Screen);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
     }
 }

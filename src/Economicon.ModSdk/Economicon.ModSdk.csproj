@@ -18,6 +18,13 @@
          so no restore of a mod resolves a runtime asset of the engine at all: there is nothing to copy and
          nothing to name in the dependency file. -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" ExcludeAssets="runtime" />
+    <!-- The presentation half, for a mod that brings screens of its own: Economicon.Mods carries the
+         contract between a game and a pack's presentation assembly (IPackScreens, DeclaredScreens) and
+         brings Economicon.UI with it, so a mod names this one package and has the interface library, the
+         renderer and the engine's own fonts and layout as well. Compile only, for the same reason
+         Economicon.Sim is: ExcludeAssets="runtime" travels down the whole graph, so no restore of a mod
+         resolves a runtime asset of the engine and nothing of the engine travels beside a mod. -->
+    <ProjectReference Include="../Economicon.Mods/Economicon.Mods.csproj" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>

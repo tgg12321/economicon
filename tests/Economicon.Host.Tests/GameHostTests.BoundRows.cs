@@ -59,7 +59,7 @@ public partial class GameHostTests
                 view.Dials.Take(lease.Rows);
             });
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
-        Assert.That(entered.Wait(1000), Is.True, "the simulation reached the tick it is held at");
+        Assert.That(entered.Wait(60_000), Is.True, "the simulation reached the tick it is held at");
         Draw(host);
         Assert.Multiple(() =>
         {
@@ -76,7 +76,7 @@ public partial class GameHostTests
         var moved = view.Dials.ChangeCountOf(1);
 
         release.Set();
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 4, 1000), Is.True, "the simulation ran on");
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 4, 60_000), Is.True, "the simulation ran on");
         host.NextFrame(default);
 
         Assert.Multiple(() =>

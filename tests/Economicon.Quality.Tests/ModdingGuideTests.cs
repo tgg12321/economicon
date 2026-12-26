@@ -80,7 +80,7 @@ public class ModdingGuideTests
         // Above the mod's folder, not in it: the guide's own NuGet.config says where the engine's packages are
         // and NuGet merges this one under it. It holds what a modder gets from the public source, which a test
         // has no network for, and it keeps the machine's package cache out of the way (RestoreSettings).
-        _folder.Write("NuGet.config", RestoreSettings.FromTheDependencyFeedAlone(feed));
+        _folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.FromTheDependencyFeedAlone(feed));
 
         // A path of the page may leave the mod's folder: the pack that mods the mod is somebody else's pack,
         // and the page says to make it beside the mod rather than inside it.

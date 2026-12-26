@@ -72,7 +72,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameInWhichThePointerOnlyMoved_CountsTheOneTestItMade()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         Assert.Multiple(() =>
         {
@@ -89,7 +89,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameTurningTheWheel_CountsTheWheelsOwnTestToo()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
         Assert.That(_tree.HitTests, Is.EqualTo(2));
     }
@@ -97,9 +97,9 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_ASecondPointerFrame_CountsThatFrameAlone()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
-        _tree.ReportPointer(new PointerFrame(2, 2), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(2, 2));
 
         Assert.That(_tree.HitTests, Is.EqualTo(1));
     }
@@ -107,7 +107,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AWidgetAskedForByHand_CountsThatTestWithTheFramesOwn()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         _tree.WidgetUnder(1, 1);
 
@@ -117,7 +117,7 @@ public class UiFrameReportTests
     [Test]
     public void Of_ATreeAndTheInterfacePass_ReadsWhatTheFrameCostAndNothingFocused()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         var report = UiFrameReport.Of(_tree, new PassReport(RenderPass.Ui, DrawCalls: 3, Batches: 2, SpritesDrawn: 7));
 
@@ -126,6 +126,8 @@ public class UiFrameReportTests
             Is.EqualTo(new UiFrameReport(
                 WidgetsLaidOut: 3,
                 GlyphRunsRebuilt: 2,
+                RowsLaidOut: 0,
+                RowsDrawn: 0,
                 UiDrawCalls: 3,
                 HitTests: 1,
                 FocusedWidget: WidgetTree.NoWidget)));
@@ -154,7 +156,13 @@ public class UiFrameReportTests
     public void Write_AFrameOfInterface_WritesEachNumberAndTheFocusedWidgetBack()
     {
         var report = new UiFrameReport(
-            WidgetsLaidOut: 3, GlyphRunsRebuilt: 2, UiDrawCalls: 4, HitTests: 1, FocusedWidget: 2);
+            WidgetsLaidOut: 3,
+            GlyphRunsRebuilt: 2,
+            RowsLaidOut: 5,
+            RowsDrawn: 6,
+            UiDrawCalls: 4,
+            HitTests: 1,
+            FocusedWidget: 2);
 
         using var json = new MemoryStream();
         UiFrameReportJson.Write(report, json);
@@ -165,6 +173,8 @@ public class UiFrameReportTests
         {
             Assert.That(root.GetProperty("widgetsLaidOut").GetInt32(), Is.EqualTo(3));
             Assert.That(root.GetProperty("glyphRunsRebuilt").GetInt32(), Is.EqualTo(2));
+            Assert.That(root.GetProperty("rowsLaidOut").GetInt32(), Is.EqualTo(5));
+            Assert.That(root.GetProperty("rowsDrawn").GetInt32(), Is.EqualTo(6));
             Assert.That(root.GetProperty("uiDrawCalls").GetInt32(), Is.EqualTo(4));
             Assert.That(root.GetProperty("hitTests").GetInt32(), Is.EqualTo(1));
             Assert.That(root.GetProperty("focusedWidget").GetInt32(), Is.EqualTo(2));

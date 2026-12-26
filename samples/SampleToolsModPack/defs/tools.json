@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this mod does to the tools: the heading over their console says this mod's own words instead of the
+// tools' own. The widget is the tools' own def, patched by its name there; only the text moves, so the
+// heading goes on being drawn as the same kind of widget in the same place by the same screen.
+[
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:console-heading",
+    "patch": { "text": "Console, from the sample's mod" }
+  }
+]

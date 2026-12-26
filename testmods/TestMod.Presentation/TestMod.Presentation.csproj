@@ -20,9 +20,16 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The engine's public audio API, which this mod plays its own sounds through exactly as the engine's
+         own code does: a mixer, the sounds a pack holds, and the voices they play on (WidgetBell). -->
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The engine's fonts, text layout and text drawing, reached exactly as the engine's own code reaches
          them: this mod registers its font under its own ID and draws the glyphs the engine lays out. -->
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The contract between a game and the screens a pack's presentation assembly brings (IPackScreens),
+         and the attribute that declares them. A mod names it exactly as its simulation side names Sim's
+         DeclaredModules. -->
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
     <!-- The packs a load has, which the mod hands the renderer so its pictures come out of content by ID,
          through the same layered lookup any other pack's art goes through (WidgetShopfront). -->
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />

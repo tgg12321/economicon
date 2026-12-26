@@ -39,7 +39,7 @@ internal static class SampleCodeModBuild
         ArgumentNullException.ThrowIfNull(change);
 
         var feed = await PackedFeed.OfThisCheckoutAsync();
-        folder.Write("NuGet.config", RestoreSettings.FromTheFeedAlone(feed));
+        folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.OnlyFrom(feed));
         CopyTheSampleInto(folder.PathOf(ModFolder));
         change(folder.PathOf(ModFolder));
 

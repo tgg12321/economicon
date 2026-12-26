@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Audio;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
@@ -10,14 +11,15 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What <c>econ info --json</c> prints. It holds nothing about the runtime or the time, and of the machine
-/// only the job threads <c>econ</c> hands a scheduler by default, which both builds read alike on one
-/// machine: the JIT and NativeAOT builds print the same bytes there.
+/// only the logical processors this run may use and the job threads <c>econ</c> hands a scheduler by default,
+/// which both builds read alike on one machine: the JIT and NativeAOT builds print the same bytes there.
 /// </summary>
 internal sealed record EngineDescription(
     string Engine,
     int ContractVersion,
     int SimulationVersion,
     IReadOnlyList<EngineAssembly> Assemblies,
+    int LogicalProcessors,
     int JobThreads)
 {
     public static EngineDescription OfThisBuild() => new(
@@ -33,7 +35,12 @@ internal sealed record EngineDescription(
             EngineAssembly.OfPresentationHolding(typeof(Key)),
             EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
             EngineAssembly.OfPresentationHolding(typeof(GameHost)),
+
+            // Anchored on the sound handle, a value with no code of its own, so naming the assembly starts
+            // no mixer and opens no device.
+            EngineAssembly.OfPresentationHolding(typeof(Voice)),
             EngineAssembly.Holding(typeof(Program)),
         ],
+        Environment.ProcessorCount,
         Cli.JobThreads.Default);
 }

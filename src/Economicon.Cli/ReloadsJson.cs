@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
+using Economicon.HotReload;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -17,7 +19,7 @@ internal static class ReloadsJson
     /// <param name="writer">The answer being written.</param>
     /// <param name="tick">The tick the world is sitting at, as every other answer carries.</param>
     /// <param name="reloads">The page: every reload the run has had, how many were skipped, and the page.</param>
-    public static void Write(Utf8JsonWriter writer, long tick, StateListing<RunReload> reloads)
+    public static void Write(Utf8JsonWriter writer, long tick, StateListing<PackReload> reloads)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(reloads);
@@ -46,7 +48,7 @@ internal static class ReloadsJson
         writer.WriteEndObject();
     }
 
-    private static void WriteTheReload(Utf8JsonWriter writer, RunReload reload)
+    private static void WriteTheReload(Utf8JsonWriter writer, PackReload reload)
     {
         writer.WriteStartObject();
         writer.WriteNumber("tick"u8, reload.Tick);

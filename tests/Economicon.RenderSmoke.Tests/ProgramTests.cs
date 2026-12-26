@@ -35,8 +35,9 @@ public class ProgramTests
             Assert.That(error.ToString(), Is.Empty);
             Assert.That(report["targetWidth"]!.GetValue<int>(), Is.EqualTo(160));
             Assert.That(report["targetHeight"]!.GetValue<int>(), Is.EqualTo(90));
-            Assert.That(report["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true, true, true]));
+            Assert.That(report["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true, true, true, true]));
             Assert.That(report["pixelChecks"]![3]!["name"]!.GetValue<string>(), Is.EqualTo("generated mesh instances"));
+            Assert.That(report["pixelChecks"]![4]!["name"]!.GetValue<string>(), Does.StartWith("a flat line of"));
             Assert.That(report["frameTiming"]!["method"]!.GetValue<string>(), Is.EqualTo("fence-wait"));
             Assert.That(report["frameTiming"]!["clearsPerFrame"]!.GetValue<int>(), Is.EqualTo(3));
             Assert.That(report["quad"]!["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true]));

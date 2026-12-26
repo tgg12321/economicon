@@ -118,8 +118,6 @@ public class TextFieldPictureTests
             MostQuads + MostGlyphs,
             RendererSettings.DefaultUploadBytesPerFrame);
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>What the frame is cleared to, which is what shows between the widgets.</summary>
     private static Rgba ClearColour => new(16, 16, 16, 255);
 
@@ -147,11 +145,11 @@ public class TextFieldPictureTests
             Assert.That(again, Is.EqualTo(first), "the picture written twice");
             Assert.That(
                 ColourAt(InsideTheSelection()),
-                Is.EqualTo(Looks.TextField.Selection),
+                Is.EqualTo(NeutralLook.SelectedRow),
                 "the selection behind the word");
             Assert.That(
                 ColourAt(TheFirstPixelOf(_field)),
-                Is.EqualTo(Looks.FocusMark),
+                Is.EqualTo(NeutralLook.FocusMark),
                 "the mark round the field holding the keyboard");
         });
     }
@@ -213,7 +211,7 @@ public class TextFieldPictureTests
         var before = TextLayout.PenAfter(
             _typedIn.Editable.Text[..(Typed.Length - SelectedWord.Length)], _typedIn.Face, PixelSize);
         var word = TextLayout.PenAfter(_typedIn.Editable.Text, _typedIn.Face, PixelSize) - before;
-        return (box.X + before + (word / 3), box.Y + box.Height - Looks.FocusMarkThickness - 2);
+        return (box.X + before + (word / 3), box.Y + box.Height - NeutralLook.FocusMarkThickness - 2);
     }
 
     private Rgba ColourAt((int X, int Y) at)
@@ -265,7 +263,7 @@ public class TextFieldPictureTests
         _text.StartFrame();
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);

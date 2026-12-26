@@ -6,14 +6,21 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
+using Economicon.DrivenHost;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
+using Economicon.Reports;
+using Economicon.Samples;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
+using Microsoft.Extensions.Logging;
 using SampleBasePack;
 using SampleScene.Presentation;
+#if ECONOMICON_DEVELOPMENT_TOOLS
+using Economicon.DevTools;
+#endif
 
 namespace SampleScene.Run;
 
@@ -34,57 +41,114 @@ internal static class SampleSceneRun
     /// <summary>How much glyph coverage one pass may rasterize, in pixels: every digit of a tick in one go.</summary>
     public const int GlyphPixelsPerFrame = 4096;
 
+    /// <summary>
+    /// What the run logs once its packs are open. A crash report's recent log holds it, so whoever reads the
+    /// report sees that the run got its content before it broke.
+    /// </summary>
+    public const string ItsPacksAreOpen = "The sample opened its packs for the ";
+
+    /// <summary>What the run logs once its simulation is advancing, the last step of a start.</summary>
+    public const string ItsSimulationStarted = "The sample started its simulation on seed ";
+
+    /// <summary>
+    /// How many lines the run's log writes while one tick lasts, from every logger and thread together. A
+    /// limit rather than none, because the lines a crash report keeps come out of a ring of a fixed size: a
+    /// tick that said more than this would push the start of the run out of it.
+    /// </summary>
+    private const int LogLinesPerTick = 64;
+
+    // What the run's own logger calls itself in a line, beside the engine's own categories.
+    private const string RunCategory = "sample:run";
+
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
-    // What the packs call themselves, which is how a load order names them.
-    private const string SamplePackId = "sample";
-    private const string SceneLookPackId = "sample.scene";
-    private const string DataModId = "sample.mod";
-    private const string SceneModId = "sample.scene.mod";
-
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
+
+    /// <summary>The view a run asked to fail on the frame thread fails from.</summary>
+    private static NamespacedId TheFailingView => new("sample:failing-on-purpose");
+
+    /// <summary>What a run that watched no pack folder answers about its reloads, which is nothing.</summary>
+    // A property and not a static field, as a presentation assembly keeps none of its own
+    // (PresentationArchitectureTests). The lambda itself holds nothing and the compiler caches it.
+    private static Func<ReloadsSeen> NoReloads => static () => default;
 
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
 
-    /// <summary>
-    /// Where the program's content sits: beside the program itself, never relative to the folder it was
-    /// started from, so a run from anywhere finds the same packs.
-    /// </summary>
-    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
+    /// <inheritdoc cref="SamplePacks.BesideTheProgram"/>
+    public static string BesideTheProgram => SamplePacks.BesideTheProgram;
 
     /// <summary>
-    /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
-    /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
-    /// because the scene's look does: each half changes the defs and files of the pack beside it.
+    /// The packs a run loads out of <paramref name="content"/>, in load order: the sample's own
+    /// (<see cref="SamplePacks.RootsFor"/>), then whatever this run's development tools bring.
     /// </summary>
-    private static ImmutableArray<string> ContentRootsFor(bool modded, string content)
-    {
-        var sceneLook = Path.Combine(content, "SampleScenePack");
-        return modded
-            ? [
-                ContentRootOf(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
-                Path.Combine(content, "SampleSceneModPack"),
-            ]
-            : [ContentRootOf(content), sceneLook];
-    }
-
-    private static string ContentRootOf(string content) => Path.Combine(content, "SampleBasePack", "pack");
+    private static ImmutableArray<string> RootsFor(bool modded, string content, bool inModDevelopment) =>
+    [
+        .. SamplePacks.RootsFor(modded, content),
+        .. ThePacksTheToolsAdd(inModDevelopment),
+        .. modded && inModDevelopment ? new[] { SamplePacks.ToolsModIn(content) } : [],
+    ];
 
     /// <summary>
-    /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
-    /// and a run that asked for the mod wants what the mod replaces, so the mod is named last of all.
+    /// The modules whose def types and rule values those packs are read with, which is every pack this run
+    /// loads: a pack of a type nothing here registered would be a fault of the load.
     /// </summary>
-    private static ImmutableArray<string> LoadOrderFor(bool modded) =>
-        modded
-            ? [SamplePackId, SceneLookPackId, DataModId, SceneModId]
-            : [SamplePackId, SceneLookPackId];
+    internal static IModule[] TheModulesItsPacksAreReadWith(bool inModDevelopment) =>
+        [new EngineDefsModule(), new SampleModule(), new SampleLookModule(), .. TheToolsDefTypes(inModDevelopment)];
+
+    /// <summary>
+    /// The order those packs are named in, with the sample's own order kept as it is. The half of the data
+    /// mod that patches the tools is named last of all, after the pack it patches, as the rest of that mod
+    /// is named after the packs it changes.
+    /// </summary>
+    private static ImmutableArray<string> LoadOrderFor(bool modded, bool inModDevelopment) =>
+    [
+        .. SamplePacks.LoadOrderFor(modded),
+        .. ThePackIdsTheToolsAdd(inModDevelopment),
+        .. modded && inModDevelopment ? new[] { SamplePacks.ToolsModId } : [],
+    ];
+
+    /// <summary>
+    /// The pack folders the development tools bring with them, which is nothing at all in a run that is not
+    /// in mod-development mode, and nothing in a build of the program that left the tools out: neither
+    /// composes tools, so neither has a pack of theirs to read.
+    /// </summary>
+    /// <remarks>
+    /// The two gates are kept in one place on purpose. A build that left the tools out compiles no line that
+    /// names their assembly; a build that kept them calls into this only where the mode is on, so a run with
+    /// the mode off never reaches a method body that names one of their types and never loads the assembly
+    /// (work/m5-mod-dev-mode/progress.md, T1, the decision record).
+    /// </remarks>
+    private static ImmutableArray<string> ThePacksTheToolsAdd(bool inModDevelopment) =>
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        inModDevelopment ? DevelopmentToolsOverTheScene.ThePacksItAdds : [];
+#else
+        [];
+#endif
+
+    /// <inheritdoc cref="ThePacksTheToolsAdd"/>
+    private static ImmutableArray<string> ThePackIdsTheToolsAdd(bool inModDevelopment) =>
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        inModDevelopment ? DevelopmentToolsOverTheScene.ThePackIdsItAdds : [];
+#else
+        [];
+#endif
+
+    /// <summary>
+    /// The def types the tools' own packs are read against, which a run without them needs none of: whoever
+    /// draws a pack's screens is who registers the types they are written in.
+    /// </summary>
+    private static ImmutableArray<IModule> TheToolsDefTypes(bool inModDevelopment) =>
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        inModDevelopment ? [DevelopmentToolsOverTheScene.TheDefTypesItNeeds] : [];
+#else
+        [];
+#endif
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -92,7 +156,9 @@ internal static class SampleSceneRun
     /// the tick that was asked for, giving up after <paramref name="longestWait"/>. A windowed run then draws
     /// on until the window is closed. A capture is given a clock of its own, so the simulation stops on the
     /// tick it asked for, and keeps the frame drawn after the scene was ready: two runs of the same seed and
-    /// tick therefore write the same picture. The packs come out of <paramref name="content"/>.
+    /// tick therefore write the same picture. The packs come out of <paramref name="content"/>. The engine's
+    /// development tools are drawn over the scene where <paramref name="mode"/> is on, and nothing of them is
+    /// composed where it is off or where the caller composed no settings registry to read it from.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Fewer than one frame.</exception>
     /// <exception cref="InvalidOperationException">
@@ -100,55 +166,252 @@ internal static class SampleSceneRun
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
     public static SampleSceneReport Draw(
-        SampleSceneArguments arguments, int frames, TimeSpan longestWait, string content)
+        SampleSceneArguments arguments,
+        int frames,
+        TimeSpan longestWait,
+        TextWriter error,
+        string content,
+        CrashGuard? guard = null,
+        TheTickTheRunReached? ticks = null,
+        RecentLines? recentLog = null,
+        ModDevelopmentMode? mode = null)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
-        if (arguments.Capture is { } destination)
-        {
-            RefuseADestinationItCannotWrite(destination);
-        }
+        RefuseWhatNoRunCanDraw(arguments, frames, error);
 
-        using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
+        // The log writes to nowhere, as it did before reports existed, and keeps its recent lines in the ring
+        // the run gave its guard: what a report holds of the log came from memory, not from a file on disk.
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information, LogLinesPerTick, recentLog);
         using var metrics = new MetricSampler(8);
-        using var packs = OpenPacks(arguments.Modded, content);
-        var windowed = arguments.Capture is null;
-        using var host = TheHost(log, arguments, packs, windowed);
+        // Read once, here, where the program composes (questions.md, A1). No mode is the game as it ships.
+        var inModDevelopment = mode?.IsOn == true;
+        using var packs = OpenPacks(arguments.Modded, content, inModDevelopment);
+        SayThatThePacksAreOpen(log, arguments.Variant);
 
-        // After the host, whose bindings the packs' binding defs are read into: which key and which button
-        // the scene answers is the packs' business, so the content load is what tells the host.
-        var view = new SceneView(
-            SampleSceneModule.DefaultFigures,
-            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs, log, host.Bindings));
-
+        // Before the host, so the host goes first and its device stops taking samples before the files the
+        // track streams from are closed. Null unless the line asked for sound, and then nothing is loaded,
+        // no device is opened and no frame plays anything.
+        using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
+        using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
+        var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui);
+        var served = TheToolsScreenMethodsOf(tools);
+        using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, tools));
+#else
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
-        using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        var clock = windowed ? null : new CaptureClock(arguments.Tick);
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? served = null;
+        using var loading = new GlyphWorkThread(() => view.SendGlyphsToTheGpu());
+#endif
+        TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
+        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
+        var clock = TheClockFor(arguments, crash);
+        TheViewThatFails(host, crash);
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard, TheToolsStepOf(tools));
+        tools?.DrawOverWhateverIsShowing(host);
+#else
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard);
+#endif
+        StartTheSound(host, sounds);
+        var ready = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        var (shown, drawn, tunables, reloads) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
+#else
+        var (shown, drawn, tunables, reloads) = (ready, default(ToolsDrawn), default(string), NoReloads);
+#endif
+        var steady = SteadyFramesDrawn(host, frames);
+        var frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, shown, longestWait, error, served);
+        var report = ReportOf(
+            arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady);
+        WriteThePictureOfACompleteRun(host, arguments, report);
+        return report;
+    }
 
-        // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
-        // the way a game would, in a window or on the one frame a capture presses it for.
-        SceneView.MapTheRecolour(host.Commands);
-        var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        frame = clock is null
-            ? DrawUntilClosed(host, loading, frame)
-            : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
+    /// <summary>
+    /// How many sprites one frame of the development tools may put on the GPU on top of the scene's own,
+    /// which is none at all in a release build of the program.
+    /// </summary>
+    private static int MostSpritesTheToolsDraw(bool inModDevelopment) =>
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        inModDevelopment ? DevelopmentToolsOverTheScene.MostSpritesAFrame : 0;
+#else
+        0;
+#endif
 
-        var report = ReportOf(arguments, content, packs, frames, frame, view, host);
+    /// <summary>
+    /// Everything the run draws the scene through: the screen and theme libraries this run's interface is
+    /// published into, the view the scene's figures are drawn as, and the fingerprint of the content they
+    /// were loaded from. Built before the loading thread, whose passes carry their glyphs to the GPU.
+    /// </summary>
+    private static (SceneInterface Ui, SceneView View, SceneContent Content) ThePresentationOfTheScene(
+        PackSet packs,
+        JsonLinesLog log,
+        InputBindings bindings,
+        SceneSounds? sounds,
+        bool inModDevelopment)
+    {
+        var ui = TheInterfaceThisRunDraws(log, inModDevelopment);
+        var (look, content) = TheLookOfTheScene(packs, log, bindings, ui, sounds, inModDevelopment);
+        return (ui, TheViewOf(look, sounds), content);
+    }
+
+    /// <summary>
+    /// The screens, the theme and the wording of whatever this run draws on the engine's own interface. A run
+    /// that is not in mod-development mode publishes none into them: no pack of its load order declares a
+    /// screen, there being no development tools to draw, and it reads no wording either.
+    /// </summary>
+    /// <remarks>
+    /// The wording library is the one a reload switches the look and the wording of the running game with,
+    /// so a run that has no tools to reload has no use for one and makes none.
+    /// </remarks>
+    private static SceneInterface TheInterfaceThisRunDraws(JsonLinesLog log, bool inModDevelopment)
+    {
+        var views = new ViewModelTypes();
+#if ECONOMICON_DEVELOPMENT_TOOLS
+        if (inModDevelopment)
+        {
+            DevelopmentToolsOverTheScene.RegisterTheViewModel(views);
+        }
+#endif
+        return new SceneInterface(
+            new ScreenLibrary(new WidgetTypes(), views),
+            new ThemeLibrary(),
+            inModDevelopment ? new TextLibrary(log.CreateLogger("engine:text")) : null);
+    }
+
+    // What the run logs once its packs are open, which a crash report's recent lines hold: whoever reads the
+    // report sees that the run got its content before it broke.
+    private static void SayThatThePacksAreOpen(JsonLinesLog log, string variant) =>
+        log.CreateLogger(RunCategory).Write(
+            LogLevel.Information, ItsPacksAreOpen + "{Variant} scene", variant);
+
+    // The picture the line asked for, written only for a run that drew the whole scene, so nothing that
+    // failed to render is ever read as a scene that happened to be empty.
+    private static void WriteThePictureOfACompleteRun(
+        GameHost host, SampleSceneArguments arguments, SampleSceneReport report)
+    {
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
         }
+    }
 
-        return report;
+    private static SceneView TheViewOf(SceneLook look, SceneSounds? sounds) =>
+        new(SampleSceneModule.DefaultFigures,
+            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
+            look,
+            sounds);
+
+    // The frame a run ends on: a windowed run draws until its window is closed, a served one until a client
+    // stops it, and a capture keeps the frame after the scene was ready. Which it is was settled by the line.
+    private static FrameReport TheFrameTheRunKeeps(
+        GameHost host,
+        SceneView view,
+        GlyphWorkThread loading,
+        SampleSceneArguments arguments,
+        CaptureClock? clock,
+        FrameReport frame,
+        TimeSpan longestWait,
+        TextWriter error,
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods = null) =>
+        clock is not { } held
+            ? DrawUntilClosed(host, loading, frame)
+            : arguments.Control is { } runFolder
+                ? ServeUntilStopped(
+                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press,
+                    screenMethods)
+                : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
+
+    // What is wrong with the run itself, before a device or a world is spent on it.
+    private static void RefuseWhatNoRunCanDraw(
+        SampleSceneArguments arguments, int frames, TextWriter error)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(error);
+        ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
+        RefuseADestinationItCannotWrite(arguments.Capture);
+    }
+
+    // The simulation this run advances, with the guard its thread tells when the world breaks. A run asked
+    // to fail on purpose puts its failure in the advance, which is where the simulation thread and the job
+    // workers of the parallel calls it makes are. Whatever reads what the world registered - the tools' panel,
+    // in a development build - is handed the world while it is being built.
+    private static void StartTheSimulation(
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        SampleSceneArguments arguments,
+        SceneContent content,
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard,
+        Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt = null)
+    {
+        host.StartSimulation(
+            WorkersFor(crash),
+            16,
+            128,
+            jobs => Start(
+                host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard, arguments.Reports,
+                whileTheWorldIsBuilt),
+            clock,
+            guard: guard);
+        log.CreateLogger(RunCategory).Write(
+            LogLevel.Information, ItsSimulationStarted + "{Seed}", arguments.Seed);
+
+        // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
+        // the way a game would, in a window or on the one frame a capture presses it for.
+        SceneView.MapTheRecolour(host.Commands);
+    }
+
+    // The simulation's threads: one is all the sample's own work needs, and a run asked to fail on a job
+    // worker needs a second, because a chunk can only fail on a worker where there is one to take it.
+    private static int WorkersFor(CrashOnPurpose? crash) => crash?.NeedsAWorker == true ? 2 : 1;
+
+    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation on it,
+    // so a client reaches a run that is where its line said and goes nowhere until it is driven. A run asked
+    // to fail takes none: it has to reach the tick it fails on, and the picture it was going to write is
+    // never written, because the process ends first.
+    private static CaptureClock? TheClockFor(SampleSceneArguments arguments, CrashOnPurpose? crash) =>
+        crash is not null || (arguments.Capture is null && arguments.Control is null)
+            ? null
+            : new CaptureClock(arguments.Tick);
+
+    // Opens the view a run asked to fail on the frame thread fails from, and nothing at all for a run that
+    // was not. Last of the views, so that everything the scene draws is drawn before the frame fails: a
+    // report of a game that crashed with a frame half drawn is what the switch is here to leave.
+    private static void TheViewThatFails(GameHost host, CrashOnPurpose? crash)
+    {
+        if (crash is not null)
+        {
+            host.OpenView(TheFailingView, _ => crash.IfTheFrameWasAskedTo(host.Tick));
+        }
+    }
+
+    // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
+    // device is not a failure: the log says so once and the run goes on drawing in silence.
+    private static void StartTheSound(GameHost host, SceneSounds? sounds)
+    {
+        if (sounds is null)
+        {
+            return;
+        }
+
+        host.OpenSound(sounds.Mixer);
+        sounds.PlayTheTheme();
     }
 
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
     // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
     // touched on disk. What only the write itself can discover is reported there instead (Program).
-    private static void RefuseADestinationItCannotWrite(string file)
+    private static void RefuseADestinationItCannotWrite(string? file)
     {
+        if (file is null)
+        {
+            return;
+        }
+
         var full = Path.GetFullPath(file);
         if (Directory.Exists(full))
         {
@@ -166,26 +429,32 @@ internal static class SampleSceneRun
     // The host a run draws through: a window of the size that was asked for when one was, and an invisible
     // one of that size when a picture was, so both draw the same frame through the same renderer.
     private static GameHost TheHost(
-        JsonLinesLog log, SampleSceneArguments arguments, PackSet packs, bool windowed) =>
-        new(
+        JsonLinesLog log,
+        SampleSceneArguments arguments,
+        PackSet packs,
+        bool windowed,
+        bool inModDevelopment) =>
+        WatchedFrames.Of(new(
             log,
             new RendererSettings(
                 FramesInFlight: 2,
                 SpritesPerFrame:
-                    SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers,
+                    SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers
+                    + MostSpritesTheToolsDraw(inModDevelopment),
                 RendererSettings.DefaultUploadBytesPerFrame),
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
-            visible: windowed,
-            art: new PackArt(packs.Lookup).Open);
+            visible: arguments.Window,
+            art: new PackArt(packs.Lookup).Open,
+            playsSound: arguments.Sound), onlyTakesAPicture: arguments.Capture is not null);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(bool modded, string content)
+    internal static PackSet OpenPacks(bool modded, string content, bool inModDevelopment)
     {
-        var roots = ContentRootsFor(modded, content);
-        var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
+        var roots = RootsFor(modded, content, inModDevelopment);
+        var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded, inModDevelopment));
         if (packs.Ok)
         {
             return packs;
@@ -204,8 +473,13 @@ internal static class SampleSceneRun
         int frames,
         FrameReport frame,
         SceneView view,
-        GameHost host) =>
-        new(ContentRootOf(content),
+        GameHost host,
+        bool inModDevelopment,
+        ToolsDrawn toolsDrawn,
+        string? tunablesListed,
+        ReloadsSeen reloads,
+        SteadyFrames steady) =>
+        new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
             arguments.Seed,
@@ -220,6 +494,12 @@ internal static class SampleSceneRun
             FiguresDrawn(frame),
             view.TextReport.GlyphsDrawn,
             view.TextReport.GlyphsPending,
+            inModDevelopment,
+            toolsDrawn,
+            tunablesListed,
+            reloads,
+            steady.Frames,
+            steady.Bytes,
             host.GpuBackend,
             host.Report.ToJson());
 
@@ -232,10 +512,24 @@ internal static class SampleSceneRun
         MetricSampler metrics,
         JobScheduler jobs,
         int seed,
-        CaptureClock? clock)
+        SceneContent content,
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard,
+        string? reportsFolder,
+        Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt)
     {
-        var world = new WorldBuilder([new SampleSceneModule()])
+        // Both modules of the sample's own packs: the scene's figures, and the base pack's own store, whose
+        // rows the defs this world was built on belong to. The base pack's module has to be here - a world
+        // holding a def whose rule names a value no module of it bound is refused when it is built, and the
+        // data mod writes such a rule over the base pack's things (WorldRules.RefuseAValueNoModuleBound).
+        var world = new WorldBuilder([new SampleModule(), new SampleSceneModule()])
         {
+            // The content the run's packs hold, read once for the world and the look alike: a world built
+            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
+            // the content in use (.claude/rules/moddability.md).
+            Defs = content.Defs,
+            Rules = content.Rules,
             // A line names a seed as a whole number; the world takes the whole range, of which that is part.
             Seed = new WorldSeed((ulong)seed),
             Time = TimeProvider.System,
@@ -248,31 +542,76 @@ internal static class SampleSceneRun
             TimedTickCapacity = 1,
         }.Build();
         view.Open(host, world);
-        var network = new LoopbackNetwork(
-            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
-        var session = new PlaySessionBuilder(world, network.PeerAt(0))
-        {
-            SlotCount = 1,
-            TurnDelay = 1,
-            CommandTypes = [SampleSceneModule.Recolour],
-        }.Build();
+
+        var session = TheSessionOver(world);
+
+        // Here, on the thread that built the world and before the thread that advances it exists: whatever
+        // else reads what the world registered - the tools' tunables panel - reads it while nothing is
+        // running, because the frame thread may not read a world another thread is advancing. What it
+        // answers is the step the simulation thread runs after every tick that closed.
+        var afterTick = whileTheWorldIsBuilt?.Invoke(world, session.Submit);
         // Here, and not after the simulation has started: this runs on the thread that starts it, before the
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        var advance = crash is null || guard is null || reportsFolder is null
+            ? session.TryAdvance
+            : crash.Instead(
+                () => session.Tick,
+                session.TryAdvance,
+                jobs,
+                () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
+        return new SessionPort(
+            advance, session.Submit, () => session.Tick, world.StateHashNow, afterTick,
+            writeState: (query, page, output) =>
+                WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
+
+    // The session the run's one player plays through: a loopback of one peer, because a sample run is one
+    // machine, with the command types every order of this run arrives as. The engine's own reload command
+    // is in the list of every run, mode or no mode: a session that relayed it in one build and not the
+    // other would not replay the other's commands.
+    private static PlaySession TheSessionOver(World world) =>
+        new PlaySessionBuilder(
+            world,
+            new LoopbackNetwork(
+                1,
+                PlaySessionBuilder.DefaultMessageByteLimit,
+                LoopbackNetwork.DefaultInboxByteCapacity).PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes =
+            [
+                SampleSceneModule.Recolour,
+                new NamespacedId(Tunables.CommandType),
+                new NamespacedId(ContentReloads.CommandType),
+            ],
+        }.Build();
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log, InputBindings bindings)
+    private static (SceneLook Look, SceneContent Content) TheLookOfTheScene(
+        PackSet packs,
+        JsonLinesLog log,
+        InputBindings bindings,
+        SceneInterface ui,
+        SceneSounds? sounds,
+        bool inModDevelopment)
     {
-        IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
+        var modules = TheModulesItsPacksAreReadWith(inModDevelopment);
+        var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
+        ContentCheck[] stages = ui.Texts is null
+            ? [materials.Load, bindings.Load, ui.Themes.Load, ui.Screens.Load]
+            : [materials.Load, bindings.Load, ui.Themes.Load, ui.Screens.Load, ui.Texts.Load];
         var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load);
+            packs,
+            defTypes,
+            ModuleRuleValues.Of(modules),
+            sounds is null ? stages : [.. stages, sounds.Load]);
         if (!load.Ok)
         {
             throw new InvalidOperationException(
@@ -287,22 +626,31 @@ internal static class SampleSceneRun
             throw new InvalidOperationException($"The sample's font could not be found in its packs: {error}.");
         }
 
-        SceneLoadingThread.Once(() => fonts.Load());
+        GlyphWorkThread.Once(() => fonts.Load());
         if (!fonts.TryFace(registered.Font, out var face))
         {
             throw new InvalidOperationException("The sample's font was registered but never read.");
         }
 
-        return new SceneLook(
-            materials,
-            new GlyphSupply(
-                new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
-                fonts,
-                GlyphPixelsPerFrame,
-                log.CreateLogger("engine:text")),
-            registered.Font,
-            face);
+        // The fingerprint of exactly this load: the modules whose def types resolved it, the packs in load
+        // order and the hash of every def that came out, which is what a save or a joining client compares.
+        // No code part: a pack of the sample brings no assembly of its own.
+        var loaded = ContentFingerprint.Of(load, packs, defTypes, FingerprintedModulesOf(modules), []);
+        return (
+            new SceneLook(
+                materials,
+                new GlyphSupply(
+                    new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+                    fonts,
+                    GlyphPixelsPerFrame,
+                    log.CreateLogger("engine:text")),
+                registered.Font,
+                face),
+            new SceneContent(load.Database!, load.Rules, loaded));
     }
+
+    private static FingerprintedModule[] FingerprintedModulesOf(IReadOnlyList<IModule> modules) =>
+        [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     // The frame a capture keeps: the one after the scene was ready, not the frame that made it ready. A glyph
     // added to a settled atlas page is drawn from it straight away, so that page's write can reach the GPU
@@ -311,7 +659,7 @@ internal static class SampleSceneRun
     private static FrameReport TheCapturedFrame(
         GameHost host,
         SceneView view,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         CaptureClock clock,
         FrameReport frame,
         SampleSceneArguments arguments,
@@ -346,7 +694,7 @@ internal static class SampleSceneRun
     // one frame its key arrived in, so one press cannot both be marked and have been ticked in the same
     // picture.
     private static void DrawUntilTheBoundKeysCommandHasRun(
-        GameHost host, SceneView view, SceneLoadingThread loading, CaptureClock clock, TimeSpan longestWait)
+        GameHost host, SceneView view, GlyphWorkThread loading, CaptureClock clock, TimeSpan longestWait)
     {
         var key = TheBoundKey(host);
         host.Injection.PressKey(key);
@@ -402,7 +750,7 @@ internal static class SampleSceneRun
     // is the policy a windowed run keeps too (design section 4.2). The wait is bounded by the clock, and a
     // resource that failed ends it at once rather than after the whole wait.
     private static FrameReport DrawUntilTheSceneIsReady(
-        GameHost host, SceneView view, SceneLoadingThread loading, int frames, long tick, TimeSpan longestWait)
+        GameHost host, SceneView view, GlyphWorkThread loading, int frames, long tick, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         FrameReport report;
@@ -416,11 +764,7 @@ internal static class SampleSceneRun
             // the thread that rasterizes them has caught up.
             loading.Wake();
         }
-        while ((drawn < frames
-                || view.ShownTick is not { } shown
-                || shown < tick
-                || FiguresDrawn(report) < SampleSceneModule.DefaultFigures
-                || !view.Readiness.Ready)
+        while (!(drawn >= frames && TheWholeSceneIsDrawn(view, report, tick))
             && view.Readiness.Failure is null
             && loading.Failure is null
             && !host.StopRequested
@@ -433,6 +777,40 @@ internal static class SampleSceneRun
 
         return report;
     }
+
+    // The steady frames a run draws before it keeps one: the scene is whole and nothing is left to load, so
+    // what one of them allocates is what every frame of a game allocates. The first is not counted, because
+    // a frame's one-off work (a pass's first buffers) would read as an allocation of every frame, which is
+    // how an allocation test warms up too (Economicon.Testing.Allocation).
+    private static SteadyFrames SteadyFramesDrawn(GameHost host, int frames)
+    {
+        // A window closed while the scene was still loading leaves nothing to draw steadily and nothing to
+        // count, and the host is not asked for another frame after it was told to stop.
+        if (host.StopRequested)
+        {
+            return new SteadyFrames(0, null);
+        }
+
+        _ = host.NextFrame(Background);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var drawn = 0;
+        while (drawn < frames && !host.StopRequested)
+        {
+            _ = host.NextFrame(Background);
+            drawn++;
+        }
+
+        return new SteadyFrames(drawn, drawn > 0 ? GC.GetAllocatedBytesForCurrentThread() - before : null);
+    }
+
+    // Whether this frame drew the whole scene: the tick that was asked for, every figure of it, and every
+    // resource the view is drawn with. The frames after the first such one are the steady frames a game
+    // spends its life drawing, which is why they are the ones whose bytes the run counts.
+    private static bool TheWholeSceneIsDrawn(SceneView view, FrameReport frame, long tick) =>
+        view.ShownTick is { } shown
+        && shown >= tick
+        && FiguresDrawn(frame) >= SampleSceneModule.DefaultFigures
+        && view.Readiness.Ready;
 
     // What a capture was still waiting for, in the words its failure prints: the resources the frames have
     // not got or could not get, the tick the simulation reached against the one asked for, and the figures
@@ -463,9 +841,191 @@ internal static class SampleSceneRun
         return string.Join("; ", missing);
     }
 
+    // A controlled run hands its frames to a client. The scene is drawn ready before the serve opens, so the
+    // first picture a client asks for shows the whole scene; from there every tick and every picture is the
+    // client's to ask for. Each request runs between two frames on this thread, so nothing reads live
+    // simulation state and no second loop advances the world.
+    private static FrameReport ServeUntilStopped(
+        GameHost host,
+        SceneView view,
+        GlyphWorkThread loading,
+        string runFolder,
+        TextWriter error,
+        FrameReport drawn,
+        TimeSpan longestWait,
+        CaptureClock clock,
+        bool press,
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods)
+    {
+        // A controlled run is handed to its client at the same specification a capture is taken at, the
+        // press included: the command the bound key asked for has run and the run is held on its own tick
+        // before any client reaches it, so a picture of it is the picture a capture of that line writes.
+        if (press)
+        {
+            DrawUntilTheBoundKeysCommandHasRun(host, view, loading, clock, longestWait);
+        }
+
+        var ticks = new DrivenTicks(host, Background, loading.Wake, clock.RunsOnRealTime);
+        using var control = HostControl.AskedFor(
+            runFolder,
+            folder => screenMethods is null
+                ? HostControl.MethodsFor(ticks, host.RequestStop, folder)
+                : [.. HostControl.MethodsFor(ticks, host.RequestStop, folder), .. screenMethods(ticks)],
+            error)
+            ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
+        while (!host.StopRequested && control.Failed is null)
+        {
+            // Through the run and not the host: a client is told how many frames the run has drawn, and a
+            // loop drawing behind its back would leave its own out of that count.
+            drawn = ticks.Draw(Background);
+            control.RunWhatArrived();
+        }
+
+        return control.Failed is null
+            ? SettleWhatTheLastFrameAskedFor(host, view, loading, drawn, longestWait)
+            : throw new InvalidOperationException(control.Failed);
+    }
+
+    // A client can stop a run between the frame that asked a glyph for and the frame that draws it, and the
+    // report the run leaves is of the scene it last drew. Those frames are drawn here, after the serve has
+    // ended: the world stays where the client left it, no tick runs, and only what was already asked for
+    // arrives. Without them a run stopped on a tick whose digits were new reads as a scene it never drew.
+    private static FrameReport SettleWhatTheLastFrameAskedFor(
+        GameHost host, SceneView view, GlyphWorkThread loading, FrameReport drawn, TimeSpan longestWait)
+    {
+        var waited = Stopwatch.StartNew();
+        while ((view.TextReport.GlyphsPending > 0 || view.TextReport.GlyphsDrawn == 0)
+            && view.Readiness.Failure is null
+            && loading.Failure is null
+            && waited.Elapsed < longestWait)
+        {
+            drawn = host.NextFrame(Background);
+            loading.Wake();
+        }
+
+        return drawn;
+    }
+
+#if ECONOMICON_DEVELOPMENT_TOOLS
+    // The tools over the scene, or none at all where the mode is off. This call is the only one of the run
+    // that reaches their assembly, and its body is the only one that names a type of theirs, so a run with
+    // the mode off never loads it (progress.md, T1, the decision record).
+    private static DevelopmentToolsOverTheScene? TheToolsOverTheScene(
+        bool inModDevelopment,
+        SampleSceneArguments arguments,
+        string content,
+        GameHost host,
+        PackSet packs,
+        JsonLinesLog log,
+        SceneInterface ui) =>
+        inModDevelopment
+            ? DevelopmentToolsOverTheScene.Over(
+                host,
+                packs,
+                RootsFor(arguments.Modded, content, inModDevelopment: true),
+                TheModulesItsPacksAreReadWith(inModDevelopment: true),
+                LoadOrderFor(arguments.Modded, inModDevelopment: true),
+                log,
+                ui.Screens,
+                ui.Themes,
+                ui.Texts ?? throw new InvalidOperationException(
+                    "A run in mod-development mode reads its wording, which this one has no library for."))
+            : null;
+
+    // The glyphs one pass of the loading thread carries to the GPU: the scene's own, and the tools' where
+    // the run composed any.
+    private static void GlyphsToTheGpu(SceneView view, DevelopmentToolsOverTheScene? tools) =>
+        _ = view.SendGlyphsToTheGpu() + (tools?.SendGlyphsToTheGpu() ?? 0);
+
+    // What a client may ask the tools' own screen over the control API, and nothing for a run that composed
+    // no tools: their widget tree read as JSON and driven by widget ID, which is how an agent sees a modder's
+    // saved layout arrive without a window being opened (.claude/rules/visibility.md). The reads are served
+    // by the frame the tools draw, so a request is answered the tree that frame laid out.
+    private static Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>?
+        TheToolsScreenMethodsOf(DevelopmentToolsOverTheScene? tools) =>
+        tools is null
+            ? null
+            : ticks => ScreenControl.MethodsFor(
+                () => tools.ReadsWhileTheToolsAreOpen,
+                () => tools.AtMilliseconds,
+                () => ticks.Draw(Background),
+                tools.ClickAndGiveWhatIsBound);
+
+    // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
+    // for a run that composed no tools.
+    private static Func<World, SubmitOrder, Action<long>?>? TheToolsStepOf(
+        DevelopmentToolsOverTheScene? tools) =>
+        tools is not null ? tools.WhileTheWorldIsBuilt : null;
+
+    // What the tools showed over the scene: the frame the run reached after the line's own key press opened
+    // them, what that frame drew of them, and what their panel listed. A run that composed no tools drew the
+    // scene alone, whatever its line asked for, which is what a release build of a game does.
+    private static (FrameReport Frame, ToolsDrawn Drawn, string? Tunables, Func<ReloadsSeen> Reloads)
+        WhatTheToolsShowed(
+        GameHost host,
+        DevelopmentToolsOverTheScene? tools,
+        GlyphWorkThread loading,
+        SampleSceneArguments arguments,
+        TimeSpan longestWait,
+        FrameReport frame)
+    {
+        if (tools is null)
+        {
+            return (frame, default, null, NoReloads);
+        }
+
+        var drawn = arguments.OpenTheTools
+            ? OpenTheToolsAndDrawUntilTheyAre(host, tools, loading, longestWait)
+            : frame;
+        return (drawn, tools.Drawn, tools.TunablesListed, () => tools.Reloads);
+    }
+
+    // Presses the key the tools' own pack binds, pumps the frame that answers it, lets the key go again, and
+    // draws on until every glyph the tools asked for is on the GPU and written: a picture of them is a
+    // picture of the whole panel and not of the frame their first characters were asked for. The key is
+    // asked of the bindings rather than named here, so a pack that rebinds the tools moves this press too.
+    private static FrameReport OpenTheToolsAndDrawUntilTheyAre(
+        GameHost host,
+        DevelopmentToolsOverTheScene tools,
+        GlyphWorkThread loading,
+        TimeSpan longestWait)
+    {
+        if (!host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key))
+        {
+            throw new InvalidOperationException(
+                $"No loaded pack binds a key to {DevelopmentTools.OpenAction}, so the tools cannot be opened.");
+        }
+
+        host.Injection.PressKey(key);
+        var drawn = host.NextFrame(Background);
+        loading.Wake();
+        host.Injection.ReleaseKey(key);
+        var waited = Stopwatch.StartNew();
+        while (!tools.Ready && loading.Failure is null && !host.StopRequested && waited.Elapsed < longestWait)
+        {
+            drawn = host.NextFrame(Background);
+            loading.Wake();
+        }
+
+        if (!tools.AreOpen)
+        {
+            throw new InvalidOperationException(
+                "The key the tools' pack binds was pressed, but the tools did not open.");
+        }
+
+        if (!tools.Ready)
+        {
+            throw new InvalidOperationException(
+                $"The tools were opened, but their text was not drawn within {longestWait}.");
+        }
+
+        return drawn;
+    }
+
+#endif
     // A windowed run draws on until the window is closed. NextFrame pumps the events, so closing and resizing
     // are the host's own lifetime handling and nothing this program repeats.
-    private static FrameReport DrawUntilClosed(GameHost host, SceneLoadingThread loading, FrameReport drawn)
+    private static FrameReport DrawUntilClosed(GameHost host, GlyphWorkThread loading, FrameReport drawn)
     {
         while (!host.StopRequested)
         {

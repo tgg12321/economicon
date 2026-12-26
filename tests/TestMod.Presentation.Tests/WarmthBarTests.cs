@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+using Economicon.Render;
 using Economicon.UI;
 using Economicon.UI.Tests;
 using NUnit.Framework;
@@ -56,6 +58,35 @@ public class WarmthBarTests
     }
 
     [Test]
+    public void Take_TheModsOwnWidget_ReportsTheStateFieldsTheModDeclaredForIt()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var copy = new ScreenCopy();
+        copy.Take(_tree, frame: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copy.KindOf(_widget).ToString(), Is.EqualTo(WarmthBarType.Kind.ToString()));
+            Assert.That(copy.FieldCountOf(_widget), Is.EqualTo(2));
+            Assert.That(copy.FieldOf(_widget, 0).Name.ToString(), Is.EqualTo("warmth"));
+            Assert.That(copy.FieldOf(_widget, 0).Whole, Is.EqualTo(SomeWarmth));
+            Assert.That(copy.FieldOf(_widget, 1).Name.ToString(), Is.EqualTo("warmest"));
+            Assert.That(copy.FieldOf(_widget, 1).Whole, Is.EqualTo(Warmest));
+        });
+    }
+
+    [Test]
+    public void Take_TheModsOwnWidgetAfterItWasWarmed_ReportsTheWarmthItHoldsNow()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var copy = new ScreenCopy();
+        _bar.Warmth = Warmest;
+        copy.Take(_tree, frame: 2);
+
+        Assert.That(copy.FieldOf(_widget, 0).Whole, Is.EqualTo(Warmest));
+    }
+
+    [Test]
     public void WriteDrawList_ABarPartlyWarm_PaintsItsTrackAndAFillAsWideAsItsShareOfIt()
     {
         Draw();
@@ -71,6 +102,67 @@ public class WarmthBarTests
                 Is.EqualTo(new LaidOutRect(box.X, box.Y, (int)(box.Width * SomeWarmth / Warmest), box.Height)));
             Assert.That(_list.Quads[1].Tint, Is.EqualTo(WarmthBar.Fill));
         });
+    }
+
+    [Test]
+    public void WriteDrawList_ABarAThemeStylesByItsTypeId_PaintsItInThatStylesColours()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(
+            WarmthBarType.Kind,
+            """
+            "surface": "#010101",
+            "accent": "#020202",
+            "foreground": "#030303"
+            """)));
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(new Rgba(1, 1, 1, 255)), "the track");
+            Assert.That(_list.Quads[1].Tint, Is.EqualTo(new Rgba(2, 2, 2, 255)), "the fill");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(new Rgba(3, 3, 3, 255)), "the number");
+        });
+    }
+
+    [Test]
+    public void Restyle_InAnotherFace_LaysTheModsOwnBarAndSlipOutInIt()
+    {
+        var slip = new OrderSlip(new FixedAdvanceFontFace(), PixelSize, mostCharacters: 8);
+        slip.Editable.Show("wool");
+        _tree.Add(WidgetTree.Root, _tree.KindFor(OrderSlipType.Kind), new WidgetLayout { Grow = 1 }, slip);
+        Draw();
+        var drawnBefore = _list.Glyphs.ToArray();
+        var face = TrueTypeFonts.Read(TestFonts.Syncopate());
+
+        _tree.Restyle(ResolvedTheme.Nothing, face);
+        Draw();
+
+        var expected = new LaidOutGlyph[5];
+        _ = TextLayout.Of("3", face, PixelSize, ScreenWidth, expected);
+        _ = TextLayout.Of("wool", face, PixelSize, ScreenWidth, expected.AsSpan(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Glyphs.ToArray(), Is.EqualTo(expected));
+            Assert.That(expected, Is.Not.EqualTo(drawnBefore), "the two fonts lay the text out differently");
+        });
+    }
+
+    [Test]
+    public void Begin_ASwitchOfTheLookOverTheModsOwnBarAndSlip_WarmsTheTextTheyShow()
+    {
+        using var scene = new SwitchScene(SwitchDefs.Themes, SwitchDefs.Texts, SwitchDefs.Fonts());
+        var slip = new OrderSlip(new FixedAdvanceFontFace(), PixelSize, mostCharacters: 8);
+        slip.Editable.Show("wool");
+        _tree.Add(WidgetTree.Root, _tree.KindFor(OrderSlipType.Kind), new WidgetLayout { Grow = 1 }, slip);
+
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId(SwitchScene.Plain), "en"), UiScale.One, _tree);
+        scene.WaitForTheLoad();
+
+        // The wording's three letters at the theme's own size and again at the mod's, where the bar adds
+        // every character of a number and the slip its three letters.
+        Assert.That(
+            scene.Switching.GlyphsToWarm, Is.EqualTo(3 + 3 + ShownText.NumberCharacters.Length + 3));
     }
 
     [Test]
@@ -140,6 +232,23 @@ public class WarmthBarTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
     }
+    [Test]
+    public void Click_TheModsOwnWidgetByItsId_WarmsItToTheMiddleOfItsTrack()
+    {
+        var bar = new WarmthBar(new FixedAdvanceFontFace(), PixelSize, Warmest);
+        _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WarmthBarType.Kind), new WidgetLayout { Grow = 1 }, bar, id: "warmth");
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        // The click lands at the middle of the bar, which is the warmth the mod's own kind reads off the
+        // pointer: a kind the engine knows nothing about is driven by ID through the same path as its own.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.Click("warmth", 0), Is.EqualTo(InputRefusal.None));
+            Assert.That(bar.Warmth, Is.EqualTo(Warmest / 2));
+        });
+    }
+
 }

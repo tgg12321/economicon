@@ -744,3 +744,15 @@ rather than written.
 `m5-sample-screen` reaching `main`; both are on `main` as a goal.md and nothing else, so neither has been
 worked yet. Every other task of the plan passes. status.md is `stuck` for that reason and not for a question:
 nothing here is waiting on an answer.
+
+## 2026-12-25 - Orchestrator: T9 can start
+
+`goal/m5-sample-screen` (reviewed, on its way to `main` together with `goal/m7-idle-mods`) and all of `main` are merged
+in, so the layout files, the mod kit's presentation half and the screen to open the mod's own from are here. How the
+idle game's C# mod adds a screen of its own (`samples/IdleGameCodeMod.Screens`) is a pattern to read first.
+`RestoreSettings` and `main`'s `ModRestoreSettings` were one thing twice and are one class now, and `econ content`
+reads screens, looks and sounds against the def types a pack's own code brings.
+
+Decide technical questions yourself and log them as "Owner review:". Pass `-m:8` to every build and test you start; up
+to five other agents share this PC. Before deleting a folder recursively, resolve it to an absolute path, list what is
+in it, and delete only what you made.

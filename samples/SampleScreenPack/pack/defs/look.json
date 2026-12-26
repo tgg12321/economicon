@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The look the sample screen is drawn in, as pack data and not as code: one theme, and one style for each
+// kind of widget the layout file uses. Every value here is the engine's own neutral look for that kind
+// (src/Economicon.UI/NeutralLook.cs) written out, so the base screen is drawn exactly as it was before the
+// theme existed and the picture of it did not move a pixel. The point of writing them out is that a mod can
+// patch them: a pack with no code of its own changes any colour on this screen by naming the style and the
+// field, and the fields it does not name stay as they are here (samples/SampleScreenModPack).
+//
+// What a field means is the widget kind's own: a list's background is the fill behind the whole list and its
+// surface the fill behind one row, while a table's background is the fill behind a row and its surface the
+// box of a cell. The comments below say which is which per style.
+[
+  { "type": "engine:ui-theme", "id": "samplescreen:plain" },
+
+  // Every run of text on the screen: the heading and the note in the second tab.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-text",
+    "theme": "samplescreen:plain", "widget": "engine:text",
+    "foreground": "#dedede" },
+
+  // The toolbar's buttons: the face, the face under the pointer, the face while it is held down (the
+  // accent), the face of one that answers nothing, and how far the label sits inside the face.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-button",
+    "theme": "samplescreen:plain", "widget": "engine:button",
+    "surface": "#3a3a3a", "hoveredSurface": "#4e4e4e", "accent": "#262626",
+    "foreground": "#dedede", "disabledSurface": "#2c2c2c", "disabledForeground": "#808080",
+    "padding": { "left": 6, "top": 3, "right": 6, "bottom": 3 } },
+
+  // The field typed into: its face is the background, the selection behind picked text the accent, and the
+  // caret and the mark under what an input method is composing are their own colours.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-text-field",
+    "theme": "samplescreen:plain", "widget": "engine:text-field",
+    "background": "#1a1a1a", "foreground": "#dedede", "accent": "#3a4e6c",
+    "caret": "#dedede", "composition": "#dedede", "refusedSurface": "#4a2020",
+    "disabledSurface": "#2c2c2c", "disabledForeground": "#808080",
+    "thickness": { "pixels": 1 } },
+
+  // The strip of tabs: the strip itself is the background, one header the surface, and the header of the tab
+  // on show the accent.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-tabs",
+    "theme": "samplescreen:plain", "widget": "engine:tabs",
+    "background": "#1a1a1a", "surface": "#2c2c2c", "accent": "#3a3a3a",
+    "foreground": "#dedede" },
+
+  // The list of published lines: the fill behind the whole list is the background, behind one row the
+  // surface, and behind the row a click picked the accent.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-list",
+    "theme": "samplescreen:plain", "widget": "engine:list",
+    "background": "#1a1a1a", "surface": "#202020", "foreground": "#dedede", "accent": "#3a4e6c" },
+
+  // The ten thousand row table: the fill behind one row is the background, the box of one cell the surface,
+  // and the row a click picked the accent.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-table",
+    "theme": "samplescreen:plain", "widget": "engine:table",
+    "background": "#202020", "surface": "#3a3a3a", "foreground": "#dedede", "accent": "#3a4e6c" },
+
+  // The table's own headers, which the kind reads as a class over the style above: the fill of a header and
+  // the fill of the header of the column the table is sorted by.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-table-header",
+    "theme": "samplescreen:plain", "widget": "engine:table", "styleClass": "header",
+    "surface": "#2c2c2c", "accent": "#484848" },
+
+  // The chart: the fill behind the plot is the background, the lines across it the grid, the axis labels
+  // beside it the foreground, and a series the file gave no colour is drawn in the accent.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-line-chart",
+    "theme": "samplescreen:plain", "widget": "engine:line-chart",
+    "background": "#1a1a1a", "grid": "#464646", "foreground": "#b4b4b4", "accent": "#dedede" },
+
+  // The two notes: the fill behind the words and the words themselves.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-tooltip",
+    "theme": "samplescreen:plain", "widget": "engine:tooltip",
+    "background": "#2c2c2c", "foreground": "#dedede" },
+
+  // The mark round whichever widget holds the keyboard, which belongs to the screen and not to a kind.
+  { "type": "engine:ui-style", "id": "samplescreen:plain-focus-mark",
+    "theme": "samplescreen:plain", "widget": "engine:focus-mark",
+    "accent": "#96b4dc", "thickness": { "pixels": 2 } }
+]

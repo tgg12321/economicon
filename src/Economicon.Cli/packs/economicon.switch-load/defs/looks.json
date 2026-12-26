@@ -1,0 +1,47 @@
+[
+  { "type": "engine:ui-theme", "id": "economicon.switch-load:first" },
+  { "type": "engine:ui-theme", "id": "economicon.switch-load:second" },
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.switch-load:first-table",
+    "theme": "economicon.switch-load:first",
+    "widget": "engine:table",
+    "background": "#f0f0f0",
+    "surface": "#ffffff",
+    "foreground": "#1b1b1b",
+    "font": "economicon.switch-load:syncopate",
+    "fontSize": { "pixels": 8 }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.switch-load:first-text",
+    "theme": "economicon.switch-load:first",
+    "widget": "engine:text",
+    "foreground": "#f0f0f0",
+    "font": "economicon.switch-load:syncopate",
+    "fontSize": { "pixels": 8 }
+  },
+  // The second look differs in everything a switch has to redo: the colours, the size of the text and the
+  // font file it is drawn from, whose glyphs have other numbers. So every text on the screen is laid out again
+  // in another face, and every glyph of it is one the atlas does not hold yet.
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.switch-load:second-table",
+    "theme": "economicon.switch-load:second",
+    "widget": "engine:table",
+    "background": "#1b1b1b",
+    "surface": "#303030",
+    "foreground": "#e6e6e6",
+    "font": "economicon.switch-load:ultra",
+    "fontSize": { "pixels": 14 }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.switch-load:second-text",
+    "theme": "economicon.switch-load:second",
+    "widget": "engine:text",
+    "foreground": "#c0c0c0",
+    "font": "economicon.switch-load:ultra",
+    "fontSize": { "pixels": 14 }
+  }
+]

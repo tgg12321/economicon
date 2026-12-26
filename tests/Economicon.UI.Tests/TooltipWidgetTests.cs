@@ -37,19 +37,25 @@ internal sealed class TooltipWidgetTests
     /// <summary>What the note wraps at, which is wider than the note, so it stays one line.</summary>
     private const int WidestLine = 40;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Tooltip = new TooltipLooks
-        {
-            Background = new Rgba(1, 1, 1, 255),
-            Text = new Rgba(2, 2, 2, 255),
-            DelayInMilliseconds = Delay,
-        },
-    };
+    /// <summary>
+    /// A style for the tooltip kind setting the two colours it draws by and how long it waits, so a tooltip
+    /// drawn or opened from the wrong value shows up as the wrong colour or at the wrong moment.
+    /// </summary>
+    private static readonly string Styled = Themes.Style(
+        WidgetTree.Tooltip,
+        $$"""
+        "background": "#010101",
+        "foreground": "#020202",
+        "delay": { "milliseconds": {{Delay}} }
+        """);
+
+    private static readonly Rgba Background = new(1, 1, 1, 255);
+    private static readonly Rgba Ink = new(2, 2, 2, 255);
 
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
     private TooltipWidget _tooltip = null!;
+    private int _note;
     private int _owner;
     private int _under;
 
@@ -57,12 +63,13 @@ internal sealed class TooltipWidgetTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(Styled));
         _owner = AButton(_tree, WidgetTree.Root);
 
         // The tooltip is added before the widget it covers, so a frame that wrote the widgets in the order
         // they were added would draw that one over the tooltip.
         _tooltip = ANote();
-        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Tooltip), default, _tooltip);
+        _note = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Tooltip), default, _tooltip);
         _under = _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.Button),
@@ -79,7 +86,7 @@ internal sealed class TooltipWidgetTests
         Point(Owner / 2, 0);
         Point(Owner / 2, Delay - 1);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -88,7 +95,7 @@ internal sealed class TooltipWidgetTests
         Point(Owner / 2, 0);
         Point(Owner / 2, Delay);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.True);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.True);
     }
 
     [Test]
@@ -99,7 +106,7 @@ internal sealed class TooltipWidgetTests
 
         Point(Screen - 1, Delay + 1);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -108,7 +115,7 @@ internal sealed class TooltipWidgetTests
         Point(Screen - 1, 0);
         Point(Screen - 1, Delay * 10);
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [Test]
@@ -119,7 +126,64 @@ internal sealed class TooltipWidgetTests
 
         _tree.ReportThePointerLeft();
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
+    }
+
+    /// <summary>
+    /// An agent reads a screen as a tree and cannot look at it, so a tooltip nothing is showing has to read
+    /// as a widget the screen is not showing: a note that is on the screen only while it is open is on the
+    /// screen only while the tree says so (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void IsShown_ATooltipThePointerHasRestedOnItsWidgetFor_IsShownInTheTree()
+    {
+        Point(Owner / 2, 0);
+        Point(Owner / 2, Delay);
+
+        Assert.That(_tree.IsShown(_note), Is.True);
+    }
+
+    [Test]
+    public void IsShown_ATooltipThePointerNeverRestedOn_IsNotShownInTheTree()
+    {
+        Point(Screen - 1, 0);
+        Point(Screen - 1, Delay * 10);
+
+        Assert.That(_tree.IsShown(_note), Is.False);
+    }
+
+    [Test]
+    public void IsShown_AfterThePointerLeavesTheWidgetTheOpenTooltipBelongsTo_IsNotShownInTheTree()
+    {
+        Point(Owner / 2, 0);
+        Point(Owner / 2, Delay);
+
+        Point(Screen - 1, Delay + 1);
+
+        Assert.That(_tree.IsShown(_note), Is.False);
+    }
+
+    /// <summary>
+    /// A tooltip is laid out against the screen and the widget it is about rather than by the container
+    /// holding it, so the box in the tree is not the box it is drawn in. An agent driving a screen has to be
+    /// able to read where a note really stands and how big the padding of its layout file made it
+    /// (.claude/rules/visibility.md), which is what the kind reports.
+    /// </summary>
+    [Test]
+    public void Take_AnOpenTooltip_ReportsTheBoxItIsReallyDrawnIn()
+    {
+        Point(Owner / 2, 0);
+        Point(Owner / 2, Delay);
+        _tree.LayOut(Screen, Screen);
+
+        var copy = new ScreenCopy();
+        copy.Take(_tree, frame: 1);
+
+        // Under the widget it is about, which starts the screen's own column, so it is at the left edge and
+        // one owner's height down; as wide and as tall as its one line of text inside its own padding.
+        Assert.That(
+            Fields.Of(copy, _note),
+            Is.EqualTo($"x=0 y={Owner} width={Width} height={Height}"));
     }
 
     [Test]
@@ -130,7 +194,7 @@ internal sealed class TooltipWidgetTests
 
         _tree.Clear();
 
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.False);
+        Assert.That(_tooltip.IsOpen(_tree, Delay), Is.False);
     }
 
     [TestCase(MainAlignment.Start, CrossAlignment.Start, 0, Owner, TestName = "the top left corner")]
@@ -181,12 +245,12 @@ internal sealed class TooltipWidgetTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[^1].Rectangle, Is.EqualTo(_tooltip.Box));
-            Assert.That(_list.Quads[^1].Tint, Is.EqualTo(Looks.Tooltip.Background));
+            Assert.That(_list.Quads[^1].Tint, Is.EqualTo(Background));
             Assert.That(
                 _tooltip.Box.Overlaps(_tree.RectangleOf(_under)),
                 Is.True,
                 "the tooltip covers part of the widget drawn under it");
-            Assert.That(_list.GlyphRuns[^1].Tint, Is.EqualTo(Looks.Tooltip.Text));
+            Assert.That(_list.GlyphRuns[^1].Tint, Is.EqualTo(Ink));
             Assert.That(_list.GlyphRuns[^1].X, Is.EqualTo(_tooltip.Box.X + Across));
             Assert.That(_list.GlyphRuns[^1].Y, Is.EqualTo(_tooltip.Box.Y + Down));
         });
@@ -206,6 +270,7 @@ internal sealed class TooltipWidgetTests
     public void WriteDrawList_AnOpenTooltipBelongingToAWidgetInAScrollContainer_IsNotCutOffByIt()
     {
         var tree = new WidgetTree();
+        tree.Restyle(Themes.Resolved(Styled));
         var scroll = tree.Add(
             WidgetTree.Root, tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = Owner });
         var button = AButton(tree, scroll);
@@ -213,12 +278,12 @@ internal sealed class TooltipWidgetTests
         tree.Add(scroll, tree.KindFor(WidgetTree.Tooltip), default, tooltip);
         tooltip.Owner = tree.HandleOf(button);
         tree.LayOut(Screen, Screen);
-        tree.ReportPointer(new PointerFrame(Owner / 2, 0), Looks);
-        tree.ReportPointer(new PointerFrame(Owner / 2, 0) { AtMilliseconds = Delay }, Looks);
+        tree.ReportPointer(new PointerFrame(Owner / 2, 0));
+        tree.ReportPointer(new PointerFrame(Owner / 2, 0) { AtMilliseconds = Delay });
 
         var list = new UiDrawList(new DrawQuad[8], new DrawGlyphRun[8], new LaidOutGlyph[64]);
         list.StartFrame(tree.RectangleOf(WidgetTree.Root));
-        tree.WriteDrawList(list, Looks);
+        tree.WriteDrawList(list);
 
         Assert.Multiple(() =>
         {
@@ -249,11 +314,11 @@ internal sealed class TooltipWidgetTests
         new(Note, new FixedAdvanceFontFace(), PixelSize, WidestLine, new Padding(Across, Down, Across, Down));
 
     private void Point(int x, long at) =>
-        _tree.ReportPointer(new PointerFrame(x, 0) { AtMilliseconds = at }, Looks);
+        _tree.ReportPointer(new PointerFrame(x, 0) { AtMilliseconds = at });
 
     private void Draw()
     {
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
     }
 }

@@ -37,17 +37,31 @@ public sealed class OrderSlipType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<OrderSlip>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var slip = tree.StateOf<OrderSlip>(widget);
+        slip.DrawIn(tree.Face);
+        slip.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 
     /// <summary>
-    /// Writes the slip: its paper over the whole widget, the order in the looks' text colour, and the caret
-    /// where it stands while the slip holds the keyboard, so a mod's kind honours the looks the frame is
-    /// drawn with.
+    /// Adds the slip's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
     /// </summary>
-    protected override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var slip = tree.StateOf<OrderSlip>(widget);
+        into.Add(slip.Editable.Text, slip.PixelSize, theStyleSizesIt: false);
+    }
+
+    /// <summary>
+    /// Writes the slip: its paper over the whole widget, the order in its style's text colour, and the caret
+    /// where it stands while the slip holds the keyboard, so a mod's own kind is styled by a theme exactly as
+    /// the engine's kinds are.
+    /// </summary>
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(list);
@@ -56,15 +70,16 @@ public sealed class OrderSlipType : WidgetType
         var glyphs = slip.Glyphs;
         ThrowIfThereIsNoRoom(list, glyphs.Length);
 
+        ref readonly var style = ref tree.StyleOf(widget);
         var box = tree.ContentBoxOf(widget);
-        list.AddQuad(tree.RectangleOf(widget), OrderSlip.Paper);
+        list.AddQuad(tree.RectangleOf(widget), style.Background ?? OrderSlip.Paper);
         if (glyphs.Length > 0)
         {
             list.AddGlyphRun(
                 new LaidOutRect(
                     box.X - slip.Editable.ScrollInPixels, box.Y, slip.LaidOut.Width, box.Height),
                 slip.PixelSize,
-                looks.Text,
+                style.Foreground ?? NeutralLook.Text,
                 glyphs);
         }
 
@@ -78,7 +93,7 @@ public sealed class OrderSlipType : WidgetType
                     box.Y,
                     CaretThickness,
                     box.Height),
-                looks.TextField.Caret);
+                style.Caret ?? NeutralLook.Caret);
         }
     }
 

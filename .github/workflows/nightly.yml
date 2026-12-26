@@ -9,6 +9,15 @@ on:
   schedule:
     - cron: '20 9 * * *'
   workflow_dispatch:
+    inputs:
+      # The one way a runner's presentation baselines are initialised. A scheduled run and a push never pass
+      # it, so an ordinary nightly can neither write a baseline nor replace a failing one: `econ bench
+      # --record` refuses to write over a stored entry and refuses to store a failed run at all
+      # (work/m4-frame-bench/goal.md, "initialization is a recorded first-baseline operation").
+      record-presentation-baselines:
+        description: Record a run towards this runner's presentation baselines (five runs make one)
+        type: boolean
+        default: false
   # Until this file is on the default branch neither of those fires: "Scheduled workflows will only run on
   # the default branch" and "This event will only trigger a workflow run if the workflow file exists on the
   # default branch" (the same page, for both events). A branch pattern is how the job is seen before then -
@@ -16,11 +25,22 @@ on:
   # paths filter beside it: "If you use both the branches filter and the paths filter, the workflow will only
   # run when both filters are satisfied", so a filter on this file would stop the job running on the try
   # branch that proves it goes red, whose change is to engine code.
+  #
+  # presentation-try/** is the same door for the presentation jobs below, with the engine comparison left out:
+  # that comparison builds and measures two commits and takes over an hour, and a branch proving a drawn scene
+  # measures on three hosted drivers has nothing to learn from it. A run's logs are readable only once every
+  # job of it has finished, so a branch that drags the comparison along cannot be read for an hour either.
   push:
-    branches: ['nightly-try/**']
+    branches: ['nightly-try/**', 'presentation-try/**']
 
 jobs:
   bench:
+    # Everywhere but a branch pushed to try the presentation jobs alone (see the push trigger above), and
+    # not in a dispatch asked for a runner's presentation baselines: that one measures the drawn inventory
+    # several times over and a reader waits on its logs, which an hour of comparing two commits only delays.
+    if: >-
+      ${{ !startsWith(github.ref, 'refs/heads/presentation-try/')
+      && !inputs.record-presentation-baselines }}
     runs-on: ubuntu-latest
     # Builds and measures two commits; the limit only stops a run that hangs.
     timeout-minutes: 180
@@ -71,4 +91,141 @@ jobs:
           # against.txt beside the report names the commit the build was judged against, so the artifact
           # says so even on a run where econ failed before it could write a report.
           path: ${{ runner.temp }}/nightly
+          if-no-files-found: error
+
+  # Every drawn scene the epic covers, on the three rendering arrangements the check workflow established
+  # (.github/ci-machines.ps1): Windows x64 on Direct3D 12 over the Microsoft Basic Render Driver, Linux x64
+  # on Vulkan over llvmpipe and macOS ARM64 on Metal over Apple's paravirtual device. None of the three has a
+  # GPU, so the interval between a frame's completions measures the driver and not the engine: the run is
+  # measured and judged by the nightly timing policy instead (`econ bench --nightly`), which times the CPU
+  # frame from its start to its submission less the wait a frame in flight put in it, reports the
+  # GPU-inclusive frames beside it and judges them by nothing, leaves the scenes' absolute budgets - the
+  # owner's own GPU's - reported and unjudged, and holds every row to this runner's own stored baseline by a
+  # looser pair of shares (work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a
+  # separate timing policy"). The every-push sample comparisons stay in the check workflow, untouched.
+  presentation:
+    strategy:
+      # Every platform is measured whatever another platform did: a red Linux must not hide what the Mac saw.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
+    # that hangs, and the step below has a tighter one of its own so its reports still upload. A recording
+    # dispatch measures the inventory once per run of a baseline, so it is given room for all of them.
+    timeout-minutes: ${{ inputs.record-presentation-baselines && 350 || 150 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The Linux runner has no GPU and no Vulkan driver, and no display at all. Mesa's software driver lets
+      # SDL create a device and Xvfb gives the host's window an X server to belong to, exactly as the check
+      # workflow's gate action prepares the same runner (.github/actions/gate). Without the two, every drawn
+      # scene here fails before it has measured a frame.
+      - name: Install Mesa's software Vulkan driver (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          dpkg-query --show mesa-vulkan-drivers libvulkan1
+      - name: Start a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 5120x1440x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
+      # econ refuses to measure a build the JIT did not optimise, so it is built the way a game ships it.
+      - name: Build econ
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # econ owns the process's starting thread (Program.Main calls Run on it), which is where macOS allows a
+      # GPU device to be made at all; nothing here moves the pass to another thread.
+      #
+      # No --record and no --only: a scheduled run never writes a baseline, and the acceptance suite refuses
+      # a line that would leave a scene of its inventory out. The runner baselines are a file of their own, so
+      # the owner's 65 entries are not read here and cannot be written.
+      - name: Measure every drawn scene under the nightly policy
+        id: measure
+        # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind. A recording
+        # dispatch measures the inventory as many times as a baseline takes, so it is given room for them.
+        timeout-minutes: ${{ inputs.record-presentation-baselines && 330 || 120 }}
+        shell: pwsh
+        env:
+          RECORD: ${{ inputs.record-presentation-baselines }}
+        run: |
+          $directory = "$env:RUNNER_TEMP/nightly-presentation"
+          New-Item -ItemType Directory -Force $directory | Out-Null
+          $record = if ($env:RECORD -eq 'true') { '--record' } else { $null }
+          $recording = $null -ne $record
+          # A baseline is the median of several runs, each run has to be its own process, and the file that
+          # gathers them until the last one arrives is transient and never committed (BaselineRecording,
+          # .gitignore). So every run of a baseline happens here, in this one job: two dispatches would each
+          # start again from no runs at all. How many runs a baseline takes is the engine's to say and is read
+          # back from the first run's own report, so this file holds no second copy of that number.
+          $run = 1
+          while ($true) {
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
+            $measured = $LASTEXITCODE
+            # A pass whose program died mid-frame leaves a report that is not an object yet. The run is over
+            # either way and its exit code is the verdict; the step below prints whatever the file does hold.
+            $report = try { Get-Content "$directory/report-$run.json" -Raw | ConvertFrom-Json } catch { $null }
+            if (-not $recording -or $null -eq $report) { break }
+            $takes = ($report.scenarios | ForEach-Object { $_.recorded.ofRuns } | Measure-Object -Maximum).Maximum
+            Write-Host "recorded run $run of $takes"
+            if ($run -ge $takes) { break }
+            $run++
+          }
+          # Beside the reports, so a recording dispatch hands back the file its runs wrote and the owner
+          # commits that one. Copied whether or not this run recorded: an artifact that is sometimes there is
+          # one a reader cannot tell apart from a step that failed.
+          Copy-Item benchmarks/runner-baselines.jsonl $directory -ErrorAction SilentlyContinue
+          # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
+          # scene of the inventory came out of it with a baseline written: each of its passes reports the
+          # baseline it is recording as still missing, so their exit codes say nothing about recording.
+          if (-not $recording -or $null -eq $report) { exit $measured }
+          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline })
+          if ($unrecorded.Count -gt 0) {
+            Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
+            exit 1
+          }
+      # Every pass's report in the log as well as in an artifact, whether the measurement passed or failed:
+      # whoever opens a red run came to see which scene moved. One line a scene, because the object itself is
+      # thousands of lines once every captured frame's zones are in it.
+      - name: The report
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem "$env:RUNNER_TEMP/nightly-presentation/report-*.json" | Sort-Object Name) {
+            Write-Host $file.Name
+            # A pass the runner killed, or one whose program died mid-frame, leaves a report that is not an
+            # object yet. Whatever it does hold is printed as it stands: it is the only thing left of a
+            # measurement that cost the whole job.
+            $text = Get-Content $file -Raw
+            $report = try { $text | ConvertFrom-Json } catch { $null }
+            if ($null -eq $report) {
+              Write-Host 'this report is not readable as one object; what it holds follows'
+              Write-Host $text
+              continue
+            }
+            foreach ($scenario in $report.scenarios) {
+              $gpu = if ($scenario.gpuInclusiveFrames) { $scenario.gpuInclusiveFrames.medianNanoseconds } else { 'none' }
+              Write-Host ("{0,-8}{1}: median {2} ns, 99th {3} ns, maximum {4} ns, bytes {5}, GPU-inclusive median {6} ns" -f `
+                $(if ($scenario.passes) { 'ok' } else { 'FAILED' }), $scenario.scenario,
+                $scenario.medianNanoseconds, $scenario.percentile99Nanoseconds, $scenario.maximumNanoseconds,
+                $scenario.allocatedBytes, $gpu)
+              foreach ($failure in $scenario.failures) { Write-Host ('        ' + $failure) }
+              Write-Host ('        ' + $scenario.judged.baselineIdentity)
+            }
+            Write-Host "$($report.passed) passed, $($report.failed) failed"
+          }
+      - name: Upload the measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-presentation-${{ matrix.os }}
+          path: ${{ runner.temp }}/nightly-presentation
           if-no-files-found: error

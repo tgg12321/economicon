@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 
 namespace Economicon.Quality.Tests;
@@ -7,14 +8,22 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// A program started and left running, for a test that has something of its own to do while it runs (another
 /// process to start, a file to hold open). Waiting on it reports what it printed; disposing it stops it, with
-/// every process it started, if it is still running, so no test leaves one behind.
+/// every process it started, unless it was waited on to its end, so no test leaves one behind. One whose test
+/// host is killed before it can dispose anything is ended by <see cref="ProgramsLeftRunning"/>.
 /// </summary>
 internal sealed class RunningCommand : IDisposable
 {
+    /// <summary>How long a kill is given to take effect before a test goes on without waiting further.</summary>
+    private static readonly TimeSpan UntilAKilledProgramIsGone = TimeSpan.FromSeconds(10);
+
     private readonly Process _process;
     private readonly Task<string> _standardOutput;
     private readonly Task<string> _standardError;
     private readonly string _commandLine;
+
+    // Whether the program and everything holding its output have ended by themselves. The program having
+    // exited is not enough: what it started can still be running then.
+    private bool _ended;
 
     private RunningCommand(Process process, string commandLine)
     {
@@ -24,11 +33,30 @@ internal sealed class RunningCommand : IDisposable
         _standardError = process.StandardError.ReadToEndAsync();
     }
 
-    public static RunningCommand Start(string workingDirectory, string program, params string[] arguments)
+    /// <summary>
+    /// Starts <paramref name="program"/>, with <paramref name="environment"/> set in it on top of what this
+    /// process passes on, for a test that has to tell the program something about the machine it will read.
+    /// </summary>
+    public static RunningCommand Start(
+        string workingDirectory,
+        string program,
+        string[] arguments,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
-        var process = Process.Start(StartInfoFor(workingDirectory, program, arguments))
+        var process = ProgramsLeftRunning.Start(StartInfoFor(workingDirectory, program, arguments, environment))
             ?? throw new InvalidOperationException($"{program} did not start.");
         return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
+    }
+
+    /// <summary>
+    /// Kills the program by its process id, as anything outside it would, and returns once it is gone: no
+    /// code of its own runs, which is the crash no engine can catch a report of.
+    /// </summary>
+    public void KillByProcessId()
+    {
+        using var running = Process.GetProcessById(_process.Id);
+        running.Kill();
+        _process.WaitForExit();
     }
 
     public async Task<CommandResult> WaitAsync(TimeSpan timeout)
@@ -38,6 +66,7 @@ internal sealed class RunningCommand : IDisposable
             // Reading ends when the last process holding the output has gone, which can be after the program
             // itself, so the timeout covers both.
             await Task.WhenAll(_process.WaitForExitAsync(), _standardOutput, _standardError).WaitAsync(timeout);
+            _ended = true;
         }
         catch (TimeoutException stuck)
         {
@@ -50,11 +79,16 @@ internal sealed class RunningCommand : IDisposable
 
     public void Dispose()
     {
-        if (!_process.HasExited)
+        if (!_ended)
         {
             StopWithItsChildren(_process);
+
+            // Waited for: a killed program still holds the files it had open until the operating system has
+            // finished with it, and a test that cleans up the folder it was working in cannot have that.
+            _process.WaitForExit(UntilAKilledProgramIsGone);
         }
 
+        ProgramsLeftRunning.Finished(_process.Id);
         _process.Dispose();
     }
 
@@ -74,7 +108,11 @@ internal sealed class RunningCommand : IDisposable
         kill.WaitForExit();
     }
 
-    private static ProcessStartInfo StartInfoFor(string workingDirectory, string program, string[] arguments)
+    private static ProcessStartInfo StartInfoFor(
+        string workingDirectory,
+        string program,
+        string[] arguments,
+        IReadOnlyDictionary<string, string>? environment)
     {
         var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? program : "perl")
         {
@@ -108,6 +146,12 @@ internal sealed class RunningCommand : IDisposable
         // Unix it stays in the program's process group, which is what is killed, and that was not run); a
         // build that was using it then compiles by itself.
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+
+        foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string>.Empty)
+        {
+            startInfo.Environment[name] = value;
+        }
+
         return startInfo;
     }
 }

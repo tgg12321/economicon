@@ -27,6 +27,21 @@ public class GlyphAtlasTests
     [SetUp]
     public void ANewFaceForEachCase() => _face = new CountingFontFace();
 
+    // Whoever keeps a map of where the atlas's glyphs sit makes it at this, so the map cannot grow while it
+    // is filled (GlyphSupply). A glyph with anything to draw is at least a pixel square, so padded it takes
+    // (1 + 2 * padding) squared of a page and no page holds more than its area divided by that.
+    [TestCase(8, 1, 0, 64)]
+    [TestCase(64, 1, 1, 455)]
+    [TestCase(64, 3, 1, 1365)]
+    [TestCase(64, 1, 7, 18)]
+    public void GlyphsItHasRoomFor_PagesAndPadding_IsWhatThePagesHoldOfTheSmallestGlyphThereCanBe(
+        int pageSize, int pageCount, int padding, int expected)
+    {
+        var atlas = new GlyphAtlas(pageSize, pageCount, padding);
+
+        Assert.That(atlas.GlyphsItHasRoomFor, Is.EqualTo(expected));
+    }
+
     [Test]
     public void TryRasterize_AGlyphNotCachedYet_PutsItOnTheFirstPageInsideThePadding()
     {

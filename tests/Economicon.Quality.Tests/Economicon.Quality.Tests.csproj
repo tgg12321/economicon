@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Quality.Tests</RootNamespace>
-    <!-- Allocation.Measure counts one thread's bytes exactly, which a collector running in the background
-         would move; SampleCodeModRunTests refuses to run without this. -->
+    <!-- IdleGameCodeModBuildTests and SampleCodeModRunTests count the bytes a tick of a built mod's world
+         allocates, which is exact only where the host does not collect in the background
+         (Economicon.Testing.Allocation). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
@@ -10,6 +11,9 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <!-- EconProcessTests starts the econ this puts in the output folder, built in the same configuration. -->
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <!-- CrashSmokeTests starts the program this puts in the output folder, built in the same configuration:
+         only a real process shows what a crash leaves behind and what it exits with. -->
+    <ProjectReference Include="../../src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj" />
     <!-- ComparedBuildsTests compares the stand-in mod's own scenario, declared through Core's public API. -->
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
     <!-- PresentationArchitectureTests reads the presentation assemblies this puts in the output folder,
@@ -19,14 +23,34 @@
          Reading its tier stamp and its static fields needs the assembly in the output folder; what it draws
          is tested in tests/TestMod.Presentation.Tests, which is where the GPU device is needed. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- IdleGameCodeModBuildTests measures what a tick of the built mod's world allocates. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The in-game development tools, read by the architecture rules that keep the game host and
+         everything headless out of them (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- Reading the mixer assembly's tier stamp and its static fields needs it in the output folder too. -->
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample game's presentation side and the program that runs it, held to the same rules. Reading
          their tier stamps and static fields needs both assemblies in the output folder, and
          SampleSceneContentTests starts the program this puts there, built in the same configuration. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
-    <!-- Allocation, which SampleCodeModRunTests counts the bytes of the sample mod's tick with. -->
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The idle game's drawing side and the program that runs it, held to the same rules. Reading their
+         tier stamps and static fields needs both assemblies in the output folder, and the public-API probe
+         compiles their sources against the engine assemblies this puts there. -->
+    <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
+    <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
+
+    <!-- The sample screen's two sides, for the same reasons: the architecture tests read their tier stamps,
+         static fields and declared API, and SampleScreenContentTests starts the program this puts there,
+         built in the same configuration. -->
+    <ProjectReference Include="../../samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
+    <ProjectReference Include="../../samples/SampleScreen.Run/SampleScreen.Run.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- CrashSmokeTests holds the marker of a real run the way the marker's own tests hold one. -->
+    <Compile Include="../Economicon.Reports.Tests/HeldMarker.cs" Link="HeldMarker.cs" />
   </ItemGroup>
 </Project>

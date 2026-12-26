@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+{
+  "id": "idle.code",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"],
+  "carriesCode": true,
+  "assemblies": [
+    { "path": "code/IdleGameCodeMod.dll", "runs": "simulation" },
+    { "path": "code/IdleGameCodeMod.Screens.dll", "runs": "presentation" }
+  ]
+}

@@ -16,7 +16,30 @@
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The engine's reload driver, driven here from a running host's own tick boundary exactly as a game's
+         program drives it, over a pack folder this test saves a def into. -->
+    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
+    <!-- The content a host has in use and the one system that reads a def's value every tick, linked rather
+         than copied: one definition of what a reload of that content changes, whoever drives the reload. -->
+    <Compile Include="../Economicon.HotReload.Tests/LoadedContent.cs" Link="LoadedContent.cs" />
+    <Compile Include="../Economicon.HotReload.Tests/WatchingModule.cs" Link="WatchingModule.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <!-- The engine's theme and text def types reach a load through a module with a serializer context of
+         its own, as a game's host declares them; these are the ones the theme tests load packs with, linked
+         so a hosted game here reads the same committed pack the same way. -->
+    <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <!-- And the screen, widget and view def types beside them, for the committed layout file of the example
+         settings screen: the host these tests drive loads it the way a game's own host would. -->
+    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the look and the wording
+         a hosted screen switches between arrive the way a modder's own pack would. -->
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
+    <!-- The pack a game's own look stands in as, with the picture its style names as an icon, beside the
+         tests so the host's art source reads it from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/testpack-themes-base/**/*" LinkBase="testpacks/testpack-themes-base" CopyToOutputDirectory="PreserveNewest" />
     <!-- The claimed-input tests put a screen in front of the game and want a font whose metrics are whole
          multiples of its pixel size, with no window and no pack behind it. -->
     <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
@@ -27,6 +50,22 @@
     <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
     <Compile Include="../Economicon.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
+    <!-- The sound tests play a pack's sound and stream a pack's music through a frame, which wants the same
+         fixtures the audio tests read: the scratch pack writer, the def files a modder would write, the
+         module that registers the sound def types, the committed sound files and a device a test drives.
+         Linked rather than copied so one set of fixtures holds for both suites, as the interface's helpers
+         above are shared. -->
+    <Compile Include="../Economicon.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
+    <Compile Include="../Economicon.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
+    <Compile Include="../Economicon.Audio.Tests/Fixture.cs" Link="Fixture.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
+    <Compile Include="../Economicon.Audio.Tests/TestSoundDevice.cs" Link="TestSoundDevice.cs" />
+    <Content Include="../Economicon.Audio.Tests/sounds/*.wav;../Economicon.Audio.Tests/sounds/*.ogg"
+             LinkBase="sounds" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own audio pack, where a game puts it in its load order: the buses a frame's sounds play
+         under are read off disk exactly as a mod's are. -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <!-- The sample game's own scene view, drawn here because this is where a GPU device exists on every OS
          the gate runs. Its pack travels with the reference, so the picture the view names is in the output. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />

@@ -1,0 +1,185 @@
+{
+  "goal": "window-settings",
+  "outcomes": [
+    "**Window modes.** Windowed, borderless fullscreen and maximized can be chosen at start and changed while running, on a chosen display, from code and through the host. Leaving fullscreen restores the window's earlier size and place.",
+    "**Nothing breaks on a change.** Drawing, input positions, interface scale and screenshots are right after each change, on a scaled display too, and the simulation does not stop.",
+    "**A display that goes away** leaves the window visible on one that remains, and a saved place that is off every screen is not used.",
+    "**Settings are declared.** The engine, a game and a mod each declare settings with a namespaced ID, type, default and range. A value set through the API reaches whoever uses it without a restart where that is possible, and says so where it is not.",
+    "**They survive a restart.** Window mode, display, interface scale and changed key bindings are saved in the player's own folder for that game and are in force on the next start; language and volumes join when their goals are on `main`.",
+    "**A bad file never stops the game.** A damaged, partly written, newer or out-of-range file falls back per setting to its default, keeps the old file beside it and logs why. A crash during saving leaves the previous file whole.",
+    "**A missing mod's settings are kept,** and are in force again when the mod returns.",
+    "**Never in the simulation.** Two runs with different player settings give the same state hash; a setting that would change the world is not declared here but is a tunable or a command.",
+    "**Agents can see and set them:** list, read, change and reset as JSON through `econ` or the control API, with a clear error for an unknown ID or a bad value.",
+    "**An example settings screen** from a layout file changes each kind of setting (this item may land last).",
+    "The full check is green on all three systems, and `tradegame-game`'s check passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Find the player's folder and declare settings in a registry",
+      "acceptance": [
+        "progress.md records the chosen settings file format and name and where the player's folder sits on each system: the options compared, the sources opened, and why this one.",
+        "The player's folder answers a path under the system's own per-user place for a named game, never the program's folder, and a caller can be handed a folder of its own that is never the real one.",
+        "A setting is declared with a pack:name ID, a type, a default and a range; a second declaration of the same ID is refused with a message naming it.",
+        "Reading a declared setting's value allocates nothing and looks nothing up by text (allocation test).",
+        "Setting a value refuses an unknown ID, a value of the wrong type and a value outside the range, each with a message saying which setting and what was wrong."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Save and load the settings file, falling back per setting",
+      "acceptance": [
+        "Values set through the API are read back as the same values by a registry built fresh over the same folder, and the file carries the format version it was written at.",
+        "A damaged, partly written, newer or out-of-range file leaves every setting it cannot read at that setting's default, keeps the previous file beside it and logs the reason for each.",
+        "A save interrupted part-way leaves the previous file whole and readable.",
+        "A set touches no file on the calling thread: the write happens off it, and several changes made together are written once."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Switch window modes and displays, and keep the window on a screen",
+      "acceptance": [
+        "A window is created windowed, borderless fullscreen or maximized, changes between all three while it runs, and reports which of the three it is in.",
+        "The platform lists the displays with a stable identity for each, and a window can be put on any of them.",
+        "Leaving fullscreen puts the window back at the size and place it had before it entered.",
+        "A place that falls outside every display listed is not used: the window opens on the display the system lists first and logs that it did.",
+        "When the display a window was on is no longer listed, its next place is on one that remains at a size that fits, proved by handing the placement a display list of a test's own."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Apply the engine's own settings through the host, frame by frame",
+      "acceptance": [
+        "The engine declares its own settings - window mode, display and interface scale - each with its ID, type, default and range.",
+        "A change to the window mode or the interface scale through the host is in force on the next frame: the picture's size, the interface's scale and where a pointer lands all agree, on a scaled display too.",
+        "A screenshot taken after a change is of the window's new size.",
+        "The simulation keeps ticking across a window-mode change and no frame waits on it.",
+        "Saving a change costs no frame over 13.9 ms in the test suite's own run."
+      ],
+      "depends": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Keep window, scale, language and rebound keys across a restart",
+      "acceptance": [
+        "A host started a second time over the same player folder opens with the window mode, display and interface scale the previous run left.",
+        "A key the player rebinds is saved and acts on the next start, over every pack's binding for that action.",
+        "Resetting a rebound action returns it to what the packs declare, and the reset is still in force after a restart.",
+        "The chosen language is saved and is in force at the next start.",
+        "A setting that cannot take effect until the next start says so when it is set, and one that can says it took effect."
+      ],
+      "depends": [
+        "T2",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Let a mod declare settings and keep the simulation clear of them",
+      "acceptance": [
+        "A test mod declares its own settings through its module and they are listed, read, changed, saved and reset exactly as the engine's are.",
+        "A settings file holding the settings of a mod that is not loaded keeps them, and they are in force again when the mod returns.",
+        "Two runs of one world whose player settings differ give the same state hash.",
+        "No simulation assembly can reach the settings registry: a test fails if one comes to reference it."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "List, read, change and reset settings from econ and the control API",
+      "acceptance": [
+        "econ lists, reads, changes and resets settings as JSON, with the exit codes its own help documents.",
+        "The control API answers the same four over a run, as JSON.",
+        "An unknown ID or a value the setting cannot take is refused with a message saying which setting and what was wrong, and the documented exit code or refusal.",
+        "econ help names the new verb with its options and exit codes, and the served method list names the new methods."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Build the example settings screen from a layout file",
+      "acceptance": [
+        "A layout file declares a settings screen with a widget for each kind of setting the engine declares.",
+        "Driving a widget by its ID changes the setting it stands for, and the change is in force.",
+        "The screen reads back as a widget tree whose widget IDs are stable."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Measure the goal's budgets on the owner's PC",
+      "acceptance": [
+        "Each of goal.md's three budgets is measured on the owner's PC and its number, the machine and the scenario are recorded in progress.md; a budget that is missed leaves this task open."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Write every setting's ID once, whatever order it was declared in",
+      "acceptance": [
+        "A setting declared after the file was read, whose kept value was never placed, appears exactly once in the written file, and the value the player set that run is what a fresh registry reads back.",
+        "A kept value for a setting the registry now declares is placed rather than written back beside it, so a mod's saved value is in force in the run that declares it without the game having to place it at the right moment.",
+        "A setting nothing declares even now is still kept and written back untouched (the existing proof stays green).",
+        "Each of the above fails when the fix is reverted."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Prove a rebound key for an action no loaded pack names does not act",
+      "acceptance": [
+        "A test rebinds an action no pack of the load declares and shows the key does not resolve or fire in that run.",
+        "The test fails when the guard in InputBindings.Rebinding.cs that skips such an action is removed (mutating it to accept every action turns the test red)."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

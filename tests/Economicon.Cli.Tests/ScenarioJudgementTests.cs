@@ -34,6 +34,14 @@ public class ScenarioJudgementTests
     // median is 110,000 ns and a quarter over the 99th percentile 250,000 ns, both inside the budget.
     private static readonly ScenarioBaseline Baseline = new(100_000, 200_000, 532_000);
 
+    // The same scenario under the presentation acceptance's policy: a difference from its stored baseline
+    // fails it rather than only being reported (BenchmarkScenario.JudgedAgainstItsBaseline).
+    private static readonly BenchmarkScenario JudgedByItsBaseline = new(
+        Scenario.Name, Scenario.WarmUpTicks, Scenario.MeasuredTicks, Scenario.Budget, static _ => static _ => { })
+    {
+        JudgedAgainstItsBaseline = true,
+    };
+
     [TestCase(54_600, 139_500, 532_000, TestName = "{m}(well inside it)")]
     [TestCase(200_000, 400_000, 2_000_000, TestName = "{m}(exactly at it)")]
     public void Of_TimesWithinTheScenariosBudgetAndItsBaselineAndNoByteAllocated_Passes(
@@ -109,6 +117,55 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures, Is.Empty);
         Assert.That(judgement.Passes, Is.True);
         Assert.That(judgement.Measurement.AllocatedBytes, Is.EqualTo(4_000_000));
+    }
+
+    // A drawn scenario that loads while it draws reports the loading threads' bytes and still allows its
+    // frame thread none (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof"):
+    // a scenario-wide MayAllocate cannot exempt the thread the frames run on.
+    [Test]
+    public void Of_ATickThreadThatAllocatedUnderMayAllocate_FailsNamingTheTickThreadsOwnBytes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:frame-load",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_024, AllocatedOnTheTickThread = 24 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Passes, Is.False);
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain("24").And.Contains("bytes").And.Not.Contains("4000024"));
+    }
+
+    [Test]
+    public void Of_LoadingThreadsThatAllocatedAndATickThreadThatDidNot_Passes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:frame-load",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_000, AllocatedOnTheTickThread = 0 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Measurement.AllocatedOnTheTickThread, Is.Zero);
     }
 
     // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
@@ -218,6 +275,132 @@ public class ScenarioJudgementTests
 
         Assert.That(judgement.Failures, Is.Empty);
         Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("maximum"));
+    }
+
+    // The presentation acceptance policy: for a scenario that declares its baseline judges it, a median a
+    // tenth over or a 99th percentile a quarter over is a regression and fails the row, while the same
+    // difference on every other scenario stays information (goal.md, *Owner-PC baselines*). The equality
+    // cases below pass, so the rule is "over", not "at".
+    [TestCase(110_000, 139_500, TestName = "{m}(the median, exactly a tenth over)")]
+    [TestCase(54_600, 250_000, TestName = "{m}(the 99th percentile, exactly a quarter over)")]
+    public void Of_AJudgedScenarioExactlyAtTheRegressionLimit_Passes(long median, long percentile99)
+    {
+        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+
+        var judgement = ScenarioJudgement.Of(JudgedByItsBaseline, measurement, Baseline);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("tolerance"));
+    }
+
+    [TestCase(
+        110_001,
+        139_500,
+        "median",
+        TestName = "{m}(the median, a nanosecond past a tenth over)")]
+    [TestCase(
+        54_600,
+        250_001,
+        "99th percentile",
+        TestName = "{m}(the 99th percentile, a nanosecond past a quarter over)")]
+    public void Of_AJudgedScenarioAPointOverTheRegressionLimit_FailsNamingTheTimeAndItsBaseline(
+        long median, long percentile99, string time)
+    {
+        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+
+        var judgement = ScenarioJudgement.Of(JudgedByItsBaseline, measurement, Baseline);
+
+        Assert.That(judgement.Passes, Is.False);
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain(JudgedByItsBaseline.Name).And.Contains($"the {time} of").And.Contains("tolerance"));
+
+        // The same line is still reported as information, so the report reads the same whichever rule a
+        // reader came for.
+        Assert.That(judgement.AgainstTheBaseline, Has.One.EqualTo(judgement.Failures[0]));
+    }
+
+    // The maximum is held to the scenario's own budget alone for a judged row too: it swung between 487 and
+    // 992 µs on unchanged code in M0, so a regression rule over it would fail on the load of the moment.
+    [Test]
+    public void Of_AJudgedScenarioWhoseMaximumIsFarOverItsBaseline_Passes()
+    {
+        var measurement = Measured with { MaximumNanoseconds = 1_999_999 };
+
+        var judgement = ScenarioJudgement.Of(
+            JudgedByItsBaseline, measurement, new ScenarioBaseline(54_600, 139_500, 100_000));
+
+        Assert.That(judgement.Failures, Is.Empty);
+    }
+
+    // The absolute budget and the zero-byte rule fail a judged row on their own, whatever its baseline says:
+    // a run within a tenth of a slow baseline is still over the epic's frame (goal.md, "absolute scene
+    // budgets and zero allocation still fail independently").
+    [Test]
+    public void Of_AJudgedScenarioWithinItsBaselineButOverItsBudgetAndAllocating_FailsOnBoth()
+    {
+        var measurement = Measured with { MedianNanoseconds = 250_000, AllocatedBytes = 24 };
+
+        var judgement = ScenarioJudgement.Of(
+            JudgedByItsBaseline, measurement, new ScenarioBaseline(250_000, 200_000, 532_000));
+
+        Assert.That(judgement.Passes, Is.False);
+        Assert.That(judgement.Failures, Has.One.Contains("over its budget"));
+        Assert.That(judgement.Failures, Has.One.Contains("bytes"));
+        Assert.That(judgement.Failures, Has.None.Contains("tolerance"));
+    }
+
+    // A judged row with no baseline at all fails as every scenario does, and in the same words: the policy
+    // judges a difference, and there is no difference to judge.
+    [Test]
+    public void Of_AJudgedScenarioWithNoBaseline_FailsAsBaselineMissing()
+    {
+        var judgement = ScenarioJudgement.Of(JudgedByItsBaseline, Measured, baseline: null);
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(judgement.Failures[0], Does.Contain("missing"));
+        Assert.That(judgement.OnlyTheBaselineIsMissing, Is.True);
+    }
+
+    // A baseline this machine holds under another shape is not this run's history: the row fails naming both
+    // shapes, so whoever reads it records a first baseline for this one rather than reading a number that
+    // measured other work (goal.md, "a workload or metric that is not comparable must be named distinctly").
+    [Test]
+    public void Of_AScenarioWhoseBaselineIsStoredUnderAnotherShape_FailsNamingBothShapes()
+    {
+        var shape = new BaselineShape(
+            "direct3d12, 2560x1440, 1 frame in flight",
+            ["direct3d12, 2560x1440, 2 frames in flight", BaselineFile.NoShape]);
+
+        var judgement = ScenarioJudgement.Of(Scenario, Measured, baseline: null, shape: shape);
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain("2 frames in flight")
+                .And.Contains(BaselineFile.NoShape)
+                .And.Contains("1 frame in flight")
+                .And.Contains("not comparable")
+                .And.Contains("never written over"));
+
+        // Still the one failure a run may be recorded towards: the identity is new and recording it writes
+        // over none of the shapes the file holds.
+        Assert.That(judgement.OnlyTheBaselineIsMissing, Is.True);
+    }
+
+    // A shape this machine already holds is read against that shape's own baseline, so a scenario that
+    // declares one is judged exactly as one that declares none once its first baseline exists.
+    [Test]
+    public void Of_AScenarioWhoseOwnShapeIsStored_IsJudgedAgainstItWithNoComplaintAboutShapes()
+    {
+        var shape = new BaselineShape("direct3d12, 2560x1440, 2 frames in flight", []);
+
+        var judgement = ScenarioJudgement.Of(Scenario, Measured, Baseline, shape: shape);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.Exactly(2).Items);
     }
 
     [Test]

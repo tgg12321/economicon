@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
 
 /// <summary>
-/// What a frame of UI draws, in draw order: first every quad, then every glyph run. The buffers are the
+/// What a frame of UI draws, in draw order: first every quad, then every line, then every glyph run. The buffers are the
 /// caller's, so a frame of drawing allocates nothing; each kind of item has its own buffer, so walking the
 /// list is a tight loop per kind with no test on each item and a new kind costs no bytes on the old ones.
 /// Every entry carries the clip it is drawn under and the texture it is drawn from as indices into
@@ -24,9 +26,24 @@ public sealed class UiDrawList
     /// </summary>
     public const int GlyphPages = 1;
 
+    /// <summary>
+    /// The layer of everything a screen's own widgets draw, which is where a frame starts. Quads, lines and
+    /// glyph runs of this layer are drawn in the drawer's order: the quads, then the lines, then the text.
+    /// </summary>
+    public const int TheScreen = 0;
+
+    /// <summary>
+    /// The layer of what a widget kind draws over the whole frame
+    /// (<see cref="WidgetType.DrawnOverEverything"/>). The renderer draws a pass from the lowest key to the
+    /// highest, so a note's own quad covers the lines of the chart it opened over and not only its quads.
+    /// </summary>
+    public const int OverTheWholeFrame = 1;
+
     private readonly DrawQuad[] _quads;
     private readonly DrawGlyphRun[] _glyphRuns;
     private readonly LaidOutGlyph[] _glyphs;
+    private readonly DrawPolyline[] _polylines;
+    private readonly Vector2[] _linePoints;
 
     // The ids the indices above stand for, in that order. Instance state and not static, so one process can
     // draw many worlds, and an array so that a kind of texture a mod brings costs one more entry.
@@ -39,28 +56,62 @@ public sealed class UiDrawList
     private int _clipTop;
     private int _clipRight;
     private int _clipBottom;
+    private int _sortKey;
     private int _quadCount;
     private int _glyphRunCount;
     private int _glyphCount;
+    private int _polylineCount;
+    private int _linePointCount;
+
+    /// <summary>
+    /// A list for a screen that draws no lines, which is every screen without a chart on it.
+    /// </summary>
+    /// <param name="quads">Where the quads go; its length is how many the frame can hold.</param>
+    /// <param name="glyphRuns">Where the glyph runs go.</param>
+    /// <param name="glyphs">Where the runs' glyphs go, which every run points into.</param>
+    public UiDrawList(DrawQuad[] quads, DrawGlyphRun[] glyphRuns, LaidOutGlyph[] glyphs)
+        : this(quads, glyphRuns, glyphs, [], [])
+    {
+    }
 
     /// <summary>A list that writes into these buffers, which stay the caller's to size and to keep.</summary>
     /// <param name="quads">Where the quads go; its length is how many the frame can hold.</param>
     /// <param name="glyphRuns">Where the glyph runs go.</param>
     /// <param name="glyphs">Where the runs' glyphs go, which every run points into.</param>
-    public UiDrawList(DrawQuad[] quads, DrawGlyphRun[] glyphRuns, LaidOutGlyph[] glyphs)
+    /// <param name="polylines">Where the lines go.</param>
+    /// <param name="linePoints">Where the lines' points go, which every line points into.</param>
+    public UiDrawList(
+        DrawQuad[] quads,
+        DrawGlyphRun[] glyphRuns,
+        LaidOutGlyph[] glyphs,
+        DrawPolyline[] polylines,
+        Vector2[] linePoints)
     {
         ArgumentNullException.ThrowIfNull(quads);
         ArgumentNullException.ThrowIfNull(glyphRuns);
         ArgumentNullException.ThrowIfNull(glyphs);
+        ArgumentNullException.ThrowIfNull(polylines);
+        ArgumentNullException.ThrowIfNull(linePoints);
         _quads = quads;
         _glyphRuns = glyphRuns;
         _glyphs = glyphs;
+        _polylines = polylines;
+        _linePoints = linePoints;
     }
 
     /// <summary>The quads this frame draws, in draw order, before any glyph run.</summary>
     public ReadOnlySpan<DrawQuad> Quads => _quads.AsSpan(0, _quadCount);
 
-    /// <summary>The glyph runs this frame draws, in draw order, over the quads.</summary>
+    /// <summary>The lines this frame draws, in draw order, over the quads and under every glyph run.</summary>
+    public ReadOnlySpan<DrawPolyline> Polylines => _polylines.AsSpan(0, _polylineCount);
+
+    /// <summary>
+    /// The points the lines point into. A line's points are
+    /// <c>LinePoints.Slice(line.FirstPoint, line.PointCount)</c>, in pixels of the target.
+    /// </summary>
+    public ReadOnlySpan<Vector2> LinePoints => _linePoints.AsSpan(0, _linePointCount);
+
+    /// <summary>The glyph runs this frame draws, in draw order, over the quads and the lines.</summary>
     public ReadOnlySpan<DrawGlyphRun> GlyphRuns => _glyphRuns.AsSpan(0, _glyphRunCount);
 
     /// <summary>
@@ -94,10 +145,13 @@ public sealed class UiDrawList
         _clips[0] = area;
         _clipCount = 1;
         _clip = 0;
+        _sortKey = TheScreen;
         TakeTheClip(area);
         _quadCount = 0;
         _glyphRunCount = 0;
         _glyphCount = 0;
+        _polylineCount = 0;
+        _linePointCount = 0;
     }
 
     /// <summary>
@@ -113,6 +167,23 @@ public sealed class UiDrawList
     /// How many more glyphs this frame can hold, over all its runs, asked as <see cref="RoomForQuads"/> is.
     /// </summary>
     public int RoomForGlyphs => _glyphs.Length - _glyphCount;
+
+    /// <summary>How many more lines this frame can hold, asked as <see cref="RoomForQuads"/> is.</summary>
+    public int RoomForPolylines => _polylines.Length - _polylineCount;
+
+    /// <summary>
+    /// How many more line points this frame can hold, over all its lines, asked as
+    /// <see cref="RoomForQuads"/> is.
+    /// </summary>
+    public int RoomForLinePoints => _linePoints.Length - _linePointCount;
+
+    /// <summary>
+    /// Makes the entries written next part of the layer drawn over the whole frame
+    /// (<see cref="OverTheWholeFrame"/>). Nothing written before this is moved, and the frame stays in that
+    /// layer until it is started again: the tree calls this once, where it begins the widgets whose kinds
+    /// draw over everything.
+    /// </summary>
+    internal void DrawOverTheWholeFrame() => _sortKey = OverTheWholeFrame;
 
     /// <summary>
     /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
@@ -158,7 +229,28 @@ public sealed class UiDrawList
             return;
         }
 
-        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
+        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture, _sortKey);
+    }
+
+    /// <summary>
+    /// Adds a line through these points under the current clip, copied into the list so that it holds
+    /// everything the frame draws. A line is written whole, for the renderer to cut at the clip's edge: its
+    /// points are in pixels and the clip is in logical units, so only the renderer, which draws both in the
+    /// same units, can say which part of it the clip shows.
+    /// </summary>
+    /// <param name="points">Where the line goes, in pixels of the target, at least two of them.</param>
+    /// <param name="width">How wide to draw it, in pixels.</param>
+    /// <param name="tint">The colour to draw it in, alpha premultiplied.</param>
+    /// <remarks>
+    /// There is no room check here, for the reason <see cref="AddQuad"/> gives: the caller checks
+    /// <see cref="RoomForPolylines"/> and <see cref="RoomForLinePoints"/> before it writes.
+    /// </remarks>
+    public void AddPolyline(ReadOnlySpan<Vector2> points, float width, Rgba tint)
+    {
+        points.CopyTo(_linePoints.AsSpan(_linePointCount));
+        _polylines[_polylineCount++] =
+            new DrawPolyline(_linePointCount, points.Length, width, tint, _clip, _sortKey);
+        _linePointCount += points.Length;
     }
 
     /// <summary>
@@ -168,8 +260,10 @@ public sealed class UiDrawList
     /// </summary>
     /// <remarks>
     /// There is no room check here, for the reason <see cref="AddQuad"/> gives: the caller checks
-    /// <see cref="RoomForGlyphRuns"/> and <see cref="RoomForGlyphs"/> before it writes.
+    /// <see cref="RoomForGlyphRuns"/> and <see cref="RoomForGlyphs"/> before it writes. Inlined because a table
+    /// writes a run a cell: a call each made a table-load frame about 1.15 times as long.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
     {
         if (!TheClipReaches(area))
@@ -179,7 +273,8 @@ public sealed class UiDrawList
 
         glyphs.CopyTo(_glyphs.AsSpan(_glyphCount));
         _glyphRuns[_glyphRunCount++] =
-            new DrawGlyphRun(area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
+            new DrawGlyphRun(
+                area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages, _sortKey);
         _glyphCount += glyphs.Length;
     }
 
@@ -192,7 +287,10 @@ public sealed class UiDrawList
     }
 
     // Four comparisons against the current clip's edges, held as numbers rather than asked of
-    // LaidOutRect.Overlaps, because this runs on every entry of every frame.
+    // LaidOutRect.Overlaps, because this runs on every entry of every frame. Inlined for the same reason: as a
+    // call it also had every quad built on the stack before it was copied into the list, and a table-load
+    // frame took about 1.25 times as long.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TheClipReaches(LaidOutRect rectangle) =>
         rectangle.Width > 0
         && rectangle.Height > 0

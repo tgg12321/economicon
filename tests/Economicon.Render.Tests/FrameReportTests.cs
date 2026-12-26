@@ -377,6 +377,31 @@ public class FrameReportTests
     }
 
     [Test]
+    public void EndFrame_AfterAFrameOfSprites_ReportsWhatEachPassCostTheFrameThreadToRecord()
+    {
+        var report = FrameOfSpritesInEveryDrawingPass();
+
+        var passes = report.Passes.ToArray();
+        Assert.Multiple(() =>
+        {
+            // A pass costs the frame thread whatever beginning it, recording its draws and ending it took, so
+            // one that drew something cost something, and one that drew nothing was never begun and cost nothing.
+            Assert.That(
+                passes.Where(pass => pass.DrawCalls > 0).Select(pass => pass.CpuTimeToRecord),
+                Is.Not.Empty.And.All.GreaterThan(TimeSpan.Zero),
+                "every pass that drew something was timed");
+            Assert.That(
+                passes.Where(pass => pass.DrawCalls == 0).Select(pass => pass.CpuTimeToRecord),
+                Is.Not.Empty.And.All.EqualTo(TimeSpan.Zero),
+                "a pass that drew nothing was begun all the same");
+            Assert.That(
+                passes.Sum(pass => pass.CpuTimeToRecord.Ticks),
+                Is.LessThanOrEqualTo(report.CpuTimeToSubmit.Ticks),
+                "the passes are recorded inside the frame's own CPU time");
+        });
+    }
+
+    [Test]
     public void EndFrame_AfterAFrameOfSprites_ReportsTheFramesTotalsAndItsTargetsPixelSize()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -415,24 +440,31 @@ public class FrameReportTests
     [Category("Slow")]
     public void EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime()
     {
+        var beforeTheFirstTwoFrames = Stopwatch.GetTimestamp();
         FrameOfSpritesInEveryDrawingPass();
+        _renderer.WaitForSubmittedFrames();
         var unhurried = CompletedSpriteTime();
-        var waitStarted = Stopwatch.GetTimestamp();
-        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(waitStarted) >= Delay);
+        var theFirstTwoFrames = Stopwatch.GetElapsedTime(beforeTheFirstTwoFrames);
+        var idleStarted = Stopwatch.GetTimestamp();
+        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(idleStarted) >= Delay);
 
+        var beforeTheLastTwoFrames = Stopwatch.GetTimestamp();
         var delayed = CompletedSpriteTime();
         var after = CompletedSpriteTime();
+        var theLastTwoFrames = Stopwatch.GetElapsedTime(beforeTheLastTwoFrames);
 
         // A frame time is the interval between the GPU finishing one frame and finishing the next, so a frame
-        // thread that idled reports the whole idle; a submit-to-finish duration would not. The frames either
-        // side of it are back to their own pace, so the interval is not a running total. Only the delayed
-        // frame is held to a wall-clock figure, and load can only push that one further up; the other two are
-        // compared with it rather than with the clock.
+        // thread that idled reports the whole idle; a submit-to-finish duration would not. It is that one
+        // interval and nothing carried forward, so each of the other two reports fits inside the span this
+        // test itself drove its frames in, and neither span holds any idling: a running total would put the
+        // quarter second into the frame after the delayed one as well. Only the deliberate idle is held to the
+        // clock, and load can only make that one longer; every other figure here is a span this test measured
+        // around the frames it drove, which load lifts together with the report inside it.
         Assert.Multiple(() =>
         {
             Assert.That(delayed, Is.GreaterThanOrEqualTo(Delay));
-            Assert.That(unhurried, Is.LessThan(delayed));
-            Assert.That(after, Is.LessThan(delayed));
+            Assert.That(unhurried, Is.LessThanOrEqualTo(theFirstTwoFrames));
+            Assert.That(after, Is.LessThanOrEqualTo(theLastTwoFrames));
         });
     }
 
@@ -494,6 +526,105 @@ public class FrameReportTests
     }
 
     [Test]
+    public void CompletedFrameTime_OfAPipelinedFrame_IsTheWholeSpanBetweenItsOwnObservedCompletions()
+    {
+        // A measuring pass reads each frame's interval by that frame's own number, because a completion
+        // arrives long after its submission (work/m4-d3d12-frame-budget/progress.md, T4). Each interval is
+        // the whole span between the stamps the watcher took, so the delay it reports for a frame is inside
+        // that frame's time and is never taken out of it to make a budget.
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(RendererSettings.MostFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        FrameReport? last = null;
+        for (var frame = 1; frame <= RendererSettings.MostFramesInFlight; frame++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            last = renderer.EndFrame();
+        }
+
+        renderer.WaitForSubmittedFrames();
+
+        Assert.Multiple(() =>
+        {
+            for (var frame = 2; frame <= RendererSettings.MostFramesInFlight; frame++)
+            {
+                Assert.That(
+                    renderer.CompletedFrameTime(frame),
+                    Is.EqualTo(Stopwatch.GetElapsedTime(
+                        renderer.CompletedTimestamp(frame - 1), renderer.CompletedTimestamp(frame))),
+                    $"Frame {frame}");
+            }
+
+            Assert.That(last!.Observation.Frames, Is.EqualTo(RendererSettings.MostFramesInFlight));
+
+            // Not a positive delay: a completion the watcher saw inside one stamp of the performance counter
+            // reports none, which a CI machine did (work/m4-frame-bench/progress.md, T3). That the delays are
+            // really measured is the sum over many frames above, where a clock tick is certain to fall.
+            Assert.That(last.Observation.Delay, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+            Assert.That(last.Observation.Delay, Is.LessThanOrEqualTo(last.FrameTime));
+        });
+    }
+
+    [Test]
+    public void WaitedForAFrameInFlight_OnTheFirstFrameOfARenderer_IsNoWaitAtAll()
+    {
+        // Nothing is in flight before the first frame, so its CPU frame holds no wait for the GPU: the
+        // number a nightly run subtracts from the CPU frame has to be zero where there was nothing to wait
+        // for, or every such frame reads as faster than it was (work/m4-frame-bench/goal.md, nightly CPU
+        // statistics).
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+
+        renderer.BeginFrame(target, White, clears: 1);
+        var report = renderer.EndFrame();
+
+        Assert.That(report.WaitedForAFrameInFlight, Is.EqualTo(TimeSpan.Zero));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_IsTheWaitTheCpuTimeToSubmitLeavesOut()
+    {
+        // With one frame allowed in flight, every frame after the first blocks in BeginFrame until the frame
+        // before it has completed, and that block is GPU time charged to the CPU frame. A nightly run on a
+        // software driver judges the CPU frame less this wait, so the renderer has to report it and keep it
+        // out of its own CPU time to submit (goal.md, "Judge CPU frame-start-to-submit statistics").
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
+        OverdrawnFrame(target, renderer);
+
+        var beforeTheSecond = Stopwatch.GetTimestamp();
+        var second = OverdrawnFrame(target, renderer);
+        var wholeFrame = Stopwatch.GetElapsedTime(beforeTheSecond);
+        var waited = second.WaitedForAFrameInFlight;
+        var cpu = second.CpuTimeToSubmit;
+
+        TestContext.Out.WriteLine(
+            $"waited {waited.TotalMilliseconds:F3} ms for the frame in flight, CPU to submit {cpu.TotalMilliseconds:F3} ms, the whole frame {wholeFrame.TotalMilliseconds:F3} ms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(waited, Is.GreaterThan(TimeSpan.Zero));
+
+            // The wait and the CPU time to submit are two parts of the one frame and not the same part twice,
+            // so together they fit in the span this test drove the frame in. A CPU time that still held the
+            // wait would be nearly the whole span by itself and the two would not fit. Which of the two is the
+            // larger is the machine's business and not the renderer's: on a busy PC the recording of 300
+            // overdraws has run longer than the wait (progress.md, T18).
+            Assert.That(waited + cpu, Is.LessThanOrEqualTo(wholeFrame));
+        });
+    }
+
+    [Test]
     public void ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -512,6 +643,9 @@ public class FrameReportTests
             Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(root.GetProperty("frameTimeMilliseconds").GetDouble(), Is.EqualTo(frameTime).Within(1e-9));
             Assert.That(root.GetProperty("cpuTimeToSubmitMilliseconds").GetDouble(), Is.EqualTo(cpuTime).Within(1e-9));
+            Assert.That(
+                root.GetProperty("waitedForAFrameInFlightMilliseconds").GetDouble(),
+                Is.EqualTo(report.WaitedForAFrameInFlight.TotalMilliseconds).Within(1e-9));
             var observation = root.GetProperty("fenceObservation");
             Assert.That(observation.GetProperty("frames").GetInt64(), Is.EqualTo(report.Observation.Frames));
             Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(),
@@ -538,6 +672,10 @@ public class FrameReportTests
             Assert.That(
                 root.GetProperty("passes").EnumerateArray().Select(pass => pass.GetProperty("spritesDrawn").GetInt32()),
                 Is.EqualTo(SpritesPerPass));
+            Assert.That(
+                root.GetProperty("passes").EnumerateArray()
+                    .Select(pass => pass.GetProperty("cpuTimeToRecordMilliseconds").GetDouble()),
+                Is.EqualTo(report.Passes.ToArray().Select(pass => pass.CpuTimeToRecord.TotalMilliseconds)));
         });
     }
 

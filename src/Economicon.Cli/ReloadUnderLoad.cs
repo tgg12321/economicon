@@ -107,7 +107,7 @@ internal sealed class ReloadUnderLoad : IDisposable
         _watch = PackWatch.Over(PatchedContentPack.PackId, content.Folder, TimeProvider.System);
         var inUse = ContentInUse(content, defTypes, ruleValues);
         _preparation = ReloadPreparation.Of(
-            content.Sources, defTypes, ruleValues, modules, inUse.Defs, inUse.Rules);
+            content.Sources, [], defTypes, ruleValues, modules, inUse.Defs, inUse.Rules);
 
         // The process's first command submit and first database swap cost one-time runtime setup: 160 bytes
         // of it on the submitting thread (work/m3-hot-reload/progress.md, T4). A game has been submitting

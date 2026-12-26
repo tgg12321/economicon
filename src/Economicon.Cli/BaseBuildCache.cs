@@ -134,6 +134,11 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
                 + $"is: it exited {top.ExitCode} and said {top.OnBothStreams}.");
     }
 
+    // dotnet tells MSBuild to start a helper program per processor, and several such builds side by side take the
+    // whole of a PC's memory. Said on the command line, because dotnet's own number wins over a response file's.
+    private static string AtMostEightHelpers =>
+        FormattableString.Invariant($"-maxcpucount:{Math.Min(8, Environment.ProcessorCount)}");
+
     // The folder the build put its output in, which is the whole build and not only the assembly: econ reads
     // its runtime configuration and its dependencies from beside itself.
     private string BuiltIn(string worktree, string sha)
@@ -141,7 +146,7 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         var project = Path.Combine(worktree, "src", "Economicon.Cli", "Economicon.Cli.csproj");
         var build = new ChildProcess(
             "dotnet",
-            ["build", project, "--configuration", Configuration, "--nologo", "--verbosity:quiet"])
+            ["build", project, AtMostEightHelpers, "--configuration", Configuration, "--nologo", "--verbosity:quiet"])
         {
             In = worktree,
             WithoutMsBuildNodeReuse = true,

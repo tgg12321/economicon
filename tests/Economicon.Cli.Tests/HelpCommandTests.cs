@@ -3,6 +3,8 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Persistence;
+using Economicon.Platform;
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -21,12 +23,12 @@ public class HelpCommandTests
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = [
-        "--from", "--hitches", "--json", "--load", "--no-hitches", "--peers", "--runs", "--save", "--snapshot",
-        "--threads", "--trace", "--watch",
+        "--crash", "--from", "--hitches", "--json", "--load", "--no-hitches", "--peers", "--reports", "--runs",
+        "--save", "--snapshot", "--threads", "--trace", "--watch",
     ];
 
     private static readonly string[] TheServeVerbsOptions =
-        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+        ["--crash", "--hitches", "--json", "--no-hitches", "--reports", "--runs", "--threads", "--trace"];
 
     private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
@@ -244,11 +246,13 @@ public class HelpCommandTests
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
             ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
+            ("crash.json", Reports.ReportOnDisk.FormatVersion, "docs/formats/crash-report-file.md"),
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+            ("settings.json", SettingsFile.Format, "docs/formats/settings-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));
     }

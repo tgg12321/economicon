@@ -11,6 +11,7 @@ public sealed class BenchmarkScenario
 {
     private readonly Func<TimeProvider, Action<long>> _start;
     private readonly int _bytesAllowedPerTick;
+    private readonly int? _mostMeasuredTicks;
 
     /// <summary>Declares a scenario; nothing runs until it is started.</summary>
     /// <param name="name">The scenario's name, <c>pack:name</c>.</param>
@@ -54,6 +55,38 @@ public sealed class BenchmarkScenario
     public int MeasuredTicks { get; }
 
     public TickBudget Budget { get; }
+
+    /// <summary>
+    /// Whether the pass must keep measuring past <see cref="MeasuredTicks"/>, asked between ticks once that
+    /// many have been measured and again after each further one, up to <see cref="MostMeasuredTicks"/>. A
+    /// scenario whose measured window has to contain an event of its own that comes on a cadence of its own -
+    /// a simulation's periodic heavy tick or autosave, which a fast renderer can outrun - cannot state that
+    /// window as a count of ticks, because how many of its ticks the event takes differs by machine
+    /// (work/m4-frame-bench/goal.md, <c>Heaviest tick</c>). It is asked inside the pass's byte count, as
+    /// <see cref="BeforeEachTick"/> runs, so it must allocate nothing. None when the scenario's measured
+    /// ticks are a count, which is the default.
+    /// </summary>
+    public Func<bool>? MoreMeasuredTicksNeeded { get; init; }
+
+    /// <summary>
+    /// The most measured ticks one pass may run, which is <see cref="MeasuredTicks"/> unless the scenario
+    /// extends its window with <see cref="MoreMeasuredTicksNeeded"/>. A pass that reaches this many without
+    /// the event it was waiting for stops here and reports what it measured; it is the scenario's own
+    /// <see cref="Faults"/> that says the event never came.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer than <see cref="MeasuredTicks"/>, which would shorten the window the scenario states.
+    /// </exception>
+    public int MostMeasuredTicks
+    {
+        get => _mostMeasuredTicks ?? MeasuredTicks;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MeasuredTicks);
+
+            _mostMeasuredTicks = value;
+        }
+    }
 
     /// <summary>
     /// The bytes a measured tick of this scenario may allocate on its own thread. None by default, which is
@@ -134,6 +167,18 @@ public sealed class BenchmarkScenario
     public bool MayAllocate { get; init; }
 
     /// <summary>
+    /// Whether the thread the scenario's ticks run on must allocate nothing even where
+    /// <see cref="MayAllocate"/> leaves the pass's bytes unjudged. A drawn scenario that loads while it draws
+    /// sets both: reading a file, decoding a picture and rasterizing a glyph allocate on the threads they run
+    /// on, which is where they belong (docs, design section 4.2), and the frame thread still allocates not
+    /// one byte (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof"). The
+    /// bytes judged are the tick thread's own, read apart from the ones the scenario counts on its other
+    /// threads (<see cref="AllocatedOnOtherThreads"/>). <see langword="false"/> by default, where
+    /// <see cref="MayAllocate"/> alone decides.
+    /// </summary>
+    public bool TickThreadMustAllocateNothing { get; init; }
+
+    /// <summary>
     /// Whole numbers the latest pass left behind, each under a name the scenario gives it: how often
     /// something happened that the times do not show, such as how many times a store was hashed. Each is a
     /// field of its own in the report, a number where <see cref="Produced"/> is text. <c>econ bench</c> reads
@@ -179,6 +224,36 @@ public sealed class BenchmarkScenario
     public Func<IReadOnlyList<ScenarioSave>>? Saves { get; init; }
 
     /// <summary>
+    /// What the latest pass of the scenario was measured under beyond the machine, as one line: the facts
+    /// that decide whether two runs of this name measured the same work, such as the GPU backend the frames
+    /// were drawn on, the size of the frame and the frames it left in flight. <c>econ bench</c> reads it
+    /// once, after the pass, as it reads <see cref="Produced"/> - a scene knows which backend it drew on only
+    /// once its device exists - and stores the baseline under it, so a run of unlike work has no baseline
+    /// rather than being judged against one that measured something else
+    /// (work/m4-frame-bench/goal.md, *Owner-PC baselines*). None when the scenario's name and the machine are
+    /// the whole identity, which is the default and what every scenario measured before this existed keeps.
+    /// </summary>
+    public Func<string>? MeasuredUnder { get; init; }
+
+    /// <summary>
+    /// Whether a difference from the baseline stored for this scenario fails it rather than only being
+    /// reported. An acceptance suite sets it, so its rows are held to the history of the machine they run on;
+    /// every other scenario leaves it <see langword="false"/> and a difference from its baseline is
+    /// information (<c>econ bench</c>, <c>--against</c> is how a slowdown is judged otherwise). The shares a
+    /// difference is read against are the bench's and no scenario sets them
+    /// (work/m4-frame-bench/goal.md, *Owner-PC baselines*).
+    /// </summary>
+    public bool JudgedAgainstItsBaseline { get; init; }
+
+    /// <summary>
+    /// Whether the scenario's ticks are so short that the rest of the machine moves them by more than a
+    /// baseline difference is read against, so an acceptance suite leaves <see cref="JudgedAgainstItsBaseline"/>
+    /// off for it. Its budget and its bytes still fail it, and its baseline is still stored and the difference
+    /// reported. A nightly run and <c>--against</c> judge it as any other. <see langword="false"/> by default.
+    /// </summary>
+    public bool TimesTooSmallToJudgeAgainstABaseline { get; init; }
+
+    /// <summary>
     /// What the scenario itself found wrong with the latest pass, one line each: a promise about the pass
     /// that only the scenario can check, such as a garbage collection its budget does not allow. Each line
     /// fails the scenario, as a broken time budget does. <c>econ bench</c> reads it once, after the pass, as
@@ -219,4 +294,95 @@ public sealed class BenchmarkScenario
 
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
+
+    /// <summary>
+    /// The same scenario measured under another name, over a longer window and against another budget: the
+    /// same tick, the same warm-up and the same reporting, with <paramref name="before"/> run before its own
+    /// start. An acceptance suite runs the scenes other suites declare over a window and a budget of its
+    /// own, and a mod's suite may do the same (work/m4-frame-bench/progress.md, T5). The warm-up is kept
+    /// rather than taken, because a scene whose loading, upload or refill lands on a frame counted from its
+    /// start would miss its measured window under a longer one.
+    /// </summary>
+    /// <param name="name">The name to measure it under, <c>pack:name</c>.</param>
+    /// <param name="measuredTicks">Ticks whose time and allocation are measured; at least this scenario's.</param>
+    /// <param name="budget">What a measured tick may cost under that name.</param>
+    /// <param name="before">
+    /// Run on the pass's own thread before the scenario starts, for whatever the other suite's pass left
+    /// behind: a scene that owns a window or a graphics device cannot stand beside another one.
+    /// </param>
+    /// <param name="lastTickJson">
+    /// What the pass reports about its last tick under this name, where the suite measuring it has something
+    /// of its own to say - the load the ticks ran beside, say. None keeps the scenario's own
+    /// (<see cref="LastTickJson"/>).
+    /// </param>
+    /// <param name="faults">
+    /// What fails the pass under this name, where the suite measuring it judges something of its own beside
+    /// the scenario's. None keeps the scenario's own (<see cref="Faults"/>).
+    /// </param>
+    /// <param name="measuredUnder">
+    /// What the pass was measured under beyond the machine when measured under this name, where the suite
+    /// measuring it changes the shape - another window, another queue depth or a load beside it. None keeps
+    /// the scenario's own (<see cref="MeasuredUnder"/>).
+    /// </param>
+    /// <param name="judgedAgainstItsBaseline">
+    /// Whether a difference from the baseline stored under this name fails the row, which an acceptance suite
+    /// sets for its own rows (<see cref="JudgedAgainstItsBaseline"/>). The scenario's own setting otherwise.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">No measured tick at all.</exception>
+    /// <remarks>
+    /// A suite may name a shorter window than the scenario's own, because the window is a fact about the
+    /// machine the scene was written for and not about the work it does: the same full-size scene measured
+    /// over fewer frames is what a machine with no GPU of its own can run in a night
+    /// (work/m4-frame-bench/progress.md, T9). A shorter window is a new identity either way, since
+    /// <paramref name="measuredUnder"/> names the frames it measured, so no run is read against a baseline of
+    /// a longer one.
+    /// </remarks>
+    public BenchmarkScenario MeasuredAs(
+        string name, int measuredTicks, TickBudget budget, Action before,
+        Func<string>? lastTickJson = null, Func<IReadOnlyList<string>>? faults = null,
+        Func<string>? measuredUnder = null, bool judgedAgainstItsBaseline = false)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(measuredTicks);
+
+        var start = _start;
+        return new BenchmarkScenario(
+            name,
+            WarmUpTicks,
+            measuredTicks,
+            budget,
+            time =>
+            {
+                before();
+                return start(time);
+            })
+        {
+            // Every property the declaring suite set, so what the acceptance reports of a scene is what the
+            // scene itself reports. A property added above and not here would be silently dropped from an
+            // acceptance row, which is why the copy lives beside them.
+            MoreMeasuredTicksNeeded = MoreMeasuredTicksNeeded,
+            MostMeasuredTicks = _mostMeasuredTicks is { } most && most > measuredTicks ? most : measuredTicks,
+            BytesAllowedPerTick = _bytesAllowedPerTick,
+            Produced = Produced,
+            AllocatedOnOtherThreads = AllocatedOnOtherThreads,
+            BeforeEachTick = BeforeEachTick,
+            ParallelWork = ParallelWork,
+            MedianLimit = MedianLimit,
+            AddedCostLimit = AddedCostLimit,
+            MayAllocate = MayAllocate,
+            TickThreadMustAllocateNothing = TickThreadMustAllocateNothing,
+            Counts = Counts,
+            LastTickJson = lastTickJson ?? LastTickJson,
+            Systems = Systems,
+            StateHashes = StateHashes,
+            Saves = Saves,
+            Faults = faults ?? Faults,
+            MeasuredUnder = measuredUnder ?? MeasuredUnder,
+            JudgedAgainstItsBaseline = judgedAgainstItsBaseline || JudgedAgainstItsBaseline,
+            TimesTooSmallToJudgeAgainstABaseline = TimesTooSmallToJudgeAgainstABaseline,
+            Publications = Publications,
+            WritePictures = WritePictures,
+            SavePicture = SavePicture,
+        };
+    }
 }

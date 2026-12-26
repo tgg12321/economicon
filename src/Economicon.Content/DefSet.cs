@@ -192,8 +192,10 @@ public sealed partial class DefSet
 
         // A def whose own fields are wrong has nothing sound for another def to inherit or for a patch to
         // change, so what every pack did and what every def inherits are resolved only once every def's and
-        // every patch body's own fields have been checked.
-        if (faults.Count != 0)
+        // every patch body's own fields have been checked. A name a pack mentioned twice is the one fault
+        // that does not stop it: the repeat took neither a place nor an entry (TakenAlready), so what is
+        // left is the set the pack would have had without it.
+        if (faults.Count != 0 && !ContentError.NothingButANameTwice(faults))
         {
             return Bound(
                 binder, found, faults.DrainToImmutable(), NothingRemoved, NothingUnresolved, readAt,

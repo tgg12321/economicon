@@ -78,7 +78,7 @@ public sealed partial class EngineSuite
         var load = new SpritesLoad();
         _spritesLoad = load;
 
-        return load.FrameTick();
+        return load.FrameTick(time);
     }
 
     // The last pass holds an App, a GPU device and the scene's textures, which end with the suite.

@@ -38,6 +38,14 @@
          A shipped NativeAOT build has no JIT and ignores it. -->
     <TieredCompilation>false</TieredCompilation>
 
+    <!-- Profiler zones (design section 9): the fine-grained half of profiling, on by default and compiled
+         out of a shipped game. System timing is the other half and is always on, in a shipped build too, so a
+         player and a modder still see which module is slow. Switched off (-p:EconomiconZones=false) the
+         symbol is undefined, the frame path opens no zone and the names it would have opened them under are
+         not in the assembly at all (Economicon.Host.FrameZones, ZonesCompiledOutTests). Set here so a game's
+         own zones go out of its retail build with the engine's, under the one symbol. -->
+    <EconomiconZones Condition="'$(EconomiconZones)' == ''">true</EconomiconZones>
+
     <!-- Analysis: pinned level so SDK upgrades never add rules silently; style is enforced at build. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>10.0-recommended</AnalysisLevel>
@@ -48,6 +56,10 @@
     <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
 
     <EconomiconQualityDir>$(MSBuildThisFileDirectory)</EconomiconQualityDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(EconomiconZones)' == 'true'">
+    <DefineConstants>$(DefineConstants);ECONOMICON_ZONES</DefineConstants>
   </PropertyGroup>
 
   <!-- Economicon.Analyzers holds the determinism rules and the typed log generator (design sections 5 and 9).

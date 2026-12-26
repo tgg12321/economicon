@@ -1,10 +1,22 @@
-#nullable enable
+﻿#nullable enable
 Economicon.Platform.App
-Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false) -> void
 Economicon.Platform.App.Dispose() -> void
+Economicon.Platform.App.DriverDiagnostics.get -> bool
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
+const Economicon.Platform.App.DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS" -> string!
 Economicon.Platform.PlatformException
+Economicon.Platform.SettingsFile
+Economicon.Platform.SettingsFile.Dispose() -> void
+Economicon.Platform.SettingsFile.SaveAnyChange() -> bool
+Economicon.Platform.SettingsFile.SavesWritten.get -> int
+Economicon.Platform.SettingsFile.SettingsFile(Economicon.Platform.PlayerFolder! folder, Economicon.Platform.PlayerSettings! settings, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.SettingsFile.ThreadThatWroteTheLastSave.get -> int
+Economicon.Platform.SettingsFile.WaitForTheSave() -> void
+const Economicon.Platform.SettingsFile.Format = 1 -> int
+const Economicon.Platform.SettingsFile.Name = "settings.json" -> string!
+const Economicon.Platform.SettingsFile.NameWhenItIsKeptAside = "settings.json.unreadable" -> string!
+const Economicon.Platform.SettingsFile.NameWhileItIsWritten = "settings.json.writing" -> string!
 static Economicon.Platform.App.SdlVersion.get -> string!
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void
 Economicon.Platform.Window
@@ -17,7 +29,7 @@ Economicon.Platform.Window.Resize(int width, int height) -> void
 Economicon.Platform.Window.Visible.get -> bool
 Economicon.Platform.Window.Width.get -> int
 Economicon.Platform.Window.WidthInPixels.get -> int
-Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, Economicon.Platform.WindowMode mode = Economicon.Platform.WindowMode.Windowed, Economicon.Platform.WindowPlace? place = null, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump
 Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
@@ -351,7 +363,6 @@ Economicon.Platform.InputBindings
 Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
 Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId
 Economicon.Platform.InputBindings.ActionCount.get -> int
-Economicon.Platform.InputBindings.InputBindings() -> void
 Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input, Economicon.Platform.TakenInput taken = default(Economicon.Platform.TakenInput)) -> void
 Economicon.Platform.InputBindings.TryAction(Economicon.Platform.Key key, Economicon.Platform.InputState! input, out Economicon.Core.NamespacedId action) -> bool
@@ -433,3 +444,111 @@ Economicon.Platform.TakenInput.KeysTaken.get -> Economicon.Platform.KeySet?
 Economicon.Platform.TakenInput.KeysTaken.init -> void
 Economicon.Platform.TakenInput.TextIsBeingTyped.get -> bool
 Economicon.Platform.TakenInput.TextIsBeingTyped.init -> void
+Economicon.Platform.ChoiceSetting
+Economicon.Platform.ChoiceSetting.Chosen.get -> string!
+Economicon.Platform.ChoiceSetting.Default.get -> string!
+Economicon.Platform.ChoiceSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.ChoiceSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Platform.PlayerFolder
+Economicon.Platform.PlayerFolder.File(string! name) -> string!
+Economicon.Platform.PlayerFolder.Path.get -> string!
+Economicon.Platform.PlayerSettings
+Economicon.Platform.PlayerSettings.PlayerSettings() -> void
+Economicon.Platform.WholeSetting
+Economicon.Platform.WholeSetting.Default.get -> long
+Economicon.Platform.WholeSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.WholeSetting.Maximum.get -> long
+Economicon.Platform.WholeSetting.Minimum.get -> long
+Economicon.Platform.WholeSetting.Value.get -> long
+static Economicon.Platform.PlayerFolder.At(string! path) -> Economicon.Platform.PlayerFolder!
+static Economicon.Platform.PlayerFolder.ForGame(string! game) -> Economicon.Platform.PlayerFolder!
+Economicon.Platform.Display
+Economicon.Platform.Display.Bounds.get -> Economicon.Platform.WindowPlace
+Economicon.Platform.Display.Display() -> void
+Economicon.Platform.Display.Display(string! name, Economicon.Platform.WindowPlace bounds) -> void
+Economicon.Platform.Display.Equals(Economicon.Platform.Display other) -> bool
+Economicon.Platform.Display.Id.get -> string!
+Economicon.Platform.Display.Name.get -> string!
+Economicon.Platform.WindowPlace
+Economicon.Platform.WindowPlace.Equals(Economicon.Platform.WindowPlace other) -> bool
+Economicon.Platform.WindowPlace.Height.get -> int
+Economicon.Platform.WindowPlace.IsOn(System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> bool
+Economicon.Platform.WindowPlace.Left.get -> int
+Economicon.Platform.WindowPlace.MovedOnto(System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> Economicon.Platform.WindowPlace
+Economicon.Platform.WindowPlace.Top.get -> int
+Economicon.Platform.WindowPlace.Width.get -> int
+Economicon.Platform.WindowPlace.WindowPlace() -> void
+Economicon.Platform.WindowPlace.WindowPlace(int left, int top, int width, int height) -> void
+override Economicon.Platform.Display.GetHashCode() -> int
+override Economicon.Platform.WindowPlace.GetHashCode() -> int
+static Economicon.Platform.Display.operator !=(Economicon.Platform.Display left, Economicon.Platform.Display right) -> bool
+static Economicon.Platform.Display.operator ==(Economicon.Platform.Display left, Economicon.Platform.Display right) -> bool
+static Economicon.Platform.WindowPlace.operator !=(Economicon.Platform.WindowPlace left, Economicon.Platform.WindowPlace right) -> bool
+static Economicon.Platform.WindowPlace.operator ==(Economicon.Platform.WindowPlace left, Economicon.Platform.WindowPlace right) -> bool
+~override Economicon.Platform.Display.Equals(object obj) -> bool
+~override Economicon.Platform.Display.ToString() -> string
+~override Economicon.Platform.WindowPlace.Equals(object obj) -> bool
+~override Economicon.Platform.WindowPlace.ToString() -> string
+Economicon.Platform.App.ListDisplays() -> Economicon.Platform.Display[]!
+Economicon.Platform.Window.ChangeTo(Economicon.Platform.WindowMode mode) -> void
+Economicon.Platform.Window.Display.get -> Economicon.Platform.Display
+Economicon.Platform.Window.Mode.get -> Economicon.Platform.WindowMode
+Economicon.Platform.Window.MoveTo(Economicon.Platform.Display display) -> void
+Economicon.Platform.Window.Place.get -> Economicon.Platform.WindowPlace
+Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.BorderlessFullscreen = 1 -> Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.Maximized = 2 -> Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.Windowed = 0 -> Economicon.Platform.WindowMode
+static Economicon.Platform.WindowPlace.InTheMiddleOf(Economicon.Platform.Display display, int width, int height) -> Economicon.Platform.WindowPlace
+Economicon.Platform.ChoiceSetting.ChosenIndex.get -> int
+Economicon.Platform.EngineSettings
+Economicon.Platform.EngineSettings.ApplyAnyChange(Economicon.Platform.Window! window) -> bool
+Economicon.Platform.EngineSettings.Display.get -> Economicon.Platform.Display
+Economicon.Platform.EngineSettings.EngineSettings(Economicon.Platform.PlayerSettings! settings, System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> void
+Economicon.Platform.EngineSettings.InterfaceScalePercent.get -> int
+Economicon.Platform.EngineSettings.Mode.get -> Economicon.Platform.WindowMode
+const Economicon.Platform.EngineSettings.InterfaceScaleWhenUnchanged = 100 -> int
+const Economicon.Platform.EngineSettings.LargestInterfaceScale = 300 -> int
+const Economicon.Platform.EngineSettings.SmallestInterfaceScale = 50 -> int
+static Economicon.Platform.EngineSettings.DisplayId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.EngineSettings.InterfaceScaleId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.EngineSettings.WindowModeId.get -> Economicon.Core.NamespacedId
+Economicon.Platform.ChoiceSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.PlayerSettings.DeclareChoice(Economicon.Core.NamespacedId id, System.Collections.Immutable.ImmutableArray<string!> options, string! default, Economicon.Platform.SettingEffect effect = Economicon.Platform.SettingEffect.AtOnce) -> Economicon.Platform.ChoiceSetting!
+Economicon.Platform.PlayerSettings.DeclareWhole(Economicon.Core.NamespacedId id, long minimum, long maximum, long default, Economicon.Platform.SettingEffect effect = Economicon.Platform.SettingEffect.AtOnce) -> Economicon.Platform.WholeSetting!
+Economicon.Platform.PlayerSettings.SetChoice(Economicon.Core.NamespacedId id, string! option) -> Economicon.Platform.SettingEffect
+Economicon.Platform.PlayerSettings.SetWhole(Economicon.Core.NamespacedId id, long value) -> Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect.AtOnce = 0 -> Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect.AtTheNextStart = 1 -> Economicon.Platform.SettingEffect
+Economicon.Platform.WholeSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.InputBindings.InputBindings(Economicon.Platform.PlayerSettings? player = null) -> void
+Economicon.Platform.InputBindings.Rebind(Economicon.Core.NamespacedId action, Economicon.Platform.Key key) -> void
+Economicon.Platform.InputBindings.ResetBinding(Economicon.Core.NamespacedId action) -> bool
+Economicon.Platform.DeclaredSetting
+Economicon.Platform.DeclaredSetting.ChosenOption.get -> string?
+Economicon.Platform.DeclaredSetting.Default.get -> long
+Economicon.Platform.DeclaredSetting.DefaultOption.get -> string?
+Economicon.Platform.DeclaredSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.DeclaredSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.DeclaredSetting.Kind.get -> Economicon.Platform.SettingKind
+Economicon.Platform.DeclaredSetting.Maximum.get -> long
+Economicon.Platform.DeclaredSetting.Minimum.get -> long
+Economicon.Platform.DeclaredSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Platform.DeclaredSetting.Value.get -> long
+Economicon.Platform.SettingKind
+Economicon.Platform.SettingKind.Choice = 1 -> Economicon.Platform.SettingKind
+Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
+Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
+Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect
+static Economicon.Platform.EngineSettings.WhereThereIsNoScreen(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.EngineSettings!
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null) -> void
+Economicon.Platform.SystemSoundDevice
+Economicon.Platform.SystemSoundDevice.SystemSoundDevice(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
+static Economicon.Platform.SystemSoundDevice.Backend.get -> string?
+Economicon.Platform.ModDevelopmentMode
+Economicon.Platform.ModDevelopmentMode.IsOn.get -> bool
+Economicon.Platform.ModDevelopmentMode.ModDevelopmentMode(Economicon.Platform.PlayerSettings! settings) -> void
+Economicon.Platform.ModDevelopmentMode.TurnOn() -> Economicon.Platform.SettingEffect
+const Economicon.Platform.ModDevelopmentMode.LaunchOption = "--mod-development" -> string!
+static Economicon.Platform.ModDevelopmentMode.SettingId.get -> Economicon.Core.NamespacedId
