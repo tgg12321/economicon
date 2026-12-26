@@ -30,6 +30,7 @@
       "samples/IdleGame/IdleGame.csproj",
       "samples/IdleGame.Presentation/IdleGame.Presentation.csproj",
       "samples/IdleGame.Run/IdleGame.Run.csproj",
+      "samples/IdleGame.Soak/IdleGame.Soak.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",
       "samples/SampleScene.Presentation/SampleScene.Presentation.csproj",
       "samples/SampleScene.Run/SampleScene.Run.csproj",

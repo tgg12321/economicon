@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Sim;
+
+namespace IdleGame.Soak;
+
+/// <summary>
+/// Plays the idle game for a long time and writes one line of JSON saying what each seed came to. It draws
+/// nothing and listens for nothing, so it runs on a machine with no screen and costs a nightly job only the
+/// ticks it plays. <c>dotnet run -c Release --project samples/IdleGame.Soak</c> plays the whole nightly soak;
+/// <c>-- --seeds 3 --ticks 1000</c> plays one seed briefly.
+/// </summary>
+internal static class Program
+{
+    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+
+    /// <summary>
+    /// Runs one command line, writing to the given streams, and returns the code it exits with. A seed that
+    /// broke a rule is named on the error stream as it finishes, so a job's log says which seed and tick to
+    /// look at without waiting for the whole soak's report.
+    /// </summary>
+    /// <param name="args">The command line, as a soak reads it.</param>
+    /// <param name="output">Where the report is written.</param>
+    /// <param name="error">Where a refusal and each broken rule are written.</param>
+    /// <param name="modules">
+    /// The modules every seed's world is built with, or null for the game alone. A soak of a game with packs
+    /// that carry code is handed their modules here, and so is the probe module its own tests soak a world
+    /// with to see a broken rule reported.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="args"/>, <paramref name="output"/> or <paramref name="error"/> is null.
+    /// </exception>
+    public static int Run(string[] args, TextWriter output, TextWriter error, IModule[]? modules = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        if (SoakArguments.Parse(args, out var refusal) is not { } arguments)
+        {
+            error.WriteLine(refusal);
+            return ExitCode.UsageError;
+        }
+
+        // The top of the program, where a failure becomes a message and a code instead of a stack trace.
+        try
+        {
+            var built = modules ?? [new IdleModule()];
+            var report = SoakRun.Play(
+                arguments, GameContent.Of(built), built, row => Said(row, error));
+            output.WriteLine(report.ToJson());
+            return report.Broke == 0 ? ExitCode.Ok : ExitCode.CheckFailed;
+        }
+        catch (InvalidOperationException refused)
+        {
+            error.WriteLine(refused.Message);
+            return ExitCode.CheckFailed;
+        }
+        catch (IOException unreadable)
+        {
+            error.WriteLine($"The soak could not read the game's content: {unreadable.Message}");
+            return ExitCode.CheckFailed;
+        }
+    }
+
+    // What a job's log is told as each seed finishes: nothing for a seed that played clean, and the seed,
+    // the tick and the rule for one that did not.
+    private static void Said(PlayedSeed row, TextWriter error)
+    {
+        if (row.Broken is { } broken)
+        {
+            error.WriteLine(
+                FormattableString.Invariant(
+                    $"Seed {row.Seed} played by the {row.Bot} bot broke the rule '{broken.Invariant}' on tick {broken.Tick}: {broken.Message}"));
+        }
+    }
+}
