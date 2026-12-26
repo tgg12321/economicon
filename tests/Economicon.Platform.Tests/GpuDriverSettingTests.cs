@@ -56,7 +56,7 @@ internal sealed class GpuDriverSettingTests
     {
         var settings = new PlayerSettings();
 
-        var driver = GpuDriverSetting.Declare(settings);
+        var driver = GpuDriverSetting.Declare(settings, App.GpuDrivers);
 
         string[] everyOption = [GpuDriverSetting.TheSystemsOwnPick, .. App.GpuDrivers];
         var declared = settings.List().Single(setting => setting.Id == GpuDriverSetting.Id);
@@ -83,11 +83,29 @@ internal sealed class GpuDriverSettingTests
     public void TheSystemsOwnPick_AmongTheDriversSdlOffers_IsNoDriversOwnName() =>
         Assert.That(App.GpuDrivers, Does.Not.Contain(GpuDriverSetting.TheSystemsOwnPick));
 
+    // What econ does on a machine where SDL will not load at all: nothing can name a driver there, and the
+    // player's other settings must still be readable rather than failing with the driver list
+    // (Economicon.Cli.WithoutSdl.Tests).
+    [Test]
+    public void Declare_WhereNothingCanNameADriver_StandsAloneAtTheSystemsOwnPick()
+    {
+        var settings = new PlayerSettings();
+
+        var driver = GpuDriverSetting.Declare(settings, []);
+
+        var declared = settings.List().Single(setting => setting.Id == GpuDriverSetting.Id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(declared.Options, Is.EqualTo(new[] { GpuDriverSetting.TheSystemsOwnPick }));
+            Assert.That(driver.Chosen, Is.Null);
+        });
+    }
+
     [Test]
     public void Set_ToADriverThisSystemOffers_IsHandedToTheHostAndSaysItActsAtTheNextStart()
     {
         var settings = new PlayerSettings();
-        var driver = GpuDriverSetting.Declare(settings);
+        var driver = GpuDriverSetting.Declare(settings, App.GpuDrivers);
 
         var effect = settings.SetChoice(GpuDriverSetting.Id, App.GpuDrivers[0]);
 
@@ -104,7 +122,7 @@ internal sealed class GpuDriverSettingTests
         TheFileHolds(App.GpuDrivers[0]);
         var settings = new PlayerSettings();
 
-        var driver = GpuDriverSetting.Declare(settings);
+        var driver = GpuDriverSetting.Declare(settings, App.GpuDrivers);
         using var file = new SettingsFile(_folder, settings, _logger);
 
         Assert.That(driver.Chosen, Is.EqualTo(App.GpuDrivers[0]));
@@ -119,7 +137,7 @@ internal sealed class GpuDriverSettingTests
         TheFileHolds(NoSuchDriver);
         var settings = new PlayerSettings();
 
-        var driver = GpuDriverSetting.Declare(settings);
+        var driver = GpuDriverSetting.Declare(settings, App.GpuDrivers);
         using (new SettingsFile(_folder, settings, _logger))
         {
             Assert.That(driver.Chosen, Is.Null, "a driver this system has no backend for is no choice at all");
@@ -147,7 +165,7 @@ internal sealed class GpuDriverSettingTests
         TheFileHolds(App.GpuDrivers[0]);
         var settings = new PlayerSettings();
 
-        var driver = GpuDriverSetting.Declare(settings);
+        var driver = GpuDriverSetting.Declare(settings, App.GpuDrivers);
         using var file = new SettingsFile(_folder, settings, _logger);
         var chosen = driver.Chosen;
         _ = new EngineSettings(settings, [OneScreen]);

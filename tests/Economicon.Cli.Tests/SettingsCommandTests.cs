@@ -18,11 +18,15 @@ public class SettingsCommandTests
     private const int UsageError = 2;
     private const int NothingOfThatName = 4;
 
+    private const string Driver = "economicon:gpu-driver";
     private const string Scale = "economicon:interface-scale";
     private const string Mode = "economicon:window-mode";
 
     private static readonly string[] TheWindowModes = ["windowed", "borderless-fullscreen", "maximized"];
-    private static readonly string[] TheTwoSettings = [Scale, Mode];
+    private static readonly string[] TheThreeSettings = [Driver, Scale, Mode];
+
+    // The drivers this system offers, behind the option that stands for no choice of the player's own.
+    private static string[] TheDriverOptions => [GpuDriverSetting.TheSystemsOwnPick, .. App.GpuDrivers];
 
     private SettingsFolder _own = null!;
     private string _folder = null!;
@@ -46,21 +50,32 @@ public class SettingsCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(answer.RootElement.GetProperty("folder"u8).GetString(), Is.EqualTo(_folder));
-            Assert.That(answer.RootElement.GetProperty("total"u8).GetInt32(), Is.EqualTo(2));
-            Assert.That(Ids(listed), Is.EqualTo(TheTwoSettings), "sorted by ID");
+            Assert.That(answer.RootElement.GetProperty("total"u8).GetInt32(), Is.EqualTo(3));
+            Assert.That(Ids(listed), Is.EqualTo(TheThreeSettings), "sorted by ID");
             Assert.That(
-                listed[0].GetProperty("value"u8).GetInt64(),
+                listed[0].GetProperty("chosenOption"u8).GetString(),
+                Is.EqualTo(GpuDriverSetting.TheSystemsOwnPick));
+            Assert.That(
+                listed[0].GetProperty("options"u8).EnumerateArray().Select(static option => option.GetString()),
+                Is.EqualTo(TheDriverOptions),
+                "every driver this system offers is an option, so an agent sees them without a window");
+            Assert.That(
+                listed[0].GetProperty("takesEffect"u8).GetString(),
+                Is.EqualTo("AtTheNextStart"),
+                "the driver is taken when the device is created, which a running game is past");
+            Assert.That(
+                listed[1].GetProperty("value"u8).GetInt64(),
                 Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
             Assert.That(
-                listed[0].GetProperty("minimum"u8).GetInt64(),
+                listed[1].GetProperty("minimum"u8).GetInt64(),
                 Is.EqualTo(EngineSettings.SmallestInterfaceScale));
             Assert.That(
-                listed[0].GetProperty("maximum"u8).GetInt64(),
+                listed[1].GetProperty("maximum"u8).GetInt64(),
                 Is.EqualTo(EngineSettings.LargestInterfaceScale));
-            Assert.That(listed[0].GetProperty("kind"u8).GetString(), Is.EqualTo("Whole"));
-            Assert.That(listed[1].GetProperty("chosenOption"u8).GetString(), Is.EqualTo("windowed"));
+            Assert.That(listed[1].GetProperty("kind"u8).GetString(), Is.EqualTo("Whole"));
+            Assert.That(listed[2].GetProperty("chosenOption"u8).GetString(), Is.EqualTo("windowed"));
             Assert.That(
-                listed[1].GetProperty("options"u8).EnumerateArray().Select(static option => option.GetString()),
+                listed[2].GetProperty("options"u8).EnumerateArray().Select(static option => option.GetString()),
                 Is.EqualTo(TheWindowModes));
         });
     }
@@ -99,6 +114,41 @@ public class SettingsCommandTests
                 Is.EqualTo(2),
                 "the option's place in the list it was declared with");
         });
+    }
+
+    // The graphics driver: the one setting here that no window is needed for and that only the next start can
+    // act on, so a player who cannot see a picture at all can still choose a driver from the command line.
+    [Test]
+    public void SettingsSet_OnTheGraphicsDriver_WritesItToThePlayersFileAndReadsItBackAtTheNextStart()
+    {
+        var driver = App.GpuDrivers[0];
+
+        using var set = JsonDocument.Parse(Json(["settings", "set", "--id", Driver, "--value", driver]));
+        using var read = JsonDocument.Parse(Json(["settings", "read", "--id", Driver]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheSetting(set).GetProperty("chosenOption"u8).GetString(), Is.EqualTo(driver));
+            Assert.That(TheSetting(set).GetProperty("takesEffect"u8).GetString(), Is.EqualTo("AtTheNextStart"));
+            Assert.That(set.RootElement.GetProperty("saved"u8).GetBoolean(), Is.True);
+            Assert.That(
+                File.ReadAllText(Path.Combine(_folder, SettingsFile.Name)),
+                Does.Contain(driver),
+                "the choice is in the player's own file, which is what the next start reads");
+            Assert.That(TheSetting(read).GetProperty("chosenOption"u8).GetString(), Is.EqualTo(driver));
+        });
+    }
+
+    [Test]
+    public void SettingsReset_OnTheGraphicsDriver_PutsItBackToTheSystemsOwnPick()
+    {
+        _ = Json(["settings", "set", "--id", Driver, "--value", App.GpuDrivers[0]]);
+
+        using var reset = JsonDocument.Parse(Json(["settings", "reset", "--id", Driver]));
+
+        Assert.That(
+            TheSetting(reset).GetProperty("chosenOption"u8).GetString(),
+            Is.EqualTo(GpuDriverSetting.TheSystemsOwnPick));
     }
 
     [Test]
@@ -252,6 +302,12 @@ public class SettingsCommandTests
                 Does.Contain(
                     "economicon:window-mode: windowed (one of windowed, borderless-fullscreen, maximized, "
                     + "default windowed, in force at once)"));
+            Assert.That(
+                output.ToString(),
+                Does.Contain(
+                    $"economicon:gpu-driver: {GpuDriverSetting.TheSystemsOwnPick} (one of "
+                    + $"{string.Join(", ", TheDriverOptions)}, default {GpuDriverSetting.TheSystemsOwnPick}, "
+                    + "in force at the next start)"));
         });
     }
 

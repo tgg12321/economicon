@@ -187,6 +187,10 @@ public class WithoutSdlTests
             Assert.That(exitCode, Is.EqualTo(Ok));
             Assert.That(output.ToString(), Does.Contain("economicon:window-mode"));
             Assert.That(output.ToString(), Does.Not.Contain("economicon:display"));
+            Assert.That(
+                output.ToString(),
+                Does.Contain("economicon:gpu-driver"),
+                "the driver choice is listed where no driver can be named, standing at the system's own pick");
         }
         finally
         {
