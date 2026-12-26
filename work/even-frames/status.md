@@ -1,3 +1,3 @@
-**Now:** Planning how to find out why a window sometimes shows a picture twice
+**Now:** Planned in 7 steps; the first tells a wait for the screen apart from the engine's own work
 **Health:** on-track
-**Updated:** 2026-12-26T09:57:22Z
+**Updated:** 2026-12-26T10:18:00Z

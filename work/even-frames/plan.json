@@ -1,0 +1,108 @@
+{
+  "goal": "even-frames",
+  "outcomes": [
+    "**The causes are named with evidence.** For the sample's window on the owner's PC, over at least 5,000 frames with nothing asked for, every frame over 14.5 ms is put down to one of: the engine's own work, waiting for the screen, a collection by the runtime, the thread not being given a processor, or not explained. The table is in progress.md, with the share each cause has at opening and once settled.",
+    "**The engine's own causes are fixed.** No frame over 14.5 ms is put down to the engine's work, to a collection, or to the order the engine waits, draws and hands over in. Each fix has a test that needs no quiet PC and no wall clock where one can be written, and an alternating before-and-after measurement where one cannot.",
+    "**Opening a window does not stutter from the engine's work.** What has to be built once (pipelines, atlas pages, first uploads) is built before the window shows its first game picture, or spread out.",
+    "**A late frame says why.** The host's frame report and its JSON name the cause of the latest late frame and count them per cause, at 0 bytes allocated per frame, and `docs/` says how to read it. A mod's view that is slow is named as the view it is, as the profiler does.",
+    "**Measured on a quiet PC.** In Release on Windows with the default backend: one settled run of 10,000 frames of the sample's window at 2560x1440, and the documented run of `m4-control-screenshots` T10 repeated. No frame over 14.5 ms that is not put down to something outside the engine. A miss is recorded as a miss.",
+    "**Gates and handoff**: checks green, final review passed, summary written."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Time the wait for the window's next image apart from the frame's own work",
+      "acceptance": [
+        "progress.md holds a decision record on where a frame waits for the window's next image and how that wait is timed: at least two real options (the blocking acquire inside the submission as today, the acquire at the frame's start, the non-blocking acquire paced by the frames in flight), the SDL documentation opened this session, what each costs this engine, the choice and why.",
+        "FrameReport answers how long the frame blocked waiting for the window's next image, zero for a frame that found one ready, proved against a window target whose acquire blocks a span the test sets.",
+        "A frame judged for a hitch counts neither that wait nor the wait for a frame in flight as its own work: a frame that only blocked on the display is no hitch, with a test that reads no wall clock.",
+        "A frame with the new timing allocates 0 bytes, with an allocation test in the fast tier.",
+        "Economicon.Render's declared public API file records the addition, with a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Judge why a frame was late from the frame's own numbers",
+      "acceptance": [
+        "progress.md holds a decision record on how a collection by the runtime and the thread not being given a processor are told apart on the frame path: at least two real options each (for the processor time, the platform call against inferring it from what is left over), the documentation or measurements opened this session, the cost per frame, the choice and why, and what it would cost to change.",
+        "One judgement turns a frame's numbers into exactly one of: the engine's own work, waiting for the screen, a collection by the runtime, the thread not being given a processor, or not explained; it is a pure function of those numbers and its whole table is tested with no clock and no quiet PC.",
+        "Every frame reads the numbers the judgement needs (the runtime's collection pause and the frame thread's processor time) at 0 bytes allocated per frame, with an allocation test.",
+        "A frame in which a collection is forced is put down to a collection, and a frame on a platform that cannot answer the thread's processor time is put down to not explained rather than to a wrong cause, each with a test.",
+        "A frame inside the budget costs the judgement no more than the comparison the hitch capture already makes, measured."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Name the cause of the latest late frame in the host's report, its JSON and docs",
+      "acceptance": [
+        "HostFrameReport names the cause of the latest late frame and counts late frames per cause over the run, and a reader that keeps them past the next frame can copy them out.",
+        "The host's frame JSON carries the latest late frame's cause and the count of each cause, with a test over the JSON a client reads.",
+        "A run with the counting on allocates 0 bytes per frame, with an allocation test.",
+        "docs/ says how to read a late frame and its cause: which field is which, what each cause means and what it does not claim.",
+        "An agent reads the cause off a running sample through the control API with no window to look at, and progress.md says what was looked at."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Name the view a frame put down to the engine's own work was in",
+      "acceptance": [
+        "The host opens a profiler zone for each view it draws, named by that view's own pack:name id, so the zones of a hitch name the view as the profiler names a mod's system; a build with zones compiled out opens none of them and holds none of the names.",
+        "A late frame put down to the engine's own work names the view that took the longest of it, in the host's frame report and its JSON, and names none where no view drew.",
+        "A mod's view that is slow is named as that view, with a test driven by a time source the test sets rather than by a wall clock.",
+        "A frame with the per-view zones on allocates 0 bytes, with an allocation test, and progress.md records what a view's zone costs a frame."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Fix the engine's own causes of a late frame in a window",
+      "acceptance": [
+        "progress.md holds the evidence and the decision: what the measurements put down to the engine over a run of the sample's window, what each fix is, the options weighed for each, and alternating before-and-after runs with how busy the PC was for each.",
+        "No frame over 14.5 ms is put down to the engine's own work, to a collection, or to the order the engine waits, draws and hands over in, over at least 2,000 settled frames of the sample's window with nothing asked for.",
+        "Each fix has a test that needs no quiet PC and no wall clock, the order the frame waits, draws and hands over in proved by the calls a fake target records; where no such test can be written, progress.md says why and carries the alternating measurement instead.",
+        "The frame path still allocates 0 bytes a frame and the existing frame and allocation tests stay green, with no budget loosened and no baseline recorded again.",
+        "If the default present mode changes, questions.md carries it as an `Owner review:` assumption with the measurements, and a run shows the window does not tear."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Build the one-off work before the window shows its first game picture",
+      "acceptance": [
+        "progress.md records what the window's opening spends its time on, measured frame by frame from the window appearing, and the choice between building that work up front and spreading it out, with what each costs the first second.",
+        "What has to be built once (pipelines, atlas pages, first uploads) is built before the window shows its first game picture, or spread out, with a test that the first game picture is shown only once that work is done.",
+        "Over the first 200 frames after the window appears, no frame is put down to the engine's own work, with an alternating before-and-after measurement recorded in progress.md.",
+        "An agent sees from the run's report that the opening work was done before the first game picture, with no window to look at."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Measure the settled window on the quiet PC and put every late frame down to a cause",
+      "acceptance": [
+        "progress.md holds the table the goal asks for: over at least 5,000 frames of the sample's window on the owner's PC with nothing asked for, every frame over 14.5 ms put down to one of the five causes, with the share each cause has at opening and once settled.",
+        "One settled run of 10,000 frames of the sample's window at 2560x1440, Release on Windows with the default backend, recorded with the machine and the conditions: no frame over 14.5 ms that is not put down to something outside the engine, and a miss recorded as a miss.",
+        "The documented run of m4-control-screenshots T10 repeated on the same build and recorded beside it, with what changed since those 19 runs.",
+        "progress.md says plainly which late frames remain and what outside the engine each is put down to."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": "Waits on the quiet window the orchestrator arranges: the settled runs need a visible window on the owner's PC with no input for 10 minutes and no other agent building."
+    }
+  ]
+}
