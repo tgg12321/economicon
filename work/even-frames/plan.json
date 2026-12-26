@@ -126,7 +126,7 @@
         "The frame path still allocates 0 bytes a frame, with no budget loosened and no baseline recorded again."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

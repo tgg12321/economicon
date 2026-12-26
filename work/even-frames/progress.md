@@ -891,3 +891,72 @@ next sessions; `finish-goal` starts again from step 1 afterwards.
 not from the slow tier - but the goal's *Gates and handoff* item is not met until the full gate is green, and
 the two failures are in exactly the two places this goal changed behaviour (the renderer's construction and
 the first picture). The full gate should be run once before a finish session, not at it.
+
+## 2026-12-26, T8: the host pass fills its frame queue before its first tick
+
+`HostLoad.Start` now runs frames until the GPU has finished one, right after the waits it already spends on
+its session's setup and before the pass exists (`FillTheFrameQueue`). On this PC two frames are enough: a
+`presentation:host-paused` row submits 2,178 frames for 128 warm-up and 2,048 measured ones.
+
+**Why it broke.** T6 (assumption A3) removed `HostStart.CarryTheRectangleTexelToTheGpu` from `HostLoad.cs`
+and `HeaviestWorldLoad.cs`, because the renderer now carries its rectangle texel to the GPU as it is built.
+That call also ran frames until one really drew, and those frames were what filled the renderer's frame queue:
+with it gone, a pass read after a single tick had submitted a frame and retired none, because the renderer
+retires a submission only once a newer frame needs its slot (`Renderer.BeginFrame` waits for
+`_submitted - FramesInFlight + 1`, `Renderer.Frames.cs:158`). `completedFrame` read 0 and
+`TextLoadScenarioTests.Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem` failed on it.
+
+### Decision: where the host pass gets its first finished frame (T8, 2026-12-26)
+**Options:**
+- *The pass fills the queue at start* (chosen): `Start` runs frames until `CompletedFrame > 0`, bounded by the
+  10 s `HostStart.Until` that already guards the session's own setup, and fails loudly past it. The frames are
+  one-off setup beside the waits the scene already makes there; they are outside the measured window (the pass
+  warms up for 128 frames after them) and outside the byte count, which `ScenarioMeasurement.PassOf` reads
+  after `Start` and after the warm-up (`ScenarioMeasurement.cs:136`). Nothing on the frame path changed: no
+  frame of the pass waits on a completion of its own, which is what T5 took out of the frame path.
+- *The test reads completion after frames it gives the pass on purpose*: tick the scenario
+  `FramesInFlight + 1` times before reading, leaving the scene alone. It is the smaller change, but it moves
+  the invariant into one test: every other reader of a host pass's report (the bench verb's `lastTick`, the
+  control API, an agent reading a single tick) would still see a pass that took SDL and drew nothing as
+  identical to one whose queue is merely cold. The report is the engine's own visibility surface, so the scene
+  should leave it readable after one tick rather than ask each reader to prime it.
+- Rejected without weighing: making the renderer drain per frame, which is the wait this goal exists to
+  remove.
+
+**Sources:** the code read in this session - `Renderer.BeginFrame`'s slot wait (`Renderer.cs:158`),
+`Renderer.RecordAndSubmit`'s opportunistic retirement (`Renderer.Frames.cs:365-392`), and
+`ScenarioMeasurement.PassOf`'s byte readings (`ScenarioMeasurement.cs:113-139`); the measurement below.
+
+**Chosen:** the first. It restores exactly what the removed warm-up gave, for a reason of its own, and keeps
+the frame path free of waits.
+
+**No new test.** The regression already has one that needs no quiet PC and no wall clock and fails when the
+fix is reverted: `Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem`, which asserts
+`submittedFrame` positive, `completedFrame` positive and the two within `HostFramesInFlight` of each other
+after one tick of every `presentation:host-*` pass. It was red before the change and is green after; a second
+test asserting the same three numbers on one host row would be a near-duplicate of its host branch.
+
+**Evidence.** Release, this PC:
+- `Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem`: **red before** (`Assert.That(completed,
+  Is.Positive)`, expected greater than 0, was 0; 3 s) and **green after** (7 s).
+- `HostLoadScenarioTests` (the four rates and both fence-trace depths): 6 passed, 3 s. The pass still consumes
+  every completion (`measuredCompletions` 2,048), answers all 128 measured presses and allocates 0 bytes.
+- `JudgedFrameWaitTests` and `HeaviestWorldScenarioTests`: 5 passed, 8 s.
+- `BenchHostTraceOptionsTests`, `PresentationAcceptanceTests`, `PresentationSuiteTests`: 46 passed, 2 s.
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 119.3s** (15 of 40 test projects, build 34.8s, fast
+  tests 79.1s, guard scan 5.4s; the 3 s fast-test limit was not judged, the PC being 33 % busy).
+
+**What was looked at, not only the tests.** `econ bench presentation --only presentation:host-paused --json`
+on an RTX 3090 through Direct3D 12: `submittedFrame` 2,178 and `completedFrame` 2,178 at the end of the pass,
+`measuredCompletions` 2,048, `presses` and `responses` 128 each, `publicationWaits` and `simWaits` 0,
+`allocatedBytes` and `allocatedOnTheTickThread` 0, slowest completed frame 0.7436 ms over a 0.0784 ms CPU
+frame at tick 0. The run exits 1 only because the scratch baseline file it was pointed at holds no baseline
+for this machine.
+
+**Notes for review this change added.** None: no test, setting, golden or public API file was touched. The
+three the check lists are still T1's, T2's and T6's.
+
+**Follow-ups noticed, not tasks.**
+- **`HeaviestWorldLoad` lost the same warm-up and did not get it back.** Nothing reads its report after a
+  single tick, so no test shows it; its pass warms up for frames of its own before anything is measured. If a
+  reader is ever given one tick of that scene, it needs the same two lines.
