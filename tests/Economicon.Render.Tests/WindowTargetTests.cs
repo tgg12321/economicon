@@ -133,6 +133,15 @@ public class WindowTargetTests
 
     private static Material PointSampled => new(TextureFilter.Nearest);
 
+    // The four steps of a frame of a window, in the order the renderer runs them.
+    private static readonly string[] TheOrderAWindowFrameRunsIn =
+    [
+        "waited for the oldest frame in flight",
+        "drew the frame",
+        "asked the window for its next image",
+        "handed the frame over",
+    ];
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
@@ -180,6 +189,81 @@ public class WindowTargetTests
             // The wait happens inside the span the frame is submitted in, so it cannot be longer than it: a
             // wait measured around the wrong call, or over the whole frame, would fail here.
             Assert.That(report.WaitedForTheWindowsNextImage, Is.LessThanOrEqualTo(report.CpuTimeToSubmit));
+        });
+    }
+
+    // The order a frame of a window runs in: it waits for the oldest frame in flight before it records
+    // anything, records every draw of the frame, then asks the window for its next image, puts the frame it
+    // drew onto that image and only then hands the frame over. Asking for the image earlier would hold one of
+    // the window's own images through the frame's recording, and handing over before the blit would show the
+    // window a picture this frame never drew (work/even-frames/plan.json, T5). The window's own images cannot
+    // be read back, so the test hands the frame a stand-in image of its own and reads that: the picture a
+    // window would have been shown. Nothing here is timed, so a busy PC changes none of it.
+    [Test]
+    public unsafe void EndFrame_OfAWindowFrame_AsksForTheWindowsNextImageAfterItsDrawsAndHandsOverAfterTheBlit()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var standIn = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
+        var steps = new List<string>();
+        using var target = new WindowTarget(_app, window, (_, _, image, width, height) =>
+        {
+            steps.Add("asked the window for its next image");
+            *image = standIn.Texture;
+            *width = (uint)standIn.Width;
+            *height = (uint)standIn.Height;
+            return true;
+        });
+
+        // The wait for the oldest frame in flight is taken inside BeginFrame, which
+        // WaitedForAFrameInFlight_... below holds to, so a step recorded where it returns is a step after
+        // that wait and before anything this frame draws.
+        _renderer.BeginFrame(target, ClearColour, clears: 1);
+        steps.Add("waited for the oldest frame in flight");
+        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+        var block = SpriteBlock(target);
+        _renderer.DrawSprite(
+            RenderPass.Scene,
+            _white,
+            PointSampled,
+            new Sprite(
+                new Vector2(block.Left, block.Top),
+                new Vector2(block.Width, block.Height),
+                new TexelRect(0, 0, 1, 1),
+                SpriteColour));
+        steps.Add("drew the frame");
+        _renderer.EndFrame(commands =>
+        {
+            steps.Add("handed the frame over");
+            return SDL.SDL3.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+        });
+        _renderer.WaitForSubmittedFrames();
+
+        var pixels = new byte[standIn.Width * standIn.Height * OffscreenTarget.BytesPerPixel];
+        standIn.ReadPixels(pixels);
+        Assert.Multiple(() =>
+        {
+            Assert.That(steps, Is.EqualTo(TheOrderAWindowFrameRunsIn));
+            Assert.That(
+                Pixels.CountOtherThan(
+                    pixels,
+                    standIn.Width,
+                    new PixelBlock(
+                        standIn.Width / 4, standIn.Height / 4, standIn.Width / 2, standIn.Height / 2),
+                    SpriteColour.Red,
+                    SpriteColour.Green,
+                    SpriteColour.Blue,
+                    SpriteColour.Alpha),
+                Is.Zero,
+                "pixels of the image the window was given, under the sprite");
+            Assert.That(
+                Pixels.CountNeitherOf(
+                    pixels,
+                    standIn.Width,
+                    new PixelBlock(0, 0, standIn.Width, standIn.Height),
+                    SpriteColour,
+                    ClearColour),
+                Is.Zero,
+                "pixels of the image the window was given that are neither the sprite nor the clear colour");
         });
     }
 
