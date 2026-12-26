@@ -861,3 +861,79 @@ Follow-ups noticed, not tasks of this goal:
 - **The tunables panel over a playback** still reports `"this run has not built its world yet."` on a
   scrubbing run (the T5 follow-up): the sample lists its tunables from the world its program built, and a
   scrubbing run builds none.
+
+## 2026-12-26 - Adversary round 1
+
+**Verdict: FIX FIRST.** Reviewed `goal/m5-replay-scrubber` at 4c0fc7aa as one change. Its own fast check in its
+own worktree: GREEN in 384.5s, the four PublicAPI notes only. It ran mutations against the goal's own tests
+(cancellation check, `BoundaryItStandsAt`, the console's `ChangesTheWorld`, `ToolsView.Set`'s refusal) and each
+mutation turned a test red, so those four mechanisms are really covered; it also drove the real program over
+the control API and confirmed `steadyFrameBytes == 0` on a scrubbing run, a mod patching the scrubber layout
+validating, and that no process file or protected path is touched.
+
+Two blocking findings, both taken as tasks:
+
+- **F1 (bug, `ReplayScrub.JumpTo` / `ScrubUntilStopped`).** A jump to a tick past the recording's last tick
+  faults the scrub's own thread with `ArgumentOutOfRangeException` from the reader, and the `Failure` it
+  latches is never cleared by a later order, a rebuild or another `Open`: a valid jump afterwards lands
+  correctly and `WaitUntilItStands` still rethrows the old exception for ever. Nothing publishes `Failure` at
+  all - the panel does not read it and the sample's `"scrubbing"` JSON has no field for it - so a scrub that
+  faulted reports `"stopped":null,"refusal":null` while standing stuck. The only guard against a too-large
+  tick lives in presentation (`ReplayScrubber.JumpTo`), which a game driving the public `ReplayScrub` from its
+  own interface or CLI never goes through. Probe tests given with the finding fail on the branch (the second
+  one prints `after a good jump: tick=2 hash=EB78D8B1F1B648F4` beside the stale failure). This is T9.
+  Its risk 1 belongs with it: `OpenTheRecording` restores `_recording` only for
+  `ReplayRecordedElsewhereException`, so any other failure of the build leaves `_recording` on the new
+  recording while `_run` still holds the old one, and `PublishTheTrail` would then read the wrong checkpoint
+  list.
+- **F2 (visibility, the scrubber panel's tick field).** The panel keeps the text it refused, by design, and
+  nothing an agent can call empties a field: `ui:type` appends at the caret, `economicon.ui:cancel` does
+  nothing to a field, `ui:focus` is not served and no `EditAction` is served over the control API. So one
+  refused tick - the panel's own answer to a tick past the end, or any typo - makes the scrubber unjumpable
+  for the rest of the run without a keyboard, against `.claude/rules/visibility.md` and this goal's own
+  *Done when* "driven by widget ID in a test without graphics". The adversary showed it live: successive
+  types left `32-199999999999999999999abc0` in the field with no way back. This is T10.
+
+Findings recorded and not taken as tasks (follow-ups; none of them is reached by a *Done when* item):
+- `ReplayScrub.Playing.Carry` rebuilds when `tick < _run.World.Tick`, and standing at tick T means
+  `World.Tick == T + 1`, so asking again for the tick it already stands at re-simulates the whole recording.
+  `tick + 1 < _run.World.Tick` would make a repeat jump free. The result is correct either way.
+- `TheRecordingTheSampleScrubs.OpenTheRecordingNamed` reads the replay file on the tools' thread: 32 ticks in
+  the sample, a visible hitch for a long recording. The sample's own choice, not the engine's.
+- The sample keeps every playback's `MetricSampler` for the life of the run (A2's consequence), so each
+  backward jump holds eight more series until the run ends.
+- `ReplayScrub.Dispose` joins a thread that may be inside `Rebuild`, so shutdown waits for a world build.
+- A state query answered mid-jump carries a tick the playback has since left - A4's documented trade-off,
+  extended from the hash to the inspector's page. Nothing on screen shows it once the jump lands.
+
+Owner-text slips fixed in this session, without another review: the headings of A1 to A4 in questions.md said
+"host services", "one gate of its own", "the save and replay code" and "state hash"; they now say in plain
+words what was chosen. The technical fields under them are unchanged.
+
+The adversary also notes that goal.md's *How the owner will check it* says "drag to the middle" while A5
+chose a typed tick: the summary must say that plainly when this goal is finished.
+
+## 2026-12-26 - The full gate at finish: RED, and T11
+
+The goal changed what the graphics card draws (the scrubber panel and the sample's captures of it), so the
+full gate ran locally at finish as the workflow doc asks. The fast gate is green (`GREEN in 6.0s`, nothing
+changed since the last green run, the four PublicAPI notes only). **`check.ps1 -Full` is RED in 837.0s**
+(build 87.7s, tests 738.9s, guard scan 10.4s), with three failures:
+
+- `ReplayScrubUnderAHostTests.StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`:
+  0 of the 3 mid-jump answers it requires.
+- `ReplayScrubTests.JumpTo_WhileAJumpRuns_CancelsItAndStandsAtTheNewerTickWithTheRecordingsHashThere`: the
+  first jump had reached tick 400, not the 600-to-1,198 window it asserts.
+- `Economicon.UI.Rendering.Tests.Draw_TheCommittedPacksWithAndWithoutTheDataMod_WritesAPictureOfEachAndTheyDiffer`:
+  `IOException`, `work/m5-themes-text/pictures/themes-with-the-mod.png` "used by another process".
+
+Both scrub failures reproduce in a Release run of their own, on a machine with nothing else of mine on it:
+`dotnet test tests/Economicon.Persistence.Tests -c Release --filter "...StateHashesAskedForWhileAJumpRuns|...JumpTo_WhileAJumpRuns_CancelsIt"`
+→ 2 failed, 675 ms. They are not contention: in Release a 1,000-tick jump of the `core-load` recording
+finishes before the test can look at it, so the window both tests observe does not exist in the build CI runs.
+The fast check builds Debug, which is why they have passed all goal long. Taken as **T11**; the first run of
+the gate (RED in 1,225.3s) had run beside the adversary and is not the evidence.
+
+The picture write is not this goal's: `dotnet test tests/Economicon.UI.Rendering.Tests -c Release --filter
+"...Draw_TheCommittedPacksWithAndWithoutTheDataMod"` → 1 passed, 441 ms. It is a parallel-write flake of
+another goal's picture folder, recorded here so the next full run can tell a repeat from a one-off.

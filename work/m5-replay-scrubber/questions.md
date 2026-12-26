@@ -2,7 +2,7 @@
 
 Nothing is parked. The assumptions below can be reversed.
 
-## A1 (T1, 2026-12-26): The replay player sits with the save and replay code, not with the tools
+## A1 (T1, 2026-12-26): The part that replays a recording lives with saving and replays, not with the tools
 **Question:** Which assembly holds the mechanism that plays a recording back and jumps it to a tick, given
 that it needs the recording reader (`src/Economicon.Persistence/ReplayedRun.cs:29`, the same runner
 `econ replay` uses) and is driven, later in this goal, from a game host?
@@ -28,7 +28,7 @@ said `Economicon.DevTools`; that entry's own note said this research might overt
 both change. Nothing of the recording reader, the host's session port or the tools' screens changes, so it is
 a day's work, not a redesign.
 
-## A2 (T1, 2026-12-26): A playback gets fresh host services every time its world is rebuilt
+## A2 (T1, 2026-12-26): A replay rebuilt for a backward jump gets fresh reporting of its own
 **Question:** A jump backward rebuilds the world from the recording. Can the rebuilt playback be given the same
 host services the one before it had?
 **Options:** Reuse one `ReplayWorldHost`, which is what the scrub did first and what fails: a world registers
@@ -42,7 +42,7 @@ lifetime, as every other caller of a playback already does.
 nothing in the engine has today. Until then the consequence to watch is that the plots panel re-binds after a
 backward jump, which T5 will meet.
 
-## A3 (T3, 2026-12-26): A host plays and reads a scrubbed recording under one gate of its own
+## A3 (T3, 2026-12-26): The replay world is handed over one tick at a time, so nothing waits longer than that
 **Question:** A game host whose simulation is a playback has to play its ticks, hash its state and answer its
 state queries, all from the host's own simulation thread, while the scrub's thread may be re-simulating the
 recording for a jump. Which thread owns the world?
@@ -62,7 +62,7 @@ and why it stopped - is published without any gate, as a save's progress is.
 by a request slot each; nothing of the recording reader, the host's session port or the tools' screens
 changes.
 
-## A4 (T3, 2026-12-26): A state hash read while a jump runs can name a tick the jump has since passed
+## A4 (T3, 2026-12-26): A reading taken while a jump runs can name a tick the jump has already passed
 **Question:** A host reads the tick an answer is of beside the hash and not in one breath
 (`src/Economicon.Host/SimulationDriver.Steps.cs`, `AnswerStateHash`). While a jump is running the playback
 moves between those two reads. Should the pair be made exact?

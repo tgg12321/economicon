@@ -131,6 +131,52 @@
       ],
       "passes": false,
       "blocked_by": "the heavy timing pass waits for the quiet window on the owner's PC that the orchestrator arranges (goal.md, Performance: the 2026-12-22 pause on heavy performance runs)"
+    },
+    {
+      "id": "T9",
+      "title": "Answer a jump past the end of a recording, and show a scrub that faulted",
+      "acceptance": [
+        "A jump to a tick the recording does not hold is answered rather than thrown on the scrub's own thread: `ReplayScrub.JumpTo` bounds the tick against the recording's last tick the way it already bounds a negative one, or carries it and answers a stop, and the adversary's probe `Probe1_JumpToATickPastTheRecording_IsAnsweredRatherThanFaulting` passes (it asserts `Failure` is null after a jump to `LastTick + 1`).",
+        "A failure does not latch: after a jump that failed, a later valid jump lands and `WaitUntilItStands` does not rethrow the older failure, shown by the adversary's probe `Probe2_AfterATickPastTheRecording_ThePlaybackIsStillUsable`; the failure is cleared when an order is carried without throwing, by a rebuild and by opening another recording.",
+        "Whatever a scrub faults with is visible without a debugger: `ScrubbedPlayback` and the sample's `ScrubbedRecording` carry it, so the panel shows it as it shows a stop and the run's JSON report names it instead of reading `\"stopped\":null,\"refusal\":null` over a stuck playback; a test reads it from both.",
+        "`OpenTheRecording` restores the recording it had on any failure of the build, not only on `ReplayRecordedElsewhereException`, so the trail it publishes is never of a recording whose world was never built; a test proves the restored recording after a build that failed.",
+        "Each behaviour has a test that fails when the fix is reverted."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Let an agent correct a tick the scrubber refused, without a keyboard",
+      "acceptance": [
+        "After the panel refuses a typed tick, the scrubber can be taken to a good tick by widget ID alone: either the tick field is emptied on a refusal as it is on an accepted jump (`ToolsScreen.EmptyWhatTheScrubberTook` already has the mechanism), or the control API serves a way to replace a field's contents (`ui:type` replacing, or an `EditAction` of `src/Economicon.UI/EditAction.cs`); progress.md records which and why.",
+        "A test without graphics types a tick the recording does not hold, reads the refusal, then types a tick it does hold and jumps there, and the state hash at the tick it reaches is the recording's own for that checkpoint - the test fails on the branch as it stands.",
+        "The same path works over the control API against the real sample program, shown by a control test or a recorded run in progress.md: no field of the scrubber is left in a state only a keyboard can clear.",
+        "The refusal itself is still shown (the panel does not clear the sentence it answered with until the next recording or the next jump)."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make the two mid-jump checks hold in Release, where a jump outruns them",
+      "acceptance": [
+        "`ReplayScrubUnderAHostTests.StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` and `ReplayScrubTests.JumpTo_WhileAJumpRuns_CancelsItAndStandsAtTheNewerTickWithTheRecordingsHashThere` pass in Release (`dotnet test tests/Economicon.Persistence.Tests -c Release --filter ...`), not only in the Debug build the fast check uses: in Release the 1,000-tick jump finishes before the test looks, so the first answered 0 of the 3 hashes it requires and the second saw the first jump reach tick 400 of the 600-to-1,198 window it asserts.",
+        "Neither check is loosened to get there: the count of mid-jump answers and the window the cancelled jump must have reached stay as they are, or - if the only way is to loosen one - the task stops and parks it for the owner (`.claude/rules/tests.md`, never weaken a test to get green). What changes is what the test controls: the pace of the playback, the size of the jump, or a seam that holds the playback between ticks so the window the test observes exists on any machine and in any build.",
+        "Each still catches the fault it was written for, shown by a mutation that is reverted afterwards: a host that waits on the jump instead of answering between its ticks turns the first red, and dropping the `Volatile.Read(ref _ordered) == order` cancellation check in `PlayUpTo` turns the second red.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is GREEN on the branch, with its time and the machine in progress.md. It was RED in 837.0s on 2026-12-26 with these two tests and one unrelated picture write (`Draw_TheCommittedPacksWithAndWithoutTheDataMod`, which passes alone in Release and is a parallel-write flake of `m5-themes-text`, not of this goal) failing; if that picture write fails again in a run of its own, say so in progress.md rather than fixing it here."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
