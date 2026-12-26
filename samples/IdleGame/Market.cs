@@ -156,15 +156,6 @@ internal sealed class Market
             var price = prices[row] + (_recovery[row] * (_resting[row] - prices[row]));
             price += _driftSize[row] * ((draws.NextFraction() * (Fixed64)2) - Fixed64.One);
             prices[row] = DMath.Clamp(price, _floor[row], _ceiling[row]);
-
-            // PLANTED FAULT, throwaway branch nightly-try/m7-soak-break, never to be merged: about one tick
-            // in twenty thousand the drift leaves a good priced a coin above its own ceiling, which
-            // PricesInBandInvariant catches on that tick. It exists to prove the nightly soak job goes red
-            // and names the seed it broke on, and each seed breaks on a tick of its own.
-            if (draws.NextLong(0, 20_000) == 0)
-            {
-                prices[row] = _ceiling[row] + Fixed64.One;
-            }
         }
     }
 
