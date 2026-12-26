@@ -27,7 +27,7 @@ public class BenchJsonReportTests
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
         + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
-        + "[--nightly].";
+        + "[--nightly] [--for-a-suite-run].";
 
     // What a scenario below says its pass produced: a Fixed64 with a digit in every decimal place, so the
     // text the report carries is the whole of the form Fixed64.ToString() gives.

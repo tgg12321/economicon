@@ -18,6 +18,11 @@ public class PresentationAcceptanceTests
 {
     private const int UsageError = 2;
 
+    private const int EngineError = 3;
+
+    /// <summary>What a host that refuses to be read says, so a run that got as far as reading one says it.</summary>
+    private const string TheHostWasRead = "The host of this run was read.";
+
     /// <summary>
     /// The whole drawn inventory the epic covers, in the order one acceptance pass runs it: the heaviest
     /// world first, then the two scenes the engine's rendering suite declares, then the presentation suite's
@@ -320,6 +325,39 @@ public class PresentationAcceptanceTests
             Assert.That(error.ToString(), Does.Contain("presentation-acceptance:sprites-load"));
             Assert.That(error.ToString(), Does.Contain("Nothing was measured"));
             Assert.That(error.ToString(), Does.Not.Contain("presentation-acceptance:frame-load:"));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// A child measuring one scene for a parent that is measuring every one of them is not a narrowed
+    /// acceptance run: the parent has already been held to the whole inventory, so the rule stands down and
+    /// the run goes on to read the host it would measure on (goal.md, <c>Done when</c>, item 1). The host
+    /// here refuses to be read, which is how the test tells a run that got past the rule from one the rule
+    /// stopped: the rule is checked before anything reads a host.
+    /// </summary>
+    [Test]
+    public void Bench_TheAcceptanceForASuiteRunWithOneScene_IsNotRefusedAndGoesOnToReadTheHost()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = BenchSuites.Bench(
+            [
+                PresentationAcceptance.Name, "--for-a-suite-run", "--only",
+                $"{PresentationAcceptance.Name}:frame-load",
+            ],
+            output,
+            error,
+            new StandingClock(),
+            static () => throw new InvalidOperationException(TheHostWasRead),
+            []);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.ToString(), Does.Not.Contain("is not an acceptance run"));
+            Assert.That(error.ToString(), Does.Contain(TheHostWasRead));
+            Assert.That(exitCode, Is.EqualTo(EngineError));
             Assert.That(output.ToString(), Is.Empty);
         });
     }

@@ -29,6 +29,12 @@ internal static partial class Verbs
                     "Keep the CPU zones of every frame longer than this instead of every frame over the "
                         + "scenario's own maximum. The hitches reported stay the scenario's own."),
                 VerbOption.Alone(
+                    "--for-a-suite-run",
+                    "This run measures the one scenario --only names on behalf of a run of the whole suite, "
+                        + "which has already been held to whatever that suite requires of a complete pass. "
+                        + "econ bench gives it to every child it starts to measure a scenario in a process of "
+                        + "its own."),
+                VerbOption.Alone(
                     "--nightly",
                     "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
                         + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "

@@ -112,7 +112,10 @@ internal static class BenchSuites
 
         // A line the verb will refuse has no --only to read, and it is the verb that reports it as the usage
         // error it is; what is checked here is a line that holds up and would still leave the inventory short.
-        if (asked is { } line && acceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
+        // A child measuring one scene for a parent that is measuring every one of them is not such a line:
+        // the parent has already been held to the whole inventory (--for-a-suite-run).
+        if (asked is { ForASuiteRun: false } line
+            && acceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
         {
             error.WriteLine(
                 $"econ bench {suite} measures every drawn scene of the engine's presentation and rendering "
@@ -123,11 +126,10 @@ internal static class BenchSuites
             return ExitCode.UsageError;
         }
 
-        // The one suite of the build whose scenes are still measured in the process the run was started in.
-        // A child is asked for one scene with --only, and this suite refuses such a line above: it is an
-        // acceptance run only while it measures the whole drawn inventory. What a child of it is asked for
-        // instead is settled where every option a child is given is (work/speed-test-isolation/plan.json, T3).
-        // A scene the caller handed in has no child to be asked of at all: it is in no econ's own suites.
-        return BenchCommand.Run(options, output, error, time, host, scenarios, childLaunch: null);
+        // A scene the caller handed in is in no econ's own suites, so no child could be asked for it: an
+        // acceptance run that holds one measures every scene in the process it was started in.
+        return drawnScenesFromTheCaller.Count == 0
+            ? BenchTheBuildsOwn(options, output, error, time, host, scenarios)
+            : BenchCommand.Run(options, output, error, time, host, scenarios, childLaunch: null);
     }
 }

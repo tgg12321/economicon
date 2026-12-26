@@ -40,7 +40,8 @@ internal readonly record struct BenchOptions(
             }
 
             options = next;
-            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" or "--nightly" ? 1 : 2)..];
+            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" or "--nightly"
+                or "--for-a-suite-run" ? 1 : 2)..];
         }
 
         return options;
@@ -55,6 +56,15 @@ internal readonly record struct BenchOptions(
     /// (<see cref="EconLaunch"/>, goal.md, <c>Done when</c>, item 2).
     /// </summary>
     internal EconLaunch? ChildLaunch { get; init; }
+
+    /// <summary>
+    /// Whether this run measures one scenario on behalf of a run of the whole suite, which has already
+    /// checked whatever that suite requires of a complete pass (<c>--for-a-suite-run</c>). Only a suite that
+    /// requires more of a pass than the scenarios it was asked for reads it: <c>presentation-acceptance</c>
+    /// refuses a line that would leave a drawn scene out, and a child measuring one scene for a parent that
+    /// is measuring all of them is not such a line (<see cref="PresentationAcceptance.ScenesItWouldMiss"/>).
+    /// </summary>
+    internal bool ForASuiteRun { get; init; }
 
     /// <summary>
     /// What a completed frame must pass for its CPU zones to be kept, where the run names one: how a hitch
@@ -91,7 +101,8 @@ internal readonly record struct BenchOptions(
     {
         // The path the parent resolved, never the child's own default: the default is read under the folder
         // econ was run in, and a child must read and write the one file the parent reported.
-        var given = new List<string> { "--baselines", BaselineFilePath };
+        // First, because it says what this run is: one scenario measured for a run of the whole suite.
+        var given = new List<string> { "--for-a-suite-run", "--baselines", BaselineFilePath };
         if (recording)
         {
             given.Add("--record");
@@ -134,6 +145,7 @@ internal readonly record struct BenchOptions(
         ["--record", ..] => options with { Record = true },
         ["--trace-fences", ..] => options with { TraceFences = true },
         ["--nightly", ..] => options with { Nightly = true },
+        ["--for-a-suite-run", ..] => options with { ForASuiteRun = true },
         ["--frames-in-flight", var depth, ..] when int.TryParse(depth, CultureInfo.InvariantCulture, out var frames)
             && frames is >= RendererSettings.FewestFramesInFlight and <= RendererSettings.MostFramesInFlight =>
             options with { FramesInFlight = frames },

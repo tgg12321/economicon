@@ -52,7 +52,7 @@ internal sealed class BenchChildOptionsTests
             NoChildCanStart);
 
         var said = output.ToString();
-        var asked = $"bench test --json --baselines {path}";
+        var asked = $"bench test --json --for-a-suite-run --baselines {path}";
         var shape = $"--pictures {pictures} --hitch-over 250 --nightly --frames-in-flight 3 --trace-fences";
         Assert.That(said, Does.Contain($"{asked} {shape} --only test:one"));
         Assert.That(said, Does.Contain($"{asked} --record {shape} --only test:two"));
@@ -85,7 +85,7 @@ internal sealed class BenchChildOptionsTests
 
         Assert.That(
             output.ToString(),
-            Does.Contain($"bench test --json --baselines {path} --only test:one")
-                .And.Contain($"bench test --json --baselines {path} --only test:two"));
+            Does.Contain($"bench test --json --for-a-suite-run --baselines {path} --only test:one")
+                .And.Contain($"bench test --json --for-a-suite-run --baselines {path} --only test:two"));
     }
 }

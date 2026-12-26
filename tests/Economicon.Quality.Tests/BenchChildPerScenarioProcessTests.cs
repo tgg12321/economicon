@@ -121,7 +121,7 @@ public class BenchChildPerScenarioProcessTests
     private static string[] TheScenariosWhoseChildWasAsked(string said, string baselines) =>
         [.. ThreeScenarios
             .Where(name => said.Contains(
-                $"bench {ASuiteNoEconHas} --json --baselines {baselines} --only {name}",
+                $"bench {ASuiteNoEconHas} --json --for-a-suite-run --baselines {baselines} --only {name}",
                 StringComparison.Ordinal))
             .OrderBy(name => said.IndexOf(name, StringComparison.Ordinal))];
 
