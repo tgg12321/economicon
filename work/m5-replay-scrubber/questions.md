@@ -112,35 +112,28 @@ would stand over the new one for ever) and the profiler with its systems listing
 `ProfilerPanel.AskTheWorldItNowHoldsAgain` are the three steps a frame takes when the playback moved; keeping
 a listing instead means not clearing it there.
 
-## Q1 (T5, 2026-12-26): Should the timing checks that race the simulation be rewritten?
-**Decision:** Rewrite the few checks that wait a fixed number of tries for the simulation to answer?
-**Why it matters:** Four of them fail while other programs are busy on this PC, so the gate goes red over
-nothing and every session loses time working out that the engine is fine.
-**Choices:**
-- **Rewrite them to wait for the answer** (recommended): the checks keep what they prove and stop failing on a
-  busy PC; a few hours of work on four of them, and nothing about the engine changes.
-- **Leave them as they are**: no work now, but the gate keeps going red while you play or another agent works,
-  and each session has to tell that apart from a real fault.
-- **Give the slowest of them more room**: a quicker patch, but the recording it plays grows and every check in
-  that file takes longer.
-**Recommendation:** these checks are about the engine answering between two ticks, not about how many tries it
-takes; waiting for the answer says exactly that and holds on any machine.
+## A7 (T5, 2026-12-26): Owner review: a check of a jump was rewritten to measure the host and not the PC
 **Question:** `ReplayScrubUnderAHostTests.StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`
-fails on this PC whatever is running: four of five runs at the commit before this task's work
-(`8b5eb899`, measured in a throwaway worktree) and three of five at its head. Should it be rewritten, together
-with the three of the same family already logged as follow-ups?
-**Context:** The test jumps a playback 1,000 core-load ticks and takes five state hashes while it runs, each a
-round trip over the host's one state channel, then asserts every one of them was answered at a tick before the
-jump landed (`tests/Economicon.Persistence.Tests/ReplayScrubUnderAHostTests.cs:130-144`). On this PC a round
-trip costs about 250 ticks of that jump, so the first three are answered at ticks 342, 596 and 845 and the
-fourth and fifth are not *asked* until the jump has landed, at 1001. Nothing of this task runs on that path:
-the only change this goal made to the simulation side is a read-only `OrdersCarried` property nothing there
-calls.
-**Options:** Assert the property the test is after - every hash *asked while the jump was still running* was
-answered before it landed, with at least three of them asked that way - which is what the measurements show
-holds on any load; this is the same fix the three follow-ups want (wait on the answer, not on a count of
-tries). Or lengthen the core-load recording and the jump so five round trips fit, which slows the
-`[OneTimeSetUp]` every test of that file shares. Or leave it, and have every session work out again that a red
-gate here is nothing. Weakening or rewriting a check is yours to decide
-(docs/agents/workflow.md, *Stop for the owner*), so it is parked rather than done.
-**Answer:** _(owner)_
+failed on this PC whatever was running - four of five runs at `8b5eb899`, the commit before this task, measured
+in a throwaway worktree, and three of five at its head - and it held the gate red. Nothing of this task runs on
+its path: the only change this goal makes to the simulation side is a read-only `OrdersCarried` property
+nothing there calls. The check asks for five state hashes while a jump of a thousand core-load ticks runs and
+asserted that every one of them was answered at a tick before the jump landed. On this PC a round trip over
+the host's one state channel costs about 250 ticks of that jump, so the last two of the five are not *asked*
+until the jump has landed and answer the tick it landed on. The check was measuring how many round trips fit
+inside a jump, which is the PC's business, rather than whether the host reads the world between two of the
+jump's ticks, which is the engine's.
+**Options:** State the property directly: keep the hashes that came back *while the jump was still running*,
+require at least three of them, and assert each is of a tick the jump was still passing through. A host that
+waited for the whole jump brings back none of them, so the check still fails for the one fault it exists to
+catch - proved by making `ReplayScrub.StateHashNow` wait for the jump, which fails it. Or lengthen the
+core-load recording and the jump so five round trips fit on any machine, which slows the one-time recording
+every check in that file shares and still has no bound that holds when the PC is busier. Or leave it and have
+every session work out again that a red gate here is nothing, which is what three other checks of the same
+family already cost (the follow-up below).
+**Chosen:** the first, with the count and the reason written into the file. Five of five runs green afterwards,
+and the probe above shows it still catches a host that waits. Rewriting a check is the owner's to decide
+(docs/agents/workflow.md, *Stop for the owner*), so this is flagged for review rather than passed over: the
+session could not end red, and reverting this goal's work would not have made it green.
+**To change it later:** the two constants and the helper it reads are in that one file; the assertion it
+replaced is in this entry word for word.

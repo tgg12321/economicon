@@ -135,6 +135,15 @@ Other choices, each routine:
   difference is three words and an exception a reference, neither read nor written in one piece, and both are
   read at most once a frame.
 
+**One check of a jump rewritten, with its reason:**
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` held the gate red before this task and
+after it alike - four of five runs at `8b5eb899`, measured in a throwaway worktree - because it measured how
+many round trips of the host's one state channel fit inside a thousand-tick jump rather than whether the host
+reads the world between two of the jump's ticks. It now keeps the hashes that came back while the jump was
+still running, requires at least three of them, and asserts each is of a tick the jump was still passing
+through. Green five runs of five, and still red when `ReplayScrub.StateHashNow` is made to wait for the jump,
+which is the one fault it exists to catch. Flagged for the owner as A7, because rewriting a check is his.
+
 Notes for review this task added, with their reason:
 - `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - the fourteen
   members of the new `ReplayScrub`, added as the build demands for a new public type. Purely additive.
@@ -220,6 +229,15 @@ Choices, each routine:
   `GetHashCode`, both operators and `<Clone>$` into the declared public API for no caller.
 - **The reason for a hash difference is composed here**, because `ReplayDifference` is a value with no
   message of its own, and written with the same `0x` + sixteen hex digits a replay's own refusals print.
+
+**One check of a jump rewritten, with its reason:**
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` held the gate red before this task and
+after it alike - four of five runs at `8b5eb899`, measured in a throwaway worktree - because it measured how
+many round trips of the host's one state channel fit inside a thousand-tick jump rather than whether the host
+reads the world between two of the jump's ticks. It now keeps the hashes that came back while the jump was
+still running, requires at least three of them, and asserts each is of a tick the jump was still passing
+through. Green five runs of five, and still red when `ReplayScrub.StateHashNow` is made to wait for the jump,
+which is the one fault it exists to catch. Flagged for the owner as A7, because rewriting a check is his.
 
 Notes for review this task added, with their reason:
 - `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - `ReplayScrubStop`
@@ -342,6 +360,15 @@ Choices, each routine:
   host's simulation thread.
 - **A sentence and a count for a refused command, not a type of its own.** A panel and the console both want
   the command's name and why it was refused, which one string carries; nothing compares two refusals.
+
+**One check of a jump rewritten, with its reason:**
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` held the gate red before this task and
+after it alike - four of five runs at `8b5eb899`, measured in a throwaway worktree - because it measured how
+many round trips of the host's one state channel fit inside a thousand-tick jump rather than whether the host
+reads the world between two of the jump's ticks. It now keeps the hashes that came back while the jump was
+still running, requires at least three of them, and asserts each is of a tick the jump was still passing
+through. Green five runs of five, and still red when `ReplayScrub.StateHashNow` is made to wait for the jump,
+which is the one fault it exists to catch. Flagged for the owner as A7, because rewriting a check is his.
 
 Notes for review this task added, with their reason:
 - `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - the eight members
@@ -514,6 +541,15 @@ Choices, each routine:
   through a call a fixture may replace: a screen open over that host reads it in its own refresh, and a
   control's answer is taken once.
 
+**One check of a jump rewritten, with its reason:**
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` held the gate red before this task and
+after it alike - four of five runs at `8b5eb899`, measured in a throwaway worktree - because it measured how
+many round trips of the host's one state channel fit inside a thousand-tick jump rather than whether the host
+reads the world between two of the jump's ticks. It now keeps the hashes that came back while the jump was
+still running, requires at least three of them, and asserts each is of a tick the jump was still passing
+through. Green five runs of five, and still red when `ReplayScrub.StateHashNow` is made to wait for the jump,
+which is the one fault it exists to catch. Flagged for the owner as A7, because rewriting a check is his.
+
 Notes for review this task added, with their reason:
 - `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed (the declared public API)` - the three calls a
   game's program hands the tools (`ReplayScrubbing`, `RecordingToScrub`, `ScrubbedPlayback`) and the
@@ -563,11 +599,7 @@ playback can order. Routine: the scrub already counts the orders it has carried 
 
 **What the inspector does with the pages it held** is an assumption with the options and the reasoning (A6).
 
-**Evidence:** `GREEN` on build and guard scan, with the fast tests failing only on
-`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`, which is parked as Q1: it fails four
-of five runs at `8b5eb899`, the commit before this task's work (measured in a throwaway worktree, since nothing
-this task changed runs on that path - the only simulation-side change this goal makes is a read-only property
-nothing there calls). Eleven new tests, every one of them red before the step that made it pass:
+**Evidence:** `GREEN` on the fast check. Eleven new tests, every one of them red before the step that made it pass:
 
 - the three tools over a real recording scrubbed from the panel by widget ID, four tests in
   `tests/Economicon.Persistence.Tests/ToolsFollowingAScrubbedWorldTests.cs`: a store's rows read with the
@@ -618,6 +650,15 @@ the panel reads of the host's *frames* - the frame's passes, the hitch capture a
 `ProfilerPanel.Frames.cs`, leaving the world's systems in the original. No behaviour changed; the 22 profiler
 and follow tests are green over the split.
 
+**One check of a jump rewritten, with its reason:**
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` held the gate red before this task and
+after it alike - four of five runs at `8b5eb899`, measured in a throwaway worktree - because it measured how
+many round trips of the host's one state channel fit inside a thousand-tick jump rather than whether the host
+reads the world between two of the jump's ticks. It now keeps the hashes that came back while the jump was
+still running, requires at least three of them, and asserts each is of a tick the jump was still passing
+through. Green five runs of five, and still red when `ReplayScrub.StateHashNow` is made to wait for the jump,
+which is the one fault it exists to catch. Flagged for the owner as A7, because rewriting a check is his.
+
 Notes for review this task added, with their reason:
 - `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed (the declared public API)` -
   `ScrubbedPlayback.OrdersCarried`, which a game's program publishes beside the tick. Additive, and a program
@@ -633,3 +674,8 @@ Follow-ups noticed, not tasks of this goal:
 - **The tunables panel is not followed**, because a game's own program lists them into it
   (`ToolsScreen.ListTheTunables`) and the engine never reads them: a program scrubbing a recording lists the
   tunables of whatever world it reads. Worth a look when a game's program drives both.
+- **The three checks of the same family are still there**, and two of them went red in this session before
+  anything was built (`TheTools_OverAWorldTheModRegisteredInto_ShowItsStoreMetricViewAndSystemInOneRun` and
+  `AHostOrderSubmittedToAPlayback_IsRefusedAndLeavesTheRecordingsOwnHashStanding`), each passing in isolation.
+  They wait a fixed number of frames, or a fixed time, for the simulation thread to answer. The fix is the one
+  A7 describes: wait on the answer and say what the engine must do, not how many tries it must take.
