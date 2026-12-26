@@ -1,3 +1,3 @@
-**Now:** The chart check now names the points it expects; every step of the screen is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T02:56:59Z
+**Updated:** 2026-12-26T03:10:00Z
