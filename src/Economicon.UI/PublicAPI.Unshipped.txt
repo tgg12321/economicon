@@ -2050,3 +2050,14 @@ static Economicon.UI.TruthDef.operator !=(Economicon.UI.TruthDef? left, Economic
 static Economicon.UI.TruthDef.operator ==(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
 virtual Economicon.UI.WidgetType.CanBeTurnedOff.get -> bool
 virtual Economicon.UI.WidgetType.ShownNow(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.CellWords
+Economicon.UI.CellWords.CellWords() -> void
+Economicon.UI.CellWords.Characters.get -> System.ReadOnlySpan<char>
+Economicon.UI.CellWords.Equals(Economicon.UI.CellWords other) -> bool
+override Economicon.UI.CellWords.Equals(object? obj) -> bool
+override Economicon.UI.CellWords.GetHashCode() -> int
+override Economicon.UI.CellWords.ToString() -> string!
+static Economicon.UI.CellWords.CharactersPerCell.get -> int
+static Economicon.UI.CellWords.Of(System.ReadOnlySpan<char> name) -> Economicon.UI.CellWords
+static Economicon.UI.CellWords.operator !=(Economicon.UI.CellWords left, Economicon.UI.CellWords right) -> bool
+static Economicon.UI.CellWords.operator ==(Economicon.UI.CellWords left, Economicon.UI.CellWords right) -> bool
