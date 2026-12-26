@@ -108,7 +108,7 @@
         "A test runs the command over short versions of the scenes and holds that every scene of this goal appears in the result and that a miss in one still leaves a result for the rest."
       ],
       "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

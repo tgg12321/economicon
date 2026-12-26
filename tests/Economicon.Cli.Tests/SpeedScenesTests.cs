@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -190,6 +191,32 @@ public class SpeedScenesTests
             Assert.That(report.Scenes[0].CouldNotBeMeasured, Does.Contain("The scene threw"));
             Assert.That(report.Scenes[^1].Measured, Is.Not.Null);
             Assert.That(report.TheExitCode, Is.EqualTo(3));
+        });
+    }
+
+    /// <summary>
+    /// The report an agent reads is one JSON object holding a result per scene, each saying whether every
+    /// limit that scene names held and what the pass measured for it (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Json_OfTheReport_HoldsEverySceneWithItsVerdictAndWhatWasMeasuredForIt()
+    {
+        using var text = new StringWriter();
+        var report = SpeedScenesRun.Measured(SpeedScenes.Passes, ShortVersionOfThePass, text);
+
+        var json = JsonSerializer.Serialize(report, EconJsonContext.Default.ScenesReport);
+
+        var scenes = JsonDocument.Parse(json).RootElement.GetProperty("scenes");
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenes.GetArrayLength(), Is.EqualTo(TheGoalsScenes.Length));
+            Assert.That(scenes[0].GetProperty("scene").GetString(), Is.EqualTo(TheGoalsScenes[0]));
+            Assert.That(scenes[0].GetProperty("suite").GetString(), Is.EqualTo(PresentationSuite.Name));
+            Assert.That(scenes[0].GetProperty("passed").GetBoolean(), Is.True);
+            Assert.That(
+                scenes[0].GetProperty("measured").GetProperty("medianNanoseconds").GetInt64(),
+                Is.EqualTo(ShortSceneNanoseconds));
+            Assert.That(scenes[0].GetProperty("couldNotBeMeasured").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 

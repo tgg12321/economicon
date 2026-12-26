@@ -104,3 +104,52 @@ watcher, the same read into the same libraries, the same switch and the same scr
 **To change it later:** Point the scene's fixture at a copy of another pack and name that pack's screen,
 theme and wording in `ModDevModePack`; the wiring, the saves and the timing are unchanged. A pack with no
 wording would leave the text edit with nothing to show, so it would need one added.
+
+## A6 (T8, 2026-12-26): One command measures the scenes by running a benchmark pass per group of them
+
+**Question:** How does one command measure scenes that live in two different benchmark suites, when
+`econ bench` builds one suite per run?
+
+**Options:**
+- (a) A run that measures each group of scenes as an `econ bench` of its own, in a process of its own, and
+  gathers what each pass reported. Keeps every scene's own name, so the baselines this machine is about to
+  record stay the scenes' own; a pass that crashes takes only its own scenes with it; costs three process
+  starts and a little over 300 lines.
+- (b) An aggregating suite like `presentation-acceptance`, measured in one process and one pass. Least code,
+  but `econ bench` matches a row to a suite by the pack in its name, so every scene would be measured under a
+  second name and would need a second baseline beside the one it is about to get - exactly what the next task
+  records.
+- (c) Two documented `econ bench` lines, one per suite. No code at all, but it is two commands, nothing
+  reports the scenes together, and nothing keeps a scene added to a suite from being left out of the run.
+
+**Chosen:** (a), as `econ bench speed-scenes`. The scenes are grouped into passes rather than measured one by
+one because `presentation:devtools-console` is held to 0.05 ms over `presentation:devtools-console-closed`
+and that limit says nothing unless the closed row ran before it in the same pass, and because the report
+flow's pass asks for a visible window, which is a word of the whole pass.
+
+**To change it later:** The inventory and the gathering are three new files of their own
+(`SpeedScenes`, `SpeedScenePass`, `SpeedScenesRun`); `econ bench` itself gained six lines that answer to the
+name. Moving to (b) would mean an aggregating suite and a second baseline per scene.
+
+## A7 (T8, 2026-12-26): Owner review: the report flow is measured in the visible window its task asks for
+
+**Question:** Should the one command measure the report flow in a visible window, as `report-hotkey` T10
+asks, or hidden like every other scene?
+
+**Options:**
+- (a) Visible, as that task's acceptance states ("the visible 2560x1440 sample"). The first visible
+  measurement of it, taken this session on a PC another lane was using in full, read a frame median of
+  13.9 ms and a 99th percentile of 15.5 ms, against 43 us and 131 us measured hidden (progress.md, T6). A
+  second run, with the machine busier still and every other scene three times slower, read the same median to
+  within a hundredth of a millisecond - 13.8702 ms against 13.8609 ms, 72.1 Hz both times - so those frames
+  are being paced by the screen and not by the work.
+- (b) Hidden, like the other thirteen scenes, with the visible run left as a second documented command.
+
+**Chosen:** (a). The task names a visible sample and the goal says to measure what each task names; a miss is
+reported with its evidence and its suspected cause, not fixed here (goal.md, *Out of scope*). The hidden
+numbers for the same flow are already recorded under T6, so both readings exist.
+
+**To change it later:** Drop `--visible-window` from the report flow's pass in `SpeedScenes`, which puts that
+scene in the same pass as the other seven presentation scenes. If the quiet-window run confirms the frames are
+paced by the screen, the frame-time part of that task's acceptance cannot be read from a visible window at
+all, and what it should be read from instead is the owner's call.

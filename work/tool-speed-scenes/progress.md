@@ -789,3 +789,154 @@ in every run here), and its own thread allocated 0 bytes.
 - The scene composes the tools over its host itself, as the console and inspector scenes do. Four scenes now
   share that composition through `ToolsOverAHost`; a fifth would be the point to fold the view opening and
   the atlas fill into it too.
+
+## 2026-12-26, T8: one command that runs every scene of the goal
+
+`econ bench speed-scenes` measures all fourteen of them. It measures nothing itself: it runs each group of
+scenes as an `econ bench` of its own, in a process of its own, reads the JSON report that pass printed, and
+leaves a result per scene saying whether every limit that scene names held. A scene that misses a limit, and a
+pass that could not be measured at all, leave the scenes after them measured all the same.
+
+New: `src/Economicon.Cli/SpeedScenes.cs` (the inventory, as three passes), `SpeedScenePass.cs` (one pass and
+the words `econ bench` is asked for it), `SpeedScenesRun.cs` (the run, the gathering and the reading of each
+pass's report), `SceneResult.cs` and `ScenesReport.cs` (what it leaves, as text and as JSON),
+`EconLaunch.cs` (how econ starts another econ of this same build),
+`tests/Economicon.Cli.Tests/SpeedScenesTests.cs`, and `benchmarks/speed-scenes.md`. `econ bench` itself gained
+six lines that answer to the name and one more in the list of suites; two of its existing branches moved into
+methods of their own so the dispatch stayed inside the 50-line limit.
+
+The three passes: the seven hidden presentation scenes (the tree read, the tools open and closed, the
+inspector, mod development mode off and on, the scrubber's jump); the report flow on its own, with the visible
+window its task asks for; the game's six (a frame on each of its four screens, the autosave during play and
+the eight-hour catch-up). The game's screens are read from the game's own suite, so a screen its pack gains is
+measured without this list being touched.
+
+Whatever the run is asked for is handed to every pass as it was written - `--record`, `--baselines`,
+`--pictures`, `--hitch-over` - so one `--record` run records a run of all fourteen scenes and five of them
+write the baselines. `--only` and `--against` are refused: a run that measured fewer than every scene, or
+judged this build against another build, is not this command's answer.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 6.0s`, `[ok] tests (fast) 110.4s`,
+  `[ok] guard scan 6.6s` - GREEN in 123.1s.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~SpeedScenesTests"`: 10 of 10 green in
+  under a second. They run the command over short versions of its own scenes - the real scene names, measured
+  through the real verb on the fake clock of `TestBench`, with a baseline recorded for each so that only the
+  one scene given ticks over the rig's budget misses anything. The ones that carry the acceptance:
+  `Passes_OfTheSpeedScenes_HoldEverySceneTheGoalAdded`,
+  `Passes_OfTheSpeedScenes_NameOnlyScenariosTheirSuitesDeclare`,
+  `Passes_OfTheSceneWhoseCostIsReadAgainstAnother_HoldBothInOneOfThem`,
+  `Measured_OverShortVersionsOfTheScenes_LeavesAResultForEveryScene`,
+  `Measured_WhenASceneMissesALimit_LeavesAResultForTheScenesAfterItToo`,
+  `Measured_WhenAPassCouldNotBeMeasured_SaysSoOfItsScenesAndMeasuresTheRest`,
+  `Json_OfTheReport_HoldsEverySceneWithItsVerdictAndWhatWasMeasuredForIt`,
+  `Documentation_OfTheCommand_NamesEverySceneItRuns`.
+
+### What I looked at, not only the tests
+
+The Release `econ.exe` ran the whole inventory on this PC while another lane used it in full (the CPU read
+100 % throughout): **14 scenes, 14 results, 0 could not be measured**, in about four minutes, exit 1. Every
+scene's one expected failure is the baseline this machine has not recorded yet, which is T9's. Two scenes
+reported more:
+
+- `presentation:devtools-console` **missed the added cost**: its median added 59,300 ns over the closed row's
+  146,400 ns, where it may add 50,000. The pair was measured in the same pass, which is the whole reason the
+  scenes are grouped: the limit reads as a number rather than as "that scene did not run before it in this
+  pass". On a machine at 100 % this is the load as much as the tools; T9's quiet window settles it.
+- `presentation:moment-report`, measured in a visible window for the first time, read a frame median of
+  13.86 ms and a 99th percentile of 15.51 ms against the 6.9 ms budget, where the same flow hidden read 43 us
+  and 131 us (T6). Two numbers that close together around a 72 Hz cadence are the screen pacing the frames,
+  not the work. Recorded as an assumption for the owner (questions.md, A7).
+
+Also looked at: `econ bench nosuchsuite` now names `speed-scenes` among the suites, and
+`econ bench speed-scenes --only presentation:tree-read` is refused with the reason and measures nothing
+(exit 2).
+
+### Decision: how one command gathers scenes that live in different suites (T8, 2026-12-26)
+
+**Options:**
+- (a) **A pass per group, each in a process of its own**, gathered by the parent. `BenchPass` and
+  `BenchComparison` already run `econ bench --json` as a child and read its report, so the mechanism exists
+  here. Keeps every scene's own row name, so the first baselines T9 records are the scenes' own. A pass that
+  dies takes only its own scenes. Costs three process starts a run - seconds against the four minutes a run
+  takes - and about 300 lines.
+- (b) **An aggregating suite**, as `PresentationAcceptance` is for the drawn inventory: one process, one pass,
+  least code. But `BenchCommand.ScenariosOfTheSuite` matches a row to a suite by the pack in its name
+  (`BenchCommand.Scenarios.cs`), so an aggregating suite must rename every row it gathers, as
+  `PresentationAcceptance.AcceptanceNameOf` does. Each scene would then have two identities and need two
+  baselines, and the one T9 is about to record would be under the aggregate's name rather than the scene's.
+- (c) **Two documented command lines**, one per suite. No code, but it is not one command, nothing reports the
+  fourteen together, and nothing stops a scene added to a suite from being left out.
+- All three were read against a fourth constraint found while measuring: `presentation:devtools-console`
+  declares `AddedCostLimit = AtMost50MicrosecondsOverTheClosedTools`
+  (`PresentationSuite.DevToolsConsole.cs:77`), and `ScenarioJudgement` fails such a row with "did not run
+  before it in this pass, so nothing says whether it is within the limit" unless the other scene was measured
+  earlier **in the same pass** (`ScenarioJudgement.cs:138`). So no option that measures one scene per process
+  is open at all.
+
+**Sources:** read this session - `src/Economicon.Cli/BenchCommand.Scenarios.cs` (a suite is the pack of its
+rows); `src/Economicon.Cli/PresentationAcceptance.cs` (`AcceptanceNameOf`, and why its rows carry names of
+their own: "the acceptance window is a different workload from the scene's own and the two must not share an
+identity"); `src/Economicon.Cli/ScenarioJudgement.cs:130-140` and `AddedCost.cs` (a pair must be measured in
+one pass); `src/Economicon.Cli/BenchPass.cs` and `BenchComparison.cs:189-195` (econ already runs econ and
+reads its report, and how it finds the assembly to start); `benchmarks/README.md` (the launcher and
+`dotnet econ.dll` read 10 to 15 % apart, so a child is started the way its parent was); and the measured run
+above, which is the evidence that a pass of seven scenes with the pair inside it reads the added cost as a
+number.
+
+**Chosen:** (a). It is the only one that keeps each scene's own identity, which is what T9 records baselines
+under, and the only one that survives a scene taking its own pass down in a window nobody is watching. Its
+cost - three process starts and the parent reading three reports - is seconds in a four-minute run.
+
+### Decision: whether the scenes of this goal become a verb or a name of `econ bench` (T8, 2026-12-26)
+
+**Options:** (a) a verb of its own, `econ scenes`; (b) a name `econ bench` answers to,
+`econ bench speed-scenes`.
+**Sources:** the experiment. (a) was built first and failed the check:
+`EveryExitCodeTests.EveryCodeAVerbDeclares_HasARowThatReachesIt_AndNoRowReachesACodeNoVerbDeclares` holds
+every exit code every verb declares to an input that reaches it and runs that input for real
+(`tests/Economicon.Cli.Tests/EveryExitCodeTests.cs:78`). A verb whose exit code 0 means "every scene of a
+four-minute inventory held every limit" has no input that reaches it in the fast tier, and the project that
+holds the table is headless, so the drawn scenes could not pass there at all.
+**Chosen:** (b). The codes are then `econ bench`'s own - 0, 1, 2 and 3, each already reached by a row of that
+table - the run inherits every option of the verb, and a reader finds it where the other inventory that spans
+suites already lives (`presentation-acceptance`). What it does is measure benchmark scenarios and judge them
+against this machine's baselines, which is that verb's whole job.
+
+### Notes for review this change adds
+
+- None of this change's own. The two the scan reports,
+  `src/Economicon.Host/PublicAPI.Unshipped.txt` and `src/Economicon.UI/PublicAPI.Unshipped.txt`, are T6's and
+  T1's and have their reasons in those entries.
+- `src/Economicon.Cli/EconLaunch.cs` is a near-copy of the file of the same name on the unmerged
+  `goal/speed-test-isolation`, which needs the same thing for the same reason and whose version has one extra
+  condition this branch has no type for. Same name on purpose, so merging the two collapses them into one
+  rather than leaving two types that start econ.
+
+### Follow-ups noticed
+
+- `ReplayScrubLoadTests.Pass_OfTheScene_HadNoFaultOfItsOwn` (T7's) failed twice in whole-project runs of
+  `Economicon.Cli.Rendering.Tests` this session, on the playback-tick-median fault ("1409023 ns is over its
+  limit of 110 % of the recorded run's median of 1155071 ns"), and passed three times out of three when its
+  fixture ran alone with this PC at 100 %. So it is the heap and the order of the fixtures before it in the
+  one process, not the load. That test's own summary says what it is for - the playback never failed, the
+  jump reached its tick, the frames were the jump's, the glyphs reached the GPU - and the ratio of two medians
+  is the measured row's verdict on a quiet machine, which
+  `Pass_OfTheJump_ReportsThePlaybacksTickMedianBesideTheRecordedRuns` already reports. Separating the two
+  would take a timing assertion out of a correctness test, which is the owner's call, so it is left here.
+- The run reports nothing per scene until its pass ends, and nothing at all as JSON until the last pass ends.
+  A long window that is cut short keeps the text and loses the object. A file per scene written as each pass
+  ends would fix it; it needs an option of its own and `econ bench` refuses a word it does not know, so it is
+  not added here.
+
+### The JSON an agent reads
+
+`econ bench speed-scenes --json` on the same PC, a second whole run: one object, **14 results, 0 that could
+not be measured**, nothing on standard error, exit 1. Each result carries `scene`, `suite`, `passed`,
+`couldNotBeMeasured` (null for all fourteen) and `measured`, whose `failures` are the limits that scene
+missed. This run was taken while the machine was busier still, and every scene's numbers moved with it - the
+four idle frames read 0.30 ms against 0.10 ms in the text run, and five scenes added a worst frame over the
+13.9 ms maximum (139 ms, 118 ms, 61 ms, 29 ms) that the quieter run did not have. One number did not move:
+`presentation:moment-report`'s median, 13.8702 ms against 13.8609 ms, which is 72.1 Hz twice over while
+everything beside it slowed by three. That is the screen pacing those frames, and it is what A7 is about.
