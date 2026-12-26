@@ -187,6 +187,41 @@ public class MeshUploadTests
         Assert.That(() => renderer.CreateMesh(3, 2), Throws.InstanceOf<ArgumentException>());
     }
 
+    /// <summary>
+    /// A replacement makes its GPU buffers on the thread pool, so a shutdown may not release the device
+    /// while one is in flight: the device those buffers are made on is the one the shutdown releases, and
+    /// making a buffer on a released device is an access violation that kills the process instead of
+    /// throwing. That is how a test host died under load (work/m7-idle-mods/progress.md, T13).
+    /// </summary>
+    [Test]
+    public void Shutdown_WhileAReplacementIsBeingPrepared_WaitsForItBeforeReleasingTheDevice()
+    {
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        var renderer = new Renderer(app, new RendererSettings(2, 1, 16384), log);
+        using var mesh = renderer.CreateMesh(4, 3);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        renderer.BeforeMeshPreparation = () =>
+        {
+            held.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+        };
+
+        var preparation = mesh.UpdateAsync(new Vector3[4], new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2 });
+        Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+        var shutdown = Task.Run(renderer.Dispose);
+
+        Assert.That(
+            shutdown.Wait(TimeSpan.FromMilliseconds(300)),
+            Is.False,
+            "the renderer released the device while a replacement was still making its buffers");
+
+        release.Set();
+        Assert.That(shutdown.Wait(TimeSpan.FromSeconds(10)), Is.True);
+        preparation.GetAwaiter().GetResult();
+    }
+
     [Test]
     public void Staging_PreservesNormalsAndDisposalAfterShutdownReleasesUnfinishedStreams()
     {

@@ -51,6 +51,14 @@ public sealed class Mesh : IDisposable
             throw new InvalidOperationException("A mesh replacement is still pending.");
         }
 
+        // Counted before the task starts, so a shutdown that begins now waits for the buffers this makes
+        // rather than releasing the device under them (Renderer.Meshes.cs, StartPreparingAMesh).
+        if (!Owner.StartPreparingAMesh())
+        {
+            Volatile.Write(ref _pending, false);
+            throw new ObjectDisposedException(nameof(Mesh));
+        }
+
         Interlocked.Increment(ref Owner.PendingMeshes);
         return Task.Run(() =>
         {
@@ -76,6 +84,7 @@ public sealed class Mesh : IDisposable
             }
             finally
             {
+                Owner.FinishedPreparingAMesh();
                 if (!queued)
                 {
                     FinishReplacement();

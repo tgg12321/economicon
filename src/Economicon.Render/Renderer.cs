@@ -311,6 +311,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// </summary>
     public void Dispose()
     {
+        // First of all: a mesh replacement makes its GPU buffers on the thread pool, and nothing below may
+        // release the device while one is still at it (Renderer.Meshes.cs, StopPreparingMeshes).
+        StopPreparingMeshes();
+
         // In this order: no load may hand the uploader a texture after it has stopped, and no texture is
         // released while a staging copy or a submitted frame could still be reading its pixels.
         _loads?.Dispose();
@@ -334,7 +338,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // with (Renderer.Frames.cs, ReleaseFinishedFences).
         ReleaseFinishedFences();
         _uploads.Dispose();
-        UploadsStopped = true;
         _rectangles.Dispose();
         _loads?.ReleaseEveryTexture();
         _sprites.Dispose();

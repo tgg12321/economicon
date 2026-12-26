@@ -47,6 +47,56 @@ public sealed unsafe partial class Renderer
     internal int PendingMeshes;
     private int _meshesSkipped;
 
+    // A replacement makes its GPU buffers on the thread pool (Mesh.UpdateAsync), so the renderer may not
+    // release the device while one is in flight: SDL_CreateGPUBuffer on a released device is an access
+    // violation that kills the process rather than throwing, which is how a test host died under load
+    // (work/m7-idle-mods/progress.md, T13). Counted under this lock, and read under it by the shutdown, so
+    // a replacement cannot start between the shutdown stopping uploads and its wait for the ones running.
+    private readonly object _preparations = new();
+    private int _meshesBeingPrepared;
+
+    /// <summary>
+    /// Counts a replacement about to make its buffers, or answers false once uploads have stopped, in which
+    /// case nothing was counted and the caller must not prepare one.
+    /// </summary>
+    internal bool StartPreparingAMesh()
+    {
+        lock (_preparations)
+        {
+            if (UploadsStopped)
+            {
+                return false;
+            }
+
+            _meshesBeingPrepared++;
+            return true;
+        }
+    }
+
+    /// <summary>Says a replacement has finished making its buffers, whether it succeeded or threw.</summary>
+    internal void FinishedPreparingAMesh()
+    {
+        lock (_preparations)
+        {
+            _meshesBeingPrepared--;
+            Monitor.PulseAll(_preparations);
+        }
+    }
+
+    // Stops any further replacement and waits for the ones already making their buffers. Preparation is
+    // work of its own on the pool and waits for no frame, so this returns once they are through.
+    private void StopPreparingMeshes()
+    {
+        lock (_preparations)
+        {
+            UploadsStopped = true;
+            while (_meshesBeingPrepared > 0)
+            {
+                Monitor.Wait(_preparations);
+            }
+        }
+    }
+
     internal bool InFrame => _commands is not null;
 
     /// <inheritdoc/>
