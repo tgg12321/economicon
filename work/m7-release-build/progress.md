@@ -1048,3 +1048,11 @@ the audio timing work) and nothing in this goal touches audio. Run alone it pass
 check re-run on a quieter PC is `GREEN in 103.6s`. Recorded as a follow-up for the goal that owns the mixer:
 a byte budget judged while the machine is busy is a check that only holds on an idle PC, which the workflow
 doc calls wrong. No change made here.
+
+## 2026-12-25 - The first online run of the release job (orchestrator)
+
+Run 51871771829 was red in `release` on Windows and Linux: "a .NET SDK is on the path". The runner puts what
+`setup-dotnet` added back on the path at every step, so a path written to `GITHUB_ENV` does not keep it off. The step now
+moves the SDK's folder aside, which also keeps a build that is not self-contained from finding it where the system
+installs it; `ReleaseBuildStepsTests` holds the step to that. `release-numbers` was red only because no numbers arrived.
+`full-size-acceptance` was red on `main`'s autosave memory test, which goes to `main` on its own with the mixer's.

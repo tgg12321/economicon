@@ -88,24 +88,24 @@ public class ReleaseBuildStepsTests
     }
 
     /// <summary>
-    /// The path the runner starts with cannot be filtered in a step's own <c>env:</c>, so the job's
-    /// environment is what carries it; every step after that one runs the way a player's machine does.
+    /// The SDK's folder is moved aside, because taking it off the path does not last: the runner puts it back at
+    /// every step. Every step after that one runs the way a player's machine does.
     /// </summary>
     [Test]
-    public void ReleaseJob_TakesTheSdkOffThePathBeforeItRunsTheBuild()
+    public void ReleaseJob_TakesTheSdkOffTheMachineBeforeItRunsTheBuild()
     {
         var steps = CiWorkflow.StepsOfTheJob(Job);
         var takingItOff = Array.FindIndex(steps, step => step.Contains("DOTNET_ROOT=", StringComparison.Ordinal));
 
         Assert.Multiple(() =>
         {
-            Assert.That(takingItOff, Is.GreaterThanOrEqualTo(0), "a step takes the SDK off the path");
+            Assert.That(takingItOff, Is.GreaterThanOrEqualTo(0), "a step takes the SDK off the machine");
             Assert.That(steps[takingItOff], Does.Contain("GITHUB_ENV"), "for every step after it, not its own");
-            Assert.That(steps[takingItOff], Does.Contain("PATH="));
+            Assert.That(steps[takingItOff], Does.Contain("-moved-aside"), "on every system: the folder and not the path");
             Assert.That(
                 Array.FindIndex(steps, step => step.Contains(StartScript, StringComparison.Ordinal)),
                 Is.GreaterThan(takingItOff),
-                "the build is started after the SDK is off the path");
+                "the build is started after the SDK is off the machine");
             Assert.That(
                 Array.FindIndex(steps, step => step.Contains(ControlScript, StringComparison.Ordinal)),
                 Is.GreaterThan(takingItOff),

@@ -991,16 +991,26 @@ jobs:
             sleep 1
           done
           ls -l /tmp/.X11-unix/
-      # Everything after this step runs the way a player's machine does. The path the runner starts with
-      # cannot be filtered in one step's own env:, so the job's environment is what carries it; the folders
-      # that go are the ones a dotnet on the path was found in, and the step that starts the build refuses to
-      # run if one is within reach even so.
-      - name: Take the .NET SDK off the path
+      # Everything after this step runs the way a player's machine does. The SDK's folder is moved aside rather
+      # than taken off the path: the runner puts what setup-dotnet added back on the path at every step, and a
+      # build that is not self-contained looks in the system's own dotnet folder without asking the path. The
+      # step that starts the build refuses to run if a dotnet is within reach even so.
+      - name: Take the .NET SDK off this machine
         run: |
-          $sdkFolders = @(Get-Command dotnet -CommandType Application -All -ErrorAction SilentlyContinue |
-            ForEach-Object { Split-Path -Parent $_.Source })
-          $kept = $env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -and $sdkFolders -notcontains $_ }
-          "PATH=$($kept -join [IO.Path]::PathSeparator)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # The compiler and build servers the packing step left running hold that folder open on Windows.
+          Get-Process dotnet, VBCSCompiler, MSBuild -ErrorAction SilentlyContinue | Stop-Process -Force
+          $found = @(Get-Command dotnet -CommandType Application -All -ErrorAction SilentlyContinue).Source
+          foreach ($program in $found) {
+            # A link in a folder of its own (/usr/bin/dotnet) goes; the folder it leads to is moved.
+            $item = Get-Item -LiteralPath $program -Force
+            $folder = Split-Path -Parent ($item.ResolvedTarget ?? $item.FullName)
+            if ($IsWindows) {
+              if (Test-Path -LiteralPath $folder) { Rename-Item -LiteralPath $folder -NewName 'dotnet-moved-aside' }
+              continue
+            }
+            if ($item.LinkType) { sudo rm -- $program }
+            if (Test-Path -LiteralPath $folder) { sudo mv -- $folder "$folder-moved-aside" }
+          }
           "DOTNET_ROOT=" | Out-File -FilePath $env:GITHUB_ENV -Append
       # The build started where the archive was expanded, which is what says the folder carries everything it
       # needs: how big the download is and how long it took from being started to the frame it drew are
