@@ -23,13 +23,13 @@ internal sealed partial class ServedWorld
     {
         var page = StatePage.Of(
             StateLimits.Of(_run.PageSize, SnapshotBounds.LargestLimit),
-            (int)TheStartAsked(request, ServedMethods.RowToStartAt, 0),
-            TheLimitAsked(request, ServedMethods.RowsInThePage));
+            (int)TheStartAsked(request, ServedArguments.RowToStartAt, 0),
+            TheLimitAsked(request, ServedArguments.RowsInThePage));
 
         result.WriteStartObject();
         result.WriteNumber("tick"u8, _run.TicksRun);
         result.WritePropertyName("state"u8);
-        WriteTheState(result, TheQueryAsked(request, ServedMethods.StateToQuery), page);
+        WriteTheState(result, TheQueryAsked(request, ServedArguments.StateToQuery), page);
         result.WriteEndObject();
     }
 
@@ -76,7 +76,7 @@ internal sealed partial class ServedWorld
     // client sees what its own watch saw and nothing a watch set before it did.
     private void Watch(in ControlRequest request, Utf8JsonWriter result)
     {
-        var query = TheQueryAsked(request, ServedMethods.StateToWatch);
+        var query = TheQueryAsked(request, ServedArguments.StateToWatch);
         try
         {
             _run.World.Watch(query);
@@ -102,9 +102,9 @@ internal sealed partial class ServedWorld
         var world = _run.World;
         var logged = world.WatchedChangesLogged;
         var oldestHeld = logged - world.WatchedChangeCount;
-        var limit = TheLimitAsked(request, ServedMethods.ChangesInThePage);
+        var limit = TheLimitAsked(request, ServedArguments.ChangesInThePage);
         var from = long.Clamp(
-            TheStartAsked(request, ServedMethods.ChangeToStartAt, oldestHeld), oldestHeld, logged);
+            TheStartAsked(request, ServedArguments.ChangeToStartAt, oldestHeld), oldestHeld, logged);
         var count = (int)long.Min(limit, logged - from);
 
         result.WriteStartObject();
@@ -138,8 +138,8 @@ internal sealed partial class ServedWorld
     private void TheTunables(in ControlRequest request, Utf8JsonWriter result)
     {
         var world = _run.World;
-        var limit = TheLimitAsked(request, ServedMethods.TunablesInThePage);
-        var from = long.Clamp(TheStartAsked(request, ServedMethods.TunableToStartAt, 0), 0, world.TunableCount);
+        var limit = TheLimitAsked(request, ServedArguments.TunablesInThePage);
+        var from = long.Clamp(TheStartAsked(request, ServedArguments.TunableToStartAt, 0), 0, world.TunableCount);
         var count = (int)long.Min(limit, world.TunableCount - from);
 
         result.WriteStartObject();
@@ -182,8 +182,8 @@ internal sealed partial class ServedWorld
     private void Reloads(in ControlRequest request, Utf8JsonWriter result)
     {
         var reloads = _run.Reloads;
-        var limit = TheLimitAsked(request, ServedMethods.ReloadsInThePage);
-        var from = TheStartAsked(request, ServedMethods.ReloadToStartAt, reloads?.OldestHeld ?? 0);
+        var limit = TheLimitAsked(request, ServedArguments.ReloadsInThePage);
+        var from = TheStartAsked(request, ServedArguments.ReloadToStartAt, reloads?.OldestHeld ?? 0);
         ReloadsJson.Write(
             result, _run.TicksRun, reloads?.Page(from, limit) ?? new StateListing<PackReload>(0, 0, limit, []));
     }

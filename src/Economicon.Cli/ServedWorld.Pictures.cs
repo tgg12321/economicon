@@ -46,16 +46,16 @@ internal sealed partial class ServedWorld
     {
         // A serve draws one frame per request and has no window, so nothing here is holding a key: a press
         // is refused by name rather than ignored, which would leave a picture reading as an answered input.
-        if (ControlArguments.Carries(request, ServedMethods.ActionToPress))
+        if (ControlArguments.Carries(request, ServedArguments.ActionToPress))
         {
             throw new InvalidOperationException(
-                $"a served world has no window and no input, so it answers no '{ServedMethods.ActionToPress.Name}'; "
+                $"a served world has no window and no input, so it answers no '{ServedArguments.ActionToPress.Name}'; "
                     + "a game host under its own control serve does.");
         }
 
-        var view = new NamespacedId(ControlArguments.Text(request, ServedMethods.ViewToPicture));
-        var width = PixelsOnASide(request, ServedMethods.PictureWidth, view);
-        var height = PixelsOnASide(request, ServedMethods.PictureHeight, view);
+        var view = new NamespacedId(ControlArguments.Text(request, ServedArguments.ViewToPicture));
+        var width = PixelsOnASide(request, ServedArguments.PictureWidth, view);
+        var height = PixelsOnASide(request, ServedArguments.PictureHeight, view);
         var host = TheHostShowingTheWorld();
         var file = RunFiles.ScreenshotOf(view, _run.TicksRun, ++_filesWritten);
         var path = _run.Folder.PathOf(file);
