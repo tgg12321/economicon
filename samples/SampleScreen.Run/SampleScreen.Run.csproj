@@ -31,8 +31,10 @@
     <Compile Include="../Shared/CaptureClock.cs" Link="CaptureClock.cs" />
     <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
     <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
     <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />

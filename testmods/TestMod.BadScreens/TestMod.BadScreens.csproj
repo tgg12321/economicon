@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.BadScreens</RootNamespace>
+    <!-- No EconomiconSimTier: a presentation assembly is tier P and carries no tier stamp, so the loader
+         reaches this fixture's fault, which is in the declaration alone. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The attribute that declares a presentation assembly's screens, which is all this fixture writes. -->
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
+  </ItemGroup>
+</Project>

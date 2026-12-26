@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core.Jobs;
@@ -25,12 +25,18 @@ internal static class ServeCommand
         }
 
         ScenarioFile scenario;
+        ScenarioModules modules;
         try
         {
             scenario = ScenarioFile.ReadFrom(line.Scenario);
+
+            // The code its packs carry first, as econ run reads it (RunCommand): a world whose module comes
+            // off a mod's pack is served the same way it is run, or a code mod could not be served at all.
+            modules = ScenarioCode.AddedTo(catalog, scenario, time);
+
             // Looked up and not made: a scenario naming a module the catalog has not is refused before a
             // run folder exists, as econ run refuses it.
-            catalog.RefuseWhatItHasNot(scenario);
+            modules.Catalog.RefuseWhatItHasNot(scenario);
         }
         catch (InvalidOperationException refused)
         {
@@ -38,11 +44,11 @@ internal static class ServeCommand
             return ExitCode.UsageError;
         }
 
-        return ServeTheScenario(scenario, catalog, views, screen, line, output, error, time);
+        return ServeTheScenario(scenario, modules, views, screen, line, output, error, time);
     }
 
     private static int ServeTheScenario(
-        ScenarioFile scenario, ModuleCatalog catalog, OpenViews[] views, OpenScreen? screen, RunOptions line,
+        ScenarioFile scenario, ScenarioModules modules, OpenViews[] views, OpenScreen? screen, RunOptions line,
         TextWriter output, TextWriter error, TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
@@ -59,8 +65,8 @@ internal static class ServeCommand
         try
         {
             run = ScenarioRun.Start(
-                scenario, catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches,
-                watchesPacks: true);
+                scenario, modules.Catalog, folder, time, jobs, line.WritesTrace, line.CapturesHitches,
+                watchesPacks: true, codeLoadNanoseconds: modules.LoadNanoseconds, hashedCode: modules.Hashed);
         }
         catch (WorldLoadException cannotLoad)
         {

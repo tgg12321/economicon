@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Quality.Tests</RootNamespace>
+    <!-- IdleGameCodeModBuildTests counts the bytes a tick of the built mod's world allocates, which is exact
+         only where the host does not collect in the background (Economicon.Testing.Allocation). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The projects these tests build reference the Economicon.Core.dll this puts in the output folder. -->
@@ -19,6 +22,8 @@
          Reading its tier stamp and its static fields needs the assembly in the output folder; what it draws
          is tested in tests/TestMod.Presentation.Tests, which is where the GPU device is needed. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- IdleGameCodeModBuildTests measures what a tick of the built mod's world allocates. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <!-- The in-game development tools, read by the architecture rules that keep the game host and

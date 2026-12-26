@@ -32,6 +32,14 @@ public sealed partial class ScreenLibrary
         _views = views;
     }
 
+    /// <summary>
+    /// The widget kinds this library reads its screens against. A tree a screen of this library is opened
+    /// into has to be built over these: a widget carries the kind its load resolved here, and a tree whose
+    /// own kinds are another registry's would read that number as another kind or as none
+    /// (<see cref="WidgetTree(WidgetTypes)"/>).
+    /// </summary>
+    public WidgetTypes Types => _types;
+
     /// <summary>Register <see cref="ScreenDef"/> under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId ScreenDefType => new("engine:screen");
 
@@ -86,7 +94,7 @@ public sealed partial class ScreenLibrary
         // and read once, so the screen that is checked is the screen that opens though a load publishes meanwhile.
         var loaded = Volatile.Read(ref _loaded);
         PublishedScreen(loaded, screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
-        Built(loaded, tree, screen, face, pixelSize).Bind(bindings);
+        Built(loaded, tree, screen, face, pixelSize, kept: null).Bind(bindings);
     }
 
     /// <summary>

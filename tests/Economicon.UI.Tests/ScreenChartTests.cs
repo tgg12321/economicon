@@ -83,6 +83,51 @@ public class ScreenChartTests
         });
     }
 
+    /// <summary>
+    /// A series written with no binding is one whose points the game appends itself, through
+    /// <see cref="ChartSeries.Fill"/> or <see cref="ChartSeries.AppendIfNewer"/>: the tools' metric plots
+    /// draw a history a state query answered, which is of ticks a publication never carried
+    /// (work/m5-inspector-profiler/goal.md, <i>Plots</i>). It follows no property, so a publication in which
+    /// everything moved leaves it exactly as the game filled it.
+    /// </summary>
+    [Test]
+    public void Build_ASeriesWrittenWithNoBinding_FollowsNoPropertyAndHoldsWhatTheGameFilledItWith()
+    {
+        const string Filled = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main",
+                "view": "testpack.screens:warmth" },
+              { "type": "engine:widget", "id": "testpack.screens:filled",
+                "screen": "testpack.screens:main", "kind": "engine:line-chart",
+                "pointsHeld": { "points": 16 },
+                "series": [ { "colour": "#00c800" } ] }
+            ]
+            """;
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, Filled);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        screens.Open(
+            tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
+        var chart = tree.StateOf<LineChartWidget>(tree.ChildOf(WidgetTree.Root, 0));
+        chart.SeriesAt(0).Fill([new ChartPoint(2, 5), new ChartPoint(9, 8)]);
+
+        view.Warmth = 21;
+        view.Mean = Fixed64.One * 3;
+        bound.Refresh(tick: 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                PointsOf(chart.SeriesAt(0)),
+                Is.EqualTo(new[] { new ChartPoint(2, 5), new ChartPoint(9, 8) }),
+                "a refresh appends nothing to a series that follows no property");
+            Assert.That(chart.ColourOf(0), Is.EqualTo(Ink), "the colour written beside the series");
+        });
+    }
+
     [Test]
     public void Build_APackWritingABarChartOverAListProperty_StandsOneBarForEachRowOfTheColumnItNames()
     {

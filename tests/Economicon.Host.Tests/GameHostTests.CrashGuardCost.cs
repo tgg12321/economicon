@@ -109,7 +109,13 @@ public partial class GameHostTests
     {
         using var guard = CrashGuard.Install(reports, TimeProvider.System, () => host.Tick, ring);
         guard.OnThread(EngineThread.Frame, () => DrawAndLogFrames(host, log, guard, into));
-        Assert.That(Directory.GetFiles(reports, "run-*.marker"), Is.Not.Empty, "the marker was there");
+
+        // The marker's own thread replaces the file after a save, and where something else has it open there is no
+        // marker for a moment (RunMarkerFile), so this waits that moment out.
+        Assert.That(
+            () => Directory.GetFiles(reports, "run-*.marker"),
+            Is.Not.Empty.After(10).Seconds.PollEvery(1).MilliSeconds,
+            "the marker was there");
     }
 
     private static void DrawAndLogFrames(GameHost host, JsonLinesLog log, CrashGuard? guard, FrameTimes into)

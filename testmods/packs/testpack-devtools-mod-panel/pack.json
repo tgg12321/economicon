@@ -1,0 +1,13 @@
+// The pack of a mod that adds a panel of its own to the engine's in-game development tools. Its layout file
+// declares widgets on the tools' own screen, one of them of a widget kind the mod registered in code, and
+// patches the width of the tool it sits beside to make room. The assembly is
+// testmods/TestMod.Presentation, which a host references as a player's game loads a mod's code, so the
+// folder itself carries data alone. It depends on the pack the tools arrive in, so it loads after it
+// whatever order the sources come in (work/m5-inspector-profiler/goal.md, *Mods*).
+{
+  "id": "testmod.devtools",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.devtools"],
+  "carriesCode": false
+}

@@ -18,8 +18,18 @@ public sealed class BuiltScreen
     // The widgets of a kind with state, in the order they were added, which is the order they are bound in.
     private readonly List<(PackWidget Widget, int At)> _toBind;
 
+    // What the widgets of the screen this one is built again over were keeping, or nothing for a screen being
+    // opened rather than built again.
+    private readonly KeptWidgets? _kept;
+
     internal BuiltScreen(
-        WidgetTree tree, PackScreen published, WidgetTypes types, int widgets, IFontFace face, int pixelSize)
+        WidgetTree tree,
+        PackScreen published,
+        WidgetTypes types,
+        int widgets,
+        IFontFace face,
+        int pixelSize,
+        KeptWidgets? kept = null)
     {
         Tree = tree;
         _published = published;
@@ -27,6 +37,7 @@ public sealed class BuiltScreen
         _toBind = new List<(PackWidget Widget, int At)>(widgets);
         _face = face;
         _pixelSize = pixelSize;
+        _kept = kept;
     }
 
     /// <summary>The tree the widgets are in, which a frame may draw once <see cref="Bind"/> has run.</summary>
@@ -77,6 +88,10 @@ public sealed class BuiltScreen
 
         TellEachWidgetWhatItIsAbout();
         Tree.NowShowing(Screen);
+
+        // Last of all: the bindings above have just shown each field the value the view model holds, and a
+        // line the player typed over that value is theirs until they leave the field.
+        _kept?.PutBackInto(Tree);
     }
 
     /// <summary>

@@ -32,6 +32,10 @@ public class PresentationArchitectureTests
     // game's (work/m7-idle-game/progress.md, T1) are held to them too: the reader's side a game writes and the
     // program that composes it are the shape a real game ships in, so what the engine forbids itself is
     // forbidden there as well.
+    // testmods/TestMod.BadScreens and testmods/TestMod.ScreensThrow are deliberately not here. They are
+    // presentation assemblies, but they exist only to be refused by the loader, and the rules below read an
+    // assembly the test project loaded by name: referencing them would put them in the default context,
+    // which is the very thing Economicon.Mods.Tests keeps every stand-in mod out of.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
@@ -149,7 +153,7 @@ public class PresentationArchitectureTests
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core", "Economicon.CrashSmoke",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Reports", "Economicon.Session", "Economicon.Sim", "Economicon.Testing",
-                "IdleGame", "SampleBasePack", "SampleScreenPack",
+                "IdleGame", "IdleGameCodeMod", "SampleBasePack", "SampleScreenPack",
                 "TestMod", "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.LateLibrary",
                 "TestMod.NeedsLibrary", "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration",
                 "TestMod.Rebuilt.One", "TestMod.Rebuilt.Two", "TestMod.Shelf", "TestMod.Throws",
@@ -398,8 +402,13 @@ public class PresentationArchitectureTests
                 Path.Combine(Worktree.Root, folder), "*.csproj", SearchOption.AllDirectories))
             .Select(project => Path.GetRelativePath(Worktree.Root, project).Replace('\\', '/'))
             .Where(project => !project.Split('/').Any(folder => folder is "bin" or "obj"))
+            // Tier P is the mod kit's word for presentation: a mod says which of the three tiers it is, and
+            // the sim never ticks that one, so a project naming it is held to the presentation rules above
+            // and not to these. The engine's own presentation projects name no tier at all
+            // (quality/Economicon.props), so this excludes nothing of ours.
             .Where(project => XDocument.Load(Path.Combine(Worktree.Root, project))
-                .Descendants("EconomiconSimTier").Any());
+                .Descendants("EconomiconSimTier")
+                .Any(tier => !string.Equals(tier.Value, "P", StringComparison.Ordinal)));
 
         return simulation
             .Concat(HeadlessProjects.Select(project => $"src/{project}/{project}.csproj"))

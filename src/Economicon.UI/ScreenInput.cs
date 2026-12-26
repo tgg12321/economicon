@@ -39,7 +39,7 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed class ScreenInput
 {
-    private readonly WidgetTree _screen;
+    private WidgetTree _screen;
     private readonly InputBindings _bindings;
     private readonly Clipboard _clipboard;
     private readonly Func<long> _milliseconds;
@@ -82,6 +82,21 @@ public sealed class ScreenInput
         _bindings = bindings;
         _clipboard = clipboard;
         _milliseconds = milliseconds;
+    }
+
+    /// <summary>
+    /// The screen the input reaches. An owner whose screen was built again as another tree, which is what a
+    /// layout file read again does (<see cref="ScreenReload"/>), sets the one on view here before the frame's
+    /// input is asked for: the tree before it answers nothing any more. The new one must be laid out first.
+    /// </summary>
+    public WidgetTree Screen
+    {
+        get => _screen;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _screen = value;
+        }
     }
 
     /// <summary>

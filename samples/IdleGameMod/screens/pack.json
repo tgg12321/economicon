@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The screens half of the same mod: what it does to the look and the wording of the game's own screens. A
+// pack of its own over the game's screens, and not part of the mod's other pack, because a load that runs
+// the simulation alone registers the simulation's def types only and would report every def here as being
+// of an unknown type (samples/IdleGameScreens/pack.json says the same of the game's own two packs).
+{
+  "id": "idle.mod.screens",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle.screens"],
+  "carriesCode": false
+}

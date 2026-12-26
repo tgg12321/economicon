@@ -10,7 +10,18 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal static partial class DotnetBuild
 {
+    /// <summary>The most helper programs one build may start, on a machine with that many processors.</summary>
+    public const int MostHelpers = 8;
+
     private const int MatchTimeoutMilliseconds = 1000;
+
+    /// <summary>
+    /// What holds a build to <see cref="MostHelpers"/>. dotnet tells MSBuild to start one per processor, and the
+    /// builds these tests run side by side then took the whole of a PC's memory, which ends test programs with
+    /// nothing said. On the command line, because dotnet's own number wins over a response file's.
+    /// </summary>
+    public static string AtMostTheHelpersAllowed { get; } =
+        FormattableString.Invariant($"-maxcpucount:{Math.Min(MostHelpers, Environment.ProcessorCount)}");
 
     public static async Task<BuildResult> RunAsync(
         string projectFile, TimeSpan timeout, params string[] arguments)
@@ -18,7 +29,7 @@ internal static partial class DotnetBuild
         var build = await Command.RunAsync(
             Path.GetDirectoryName(projectFile) ?? "",
             timeout,
-            "dotnet", ["build", projectFile, "--nologo", "--verbosity:quiet", .. arguments]);
+            "dotnet", ["build", projectFile, AtMostTheHelpersAllowed, "--nologo", "--verbosity:quiet", .. arguments]);
         return new BuildResult(build.ExitCode, ErrorsIn(build.Output), build.Output);
     }
 

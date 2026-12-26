@@ -5,6 +5,7 @@ using System.Globalization;
 
 using Economicon.Content;
 using Economicon.Sim;
+using Economicon.Testing;
 
 using NUnit.Framework;
 
@@ -275,6 +276,7 @@ public class ReloadRefusalTests
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
         return ReloadPreparation.Of(
             [folder.PathOf(Pack)],
+            [],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,

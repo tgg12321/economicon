@@ -778,6 +778,14 @@ Economicon.UI.PresentationContent.PresentationContent(Economicon.UI.ThemeLibrary
 Economicon.UI.PresentationContent.RegisterTheFontsTheStylesName(System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> int
 Economicon.UI.PresentationContent.Switching(Economicon.Core.NamespacedId theme, string! language) -> Economicon.UI.PresentationLoad!
 Economicon.UI.PresentationLoad
+Economicon.UI.PresentationReload
+Economicon.UI.PresentationReload.BeginWhatIsDue(Economicon.Core.NamespacedId theme, string! language, Economicon.UI.UiScale scale) -> bool
+Economicon.UI.PresentationReload.Reads.get -> int
+Economicon.UI.PresentationReload.Reloads.get -> int
+Economicon.UI.PresentationReload.SavesSeen.get -> int
+Economicon.UI.PresentationReload.SomethingWasSaved() -> void
+Economicon.UI.PresentationReload.TakeWhatTheReadLeft() -> bool
+Economicon.UI.PresentationReload.TheLastFault.get -> Economicon.Content.ContentError?
 Economicon.UI.PresentationSet
 Economicon.UI.PresentationSet.Art.get -> Economicon.UI.ThemeArt!
 Economicon.UI.PresentationSet.Art.init -> void
@@ -798,6 +806,7 @@ Economicon.UI.PresentationSwitch.PresentationSwitch(Economicon.UI.TextLibrary! t
 Economicon.UI.PresentationSwitch.Refills.get -> int
 Economicon.UI.PresentationSwitch.State.get -> Economicon.UI.SwitchState
 Economicon.UI.PresentationSwitchJson
+Economicon.UI.PresentationReloadJson
 Economicon.UI.RegisteredFont
 Economicon.UI.RegisteredFont.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.UI.FontState State, out long MicrosecondsToLoad, out Economicon.Content.PackFile? File) -> void
 Economicon.UI.RegisteredFont.Equals(Economicon.UI.RegisteredFont other) -> bool
@@ -897,6 +906,9 @@ Economicon.UI.RowsOf<TRow>.RowsCompared.get -> int
 Economicon.UI.RowsOf<TRow>.RowsOf() -> void
 Economicon.UI.RowsOf<TRow>.Take(System.ReadOnlySpan<TRow> rows) -> void
 Economicon.UI.ScreenBindings
+Economicon.UI.ScreenBindings.Clicked(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.ScreenBindings.Refresh(long tick) -> int
+Economicon.UI.ScreenBindings.Reword() -> int
 Economicon.UI.ScreenBindings.View.get -> Economicon.Core.NamespacedId
 Economicon.UI.ScreenCopy
 Economicon.UI.ScreenCopy.CellOf(int at, int row, int column) -> System.ReadOnlySpan<char>
@@ -936,17 +948,19 @@ Economicon.UI.ScreenDef.Equals(Economicon.UI.ScreenDef? other) -> bool
 Economicon.UI.ScreenDef.ScreenDef() -> void
 Economicon.UI.ScreenDef.View.get -> string?
 Economicon.UI.ScreenDef.View.init -> void
+Economicon.UI.ScreenLibrary
+Economicon.UI.ScreenLibrary.Build(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.BuiltScreen!
 Economicon.UI.ScreenInput
 Economicon.UI.ScreenInput.OwnerKeeps.get -> Economicon.UI.KeyTheOwnerKeeps?
 Economicon.UI.ScreenInput.OwnerKeeps.init -> void
+Economicon.UI.ScreenInput.Screen.get -> Economicon.UI.WidgetTree!
+Economicon.UI.ScreenInput.Screen.set -> void
 Economicon.UI.ScreenInput.ScreenInput(Economicon.UI.WidgetTree! screen, Economicon.Platform.InputBindings! bindings, Economicon.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
 Economicon.UI.ScreenInput.Showing.get -> bool
 Economicon.UI.ScreenInput.Showing.set -> void
 Economicon.UI.ScreenInput.WhatTheScreenTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.UI.ScreenInput.WidgetTheClickLandedOn.get -> int
 Economicon.UI.ScreenInput.WidgetTheKeyboardPressed.get -> int
-Economicon.UI.ScreenLibrary
-Economicon.UI.ScreenLibrary.Build(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.BuiltScreen!
 Economicon.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.UI.ScreenLibrary.Open(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.ScreenBindings? bindings = null) -> void
 Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Economicon.UI.ViewModelTypes! views) -> void
@@ -962,9 +976,15 @@ Economicon.UI.ScreenReads.ScreenReads() -> void
 Economicon.UI.ScreenReads.ServeTheFrame(Economicon.UI.WidgetTree! screen, long frame) -> void
 Economicon.UI.ScreenReads.ThreadThatWroteTheLastAnswer.get -> int
 Economicon.UI.ScreenReads.WidgetsAnswered.get -> long
+Economicon.UI.ScreenReload
+Economicon.UI.ScreenReload.Begin(Economicon.UI.WidgetTree! showing, Economicon.UI.IFontFace! face, int pixelSize) -> bool
+Economicon.UI.ScreenReload.IsBuilding.get -> bool
+Economicon.UI.ScreenReload.IsWaitingToGoOnView.get -> bool
+Economicon.UI.ScreenReload.PutOnViewWhatWasBuilt(Economicon.UI.ScreenBindings? bindings = null) -> Economicon.UI.WidgetTree?
+Economicon.UI.ScreenReload.Reloads.get -> int
+Economicon.UI.ScreenReload.ScreenReload(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId screen, System.Action<System.Action!>? inTheBackground = null) -> void
 Economicon.UI.SeriesDef
 Economicon.UI.SeriesDef.<Clone>$() -> Economicon.UI.SeriesDef!
-Economicon.UI.SeriesDef.Binding.get -> string!
 Economicon.UI.SeriesDef.Binding.init -> void
 Economicon.UI.SeriesDef.Colour.get -> string?
 Economicon.UI.SeriesDef.Colour.init -> void
@@ -1088,10 +1108,10 @@ Economicon.UI.TableWidget.SortBy(int column, Economicon.UI.SortDirection directi
 Economicon.UI.TableWidget.SortedColumn.get -> int
 Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
 Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
-Economicon.UI.TableWidget.TheTopmostRowShown(Economicon.UI.WidgetTree! tree) -> (int Row, Economicon.UI.LaidOutRect Pixels)
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
+Economicon.UI.TableWidget.TheTopmostRowShown(Economicon.UI.WidgetTree! tree) -> (int Row, Economicon.UI.LaidOutRect Pixels)
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
 Economicon.UI.TabsWidget
 Economicon.UI.TabsWidget.Chosen.get -> int
@@ -1157,6 +1177,8 @@ Economicon.UI.TextLibrary.Language.get -> string!
 Economicon.UI.TextLibrary.Languages.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackLanguage!>
 Economicon.UI.TextLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.UI.TextLibrary.NumberOf(Economicon.Core.NamespacedId text) -> int
+Economicon.UI.TextLibrary.Prepare(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.UI.TextLibrary.PutWhatWasPreparedInUse() -> bool
 Economicon.UI.TextLibrary.TextLibrary(Economicon.Core.JsonLinesLogger! logger) -> void
 Economicon.UI.TextLibrary.Texts.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackText!>
 Economicon.UI.TextLibrary.UseTheLanguageSetting(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.ChoiceSetting!
@@ -1441,8 +1463,8 @@ Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.ReportPointer(Economicon.UI.PointerFrame frame) -> int
 Economicon.UI.WidgetTree.ReportThePointerLeft() -> void
 Economicon.UI.WidgetTree.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
-Economicon.UI.WidgetTree.Restyle(Economicon.UI.ResolvedTheme! theme, Economicon.UI.IFontFace! face) -> void
 Economicon.UI.WidgetTree.Screen.get -> Economicon.Core.NamespacedId?
+Economicon.UI.WidgetTree.Restyle(Economicon.UI.ResolvedTheme! theme, Economicon.UI.IFontFace! face) -> void
 Economicon.UI.WidgetTree.ScreenOpenedBy(int widget) -> Economicon.Core.NamespacedId?
 Economicon.UI.WidgetTree.ScrollBy(string! id, int notches, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
@@ -1758,7 +1780,9 @@ static Economicon.UI.PointerFrame.operator !=(Economicon.UI.PointerFrame left, E
 static Economicon.UI.PointerFrame.operator ==(Economicon.UI.PointerFrame left, Economicon.UI.PointerFrame right) -> bool
 static Economicon.UI.PointsDef.operator !=(Economicon.UI.PointsDef? left, Economicon.UI.PointsDef? right) -> bool
 static Economicon.UI.PointsDef.operator ==(Economicon.UI.PointsDef? left, Economicon.UI.PointsDef? right) -> bool
+static Economicon.UI.PresentationReload.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, System.Collections.Generic.IReadOnlyList<string!>! playerOrder, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, Economicon.UI.ThemeLibrary! themes, Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.UI.IconSource! icons, Economicon.UI.PresentationSwitch! switching, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> stages) -> Economicon.UI.PresentationReload!
 static Economicon.UI.PresentationSwitchJson.NameOf(Economicon.UI.SwitchState state) -> string!
+static Economicon.UI.PresentationReloadJson.Write(Economicon.UI.PresentationReload! reload, System.IO.Stream! output) -> void
 static Economicon.UI.PresentationSwitchJson.Write(Economicon.UI.PresentationSwitch! switching, System.IO.Stream! output) -> void
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
@@ -1970,6 +1994,8 @@ virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.WidgetHandle.ToString() -> string
 ~override Economicon.UI.WidgetLayout.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLayout.ToString() -> string
+Economicon.UI.ScreenLibrary.Types.get -> Economicon.UI.WidgetTypes!
+Economicon.UI.SeriesDef.Binding.get -> string?
 ~override Economicon.UI.WrittenWidget.Equals(object obj) -> bool
 ~override Economicon.UI.WrittenWidget.ToString() -> string
 Economicon.UI.LineChartWidget.LabelsDrawn.get -> int

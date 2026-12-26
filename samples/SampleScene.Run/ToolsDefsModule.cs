@@ -33,5 +33,10 @@ internal sealed class ToolsDefsModule : IModule
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ToolsDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ToolsDefs.Default);
         defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ToolsDefs.Default);
+        // The language their words are in, and the wordings of it. A reload of the packs switches the look
+        // and the wording of the running game together, which is refused for a language no loaded pack
+        // declares, so a run that reloads the tools' screens reads the language their pack declares too.
+        defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, ToolsDefs.Default);
+        defTypes.Add<TextDef>(TextLibrary.TextDefType, ToolsDefs.Default);
     }
 }

@@ -51,24 +51,56 @@ internal sealed class LoadedTools
     internal static LoadedTools Read(params string[] alsoThese) => Into(new InputBindings(), alsoThese);
 
     /// <summary>
+    /// The same load with <paramref name="widgets"/> as its widget kinds rather than the engine's alone and
+    /// <paramref name="itsDefTypes"/> registering def types beside the tools' own, which is how a mod whose
+    /// panel is built of a kind of its own reaches the tools' screen: a game hands in both exactly this way.
+    /// </summary>
+    internal static LoadedTools ReadWith(
+        WidgetTypes widgets, IModule itsDefTypes, params string[] alsoThese) =>
+        Into(new InputBindings(), widgets, itsDefTypes, alsoThese);
+
+    /// <summary>
     /// The same load, read into <paramref name="bindings"/> rather than into bindings of its own, which is
     /// how a host's own bindings come to hold the key the tools open on.
     /// </summary>
-    internal static LoadedTools Into(InputBindings bindings, params string[] alsoThese)
+    internal static LoadedTools Into(InputBindings bindings, params string[] alsoThese) =>
+        Into(bindings, new WidgetTypes(), itsDefTypes: null, alsoThese);
+
+    private static LoadedTools Into(
+        InputBindings bindings, WidgetTypes widgets, IModule? itsDefTypes, string[] alsoThese)
     {
         var views = new ViewModelTypes();
         ToolsScreen.RegisterTheViewModel(views);
-        var screens = new ScreenLibrary(new WidgetTypes(), views);
+        var screens = new ScreenLibrary(widgets, views);
         var themes = new ThemeLibrary();
         using var packs = PackSet.Open([ToolsScreen.PackFolder, .. alsoThese]);
         var load = ContentLoad.Of(
             packs,
-            ModuleDefTypes.Of(new ToolsDefsModule()),
+            itsDefTypes is null
+                ? ModuleDefTypes.Of(new ToolsDefsModule())
+                : ModuleDefTypes.Of(new ToolsDefsModule(), itsDefTypes),
             new RuleValueCatalogue([]),
             themes.Load,
             screens.Load,
             bindings.Load);
         return new LoadedTools(load, screens, themes, bindings);
+    }
+
+    /// <summary>
+    /// Reads the same packs into these same libraries again, with <paramref name="alsoThese"/> beside the
+    /// tools' own pack, which is what a reload of a running game's packs does: the libraries publish the
+    /// layout and the theme as they stand on disk now, and whatever was built from the last read is still on
+    /// screen until something builds it again.
+    /// </summary>
+    internal ContentLoad ReadAgain(params string[] alsoThese)
+    {
+        using var packs = PackSet.Open([ToolsScreen.PackFolder, .. alsoThese]);
+        return ContentLoad.Of(
+            packs,
+            ModuleDefTypes.Of(new ToolsDefsModule()),
+            new RuleValueCatalogue([]),
+            this.Themes.Load,
+            this.Screens.Load);
     }
 
     /// <summary>The faults of the load as one line, for a failing assertion to name them.</summary>

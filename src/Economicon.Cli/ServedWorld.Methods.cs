@@ -48,6 +48,7 @@ internal sealed partial class ServedWorld
             new(ServedMethods.SetSetting, SetASetting),
             new(ServedMethods.Settings, Settings),
             new(ServedMethods.Stop, Stop),
+            new(ServedMethods.Console, TheConsoleCommands),
             new(ServedMethods.FieldImage, FieldImage),
             new(ServedMethods.Query, Query),
             new(ServedMethods.Reloads, Reloads),

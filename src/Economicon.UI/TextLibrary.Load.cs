@@ -37,6 +37,14 @@ public sealed partial class TextLibrary
     /// <param name="faults">Where the stage reports what it finds.</param>
     public void Load(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
     {
+        if (Read(defs, faults) is { } read)
+        {
+            PutInUse(read);
+        }
+    }
+
+    private Loaded? Read(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
+    {
         ArgumentNullException.ThrowIfNull(faults);
 
         var reported = faults.Count;
@@ -63,12 +71,7 @@ public sealed partial class TextLibrary
         ReportLanguagesThatAreNotThere(languages, texts, faults);
         ReportATextWordedTwiceInOneLanguage(texts, faults);
         ReportAPlaceholderTheFallbackLacks(texts, fallback, faults);
-        if (faults.Count > reported)
-        {
-            return;
-        }
-
-        Publish(languages, texts, fallback);
+        return faults.Count > reported ? null : Built(languages, texts, fallback);
     }
 
     private static PackLanguage? TheLanguage(BoundDef def, LanguageDef written, ICollection<ContentError> faults)
@@ -322,53 +325,6 @@ public sealed partial class TextLibrary
         {
             Ids = [def.Id.ToString()],
         };
-
-    private void Publish(List<PackLanguage> languages, List<ReadText> texts, string? fallback)
-    {
-        // One entry per code, the later declaration in load order winning, so a pack that declares a language
-        // another pack already has replaces its def rather than adding a second column nothing words.
-        var byCode = new Dictionary<string, PackLanguage>(StringComparer.Ordinal);
-        foreach (var language in languages)
-        {
-            byCode[language.Code] = language;
-        }
-
-        var declared = byCode.Values.OrderBy(static each => each.Code, StringComparer.Ordinal).ToImmutableArray();
-        var numbers = new Dictionary<NamespacedId, int>();
-        var ids = ImmutableArray.CreateBuilder<string>();
-        foreach (var id in texts.Select(static read => read.Text.Text).Distinct().Order())
-        {
-            numbers.Add(id, ids.Count);
-            ids.Add(id.ToString());
-        }
-
-        var byLanguage = new ImmutableArray<TextPart>[ids.Count * declared.Length];
-        foreach (var read in texts)
-        {
-            var language = NumberOfLanguage(declared, read.Text.Language);
-            byLanguage[(numbers[read.Text.Text] * declared.Length) + language] = read.Parts;
-        }
-
-        var theDefault = fallback is null ? NoLanguage : NumberOfLanguage(declared, fallback);
-        lock (_changing)
-        {
-            // The language a host chose before this load stays chosen when the new set has it, and gives way
-            // to the default when it has not: a load never leaves the library reading a language it lacks.
-            var chosen = _chosen is null ? NoLanguage : NumberOfLanguage(declared, _chosen);
-            Volatile.Write(
-                ref _loaded,
-                new Loaded(
-                    declared,
-                    [.. texts.Select(static read => read.Text)],
-                    numbers,
-                    ids.ToImmutable(),
-                    byLanguage,
-                    NumberTextsOf(declared),
-                    new bool[ids.Count],
-                    theDefault,
-                    chosen == NoLanguage ? theDefault : chosen));
-        }
-    }
 
     // One wording as the load read it: the def it came from, for a fault that names a place, the wording
     // itself, and the parts it was parsed into.

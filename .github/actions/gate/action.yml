@@ -53,6 +53,12 @@ runs:
           sleep 1
         done
         ls -l /tmp/.X11-unix/
+    # A test host that crashes in native code says one line at most, so its memory is kept and the step after
+    # the gate prints where it was.
+    - name: Keep the memory of a test host that crashes (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: bash .github/crash-stacks.sh watch
     # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
     # by a gate it has changed itself. Where a solution is named, the gate checks that one, and so does
     # every gate a test starts on a copy of the repo (ECONOMICON_GATE_SOLUTION).
@@ -66,3 +72,7 @@ runs:
         $gate = @{ Full = $true; Tests = $env:GATE_TESTS }
         if ($env:ECONOMICON_GATE_SOLUTION) { $gate.Solution = Join-Path $env:GITHUB_WORKSPACE $env:ECONOMICON_GATE_SOLUTION }
         & "$env:RUNNER_TEMP/gate/scripts/check.ps1" @gate
+    - name: Where a test host crashed (Linux)
+      if: failure() && runner.os == 'Linux'
+      shell: bash
+      run: bash .github/crash-stacks.sh report

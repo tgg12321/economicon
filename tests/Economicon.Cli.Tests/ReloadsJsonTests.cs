@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.HotReload;
 using Economicon.Sim;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -35,7 +36,7 @@ public class ReloadsJsonTests
 
     [Test]
     public void Reloads_OfAnAppliedAFailedAndARefusedReload_AreWrittenFieldForField() => Golden.Verify(
-        TheJsonOf(new StateListing<RunReload>(
+        TheJsonOf(new StateListing<PackReload>(
             ReloadsInAll, TheFirstOnThePage, ThePageSize, [AnApplied, AFailed, ARefused])),
         "ReloadsJson");
 
@@ -44,13 +45,13 @@ public class ReloadsJsonTests
     [Test]
     public void Reloads_OfAPageThatReachesTheTotal_NameNoNextPage()
     {
-        var page = TheJsonOf(new StateListing<RunReload>(Total: 1, Skipped: 0, ThePageSize, [AnApplied]));
+        var page = TheJsonOf(new StateListing<PackReload>(Total: 1, Skipped: 0, ThePageSize, [AnApplied]));
 
         using var written = JsonDocument.Parse(page);
         Assert.That(written.RootElement.GetProperty("next").ValueKind, Is.EqualTo(JsonValueKind.Null), page);
     }
 
-    private static RunReload AnApplied => new(
+    private static PackReload AnApplied => new(
         Tick: 12,
         Number: 2,
         Result: "applied",
@@ -59,7 +60,7 @@ public class ReloadsJsonTests
         Refusals: [],
         Errors: []);
 
-    private static RunReload AFailed => new(
+    private static PackReload AFailed => new(
         Tick: 25,
         Number: 3,
         Result: "failed",
@@ -77,7 +78,7 @@ public class ReloadsJsonTests
 
     // A refused reload names no content: the engine refuses it on the def IDs the edit carries, before it has
     // paid for a fingerprint of content no world is going to run on.
-    private static RunReload ARefused => new(
+    private static PackReload ARefused => new(
         Tick: 33,
         Number: 4,
         Result: "refused",
@@ -92,7 +93,7 @@ public class ReloadsJsonTests
         ],
         Errors: []);
 
-    private static string TheJsonOf(StateListing<RunReload> reloads)
+    private static string TheJsonOf(StateListing<PackReload> reloads)
     {
         using var bytes = new MemoryStream();
         using (var writer = new Utf8JsonWriter(bytes))

@@ -2369,3 +2369,8 @@ and the fast gate came back **GREEN in 201.8s** immediately after, on the same c
 on. It is main's test over main's audio code, untouched by this goal, and it is the second audio memory
 assertion to flake on a loaded PC (round 1 saw `Ready_OverATrackFarLongerThanItsRing...` do the same at 71%).
 Recorded as a follow-up for the engine, not a task here.
+
+## 2026-12-25 - Orchestrator: main and the idle mods merged in after the review
+
+`SceneLoadingThread` had moved to `samples/Shared/GlyphWorkThread.cs` here while the scene sample grew its reload mode on
+`main`, so those uses were renamed; `SampleScreen.Run` links the two shared files `src/DrivenHost` was split into.
