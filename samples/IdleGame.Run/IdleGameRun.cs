@@ -596,6 +596,10 @@ internal sealed class IdleGameRun : IDisposable
         var progress = catchingUp.Progress;
         _readings.SecondsCaughtUp = progress.TicksDone / TimeAway.TicksPerSecond;
         _readings.SecondsAway = progress.TicksMissed / TimeAway.TicksPerSecond;
+
+        // Which is what takes the line and its stop button off the screen the moment there is nothing left to
+        // carry on: the layout shows them only while this reads true.
+        _readings.CatchingUp = catchingUp.Running;
     }
 
     // Draws frames until the glyph atlas is carrying nothing to the GPU, which is what lets its pages be

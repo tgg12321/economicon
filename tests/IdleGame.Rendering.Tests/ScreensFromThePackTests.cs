@@ -142,13 +142,12 @@ public class ScreensFromThePackTests
             // The purse is the pack's own wording with the game's number put in its place.
             Assert.That(TextOf(tree, "idle.screens:workshops-purse"), Is.EqualTo("Coins: 0"));
 
-            // So is how far the game has got carrying on the time it was away, and the button that stops it:
-            // a player who loads a save sees both on the screen the game opens on, worded by the pack
-            // (work/m7-idle-game/plan.json, T13). A new game was away no time at all, so both numbers are nil.
-            Assert.That(
-                TextOf(tree, "idle.screens:carrying-on"),
-                Is.EqualTo("Carrying on from where you left off: 0 of 0 seconds"));
-            Assert.That(TextOf(tree, "idle.screens:stop-carrying-on"), Is.EqualTo("Stop carrying on"));
+            // How far the game has got carrying on the time it was away, and the button that stops it, are
+            // written on this screen and are on it only while there is something to carry on
+            // (work/m7-idle-game/plan.json, T13). This is a new game, which was away no time at all, so the
+            // screen shows neither: CarryingOnFromASaveTests reads both on a game picked up from a save.
+            Assert.That(ShownOf(tree, "idle.screens:carrying-on"), Is.False);
+            Assert.That(ShownOf(tree, "idle.screens:stop-carrying-on"), Is.False);
 
             // The rows are the simulation's, one per kind of workshop the pack declares.
             Assert.That(RowsOf(tree, "idle.screens:kinds"), Is.EqualTo(TheRowsOfThePack));
@@ -448,7 +447,12 @@ public class ScreensFromThePackTests
             widgets, widget => string.Equals(widget.GetProperty("id").GetString(), panel, StringComparison.Ordinal));
         Assert.That(panelAt, Is.Not.Negative, $"the screen holds no widget called '{panel}'");
 
-        var held = widgets.Where(widget => widget.GetProperty("parent").GetInt32() == panelAt).ToArray();
+        // Only what the screen is showing: a widget one of the game's own readings hides is laid out nowhere
+        // at all, and a box of nothing at the screen's own corner is no breach of the panel's margin.
+        var held = widgets
+            .Where(widget => widget.GetProperty("parent").GetInt32() == panelAt
+                && widget.GetProperty("shown").GetBoolean())
+            .ToArray();
         var onTheEdge = held
             .Where(widget => !AMarginInside(widgets[panelAt], widget))
             .Select(widget => widget.GetProperty("id").GetString());
@@ -631,6 +635,11 @@ public class ScreensFromThePackTests
         WidgetOf(tree, id).GetProperty("state").GetProperty("opens").GetString()!;
 
     private static string KindOf(JsonElement tree, string id) => WidgetOf(tree, id).GetProperty("kind").GetString()!;
+
+    // Whether the screen is showing the widget at all, which is what a widget hidden by one of the game's own
+    // readings reads as.
+    private static bool ShownOf(JsonElement tree, string id) =>
+        WidgetOf(tree, id).GetProperty("shown").GetBoolean();
 
     private static int RowsOf(JsonElement tree, string id) =>
         WidgetOf(tree, id).GetProperty("rows").GetProperty("total").GetInt32();

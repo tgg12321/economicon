@@ -217,6 +217,7 @@ public sealed class GameScreens : IDisposable
             _view,
             bound,
             text: _readings.Text,
+            truth: _readings.Truth,
             rows: _readings.Rows,
             gives: _readings.Give,
             whole: _readings.Whole,

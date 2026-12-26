@@ -24,6 +24,7 @@
       { "name": "ShownPrice", "holds": "fixedPoint" },
       { "name": "SecondsCaughtUp", "holds": "whole" },
       { "name": "SecondsAway", "holds": "whole" },
+      { "name": "CatchingUp", "holds": "truth" },
       { "name": "WindowSizeInForce", "holds": "text" },
       { "name": "WindowModeInForce", "holds": "text" },
       { "name": "InterfaceScaleInForce", "holds": "text" },
@@ -51,13 +52,15 @@
     "says": "idle.screens:purse", "height": { "pixels": 28 } },
   // How far the game has got carrying on the time it was away, and the button that stops it. They sit on the
   // screen the game opens on, which is the screen a player who loads a save is looking at while those ticks
-  // run; a new game was away no time at all and reads nil of nil seconds.
+  // run, and 'shownWhile' keeps both off the screen whenever there is nothing to carry on: a new game was
+  // away no time at all and shows neither, and a game picked up from a save shows both until it has caught up.
   { "type": "engine:widget", "id": "idle.screens:carrying-on",
     "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:carrying-on", "height": { "pixels": 28 } },
+    "says": "idle.screens:carrying-on", "shownWhile": "CatchingUp", "height": { "pixels": 28 } },
   { "type": "engine:widget", "id": "idle.screens:stop-carrying-on",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:stop-carrying-on", "command": "StopCatchingUp", "height": { "pixels": 32 } },
+    "says": "idle.screens:stop-carrying-on", "command": "StopCatchingUp", "shownWhile": "CatchingUp",
+    "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:kinds",
     "screen": "idle.screens:workshops", "kind": "engine:table", "holder": "idle.screens:workshops-panel",
     "binding": "Kinds", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },

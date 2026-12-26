@@ -6,6 +6,8 @@ IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
 IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
 IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
 IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
+IdleGame.Presentation.GameReadings.CatchingUp.get -> bool
+IdleGame.Presentation.GameReadings.CatchingUp.set -> void
 IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowMode() -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowSize() -> void
@@ -54,6 +56,7 @@ IdleGame.Presentation.GameReadings.StopCatchingUp() -> void
 IdleGame.Presentation.GameReadings.StopsTheCatchUpWith(System.Action! stop) -> void
 IdleGame.Presentation.GameReadings.SwitchAutoSell() -> void
 IdleGame.Presentation.GameReadings.Text(int property) -> string!
+IdleGame.Presentation.GameReadings.Truth(int property) -> bool
 IdleGame.Presentation.GameReadings.UnitsToSell.get -> long
 IdleGame.Presentation.GameReadings.UnitsToSell.set -> void
 IdleGame.Presentation.GameReadings.Upgrades.get -> Economicon.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
