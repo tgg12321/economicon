@@ -64,16 +64,37 @@ content still loading, and says which.
 | Field | What it is |
 |-------|------------|
 | `frame` | The submission that picture became, which is 1 for a host whose first frame drew it. |
+| `spritesDrawn` | Sprites it drew, which is how much of the picture it held. |
 | `spritesSkipped` | Sprites it could not draw because their pictures had not reached the GPU. |
 | `texturesStillToReachTheGpu` | Textures whose pixels were still on their way when it was shown. |
 | `meshesStillToReachTheGpu` | Meshes whose vertices were still on their way when it was shown. |
 
 ```json
-"firstPicture": { "frame": 1, "spritesSkipped": 0, "texturesStillToReachTheGpu": 0, "meshesStillToReachTheGpu": 0 }
+"firstPicture": { "frame": 1, "spritesDrawn": 1, "spritesSkipped": 0, "texturesStillToReachTheGpu": 0, "meshesStillToReachTheGpu": 0 }
 ```
 
-All three counts at zero is a window whose first picture was whole: nothing of the engine's own was still
-being built when the game was first shown. It is `null` only before a run has submitted a picture at all.
+It is `null` only before a run has submitted a picture at all.
+
+### What these counts claim, and what they do not
+
+`spritesSkipped` says how many of the sprites **that picture was given** went undrawn because their texture
+had not reached the GPU. Read it beside `spritesDrawn`: skipping 8 of 9 and skipping 8 of 8 are different
+openings, and a count of 0 can equally mean a picture that was given no sprite at all.
+
+It does not claim that the game's content was ready, and a game must not read 0 as a promise that it was:
+
+- **A frame never waits for an upload** (design section 4.2). Art is read and decoded on a thread of its own,
+  and each frame carries at most `RendererSettings.UploadBytesPerFrame` of it to the GPU, so a window that
+  opens quickly opens before its art has arrived and draws on until it has. The build a game ships reaches
+  its first frame sooner than a development build and so skips more of it.
+- **Nor that the simulation had published anything to draw.** The first frame can be begun before the first
+  publication, in which case the picture is given no sprites of the game at all and both counts read 0.
+
+Both are races between the frame thread and the threads beside it, and neither is held up for. A game that
+wants its first picture to hold its content shows a loading screen, or waits for its own content before it
+opens the window; the engine promises only that none of *its own* one-off work is what the picture is
+waiting for. That part is exact, and holds whatever the machine is doing: a filled rectangle is drawn from a
+texel the renderer carries to the GPU as it is built, so it is never skipped.
 
 ## The late frames
 

@@ -11,7 +11,9 @@ namespace Economicon.Host;
 /// that the window's opening work was done before the game was shown at all, with no window to look at
 /// (work/even-frames/goal.md, <i>Opening a window does not stutter from the engine's work</i>). The engine's
 /// own one-off work is built before any frame is begun, so a first picture that skipped a draw or left
-/// something on its way to the GPU is the game's own content still loading, and says so.
+/// something on its way to the GPU is the game's own content still loading, and says so. It is no promise
+/// that the content was ready: a frame waits neither for an upload nor for a publication, so a count of 0
+/// can be a picture that was given nothing of the game to draw (docs/formats/late-frames.md).
 /// </summary>
 /// <param name="Frame">Which submitted frame it was, which is the first of the run.</param>
 /// <param name="SpritesDrawn">The sprites it drew, which is how much of the picture it held.</param>
