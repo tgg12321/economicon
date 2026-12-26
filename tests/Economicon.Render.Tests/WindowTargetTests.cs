@@ -215,8 +215,8 @@ public class WindowTargetTests
         });
 
         // The wait for the oldest frame in flight is taken inside BeginFrame, which
-        // WaitedForAFrameInFlight_... below holds to, so a step recorded where it returns is a step after
-        // that wait and before anything this frame draws.
+        // FrameReportTests.WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_... holds to, so a
+        // step recorded where it returns is a step after that wait and before anything this frame draws.
         _renderer.BeginFrame(target, ClearColour, clears: 1);
         steps.Add("waited for the oldest frame in flight");
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));

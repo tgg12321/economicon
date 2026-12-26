@@ -75,7 +75,7 @@
         "If the default present mode changes, questions.md carries it as an `Owner review:` assumption with the measurements, and a run shows the window does not tear."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

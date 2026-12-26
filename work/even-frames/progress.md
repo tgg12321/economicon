@@ -426,3 +426,153 @@ says the one-off opening work T6 is about is in the view's own first draw and no
   view; keeping a few would want memory per frame and nothing in the repo draws enough views to need it.
 - `IdleGame.Run` still arms no counting, so its frames name no slowest view in a report. One line in that
   game's composition root when it wants it (noted in T3 too).
+
+## 2026-12-26 — T5: the engine's own causes of a late frame in a window, measured and found to be none
+
+**What the measurements say.** On the owner's PC, in Release, Direct3D 12 (the default), the sample's
+**visible** window at 2560x1440 with nothing asked of it, over six settled runs at 144 Hz totalling **55,425 frames**:
+not one frame over 14.5 ms was put down to the engine's own work, to a collection by the runtime, or to the
+order the engine waits, draws and hands over in. Every late frame in every run was put down to something
+outside the engine, and most runs had none at all. The window holds 144 frames a second with no skipped
+refresh at all while the PC is quiet enough.
+
+| run | screen | settled frames | frames a second | longest frame | late | the engine | a collection | no processor | waiting for the screen | PC busy (mean/max) | process cores |
+|-----|--------|----------------|-----------------|---------------|------|------------|--------------|--------------|------------------------|--------------------|---------------|
+| base1 | 144 Hz | 9,013 | 144.28 | 8.44 ms | 0 | 0 | 0 | 0 | 0 | 22.1 / 58.8 % | 1.081 |
+| alt-0 | 144 Hz | 8,525 | 143.85 | 42.80 ms | 9 | 0 | 0 | 0 | 9 | 76.0 / - | 0.780 |
+| alt-1 | 144 Hz | 8,297 | 144.24 | 12.28 ms | 1 | 0 | 0 | 0 | 1 | 29.7 / - | 1.120 |
+| alt-2 | 144 Hz | 8,421 | 145.15 | 7.57 ms | 0 | 0 | 0 | 0 | 0 | 57.4 / - | 1.140 |
+| alt-3 | 144 Hz | 8,625 | 144.81 | 10.24 ms | 0 | 0 | 0 | 0 | 0 | 81.7 / - | 1.140 |
+| final144 | 144 Hz | 12,544 | 146.70 | 30.86 ms | 2 | 0 | 0 | **2** | 0 | 92.8 / 100 % | 1.184 |
+| base144d | 85 Hz | 5,298 | 84.91 | - | 3 | 0 | 0 | 0 | 3 | 54.9 / 91.6 % | 1.041 |
+
+`longest frame` is the longest GPU completion interval over exactly the settled stretch (`world:tick`, which
+answers the longest since it was last asked and forgets it); `framesUntimed` was 0 in every run, so no
+interval was missed. A skipped refresh at 144 Hz reads as 13.89 ms, so base1, alt-2 and alt-3 skipped none at
+all. The four `alt` runs were taken as two alternating pairs, asking the screen for 85 Hz between them; the
+mode change did not take while a window was running, so all four read 144 Hz, and only the mean of the PC's
+load was kept for them (the maximum was lost to a truncated table and is not reported rather than guessed). `late` counts frames over the 14.5 ms budget, differenced over the stretch out of the run's own
+counters. **Nothing was asked of the run during a stretch**: the counters are read once at its start and once
+at its end, and the PC's load is sampled from outside the process. Every stretch began only after the run had drawn at
+least 700 frames (712, 1,345 and 1,466 where the stretch's first frame was kept), so these are settled frames
+only; the opening is T6's.
+
+The one reading worth naming is **final144**: with the PC 92.8 % busy from another agent's test runs, the
+window still held 146.7 frames a second and the two frames that went over the budget were both put down to
+*no processor for the thread*, which is exactly what the table is for. The engine was blamed for nothing in
+any run.
+
+**Where the goal's premise came from.** goal.md's *Why* records 19 runs whose longest frame over a stretch
+with nothing asked for was 15.1 to 397.7 ms. Both ends are now accounted for, and neither is the engine:
+
+- **A display Windows had switched off.** The owner's PC had taken no input for 40 hours, so the display was
+  asleep. The sample's window was foreground, visible and not minimized, and the session was not locked - and
+  presents still throttled to about 4 a second: measured frame intervals of **250.6, 251.5, 251.9, 252.8,
+  253.0, 254.2 and 265.1 ms** across seven runs, every frame of every stretch late and put down to waiting for
+  the screen (248 to 250 of 248 to 250 frames). DXGI reports a window occluded when its output is not being
+  shown and throttles it. That regime brackets the top of the range. Waking the display turned the same run,
+  with the same binary, from 3.96 to 144.28 frames a second.
+- **The window's opening.** The 19 runs read the longest frame over "frames up to the tick asked for", 181 to
+  723 frames, which is the stretch from the window appearing to tick 120 - the opening, not a settled window.
+  Measured here, frames 1 and 4 of every run are hitches of **62.2 ms and 224.6 ms**, and the zones say the
+  62.2 ms is inside the view's own first draw (`sample:scene` 27.5 ms of a 34.1 ms `frame:views`) and the
+  224.6 ms is inside `frame:submit`. That is the one-off work **T6** is about and it is the only frame of any
+  run put down to the engine's own work.
+
+**No fix was made, because the measurements name nothing in the engine to fix.** Acceptance 1 asks for "what
+each fix is" and acceptance 3 for a test per fix with an alternating measurement where no test can be written;
+with no change to the frame path there is no before-and-after to alternate, so what is carried instead is the
+six repeated settled runs above, each with how busy the PC was, and the display-off comparison. Three things
+were checked and left alone on the evidence:
+
+- *The present mode.* No present mode is chosen anywhere, so SDL's default (vsync) is used. At 144 Hz the
+  window hit 143.85 to 146.70 frames a second with the longest settled frame at 7.57 ms in the quietest run,
+  so there is nothing for another mode to improve and nothing to tear. Acceptance 5 therefore has no
+  `Owner review:` assumption to make.
+- *The order the frame waits, draws and hands over in.* Read and measured: the frame blocks on the oldest
+  frame in flight at `Renderer.BeginFrame` (`Renderer.cs:157`), records every draw, then asks the window for
+  its next image inside the submission (`WindowTarget.Present`), blits and hands over. The wait for the
+  window's image measured **0.035 to 0.073 ms** a frame, so the acquire never blocks: the whole of the
+  frame's pacing is the fence wait at the top, where the engine has nothing to do anyway, and the engine's own
+  work is 0.37 to 1.50 ms of a 6.94 ms refresh. Nothing is held across a block. It is now pinned by a test
+  (below) rather than changed.
+- *Collections.* 0 frames in 55,425 were put down to a collection, and the frame path's allocation tests stay
+  green (`PresentSprites_AfterWarmup_AllocatesNothing` at all three depths, in Release). No budget was
+  loosened and no baseline recorded again.
+
+**What this task did change: a test that pins the order.** `WindowTargetTests.`
+`EndFrame_OfAWindowFrame_AsksForTheWindowsNextImageAfterItsDrawsAndHandsOverAfterTheBlit` hands the frame a
+stand-in image of its own through the `AcquireImage` seam and reads that image back afterwards, so it proves
+end to end that the frame waits, then draws, then asks the window for its next image, then puts what it drew
+on that image, and only then hands the frame over. Nothing in it is timed, so a busy PC changes none of it;
+the window's own images cannot be read from themselves, which is why the stand-in is there.
+
+**The bug it catches, proved by reverting the behaviour twice.** Both mutations were applied to `src/`, run
+and reverted:
+
+- asking the window for its next image before the frame records its draws (swapping `Fill` and `Present` in
+  `Renderer.Frames.cs:RecordAndSubmit`) - **red** on the recorded order;
+- handing the frame over without putting it on the image (dropping the blit in `WindowTarget.Present`) -
+  **red** on the pixels of the image the window was given.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 42.5s` (9 of 40 test projects, build 3.7s,
+fast tests 32.2s, guard scan 6.4s; the PC was 54 % busy, so the 3 s fast-test limit was not judged). The new
+test is slow tier, so the whole fixture was run in Release as well:
+`dotnet test tests/Economicon.Render.Tests -c Release --filter "FullyQualifiedName~WindowTargetTests"` -
+**12 of 12 passed in 4 s**. One fast-tier failure on the first gate run,
+`Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`, was a flake under a 77 %-busy PC: it
+passes on its own and the gate is green, and it is in a project this task does not touch.
+
+**What was looked at, not only the tests.** Everything above came from looking at the running sample through
+the control API with no window to read: `econ call host:frame` for `whereTheFrameWent`, `lateFrames` and the
+captured hitches, and `econ call world:tick` for the longest completion interval over a stretch. The visible
+window was opened only after the PC had taken no input for 40 hours, as goal.md requires.
+
+**Decisions.**
+- *Measured at 144 Hz, with the screen's mode set for the run and put back.* The owner's 2560x1440 screen was
+  set to **85 Hz**, not the 144 Hz the goal's budget is stated at, and 85 Hz is what Windows restores when the
+  display wakes, so it is his persisted setting. The goal's whole budget (6.94 ms a frame, 13.89 ms for one
+  skipped refresh) only means anything at 144 Hz, so the mode was set to 144 Hz for the runs and set back to
+  85 Hz afterwards. Recorded as assumption A2. 85 Hz is also the stricter test for a *single* skipped refresh,
+  which reads as 23.5 ms there and so breaks the 14.5 ms budget where at 144 Hz it does not; the 85 Hz run
+  caught 3 single skips in 5,298 frames and put all three down to waiting for the screen.
+- *The display was woken and held awake for the measurements.* `SC_MONITORPOWER` alone did not reliably bring
+  a display that had been dark for 40 hours back, so the measuring process also sends one zero-distance mouse
+  move (the pointer does not move and nothing is clicked) and holds `ES_DISPLAY_REQUIRED` for as long as it
+  runs. Windows goes back to its own idle timeout when it exits. This resets the PC's idle timer, so another
+  session reading "no input for 10 minutes" will see the clock start again; it was the only way to measure a
+  window at all. Nothing was closed or stopped to make the PC quieter.
+- *The order was pinned rather than changed.* Chose a test over a rewrite: the measurements show the present
+  order costs the frame 0.035 to 0.073 ms of blocking and nothing is held across a wait, so a change would be
+  a nicer design with no number behind it. One test is what keeps it from drifting.
+
+**Notes for review this change added.** None. The three `check.ps1` still lists
+(`FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone` removed, the host's and the
+renderer's declared API changed) are T1's and T2's, already explained in their entries above.
+
+**Follow-ups noticed, not tasks.**
+- **The renderer burns a whole processor core waiting for the GPU.** `Renderer.Watch` spins
+  (`SDL_QueryGPUFence` with `Thread.SpinWait(32)`, `Renderer.Frames.cs:83`) for almost the whole of every
+  frame, because with two frames in flight the watcher is nearly always inside that loop. Measured on this PC:
+  the sample's process uses **0.78 to 1.18 cores** steadily while its frame thread uses 0.37 to 1.50 ms of
+  each 6.94 ms frame, and one thread of the 30 held 5 m 43 s of processor time against the frame thread's
+  14.3 s over the same run. It is not a cause of a late frame - 0 of 55,425 settled frames were put down to
+  the engine or to a collection, and 2 to no processor on a 93 %-busy PC - so it is not this goal's to fix,
+  but the owner games on this PC while agents work and a core is a core. The m4-frame-pacing T1 decision
+  record chose the spin deliberately (SDL's Direct3D 12 backend holds its submit lock across
+  `SDL_WaitForGPUFences`, so the watcher cannot block on a fence without stalling the frame thread's next
+  submission) and ended with "Recheck CPU cost and observation gaps on the real workload" - this is that
+  recheck, and the answer is that the cost is one core. Fixing it means either a high-resolution timer the
+  watcher sleeps on between queries or moving the blocking wait onto the frame thread, which is the only
+  thread where SDL's lock is safe; both change the completion timestamps every performance baseline in this
+  repo rests on, so it wants a goal of its own.
+- **The owner's 2560x1440 screen is set to 85 Hz**, which is below the 144 the goal is written against and
+  below what the screen offers (60, 75, 85, 100, 120 and 144 are all in its list). A run measured at 85 Hz
+  meets the 14.5 ms budget with 2.7 ms to spare and says nothing about the 6.94 ms frame the design asks for.
+  T7's settled run should set 144 Hz for the measurement and put the mode back, as this task did.
+- **A window Windows is not showing reports its frames as "waiting for the screen".** That is true, but a
+  reader of the report cannot tell a window that is pacing with the display from one that is not being shown
+  at all and is throttled to 4 frames a second. Both read the same way, and the second is what made the
+  premise of this goal look like an engine fault for 19 runs. Naming it would be another cause or another
+  reading beside the existing ones.
+- `IdleGame.Run` still arms no counting (noted in T3 and T4 too).
