@@ -1005,3 +1005,67 @@ renderer to walk over.
   not the other is already called out in the pack author's page.
 - The ink is the same field a table reads, so a theme cannot give a picked row one ink and a field's selection
   another without a style class. Nothing in this game wants to.
+
+## 2026-12-26 - Adversary round 1: SHIP, and a red full check the fast check could not see
+
+**Adversary round 1.** Verdict **SHIP** at `cb5a5d33`. No blocking findings: it read every *Done when* item as
+met, killed five mutations with the suite (the T1 scale fix, `ReportChanged` in `WidgetTree.ShowOrHide`, the
+per-column clip, the tie direction at zero places, the whole-content-box label), checked the rounding against
+a BigInteger reference over 220,000 cases, drove every button of all four screens at 50/100/200/300 per cent,
+patched places, wordings, `shownWhile`, `selectedForeground` and column widths from content packs alone, and
+measured zero bytes a frame on both table benches. Its ten findings are all NOTES.
+
+**But the full check is RED, and that is this goal's own fault.** `scripts/check.ps1 -Full` on this branch:
+build ok, guard scan ok, `tests (all)` **FAIL** in 3,275.3s, one case -
+`IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn` timed out after 45 minutes. Run by hand with
+the same arguments the test passes, `.github/idle-control.ps1` dies at once with
+`Cannot convert value "digsite" to type "System.Int64"`.
+
+The cause is T3. `KindRow` and `UpgradeRow` gained `Name` as their **first** field, so every number in those
+two tables moved one column along, and the CI drive script still reads the old indices as whole numbers
+(`.github/idle-control.ps1:485` kinds column 1, `:493`, `:497`, `:586`, `:588` kinds column 0, `:525` upgrades
+column 0, `:531` upgrades column 1). T3's entry says the three test fixtures that read column 0 were moved to
+the column after it; the CI script reads the same cells and was missed, because no fast test runs it and the
+whole of this goal was built against the fast check.
+
+Two further facts worth recording:
+- The script sets `$ErrorActionPreference = 'Stop'`, so this terminating error exits `pwsh` **without stopping
+  the game run it started**. The orphaned run keeps the inherited stdout handle open, so the test's
+  `Task.WhenAll(WaitForExitAsync, stdout, stderr)` never completes and the gate spends its whole 45-minute
+  patience on a failure the script knew in its first seconds. Seen directly: PID 179236
+  (`IdleGame.Run.dll --control .../runs/played`) alive with 2,018 seconds of CPU and no parent, while no
+  `idle-control.ps1` process existed.
+- The guard scan is green and no note hides this: it is a plain red test, and only `-Full` runs it.
+
+**New task T11** carries the fix. Nothing else in the plan is reopened.
+
+**Notes the adversary raised that are answered here.**
+- `tests/Economicon.UI.Tests/DrawListEntryTests.cs` was loosened from "the list holds exactly one clip and
+  every entry is under it" to "the first clip is the frame and no clip reaches outside it", because T9 draws a
+  clip per column by design and the old assertion contradicts the new rule; `TableCellClipTests` holds the new
+  rule, cell by cell. T9's entry gave every other test change a reason and missed this one.
+- `work/idle-game-polish/questions.md` Q1 still carried `**Answer:** _(owner)_` though it stopped blocking on
+  2026-12-26; the line now says so, so the board does not show it as something to answer.
+
+**Follow-ups this round adds.**
+- `samples/IdleGame.Presentation/GameReadings.Settings.cs` never clears `AChangeWasMade`, so a settings screen
+  opened again later in the same run shows "That change takes effect ..." for a change made on an earlier
+  visit. Not a *Done when* item (that line names the carrying-on line and the yard button), so it stays a
+  follow-up rather than growing the goal.
+- A terminating error in `.github/idle-control.ps1` costs the gate 45 minutes instead of seconds, because the
+  run it started outlives it and holds the output pipe. A `try/finally` that stops every run it opened would
+  turn any later failure of that script into a fast one. Pre-existing; T11 only makes the script read the
+  right columns.
+- `tests/IdleGame.Rendering.Tests/TheInterfaceAtEverySizeTests.cs:103` clicks one button on one screen under a
+  name that says every button of the screen, and its layout case leaves the settings screen out; the
+  adversary's own probe over all four screens at all four sizes passed, so the behaviour holds and only the
+  test under-covers its name.
+- `TextLibrary.Wording` allocates a string per call for a wording with placeholders, and
+  `BoundValues.SaidTexts.TheWordingOf` two substrings per refill; per reading-change, not per frame, and the
+  shipped settings screen's zero-byte frame test covers the shipped case.
+- Five files gained a UTF-8 byte-order mark on this branch (`GameScreens.cs`, `TextLibrary.cs`,
+  `BoundValues.SaidTexts.cs`, `ReportedStateTests.cs`, `CommittedPackTests.cs`) while T10 removed one from
+  `TextFieldType.cs` as a mark `.editorconfig` does not ask for.
+- T9's clip decision record reasons from "a renderer starts a batch wherever the clip moves", but
+  `src/Economicon.Render/IRenderer.cs:152` says a clip never splits a batch; the chosen option is still the
+  cheaper one, so nothing follows from the slip.

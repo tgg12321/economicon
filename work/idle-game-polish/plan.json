@@ -170,6 +170,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make the CI drive read the tables' numbers in the columns they now sit in",
+      "acceptance": [
+        "`.github/idle-control.ps1` reads the standing count, the next workshop's cost, an upgrade's cost and whether it is bought out of the columns those numbers sit in now that T3 put the row's name first (kinds 1 and 2, upgrades 1 and 2), and no cell it reads as a whole number is a name",
+        "`dotnet test tests/Economicon.Quality.Tests -c Release --filter \"FullyQualifiedName~IdleControl_DrivenAsCiDrivesIt\"` passes, and the same script run by hand with the test's own arguments writes its report instead of dying on `Cannot convert value \"digsite\" to type \"System.Int64\"`",
+        "progress.md holds the one-line reason for the change to `.github/idle-control.ps1`, which `quality/protected-paths.txt` marks open as CI",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its test phase timing in progress.md",
+        "progress.md says whether any other caller outside the test projects reads a cell of these tables by index, so no second driver is left reading a name as a number"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
