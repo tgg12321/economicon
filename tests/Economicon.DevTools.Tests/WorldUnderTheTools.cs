@@ -211,6 +211,14 @@ internal sealed class WorldUnderTheTools : IDisposable
     internal static WorldUnderTheTools StartedWithEveryToolToFill() =>
         new(plotting: true, extraSystems: SystemsOfTheProfiledWorld);
 
+    /// <summary>
+    /// The same with <paramref name="pages"/> pages of systems of its own, so a click that asks the profiler
+    /// for the next page has one to go to every time.
+    /// </summary>
+    /// <param name="pages">How many whole pages of systems the world holds beside the engine's own.</param>
+    internal static WorldUnderTheTools StartedWithPagesOfSystems(int pages) =>
+        new(plotting: true, extraSystems: pages * StateQueries.RowsAPage);
+
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
     internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);
 
@@ -399,7 +407,9 @@ internal sealed class WorldUnderTheTools : IDisposable
     {
         var before = this.WhatItShows(shows);
         this.Click(id);
-        return this.FramesUntilWhatItShowsMoves(shows, before);
+        var after = this.FramesUntilWhatItShowsMoves(shows, before);
+        Assert.That(after, Is.Not.EqualTo(before), $"the click on '{id}' moved what '{shows}' shows");
+        return after;
     }
 
     /// <summary>Draws <paramref name="frames"/> frames of the tools with the run standing where it is.</summary>

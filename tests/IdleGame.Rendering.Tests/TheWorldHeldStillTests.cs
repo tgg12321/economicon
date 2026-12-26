@@ -40,7 +40,9 @@ public class TheWorldHeldStillTests
     [TearDown]
     public void RemoveWhatTheRunWrote() => _saves.Dispose();
 
+    // Holds every frame for longer than a tick, so it takes ten seconds however quick the PC is.
     [Test]
+    [Category("Slow")]
     public void HashAt_WithTheFrameThreadHeldFarLongerThanATick_AnswersFromThatTickWithTheWorldStillOnIt()
     {
         using var game = IdleGameRun.Open(this.ALine(), IdleGameRun.BesideTheProgram);
