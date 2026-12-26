@@ -458,6 +458,16 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_AskedToScrubAndPressTheScenesKey_IsRefusedBecauseAPlaybackTakesNoCommand()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--window", ModDevelopmentMode.LaunchOption, "--scrub", "runs/the-run", "--press"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--scrub").And.Contains("--press"));
+    }
+
+    [Test]
     public void Parse_AskedToScrubAndFailOnPurpose_IsRefusedBecauseAPlaybackPlaysNoWorldOfItsOwn()
     {
         var arguments = SampleSceneArguments.Parse(

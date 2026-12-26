@@ -72,7 +72,6 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
 
     private SceneContent? _content;
     private JobScheduler? _jobs;
-    private Action<World>? _subscribe;
     private Replay? _recorded;
     private string _recordingOpen = string.Empty;
     private string? _refusal;
@@ -166,12 +165,10 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
     /// Opens the recording on the playback and answers the port a host plays it through: every delegate of
     /// it is a member of the playback, so a host whose simulation is this plays, holds and steps the
     /// recording with the time controls it already has and refuses every command submitted to it.
-    /// <paramref name="jobs"/> is the pool its worlds split a tick across and
-    /// <paramref name="subscribe"/> is called with every world a playback builds, a jump backward building
-    /// another, so whatever draws that world follows the playback wherever it goes.
+    /// <paramref name="jobs"/> is the pool the worlds of its playbacks split a tick across.
     /// </summary>
     /// <exception cref="InvalidOperationException">Nothing was recorded yet.</exception>
-    internal SessionPort PlayItOn(JobScheduler jobs, Action<World> subscribe)
+    internal SessionPort PlayItOn(JobScheduler jobs)
     {
         if (_recorded is not { } recorded)
         {
@@ -179,11 +176,10 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
         }
 
         _jobs = jobs;
-        _subscribe = subscribe;
 
         // Waited out here, on the thread that starts the simulation and before the thread that advances it
-        // exists: the world the host's first tick plays and the view draws has to be built before either
-        // reaches it. Nothing waits for a jump after this.
+        // exists: the world the host's first tick plays has to be built before it reaches one. Nothing waits
+        // for a jump after this.
         _scrub.Open(recorded);
         _scrub.WaitUntilItStands();
         _recordingOpen = _folder;
@@ -330,14 +326,13 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
 
     // Every world a playback of the recording is played in, built on the scrub's own thread: the sample's
     // own modules under the ids the recording names, the content the run loaded, and a metric sampler of its
-    // own. Whatever draws the world is subscribed here, where the world is nothing else's yet, because a
-    // jump backward builds another one and a view bound to the world before it would show a world nobody is
-    // playing (goal.md, Risks and unknowns).
+    // own. A jump backward builds another one, which is why nothing of the run's presentation is bound to
+    // any of them (SampleSceneRun.ThePlaybackOf).
     private ReplayedRun TheRunOf(Replay recording)
     {
         var metrics = new MetricSampler(SamplesKept);
         _samplers.Add(metrics);
-        var run = ReplayedRun.Of(
+        return ReplayedRun.Of(
             recording,
             SampleSceneRun.TheModuleNamed,
             new ReplayWorldHost
@@ -351,7 +346,5 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
                 Rules = _content.Rules,
                 Content = _content.Fingerprint,
             });
-        _subscribe!(run.World);
-        return run;
     }
 }

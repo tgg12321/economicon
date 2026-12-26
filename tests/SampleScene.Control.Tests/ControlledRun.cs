@@ -94,6 +94,21 @@ internal sealed class ControlledRun : IDisposable
             runFolder,
             content);
 
+    /// <summary>
+    /// Starts a run held at <paramref name="tick"/> that records a run of its own into
+    /// <paramref name="runFolder"/> and plays it back, with the development tools open over it: the window
+    /// path a developer scrubs on, with the window hidden because no line asked to see one.
+    /// </summary>
+    public static ControlledRun StartScrubbing(string runFolder, int width, int height, long tick) =>
+        Started(
+            [
+                "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
+                "--tick", tick.ToString(CultureInfo.InvariantCulture),
+                Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
+                "--scrub", runFolder,
+            ],
+            runFolder);
+
     /// <summary>The one line of JSON the run wrote about what it drew, which it writes as it leaves.</summary>
     public string Reported => _printed.ToString();
 

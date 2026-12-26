@@ -149,8 +149,14 @@ internal static class Program
     }
 
     // What an incomplete run got as far as drawing, so a scene short a figure or a glyph can be told from one
-    // that never started.
+    // that never started, and a scrubbing run that lost its recording from one that drew nothing.
     private static string WhatItDrewInstead(SampleSceneReport report) =>
+        report.Scrubbing is { } playback
+            ? $"The sample scrubbed '{playback.Recording}' as far as tick {playback.Tick} of "
+                + $"{playback.LastTick}: {playback.Stopped ?? "no recording was opened."}"
+            : WhatSceneItDrewInstead(report);
+
+    private static string WhatSceneItDrewInstead(SampleSceneReport report) =>
         $"The sample drew {report.FiguresDrawn} of {SampleSceneReport.Figures} figures and "
         + $"{report.GlyphsDrawn} glyphs of tick {report.PublicationTick}, with {report.GlyphsPending} "
         + $"still to come, in {report.Frames} frames. No picture was written.";

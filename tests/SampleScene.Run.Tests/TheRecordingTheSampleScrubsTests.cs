@@ -196,15 +196,14 @@ internal sealed class TheRecordingTheSampleScrubsTests
     }
 
     // The recording the run makes of itself, written into this test's own run folder and opened on a
-    // playback, which is what a scrubbing run has before its panel is touched. The scene is subscribed to
-    // nothing here: what a view does with each world a playback builds is drawn, and nothing is drawn here.
+    // playback, which is what a scrubbing run has before its panel is touched.
     private TheRecordingTheSampleScrubs RecordedAndOpened()
     {
         var scrubbed = new TheRecordingTheSampleScrubs(_folder, _log);
         try
         {
             scrubbed.RecordTheRun(_content, SampleSceneArguments.DefaultSeed);
-            _ = scrubbed.PlayItOn(_jobs, static _ => { });
+            _ = scrubbed.PlayItOn(_jobs);
             return scrubbed;
         }
         catch

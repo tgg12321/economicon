@@ -213,8 +213,15 @@ internal sealed record SampleSceneArguments(
                 + "which is what composes the tools whose panel drives it.";
         }
 
-        // Both of the rest are of a world the run plays itself: a playback plays the commands a recording
-        // logged and holds no session of the run's own, so neither has anything here to reach.
+        // The rest are of a world the run plays itself: a playback plays the commands a recording logged and
+        // holds no session of the run's own, so none of them has anything here to reach. A press would wait
+        // out the run's patience for a tick that was never scheduled, the playback having refused its command.
+        if (arguments.Press)
+        {
+            return "A run presses the scene's own key with --press or scrubs a recording with --scrub, "
+                + "not both: a playback takes no command of its own.";
+        }
+
         if (arguments.ReportAMoment is not null)
         {
             return "A run scrubs a recording with --scrub or reports a moment of its own with "

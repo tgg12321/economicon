@@ -192,7 +192,6 @@ internal static class SampleSceneRun
         // Before the host, so the device stops taking samples before the files the track streams from are
         // closed. Null unless the line asked for sound, and then nothing is loaded and no device is opened.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
-
         using var scrubbed = TheRecordingToScrub(arguments, log);
         using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
         var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
@@ -216,7 +215,8 @@ internal static class SampleSceneRun
         TheInterfaceOverTheScene(host, moments);
 #endif
         StartTheSound(host, sounds);
-        var ready = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
+        var ready = DrawUntilTheSceneIsReady(
+            host, view, loading, frames, arguments.Tick, longestWait, drawsItsOwnScene: scrubbed is null);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         var (shown, drawn, tunables, reloads) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
 #else
@@ -726,18 +726,20 @@ internal static class SampleSceneRun
     // A host whose simulation is a playback of a recording rather than a world of its own: every delegate of
     // the port is the playback's, so the time controls play, hold and step the recording's own ticks, every
     // command submitted is refused and both the state hash and a state query answer from the world the
-    // playback holds. The scene is opened first, which claims its reader, and then subscribed to each world
-    // the playback builds - a jump backward builds another - so the figures drawn are of the tick the
-    // playback stands at and no view is left holding a world nobody plays (goal.md, Risks and unknowns).
+    // playback holds.
+    //
+    // The scene's view is opened over it but subscribed to no world of it, so it draws no figure: a view
+    // reads the ticks a world publishes, and a reader never takes a tick behind the one it took
+    // (PublicationHandover), while a jump backward builds the world again and plays the recording from its
+    // first tick. It is opened all the same because it gives both passes of a frame their camera, and what a
+    // scrubbing run draws into them is the engine's development tools, whose inspector, plots and profiler
+    // follow every jump by asking the run again (questions.md, A6 and A8).
     private static SessionPort ThePlaybackOf(
-        TheRecordingTheSampleScrubs scrubbed,
-        GameHost host,
-        SceneView view,
-        JobScheduler jobs,
+        TheRecordingTheSampleScrubs scrubbed, GameHost host, SceneView view, JobScheduler jobs,
         CaptureClock? clock)
     {
         view.Open(host, static () => { }, static () => { });
-        var port = scrubbed.PlayItOn(jobs, view.Subscribe);
+        var port = scrubbed.PlayItOn(jobs);
 
         // As for a world of the run's own, and for the same reason: on the thread that starts the simulation,
         // before the thread that reads the clock exists.
@@ -960,7 +962,10 @@ internal static class SampleSceneRun
         SampleSceneArguments arguments,
         TimeSpan longestWait)
     {
-        if (WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
+        // A scrubbing run draws no scene of its own, so it has none to be missing (ThePlaybackOf): the
+        // picture it writes is of the development tools over its playback.
+        if (arguments.Scrub is null
+            && WhatTheSceneIsMissing(view, frame, arguments.Tick) is { Length: > 0 } missing)
         {
             throw new InvalidOperationException(
                 $"The sample's scene was not ready to be captured within {longestWait}: {missing}.");
@@ -1011,7 +1016,8 @@ internal static class SampleSceneRun
         // a key arriving again, and an action is not pressed by a key the scene has held down all along.
         host.Injection.ReleaseKey(key);
         clock.RunOnTo(scheduled);
-        var frame = DrawUntilTheSceneIsReady(host, view, loading, frames: 1, scheduled, longestWait);
+        var frame = DrawUntilTheSceneIsReady(
+            host, view, loading, frames: 1, scheduled, longestWait, drawsItsOwnScene: true);
         if (WhatTheSceneIsMissing(view, frame, scheduled) is { Length: > 0 } missing)
         {
             throw new InvalidOperationException(
@@ -1045,7 +1051,13 @@ internal static class SampleSceneRun
     // is the policy a windowed run keeps too (design section 4.2). The wait is bounded by the clock, and a
     // resource that failed ends it at once rather than after the whole wait.
     private static FrameReport DrawUntilTheSceneIsReady(
-        GameHost host, SceneView view, GlyphWorkThread loading, int frames, long tick, TimeSpan longestWait)
+        GameHost host,
+        SceneView view,
+        GlyphWorkThread loading,
+        int frames,
+        long tick,
+        TimeSpan longestWait,
+        bool drawsItsOwnScene)
     {
         var waited = Stopwatch.StartNew();
         FrameReport report;
@@ -1059,7 +1071,9 @@ internal static class SampleSceneRun
             // the thread that rasterizes them has caught up.
             loading.Wake();
         }
-        while (!(drawn >= frames && TheWholeSceneIsDrawn(view, report, tick))
+        // A scrubbing run draws no scene of its own (ThePlaybackOf), so the frames it was asked for are all
+        // it waits for: what it draws is the tools, and they are drawn ready after this.
+        while (!(drawn >= frames && (!drawsItsOwnScene || TheWholeSceneIsDrawn(view, report, tick)))
             && view.Readiness.Failure is null
             && loading.Failure is null
             && !host.StopRequested

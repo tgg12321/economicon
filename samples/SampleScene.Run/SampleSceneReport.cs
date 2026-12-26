@@ -109,11 +109,19 @@ internal sealed record SampleSceneReport(
     /// to rasterize, and a publication at or past the tick the line asked to see. Only such a run writes a
     /// picture, so nothing that failed to render can be read as a scene that happened to be empty.
     /// </summary>
+    /// <remarks>
+    /// A scrubbing run draws no scene of its own (<c>SampleSceneRun.ThePlaybackOf</c>), so what it is held to
+    /// instead is its playback: a recording open and nothing that stopped it. Which tick it stands at is the
+    /// developer's own business - a run left on an early tick by the last jump asked for is a run that did
+    /// what it was told.
+    /// </remarks>
     public bool Complete =>
-        this.FiguresDrawn >= Figures
-        && this.GlyphsDrawn > 0
-        && this.GlyphsPending == 0
-        && this.PublicationTick >= this.RequestedTick;
+        this.Scrubbing is { } playback
+            ? playback.Recording.Length > 0 && playback.Stopped is null
+            : this.FiguresDrawn >= Figures
+                && this.GlyphsDrawn > 0
+                && this.GlyphsPending == 0
+                && this.PublicationTick >= this.RequestedTick;
 
     /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
     public string ToJson()
