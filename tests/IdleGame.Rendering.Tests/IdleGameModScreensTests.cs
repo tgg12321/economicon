@@ -120,6 +120,23 @@ public class IdleGameModScreensTests
     }
 
     /// <summary>
+    /// The good, the kind of workshop and the upgrade the mod adds are named on the game's own screens, in
+    /// the labels the mod's own file gives them: the name of a row comes from the content the load read, so
+    /// the game's code knows none of these three. The bug this catches is a name a screen could only show
+    /// for content the game itself shipped (work/idle-game-polish/goal.md, <i>Done when</i>).
+    /// </summary>
+    [TestCase("idle.screens:market", "idle.screens:goods", "gem")]
+    [TestCase("idle.screens:workshops", "idle.screens:kinds", "cutter")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-table", "sharper saws")]
+    public void Frame_WithTheDataMod_NamesTheRowTheModAddedAsItsOwnFileLabelsIt(
+        string screen, string table, string added)
+    {
+        var shown = Drawn(TheMod, screen).Screen;
+
+        Assert.That(NamesOf(shown.GetProperty("tree"), table), Does.Contain(added));
+    }
+
+    /// <summary>
     /// The language the mod adds, chosen as a player chooses it and in use at the next start: the lines the
     /// mod worded are read in its language and the one it left out falls back to the game's own, on the same
     /// screen. The bug this catches is a line with no wording in the language in use coming out blank.
@@ -207,6 +224,22 @@ public class IdleGameModScreensTests
         }
 
         return held;
+    }
+
+    // The first cell of every row of a table, which is the column that names what the row is.
+    private static IReadOnlyList<string> NamesOf(JsonElement tree, string id)
+    {
+        foreach (var widget in tree.GetProperty("widgets").EnumerateArray())
+        {
+            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
+            {
+                return [.. widget.GetProperty("rows").GetProperty("rows").EnumerateArray()
+                    .Select(row => row.GetProperty("cells")[0].GetString()!)];
+            }
+        }
+
+        Assert.Fail($"the screen holds no table called '{id}'");
+        return [];
     }
 
     private static string TextOf(JsonElement tree, string id)

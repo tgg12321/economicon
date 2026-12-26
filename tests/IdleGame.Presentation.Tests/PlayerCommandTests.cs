@@ -3,7 +3,6 @@
 using Economicon.Core;
 using Economicon.DrivenHost;
 using Economicon.Platform;
-using Economicon.Sim;
 using Economicon.UI;
 using NUnit.Framework;
 
@@ -18,8 +17,6 @@ namespace IdleGame.Presentation.Tests;
 [TestFixture]
 internal sealed class PlayerCommandTests
 {
-    private const int Goods = 3;
-    private const int Kinds = 3;
     private const int PixelSize = 8;
     private const int Width = 160;
     // Room for a button per command the screen binds, so the last of them is laid out where a click reaches
@@ -46,8 +43,6 @@ internal sealed class PlayerCommandTests
         nameof(GameReadings.PutTheKeyBack),
         nameof(GameReadings.StopCatchingUp),
     ];
-
-    private static readonly long[] UpgradeCosts = [500, 200, 1_000];
 
     [Test]
     public void Click_OnTheButtonBoundToSelling_GivesTheSaleTheScreenChose()
@@ -196,8 +191,7 @@ internal sealed class PlayerCommandTests
     [Test]
     public void StopCatchingUp_BeforeAProgramSaysWhatStopsACatchUp_IsRefused()
     {
-        var readings = new GameReadings(
-            PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+        var readings = AGameOfThreeOfEach.Readings();
 
         Assert.That(readings.StopCatchingUp, Throws.InvalidOperationException);
     }
@@ -209,8 +203,7 @@ internal sealed class PlayerCommandTests
     [Test]
     public void SaveGame_BeforeAProgramSaysWhereASaveGoes_IsRefused()
     {
-        var readings = new GameReadings(
-            PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+        var readings = AGameOfThreeOfEach.Readings();
 
         Assert.That(readings.SaveGame, Throws.InvalidOperationException);
     }
@@ -233,8 +226,7 @@ internal sealed class PlayerCommandTests
     [Test]
     public void Command_GivenBeforeTheCommandsAreMapped_IsRefused()
     {
-        var readings = new GameReadings(
-            PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+        var readings = AGameOfThreeOfEach.Readings();
 
         Assert.That(readings.Sell, Throws.InvalidOperationException);
     }
@@ -254,8 +246,7 @@ internal sealed class PlayerCommandTests
 
         internal Screen()
         {
-            this.Readings = new GameReadings(
-                PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+            this.Readings = AGameOfThreeOfEach.Readings();
             this.Readings.MapCommands(new ActionCommands(
                 (type, payload) => _submitted.Add((type, payload.ToArray())), PayloadBytes));
             _bound = new BoundValues<GameReadings>(this.Readings);

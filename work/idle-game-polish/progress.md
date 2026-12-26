@@ -217,3 +217,73 @@ generated code itself is unchanged for that view model. `src/Economicon.UI/Publi
 **Follow-up.** A row field of `CellWords` makes the row 64 bytes wider than the names in it usually need. If a
 game ever binds a table of many thousands of named rows, the identity column above is the thing to add, and
 nothing in `ColumnKind` has to change for it.
+
+## 2026-12-26 - T3: every table row names what it is
+
+**What changed.** The three rows a screen of the idle game binds (`GoodRow`, `KindRow`, `UpgradeRow`) each
+gained a `CellWords Name` as their first field, so each table gained a first column of text. The readers that
+turn a publication's columns into those rows are handed what content calls each thing at the start of a run
+and write it into every row: `GoodsReader` and `KindsReader` take the labels as a list of names,
+`UpgradesReader` takes `ShownUpgrade` (a new public record struct of a name and a cost) in place of the bare
+cost list it took before, and `GameReadings`' constructor takes the three lists instead of two counts and the
+costs. `IdleGameRun.TheReadings` reads them straight off the defs
+(`defs.AllOf<GoodDef>().Select(good => good.Def.Label)` and so on), so a pack that brings a good, a kind of
+workshop or an upgrade of its own is named like any other with nothing in the game's code naming it. The
+pack's layout file (`samples/IdleGameScreens/defs/screens.json`) declares the header and the width of each
+new column (`Good`, `Workshop`, `Upgrade`, 150 pixels) and the three bound views now say three columns; the
+two number columns were narrowed from 190 to 110 and 120 so a row still comes to the 380 pixels the 420-pixel
+panel holds, and the market's `A unit sells for` header became `Sells for` to fit the narrower column.
+
+Chose the def's own label over a wording in the pack's text file: recorded as assumption A2 in questions.md.
+
+Chose to write the name beside each column a publication carries rather than once per publication: the writer
+contract has no call that runs exactly once per publication (`IPublicationWriter<T>`), and a struct copy per
+row per column is nothing at the tens of rows these tables hold, while it guarantees a row is named whichever
+of its columns arrive. The characters are cut to a cell once at the start of the run (`NamesOfTheRows`), not
+on every publication.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1 -Whole`: `GREEN in 122.1s` (build, fast tests, guard
+scan over every project). New tests:
+
+- `ScreensFromThePackTests.Run_OfATableOfThePack_NamesEveryRowAsTheContentLabelsIt` (3 cases): a real run of
+  the game shows `digsite, pressworks, toolworks`, `ore, plate, tool` and the three upgrade labels as the
+  first cell of each row of the three tables. Red before the change on all three.
+- `ScreensFromThePackTests.Run_OfATableWhoseContentNamesARowPastTheCell_CutsThatNameAtTheColumn` (3 cases):
+  over a new committed pack (`tests/IdleGame.Rendering.Tests/packs/long-names`) that patches one good, one
+  kind and one upgrade to a label longer than a cell holds, each cell shows the first 32 characters and never
+  the whole label, so nothing can be drawn over the cell beside it.
+- `IdleGameModScreensTests.Frame_WithTheDataMod_NamesTheRowTheModAddedAsItsOwnFileLabelsIt` (3 cases): with
+  the committed data mod loaded, `gem`, `cutter` and `sharper saws` are named on the game's own screens.
+- `GameReadingsTests.Show_OfAPublishedTick_NamesEveryRowAsTheContentDid` and
+  `Show_OfAPublishedTick_ReadsTheNameAsTextAndTheRestAsNumbers`: the name reads back as column 0 of each of
+  the three lists and as a column of text, the numbers beside it as whole and fixed-point.
+- `TheInterfaceAtEverySizeTests.Start_AtAnInterfaceSize_LaysTheScreenOutOverTheWholeWindow` gained the market
+  and upgrades screens beside the workshops screen, so all three are laid out inside the window at 50, 100,
+  200 and 300 per cent: 12 cases, all green.
+- `GameReadingsTests.Show_OfAWarmedViewAtAThousandWorkshops_AllocatesNoBytes` still reports 0 bytes with the
+  name in every row, which is the per-frame budget this change had to keep.
+
+**Looked at.** Ran the game through its own program for each of the three screens
+(`dotnet run --project samples/IdleGame.Run -- --ticks 2 --size 480x700 --screen <screen>`) and read the
+table out of the widget tree the report carries. The market's goods came back as
+`['ore', '0', '2.0003513477'] ['plate', '0', '11.8715728063'] ['tool', '0', '39.4145026128']`, the workshops'
+kinds as `['digsite', '1', '17'] ['pressworks', '1', '172'] ['toolworks', '1', '1725']`, and the upgrades as
+`['better prices', '1200', '0'] ['better tools', '500', '0'] ['bigger batches', '200', '0']`: every row named,
+each name against the numbers its own def gives. The table's row width came back as 380 pixels inside a
+404-pixel table, so the three columns still sit inside the panel. (The ten decimals on a price are what T4
+fixes.)
+
+**Notes for review.** `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` changed: the three rows' `Name`
+field, the new `ShownUpgrade` record struct, and the `GameReadings` constructor this task reshaped, which is
+the drawing side's declared API. `tests/Economicon.Quality.Tests/CommittedPackTests.cs` gained one line in the
+list of committed packs and their load order, because this task commits the `idlegame.long-names` test pack;
+no other pack's place changed. The three existing tests that read a number out of column 0 of one of these
+rows now read it out of the column after it (`PlayingByHandTests`, `ScreensFromThePackTests`,
+`IdleGameScreenTests`), and the shared fixture content moved into
+`tests/IdleGame.Presentation.Tests/AGameOfThreeOfEach.cs` so the three presentation fixtures name the goods,
+kinds and upgrades once.
+
+**Follow-up.** Running `dotnet format` on a whole project strips the `this.` qualifiers this repo writes
+everywhere, so it rewrote eleven files of `samples/IdleGame.Presentation` that this task never touched; they
+were reverted. Either the repo's `.editorconfig` should say it prefers `this.` or the command in CLAUDE.md
+should be used only on the files just written.

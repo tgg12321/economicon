@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Sim;
+using Economicon.UI;
 
 namespace IdleGame.Presentation;
 
@@ -42,9 +43,12 @@ public sealed partial class GameReadings
 
     private sealed class GoodsReader : IPublicationWriter<GoodRow>
     {
-        internal GoodsReader(int bufferCount, int goods)
+        private readonly CellWords[] _names;
+
+        internal GoodsReader(int bufferCount, IReadOnlyList<string> names)
         {
-            this.Handover = new PublicationHandover<GoodRow>(bufferCount, goods);
+            _names = NamesOfTheRows(names);
+            this.Handover = new PublicationHandover<GoodRow>(bufferCount, _names.Length);
             this.Reader = new Publication<GoodRow>(this.Handover, this);
         }
 
@@ -58,6 +62,7 @@ public sealed partial class GameReadings
         {
             for (var row = 0; row < values.Length; row++)
             {
+                rows[row].Name = _names[row];
                 rows[row].Stock = values[row];
             }
         }
@@ -66,6 +71,7 @@ public sealed partial class GameReadings
         {
             for (var row = 0; row < values.Length; row++)
             {
+                rows[row].Name = _names[row];
                 rows[row].Price = values[row];
             }
         }
@@ -76,9 +82,12 @@ public sealed partial class GameReadings
 
     private sealed class KindsReader : IPublicationWriter<KindRow>
     {
-        internal KindsReader(int bufferCount, int kinds)
+        private readonly CellWords[] _names;
+
+        internal KindsReader(int bufferCount, IReadOnlyList<string> names)
         {
-            this.Handover = new PublicationHandover<KindRow>(bufferCount, kinds);
+            _names = NamesOfTheRows(names);
+            this.Handover = new PublicationHandover<KindRow>(bufferCount, _names.Length);
             this.Reader = new Publication<KindRow>(this.Handover, this);
         }
 
@@ -94,6 +103,7 @@ public sealed partial class GameReadings
             {
                 for (var row = 0; row < values.Length; row++)
                 {
+                    rows[row].Name = _names[row];
                     rows[row].NextCost = values[row];
                 }
 
@@ -102,6 +112,7 @@ public sealed partial class GameReadings
 
             for (var row = 0; row < values.Length; row++)
             {
+                rows[row].Name = _names[row];
                 rows[row].Standing = values[row];
             }
         }
@@ -115,13 +126,15 @@ public sealed partial class GameReadings
 
     private sealed class UpgradesReader : IPublicationWriter<UpgradeRow>
     {
-        // What each upgrade costs, by its row: its def's own number, which no tick changes, so it is carried
-        // into the rows here rather than published every tick.
+        // What each upgrade is called and what it costs, by its row: its def's own, which no tick changes, so
+        // both are carried into the rows here rather than published every tick.
+        private readonly CellWords[] _names;
         private readonly long[] _costs;
 
-        internal UpgradesReader(int bufferCount, IReadOnlyList<long> costs)
+        internal UpgradesReader(int bufferCount, IReadOnlyList<ShownUpgrade> upgrades)
         {
-            _costs = [.. costs];
+            _names = NamesOfTheRows(upgrades.Select(upgrade => upgrade.Name));
+            _costs = [.. upgrades.Select(upgrade => upgrade.Cost)];
             this.Handover = new PublicationHandover<UpgradeRow>(bufferCount, _costs.Length);
             this.Reader = new Publication<UpgradeRow>(this.Handover, this);
         }
@@ -136,6 +149,7 @@ public sealed partial class GameReadings
         {
             for (var row = 0; row < values.Length; row++)
             {
+                rows[row].Name = _names[row];
                 rows[row].Cost = _costs[row];
                 rows[row].Bought = values[row];
             }
@@ -147,6 +161,11 @@ public sealed partial class GameReadings
         public void Write(ReadOnlySpan<EntityId> ids, Span<UpgradeRow> rows) =>
             throw NoEntitiesIn(IdleModule.UpgradesBought);
     }
+
+    // The name of each row as a cell says it, cut to what a cell shows once here rather than on every
+    // publication: a row carries its characters inline, and content gives them before the first tick.
+    private static CellWords[] NamesOfTheRows(IEnumerable<string> names) =>
+        [.. names.Select(name => CellWords.Of(name))];
 
     private static NotSupportedException NoFractionIn(NamespacedId publication, int column) =>
         new(FormattableString.Invariant(

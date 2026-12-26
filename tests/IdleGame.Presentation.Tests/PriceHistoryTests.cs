@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
 using Economicon.UI;
 using NUnit.Framework;
 
@@ -14,15 +13,10 @@ namespace IdleGame.Presentation.Tests;
 [TestFixture]
 internal sealed class PriceHistoryTests
 {
-    private const int Goods = 3;
-    private const int Kinds = 3;
-
-    private static readonly long[] UpgradeCosts = [500, 200, 1_000];
-
     [Test]
     public void Record_OfAPublishedPrice_PutsThePriceOfTheGoodTheScreenShowsInTheSeries()
     {
-        var readings = NewReadings();
+        var readings = AGameOfThreeOfEach.Readings();
         var history = new PriceHistory();
         history.Follow(readings);
         readings.ShowTheGoods(tick: 4, GoodsPricedAt(7));
@@ -47,7 +41,7 @@ internal sealed class PriceHistoryTests
     [Test]
     public void Record_OfATickTheSeriesAlreadyHolds_PutsNoSecondPointInIt()
     {
-        var readings = NewReadings();
+        var readings = AGameOfThreeOfEach.Readings();
         var history = new PriceHistory();
         history.Follow(readings);
         readings.ShowTheGoods(tick: 4, GoodsPricedAt(7));
@@ -68,7 +62,7 @@ internal sealed class PriceHistoryTests
     [Test]
     public void Record_OfEveryPublication_PutsOnePointInTheSeriesForEachOfThem()
     {
-        var readings = NewReadings();
+        var readings = AGameOfThreeOfEach.Readings();
         var history = new PriceHistory();
         history.Follow(readings);
 
@@ -95,9 +89,6 @@ internal sealed class PriceHistoryTests
 
         Assert.That(() => history.Record(tick: 1), Throws.InvalidOperationException);
     }
-
-    private static GameReadings NewReadings() =>
-        new(PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
 
     // A tick's goods with the shown good priced at what the test asks for; the others never move, so a point
     // in the series can only have come from the good the screen shows.

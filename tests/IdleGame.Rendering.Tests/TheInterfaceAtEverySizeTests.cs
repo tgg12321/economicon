@@ -47,11 +47,24 @@ public class TheInterfaceAtEverySizeTests
     [OneTimeTearDown]
     public void RemoveTheSaves() => _saves.Dispose();
 
-    [TestCase(50)]
-    [TestCase(100)]
-    [TestCase(200)]
-    [TestCase(300)]
-    public void Start_AtAnInterfaceSize_LaysTheScreenOutOverTheWholeWindow(int percent)
+    /// <summary>
+    /// Every widget of a screen is laid out inside the window at the size the player chose, over each of the
+    /// three screens that holds a table: a column added to one of them is laid out at all four sizes too
+    /// (work/idle-game-polish/plan.json, T3).
+    /// </summary>
+    [TestCase("idle.screens:workshops", 50)]
+    [TestCase("idle.screens:workshops", 100)]
+    [TestCase("idle.screens:workshops", 200)]
+    [TestCase("idle.screens:workshops", 300)]
+    [TestCase("idle.screens:market", 50)]
+    [TestCase("idle.screens:market", 100)]
+    [TestCase("idle.screens:market", 200)]
+    [TestCase("idle.screens:market", 300)]
+    [TestCase("idle.screens:upgrades", 50)]
+    [TestCase("idle.screens:upgrades", 100)]
+    [TestCase("idle.screens:upgrades", 200)]
+    [TestCase("idle.screens:upgrades", 300)]
+    public void Start_AtAnInterfaceSize_LaysTheScreenOutOverTheWholeWindow(string screen, int percent)
     {
         this.WriteTheInterfaceSize(percent);
         var (width, height) = AWindowThatHoldsThePanel(percent);
@@ -62,7 +75,7 @@ public class TheInterfaceAtEverySizeTests
             [
                 "--ticks", "2",
                 "--size", $"{width}x{height}",
-                "--screen", "idle.screens:workshops",
+                "--screen", screen,
                 "--saves", _saves.Folder,
                 "--player-folder", _saves.Player,
             ],

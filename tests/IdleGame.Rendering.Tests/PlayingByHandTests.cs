@@ -35,15 +35,18 @@ public class PlayingByHandTests
     /// <summary>The kind of workshop the buy button builds, which is the first row of the kinds.</summary>
     private const int TheFirstKind = 0;
 
-    /// <summary>The columns of a good's row, in the order <see cref="GoodRow"/> lays them out.</summary>
-    private const int InStock = 0;
+    /// <summary>
+    /// The columns of a good's row, in the order <see cref="GoodRow"/> lays them out: the name content gave
+    /// it comes first, so its numbers start at the column after.
+    /// </summary>
+    private const int InStock = 1;
 
     /// <summary>The columns of a kind's row, in the order <see cref="KindRow"/> lays them out.</summary>
-    private const int Standing = 0;
-    private const int NextCost = 1;
+    private const int Standing = 1;
+    private const int NextCost = 2;
 
     /// <summary>The columns of an upgrade's row, in the order <see cref="UpgradeRow"/> lays them out.</summary>
-    private const int UpgradeCost = 0;
+    private const int UpgradeCost = 1;
 
     /// <summary>
     /// How many workshops a playthrough builds at most. Each is bought as soon as the purse can afford one,

@@ -115,6 +115,9 @@ public class IdleGameScreenTests
     /// <summary>The good the first workshop of the committed pack makes, which is the first row of them.</summary>
     private const int TheFirstGood = 0;
 
+    /// <summary>The column of a good's row holding its stock, which follows the name content gave it.</summary>
+    private const int InStock = 1;
+
     /// <summary>
     /// How many frames a test draws while it waits for the world to publish. The world ticks on its own
     /// thread at its own rate, so this bounds a test that would otherwise draw for ever on a world that
@@ -122,8 +125,12 @@ public class IdleGameScreenTests
     /// </summary>
     private const int MostFramesWaitedFor = 100_000;
 
+    /// <summary>
+    /// What the first good holds, read from the column after the one that names it: a row names what it is
+    /// first and carries its numbers after that.
+    /// </summary>
     private static long StockOfTheFirstGood(IdleGameRun game) =>
-        game.Readings.Goods.Whole(TheFirstGood, column: 0);
+        game.Readings.Goods.Whole(TheFirstGood, InStock);
 
     // Draws frame after frame until the readings say what the test is waiting for, bounded by a frame count
     // so a world that cannot tick ends the test instead of hanging the gate.

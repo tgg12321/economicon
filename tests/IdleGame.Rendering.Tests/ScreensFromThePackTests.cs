@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Quality.Tests;
 using Economicon.Testing;
 using Economicon.UI;
 using IdleGame.Presentation;
@@ -63,9 +64,12 @@ public class ScreensFromThePackTests
     private const int TheFirstGood = 0;
     private const int TheFirstKind = 0;
 
-    /// <summary>The columns of a kind's row, in the order <see cref="KindRow"/> lays them out.</summary>
-    private const int Standing = 0;
-    private const int NextCost = 1;
+    /// <summary>
+    /// The columns of a kind's row, in the order <see cref="KindRow"/> lays them out: the name content gave
+    /// it comes first, so its numbers start at the column after.
+    /// </summary>
+    private const int Standing = 1;
+    private const int NextCost = 2;
 
     /// <summary>
     /// How many frames a test draws while it waits for the world to publish. The world ticks on its own
@@ -73,6 +77,13 @@ public class ScreensFromThePackTests
     /// cannot tick at all.
     /// </summary>
     private const int MostFramesWaitedFor = 100_000;
+
+    /// <summary>
+    /// A pack of this test's own that gives a good, a kind of workshop and an upgrade a name longer than one
+    /// cell holds, handed to the run as the folder a player would install.
+    /// </summary>
+    private static string TheLongNames =>
+        Path.Combine(Worktree.Root, "tests", "IdleGame.Rendering.Tests", "packs", "long-names");
 
     private readonly SavesOfItsOwn _saves = new();
 
@@ -284,6 +295,67 @@ public class ScreensFromThePackTests
                 "the price wording did not reach the screen");
             Assert.That(RowsOf(tree, "idle.screens:goods"), Is.EqualTo(TheRowsOfThePack));
             Assert.That(KindOf(tree, "idle.screens:price-chart"), Is.EqualTo("engine:line-chart"));
+        });
+    }
+
+    /// <summary>
+    /// Every row of the three tables names what it is, in the label the content gives that good, kind of
+    /// workshop or upgrade: the name is a column of the pack's own layout file, filled from the defs the
+    /// load read, so a player can tell one row from the next. The bug this catches is a table of bare
+    /// numbers, which is what the three screens showed before (work/idle-game-polish/goal.md, <i>Done when</i>).
+    /// </summary>
+    [TestCase("idle.screens:workshops", "idle.screens:kinds", "digsite", "pressworks", "toolworks")]
+    [TestCase("idle.screens:market", "idle.screens:goods", "ore", "plate", "tool")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-table", "better tools", "bigger batches", "better prices")]
+    public void Run_OfATableOfThePack_NamesEveryRowAsTheContentLabelsIt(
+        string screen, string table, string first, string second, string third)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+
+        Assert.That(NamesOf(tree, table), Is.EquivalentTo(new[] { first, second, third }));
+    }
+
+    /// <summary>
+    /// A name content makes longer than one cell of a table holds is cut where the cell ends, so the
+    /// characters past it are never carried into the row and can never be drawn over the number beside them.
+    /// The bug this catches is a pack whose long label runs across the cells to its right.
+    /// </summary>
+    [TestCase("idle.screens:market", "idle.screens:goods", "ore from the very deepest of the old pits")]
+    [TestCase("idle.screens:workshops", "idle.screens:kinds", "digsite dug deeper than any other one here")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-table", "better tools than any smith has ever made")]
+    public void Run_OfATableWhoseContentNamesARowPastTheCell_CutsThatNameAtTheColumn(
+        string screen, string table, string label)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            [
+                "--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder,
+                "--player-folder", _saves.Player, "--screen", screen, "--mod", TheLongNames,
+            ],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(label, Has.Length.GreaterThan(CellWords.CharactersPerCell), "the label was not long");
+            Assert.That(
+                NamesOf(tree, table), Does.Contain(label[..CellWords.CharactersPerCell]).And.Not.Contain(label));
         });
     }
 
@@ -527,6 +599,11 @@ public class ScreensFromThePackTests
 
     private static int RowsOf(JsonElement tree, string id) =>
         WidgetOf(tree, id).GetProperty("rows").GetProperty("total").GetInt32();
+
+    // The first cell of every row of a table, which is the column that names what the row is.
+    private static IReadOnlyList<string> NamesOf(JsonElement tree, string id) =>
+        [.. WidgetOf(tree, id).GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("cells")[0].GetString()!)];
 
     // Whether the tree says this container paints its own box, which is what a theme asking for a backdrop
     // shows up as; a container that paints nothing leaves the field out altogether.

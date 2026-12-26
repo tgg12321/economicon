@@ -35,3 +35,19 @@ statement, and the guard is right to refuse it.
 **Answer:** _(owner)_
 **No longer blocking (2026-12-26):** `main` now carries the panel work (origin/main at 9d6901d8), so the scan
 base holds that goal statement and the guard scan is green with no change to this branch. Nothing to answer.
+
+## A2 (T3, 2026-12-26): A row is named by the label content gives it, not by a separate wording
+**Question:** Where does the name a table row shows come from: the def's own label, or a wording in the
+text file beside the screens?
+**Options:** The def's label (`GoodDef.Label`, `WorkshopKindDef.Label`, `UpgradeDef.Label`): one place per
+thing, already written for every def the game and its mods ship, patchable and replaceable like any other
+field, and the load has it before the first tick. A wording in the pack's text file, looked up by the def's
+ID: it would translate with the rest of a screen's text, but every mod that adds content would have to write
+a wording for it in every language or show nothing, and the engine's text library words `pack:name` texts and
+knows nothing of a def's label (work/idle-game-polish/progress.md, T2 decision record).
+**Chosen:** the def's label, carried into the row where the publication's columns are turned into rows. A
+mod that adds or patches a def gets its name on the screen with no further file, which is what the goal asks
+for; a label is not translated, which no def of this game is today.
+**To change it later:** the three readers would ask a text library for the wording of each def instead of
+copying the label, and every pack would need a wording per def; the row, the column and the layout file stay
+as they are.
