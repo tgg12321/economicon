@@ -1,3 +1,3 @@
-**Now:** A mod the game leaves out is now named in a test, as a player and an agent see it
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T07:43:00Z
+**Updated:** 2026-12-26T09:05:00Z
