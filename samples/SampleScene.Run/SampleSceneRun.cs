@@ -257,7 +257,15 @@ internal static class SampleSceneRun
         ContentFingerprint loaded) =>
         arguments.Reports is { } reports
             ? TheMomentsOfTheSample.Over(
-                host, packs, log, screens, themes, reports, recentLog, TheFactsOfThisRun.Of(packs, loaded))
+                host,
+                packs,
+                log,
+                screens,
+                themes,
+                reports,
+                recentLog,
+                TheFactsOfThisRun.Of(packs, loaded),
+                loaded)
             : null;
 
     // The thread that rasterizes whatever the frames asked for and carries it to the GPU, for everything

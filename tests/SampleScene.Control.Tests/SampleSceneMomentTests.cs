@@ -149,7 +149,7 @@ public sealed class SampleSceneMomentTests
         using var save = File.OpenRead(Path.Combine(folder, MomentReport.SaveFileName));
         var load = new SaveLoad(save, restored, new SaveReadLimits());
         Assert.That(load.ReadTheSave(), Is.Null, "nothing the save needs is missing");
-        load.RestoreTheWorld();
+        var loaded = load.RestoreTheWorld();
 
         Assert.Multiple(() =>
         {
@@ -160,6 +160,13 @@ public sealed class SampleSceneMomentTests
                 "and the manifest says how far past it the copy of the world was taken");
             Assert.That(tick, Is.GreaterThanOrEqualTo(shown), "a copy is never older than the picture");
             Assert.That(restored.Tick, Is.EqualTo(tick), "the restored world stands at the copy's own tick");
+            Assert.That(
+                loaded.Metadata.Content?.Packs.Select(pack => pack.Id + " " + pack.Version),
+                Is.EqualTo(manifest.RootElement.GetProperty("packs").EnumerateArray().Select(pack =>
+                    pack.GetProperty("id").GetString() + " " + pack.GetProperty("version").GetString())),
+                "the save's own head names the packs the moment was made of, in the manifest's own order, "
+                    + "so a reader who brings the wrong ones is refused by the save and not only by the "
+                    + "manifest beside it");
         });
     }
 

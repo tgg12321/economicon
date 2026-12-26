@@ -60,6 +60,10 @@ internal sealed class TheMomentsOfTheSample : IDisposable
     private World? _world;
     private PlaySession? _session;
 
+    // The fingerprint of the content this run loaded, written into the save's own head so a reader who
+    // brings the wrong packs is refused by the save and not only by the manifest beside it.
+    private readonly ContentFingerprint _content;
+
     private TextDrawer? _text;
     private UiDrawer? _drawer;
 
@@ -70,8 +74,10 @@ internal sealed class TheMomentsOfTheSample : IDisposable
         GlyphSupply glyphs,
         int font,
         RunFacts run,
+        ContentFingerprint content,
         JsonLinesLog log)
     {
+        _content = content;
         _requests = requests;
         _box = box;
         _glyphs = glyphs;
@@ -137,7 +143,8 @@ internal sealed class TheMomentsOfTheSample : IDisposable
         ThemeLibrary themes,
         string reportsFolder,
         RecentLines? recentLog,
-        RunFacts run)
+        RunFacts run,
+        ContentFingerprint content)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(log);
@@ -163,6 +170,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
                 new GlyphAtlas(AtlasPageSize, AtlasPages, padding: 1), fonts, GlyphPixelsPerPass, logger),
             registered.Font,
             run,
+            content,
             log);
         return moments;
     }
@@ -244,6 +252,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
             Modules = SavedModule.AllOf(world),
             Stores = SavedStoreVersion.AllOf(world),
             Session = session.StateToSave(),
+            Content = _content,
         };
         return new StateOfTheMoment(tick, to => SaveWriter.Write(to, contents), NotCopied: null);
     }
