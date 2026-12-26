@@ -34,9 +34,7 @@
         "The scene reports one JSON object a run can be read from without a window: the publication tick it took, the table's row total and visible rows, the chart's points, the tabs and tooltip on screen, and that the tools were closed.",
         "progress.md records what the scene reuses from the drawn table, chart and binding scenes over a scene written from scratch, and why."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": true,
       "blocked_by": null
     },
@@ -50,9 +48,7 @@
         "A test in `tests/Economicon.Quality.Tests` reads `.github/workflows/nightly.yml` and fails when a UI scene is outside what the nightly job measures; progress.md gives the nightly window and job limit the enlarged inventory needs, with a one-line reason for any change to that workflow.",
         "The task carries questions.md's assumption A1: the new nightly rows report a missing runner baseline until the recording dispatch is run once and `benchmarks/runner-baselines.jsonl` is committed, which summary.md states under *Before you merge*."
       ],
-      "depends": [
-        "T2"
-      ],
+      "depends": ["T2"],
       "passes": true,
       "blocked_by": null
     },
@@ -66,9 +62,7 @@
         "A slow test in the test suite runs the script against builds of the samples on this machine and fails when any step does not hold.",
         "progress.md records the test structure chosen for \"one CI test\" (goal.md, *Agents decide*): what one script driving the samples over the control API was weighed against, and why."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": true,
       "blocked_by": null
     },
@@ -82,9 +76,7 @@
         "The script names every tool of the epic's list and which widget it drove on each, so a tool left undriven is a failure rather than a silence, and says so in one line a reader of a CI log can act on.",
         "`work/m5-acceptance/acceptance.md`'s row for the end-to-end item names the script and the CI job, and the record's test holds both."
       ],
-      "depends": [
-        "T4"
-      ],
+      "depends": ["T4"],
       "passes": true,
       "blocked_by": null
     },
@@ -97,9 +89,7 @@
         "An architecture test fails when any file under `src/` names `TestMod` or `TestMod.Presentation`.",
         "progress.md records what the end-to-end test adds over the mod's existing per-piece tests, and names any piece it could not reach in one run with the reason."
       ],
-      "depends": [
-        "T1"
-      ],
+      "depends": ["T1"],
       "passes": false,
       "blocked_by": null
     },
@@ -132,9 +122,7 @@
         "Each other UI scene's first acceptance baseline is recorded in the same quiet window, and progress.md gives every row's median, 99th percentile, maximum and bytes with the machine and the window they were measured in.",
         "A row that misses its budget is reported as missed with a breakdown of where its frame went, with no budget loosened and no baseline re-recorded to get green (goal.md, *Risks and unknowns*)."
       ],
-      "depends": [
-        "T3"
-      ],
+      "depends": ["T3"],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window on his PC the orchestrator arranges"
     }
