@@ -786,8 +786,10 @@ packed folder's own file list, drops the first pack out of it and asserts the ch
 Reverting the helper to count `pack.json` files would make the probe fail, because a count says nothing about
 which file is gone.
 
-The renamed test is the one guard note this change adds (tests/Economicon.Quality.Tests/PackedGameTests.cs):
-the task changes what that test asserts, from a number to the names, so the old name no longer describes it.
+The reason for the rename (tests/Economicon.Quality.Tests/PackedGameTests.cs): the task changes what that
+test asserts, from a number to the names, so the old name no longer describes it. The guard scan in fact
+raises no note for it - the 18 notes of this goal's runs are all CI and quality settings - so the reason sits
+here against a note the scan does not give rather than one it does.
 
 **The slow tier was red for a second reason, and this fixed it too.** With the count fixed, five runs of
 `dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow` failed 3, 13, 17 and 17
@@ -977,3 +979,62 @@ Follow-ups noticed, not done here:
 - `WithoutAnSdk.Shell` is read once when the type is first used, so a machine with no pwsh fails every test
   that touches the type with a wrapped `FileNotFoundException` rather than only the ones that start a shell.
   Nothing in the repo runs without pwsh; the gate itself is a pwsh script.
+
+## 2026-12-26 - Adversary round 2: SHIP, the three fixes hold
+
+Merged `origin/main` again before the round (c4ce3788, 9 commits from `goal/helper-cap`, `goal/crash-evidence`
+and `goal/bind-engine-time`), because one of them touches
+`tests/Economicon.Quality.Tests/DotnetBuild.cs` - the build helper this goal's packing fixtures call - and a
+review of the fixes against a stale base would not have covered it. The merge was clean and the fast check
+stayed green: `pwsh -NoProfile -File scripts/check.ps1` `GREEN in 322.8s`.
+
+Round 2 was the confirming round: the adversary was given round 1's three findings, the commits that fixed
+them (`cda310e8`, `b9fa3c60`, `7569014e`, `d6326640`) and the instruction to prove each fix by reverting it,
+and told not to sweep again. Verdict **SHIP**, no findings. Its own `check.ps1` in its own worktree at
+`d39c8542`: `GREEN in 994.8s` (slow because this worktree's slow tier was running beside it). The revert
+proofs, each run by filter:
+
+- **T9.** Re-adding round 1's `pack.json == 4` assertion over a real packed folder goes red at 5, and
+  flipping `PacksMissingFrom`'s comparison reddens both the new check and the dropped-pack probe (`Failed: 3,
+  Passed: 13`); restored, `Passed: 15`. The five names in the test match `IdleGameRun.OpenThePacks` line for
+  line. So the fix is what removes the fault, not a rename hiding it.
+- **T10, both halves.** Reverting `Names()` to the bare login reddens two of the six, one of them round 1's
+  exact `_runner` false hit; dropping the publish-written filter reddens the SDL3-CS hit. The adversary also
+  attacked the hole the filter opens - a filter that excluded everything would pass vacuously - by making it
+  drop files the dependency file does not name, and
+  `TheScan_ReadsWhatThisMachineCompiled_AndNotTheCopiesOfAPackage` went red, so the hole is closed. Over the
+  real pack the scan is empty both as login `runner` and as the real login.
+- **T11.** Packing for a system this PC cannot run and then starting it reproduces the Windows face of
+  ENOEXEC on the one acceptance test round 1 said could never have run (`The specified executable is not a
+  valid application for this OS platform`); with the fix, `Passed: 10`. Packing the fixture for `linux-x64`
+  and for `osx-arm64` from this Windows PC both succeed with the right program name and native library, so
+  the ubuntu Quality job and the macOS nightly have a real build to start.
+
+The adversary confirmed no weakened check since round 1 and no process file, protected-path or
+approved-exceptions change in the whole goal. No disagreements; nothing of its five notes blocks.
+
+**The slow tier, run here beside the review:** `dotnet test tests/Economicon.Quality.Tests -c Release --filter
+TestCategory=Slow` came back `Failed: 1, Passed: 363, Total: 364, Duration: 16 m 1 s`. The one failure is
+`BaseBuildCacheTests.Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`, which is
+`main`'s test, not this goal's: its `dotnet build Economicon.Cli` passed the 6-minute cap
+`src/Economicon.Cli/BaseBuildCache.cs` gives it while the adversary was compiling the whole repository in its
+own worktree. Re-run alone on the quieter PC, `--filter FullyQualifiedName~BaseBuildCacheTests` is
+`Passed! - Failed: 0, Passed: 8, Total: 8, Duration: 5 m 48 s`. Eight tests in 5 m 48 s against a 6-minute
+cap on one build is thin margin on a shared machine; that is a follow-up for the goal that owns
+`BaseBuildCache`, not a task here.
+
+Fixed in this session without another review (a misleading note, not a behaviour change): T9's entry said the
+rename was "the one guard note this change adds", and the guard scan raises no note for it - all 18 notes of
+this goal are CI and quality settings. The entry now says so.
+
+Follow-ups round 2 added to round 1's list (none is a task: the goal's own use does not reach them):
+
+- `ThisMachine` resolves `PackedSystem` eagerly, so on a machine outside the three CI runs on (a Linux ARM or
+  an Intel Mac dev box) every Quality test that touches the type would die, not only the packing tests. CI
+  never reaches it: `ubuntu-24.04-arm` runs `-Tests Engine`, which filters the Quality assembly out.
+- `WithoutAnSdk.Shell` resolves pwsh once when the type loads, and its own half has no test that can fail on
+  Windows; a regression there shows up only on a hosted runner.
+- The leak scan now reads 68 of 264 shipped files and matches package files by name alone, so a
+  build-written file sharing a package file's name would be skipped. Nothing in the repository writes one.
+- T10 and T11's fixes are proved here only by transposition on Windows; the pull request's CI is their first
+  real run on Linux, and the macOS half not until the nightly.
