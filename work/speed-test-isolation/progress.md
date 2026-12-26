@@ -200,3 +200,50 @@ have turned every acceptance run into a suite of refused children. T3's second i
 suite is asked for instead, so the suite waits for it rather than being broken in between.
 
 **Follow-ups noticed.** None beyond the three gaps above, each of which already has its task.
+
+## 2026-12-26 - T6 Make a child that dies or sticks one failed scenario
+
+Taken on in the same session as T2 because the session cannot end while Q1 keeps the check red, and this is
+the gap T2 opened: a child that never reported threw out of the middle of the suite.
+
+`ScenarioPass.Report()` now answers for every way a child can leave no report, not only for a child that
+printed the wrong thing:
+
+- A child that cannot be started at all - no program of that name on this machine, or no folder to run it in
+  (`ChildProcess.Started`) - is one failed scenario carrying why and the command line.
+- A child that outstays the limit its pass was given is stopped with everything it started
+  (`ChildProcess.Run`, which kills the whole tree on Windows) and is one failed scenario saying it did not
+  finish within that limit.
+- A child that exits with anything but 0 or 1, which is what a child that crashed leaves behind, was already
+  one failed scenario (T1) and still is.
+
+The one failure is composed in one place now: `OneFailedScenario(why)` makes the report, and
+`ItMeasuredNothing(why, printed)` is what a child that ran and printed something adds the command line and
+both streams to. A child that never ran has no streams to quote, so its reason is the message of what it
+threw, which already names the command line.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build and fast tests green in 215.4 s; the guard scan
+red on Q1 alone. Tests, all green:
+
+- `ScenarioPassTests.Report_AChildWhoseProgramIsOnNoMachine_IsOneFailedScenarioSayingSo` (fast). The red step:
+  before the catch, it threw `InvalidOperationException` out of the test.
+- `ScenarioPassProcessTests.Report_AChildThatOutstaysItsLimit_IsOneFailedScenarioSayingItWasStopped` (slow):
+  a real child econ asked for `engine:core-load` with a one-millisecond limit, which no runtime starts in. It
+  comes back as one failed scenario naming the limit and the command line; `ps` after the run shows no econ
+  left behind.
+- `BenchChildPerScenarioProcessTests.Run_ASuiteWhoseMiddleScenarioDies_ReportsThreeWithTheOtherTwoMeasured`
+  (slow, 32 s with the build): three scenarios of the engine suite measured by children of an optimised econ
+  of this commit (`BaseBuildCache`, as `PassBaselinesTests` builds one), the middle one a name no suite has.
+  All three are reported in order, the middle one carrying `Unknown scenario`, and the other two with medians
+  of their own - `engine:entity-ids` and `engine:fixed-math`, the suite's two cheapest at 335 ms and 399 ms a
+  pass. The run exits 1.
+- The text half of acceptance item 1 is `Run_ASuiteOfThreeScenarios_WritesEachChildsLinesAsItComesBack`
+  (T2): each child's name and command line are in the text report as well as in the JSON.
+
+**By construction, not by test.** That a child's limit is read off its one scenario is
+`PassTimeLimit.OfAPassOf([scenario])` at the one place a child is made (`BenchCommand.MeasureSuite`). Nothing
+observable tells one derived limit from another without a program that hangs on any command line, which no
+cross-platform program is; the stuck-child test proves a limit is applied, honoured and reported.
+
+**Follow-ups noticed.** None. T7 (no child left behind when the parent is stopped) is the remaining half of
+the same *Done when* item and has its own task.

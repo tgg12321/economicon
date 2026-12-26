@@ -82,7 +82,7 @@
         "A suite of three scenarios whose middle one dies reports three scenarios, two of them measured."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
