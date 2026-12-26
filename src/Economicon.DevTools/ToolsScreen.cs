@@ -56,10 +56,16 @@ public sealed partial class ToolsScreen
     private const string TunableValue = "economicon.devtools:tunable-value";
     private const string InspectorQuery = "economicon.devtools:inspector-query";
     private const string PlotSeries = "economicon.devtools:plot-series";
+    private const string ScrubName = "economicon.devtools:scrub-name";
+    private const string ScrubTick = "economicon.devtools:scrub-tick";
 
     // The profiler's own frame-pass widget, told its characters rather than bound because the frame's passes
     // move every frame and a frame of the tools allocates nothing, exactly as the transcript is.
     private const string FramePasses = "economicon.devtools:profiler-frame-passes";
+
+    // And the scrubber's own line, told its characters for the same reason: the tick of a jump in progress
+    // moves on every frame of it (ReplayScrubber).
+    private const string ScrubState = "economicon.devtools:scrub-state";
 
     // What a plot's own chart widget is declared as, the plot's number after it from 1: the tools take each
     // plot's series off the widget of that name when the screen opens, so a pack that declares fewer plots
@@ -91,6 +97,10 @@ public sealed partial class ToolsScreen
     /// <param name="run">What a line typed into the console is run by.</param>
     /// <param name="change">What a tunable changed from the panel is submitted through.</param>
     /// <param name="state">What the inspector asks the run for the state it shows through.</param>
+    /// <param name="scrubbing">
+    /// How the scrubber panel opens a recording, jumps in it and reads where it stands, or null where the
+    /// program composing the tools scrubs no recording at all and the panel says so.
+    /// </param>
     /// <param name="inTheBackground">
     /// How a build of the screen again (<see cref="BuildItAgain"/>) is run off the frame thread, or null for a
     /// thread of the pool. A game with a loading thread of its own hands that in, and so does a test that waits
@@ -103,7 +113,8 @@ public sealed partial class ToolsScreen
         ConsoleRun run,
         TunableChange change,
         StateQueries state,
-        Action<Action>? inTheBackground = null)
+        Action<Action>? inTheBackground = null,
+        ReplayScrubbing? scrubbing = null)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
@@ -118,7 +129,7 @@ public sealed partial class ToolsScreen
         // resolved against that registry, so a mod's kind in the tools' screen is a kind of this tree too
         // (work/m5-inspector-profiler/progress.md, T9).
         this.Tree = new WidgetTree(screens.Types);
-        _view = new ToolsView(time, run, change, state);
+        _view = new ToolsView(time, run, change, state, scrubbing);
         _bound = new BoundValues<ToolsView>(_view);
         _reload = new ScreenReload(screens, Screen, inTheBackground);
         this.ReadTheKindsOffTheTree();
@@ -193,9 +204,11 @@ public sealed partial class ToolsScreen
         _view.ReadWhatTheRunAnswered();
         _view.ReadWhatTheStateChannelAnswered();
         _view.ReadTheFramesPasses();
+        _view.ReadWhereTheScrubStands();
         return _bound.Refresh(tick)
             + (TheTranscriptSaid() ? 1 : 0)
-            + (TheFramePassesSaid() ? 1 : 0);
+            + (TheFramePassesSaid() ? 1 : 0)
+            + (TheScrubStateSaid() ? 1 : 0);
     }
 
     /// <summary>
@@ -264,6 +277,8 @@ public sealed partial class ToolsScreen
         _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
         _view.TypedAsTheQuery(WhatIsStandingIn(InspectorQuery));
         _view.TypedAsTheSeries(WhatIsStandingIn(PlotSeries));
+        _view.TypedAsTheRecording(WhatIsStandingIn(ScrubName));
+        _view.TypedAsTheTick(WhatIsStandingIn(ScrubTick));
     }
 
     // Each plot's own chart series, taken off the widget the pack declared for that plot. A pack that
@@ -319,6 +334,17 @@ public sealed partial class ToolsScreen
         return widget != WidgetTree.NoWidget
             && Tree.KindOf(widget) == _textKind
             && Tree.StateOf<TextWidget>(widget).Say(_view.FramePasses);
+    }
+
+    // Tells the scrubber's own widget where the playback stands, and answers whether that differs from what
+    // it was saying. A pack with no such widget is told nothing: the panel still reads the playback and
+    // whoever asks still reads the line off the view.
+    private bool TheScrubStateSaid()
+    {
+        var widget = Tree.WidgetOf(ScrubState);
+        return widget != WidgetTree.NoWidget
+            && Tree.KindOf(widget) == _textKind
+            && Tree.StateOf<TextWidget>(widget).Say(_view.ScrubState);
     }
 
     private ScreenBindings Bindings() => ScreenBindings.Of(

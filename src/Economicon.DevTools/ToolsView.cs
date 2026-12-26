@@ -60,7 +60,12 @@ internal sealed partial class ToolsView
     private int _next;
     private int _transcriptLength;
 
-    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change, StateQueries state)
+    internal ToolsView(
+        TimeControls time,
+        ConsoleRun run,
+        TunableChange change,
+        StateQueries state,
+        ReplayScrubbing? scrubbing)
     {
         _time = time;
         _run = run;
@@ -68,10 +73,12 @@ internal sealed partial class ToolsView
         _inspector = new Inspector(state);
         _plots = new MetricPlots(state);
         _profiler = new ProfilerPanel(state, state.Frames);
+        _scrubber = new ReplayScrubber(scrubbing);
         ShowTheTime(0);
         ShowTheInspectorBeforeAnythingIsAsked();
         ShowThePlotsBeforeAnyIsAdded();
         ShowTheProfilerBeforeAnythingIsAsked();
+        ShowTheScrubberBeforeARecordingIsOpened();
     }
 
     /// <summary>Where the run stands: the tick it is at, whether it is held, and the speed it goes on at.</summary>

@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace Economicon.DevTools;
+
+/// <summary>
+/// The tools' scrubber panel: the recording a developer opened, where the playback stands in it, how far a
+/// jump has got, and why one stopped. It opens and jumps through the three calls a game's own program handed
+/// in (<see cref="ReplayScrubbing"/>) and reads where the playback stands once a frame; nothing here opens a
+/// file, plays a tick or waits for one (work/m5-replay-scrubber/plan.json, T4).
+/// </summary>
+/// <remarks>
+/// Where the playback stands is written as characters into a buffer of the panel's own and never as a string:
+/// the tick moves on every frame of a jump, and a frame of the tools allocates nothing, which is how the
+/// console's transcript and the profiler's frame passes are shown too. What a click is answered with and why
+/// the playback stopped move when a developer clicks and when a jump ends, so those are strings the panel's
+/// own values hold.
+/// </remarks>
+internal sealed class ReplayScrubber
+{
+    /// <summary>What the panel says where the program that composed the tools scrubs no recording at all.</summary>
+    internal const string NothingToScrub = "This program is not scrubbing a recording.";
+
+    // How many characters the state line adds around the recording's own name, which is a line long itself:
+    // the longest line below is "Recording : jumping to , at tick  of " with four whole numbers in it.
+    private const int CharactersTheStateAddsToTheName = 128;
+
+    private const string NoRecordingOpen = "No recording open.";
+    private const string NameTheRecording = "Name the recording to open.";
+    private const string TypeTheTick = "Type the tick to jump to.";
+
+    private readonly ReplayScrubbing? _scrubbing;
+
+    // Taken once, at setup: the line the panel says, the buffer a game's own call writes its reason into, and
+    // the name of the recording that was opened.
+    private readonly char[] _state = new char[ToolsScreen.MostCharactersALineHolds + CharactersTheStateAddsToTheName];
+    private readonly char[] _answered = new char[ToolsScreen.MostCharactersALineHolds];
+    private readonly char[] _recording = new char[ToolsScreen.MostCharactersALineHolds];
+
+    private int _stateLength;
+    private int _recordingLength;
+
+    // The stop the panel has already shown, by reference: a playback makes another string for each stop, so
+    // a reason that is the same object is the same stop and is not shown again. It is taken as shown when a
+    // developer opens a recording or asks for a jump, which is what clears the line.
+    private string? _stopShown;
+
+    /// <summary>The panel over <paramref name="scrubbing"/>, or over nothing where a program handed none.</summary>
+    internal ReplayScrubber(ReplayScrubbing? scrubbing)
+    {
+        _scrubbing = scrubbing;
+        this.ReadWhereItStands();
+    }
+
+    /// <summary>
+    /// What the last opening or jump was answered with, which is the reason a refused one was refused for,
+    /// and nothing at all while none was refused.
+    /// </summary>
+    internal string Answer { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Why the playback stopped short of the tick it was asked for, with the tick it stopped at, and nothing
+    /// at all while nothing stopped it.
+    /// </summary>
+    internal string Stopped { get; private set; } = string.Empty;
+
+    /// <summary>Whether <see cref="Answer"/> or <see cref="Stopped"/> moved since the tools last wrote them.</summary>
+    internal bool Moved { get; private set; }
+
+    /// <summary>
+    /// Where the playback stands, as characters: the recording open, the tick it stands at, the last tick
+    /// that recording holds, and the tick a jump in progress is heading for.
+    /// </summary>
+    internal ReadOnlySpan<char> State => _state.AsSpan(0, _stateLength);
+
+    /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
+    internal void TakeWhatMoved() => this.Moved = false;
+
+    /// <summary>
+    /// Opens the recording <paramref name="named"/>, as the panel's own button asks for it. An empty name
+    /// opens nothing; a name the game's program cannot find leaves its reason in <see cref="Answer"/> and the
+    /// recording that was open still open.
+    /// </summary>
+    internal void Open(ReadOnlySpan<char> named)
+    {
+        if (_scrubbing is not { } scrubbing)
+        {
+            Answered(NothingToScrub);
+            return;
+        }
+
+        if (named.IsEmpty)
+        {
+            Answered(NameTheRecording);
+            return;
+        }
+
+        var refused = Written(scrubbing.Open(named, _answered));
+        if (refused > 0)
+        {
+            // One string per click, which is as often as a developer clicks, as the tunables panel's own
+            // answer is.
+            Answered(new string(_answered.AsSpan(0, refused)));
+            return;
+        }
+
+        _recordingLength = Copied(named, _recording);
+        Answered(string.Empty);
+    }
+
+    /// <summary>
+    /// Moves the playback to the tick standing in the panel's own field, which is the scrubber taken to a
+    /// tick: a tick that is not a whole number of the recording is refused with the reason, and a jump asked
+    /// for while another runs abandons it and goes to the newer tick, which the playback itself does.
+    /// </summary>
+    internal void JumpTo(ReadOnlySpan<char> tick)
+    {
+        if (_scrubbing is not { } scrubbing)
+        {
+            Answered(NothingToScrub);
+            return;
+        }
+
+        var where = scrubbing.WhereItStands();
+        if (where.LastTick < 0)
+        {
+            Answered(NoRecordingOpen);
+            return;
+        }
+
+        if (tick.IsEmpty)
+        {
+            Answered(TypeTheTick);
+            return;
+        }
+
+        if (!long.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out var asked))
+        {
+            Answered(string.Create(
+                CultureInfo.InvariantCulture, $"'{tick}' is not a tick: type a whole number."));
+            return;
+        }
+
+        if (asked > where.LastTick)
+        {
+            Answered(string.Create(
+                CultureInfo.InvariantCulture,
+                $"This recording holds ticks 0 to {where.LastTick}, so it has no tick {asked}."));
+            return;
+        }
+
+        scrubbing.JumpTo(asked);
+        Answered(string.Empty);
+    }
+
+    /// <summary>
+    /// Reads where the playback stands and writes it into the panel's own line, and shows a stop the panel
+    /// has not shown yet. A frame on which nothing moved writes the same characters and allocates nothing.
+    /// </summary>
+    internal void ReadWhereItStands()
+    {
+        if (_scrubbing is not { } scrubbing)
+        {
+            _stateLength = Copied(NothingToScrub, _state);
+            return;
+        }
+
+        var where = scrubbing.WhereItStands();
+        WriteTheState(where);
+        if (!ReferenceEquals(where.Stopped, _stopShown))
+        {
+            ShowTheStop(where);
+        }
+    }
+
+    // As many characters as fit, and how many that was, as the tools' other lines are copied.
+    private static int Copied(ReadOnlySpan<char> from, Span<char> into)
+    {
+        var length = int.Min(from.Length, into.Length);
+        from[..length].CopyTo(into);
+        return length;
+    }
+
+    // What a game's own call says it wrote, held to the buffer it was given: a program answering more than it
+    // was given room for would otherwise leave the panel reading past what it wrote.
+    private static int Written(int characters) =>
+        int.Clamp(characters, 0, ToolsScreen.MostCharactersALineHolds);
+
+    private void Answered(string answer)
+    {
+        this.Answer = answer;
+        this.Moved = true;
+
+        // A click that asks for something takes the stop standing as read, so the line a developer has
+        // already seen is cleared rather than shown again over the recording or the jump that follows it.
+        if (_scrubbing is { } scrubbing)
+        {
+            _stopShown = scrubbing.WhereItStands().Stopped;
+        }
+
+        this.Stopped = string.Empty;
+    }
+
+    private void ShowTheStop(in ScrubbedPlayback where)
+    {
+        _stopShown = where.Stopped;
+        this.Stopped = where.Stopped is { } reason
+            ? string.Create(CultureInfo.InvariantCulture, $"Stopped at tick {where.StoppedAt}. {reason}")
+            : string.Empty;
+        this.Moved = true;
+    }
+
+    // The line the panel says, written into its own buffer with no string built: the recording's name is
+    // already characters and every number formats straight into the line.
+    private void WriteTheState(in ScrubbedPlayback where)
+    {
+        if (where.LastTick == ScrubbedPlayback.BeforeTheFirstTick)
+        {
+            _stateLength = Copied(NoRecordingOpen, _state);
+            return;
+        }
+
+        var name = _recording.AsSpan(0, _recordingLength);
+        var line = _state.AsSpan();
+        int written;
+        bool wrote;
+        if (where.Jumping)
+        {
+            wrote = line.TryWrite(
+                CultureInfo.InvariantCulture,
+                $"Recording {name}: jumping to {where.GoingTo}, at tick {where.Tick} of {where.LastTick}",
+                out written);
+        }
+        else if (where.Tick == ScrubbedPlayback.BeforeTheFirstTick)
+        {
+            wrote = line.TryWrite(
+                CultureInfo.InvariantCulture,
+                $"Recording {name}: before its first tick, of {where.LastTick + 1}",
+                out written);
+        }
+        else
+        {
+            wrote = line.TryWrite(
+                CultureInfo.InvariantCulture,
+                $"Recording {name}: tick {where.Tick} of {where.LastTick}",
+                out written);
+        }
+
+        // A line too long for the buffer says nothing rather than half of itself, which only a recording
+        // named longer than a field holds could reach.
+        _stateLength = wrote ? written : 0;
+    }
+}

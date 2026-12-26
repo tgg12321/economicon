@@ -28,7 +28,7 @@ Economicon.DevTools.ToolsScreen.PutOnViewWhatWasBuiltAgain() -> bool
 Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
 Economicon.DevTools.ToolsScreen.ShowWhatAReloadReported(Economicon.Content.ContentError? fault) -> bool
 Economicon.DevTools.ToolsScreen.ShowWhyTheWorldKeptItsContent(string? reason) -> bool
-Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change, Economicon.DevTools.StateQueries! state, System.Action<System.Action!>? inTheBackground = null) -> void
+Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change, Economicon.DevTools.StateQueries! state, System.Action<System.Action!>? inTheBackground = null, Economicon.DevTools.ReplayScrubbing? scrubbing = null) -> void
 Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
 Economicon.DevTools.TunableChange
 const Economicon.DevTools.TimeControls.FastestSpeed = 5 -> int
@@ -57,3 +57,41 @@ const Economicon.DevTools.StateQueries.MostAnswerBytes = 65536 -> int
 const Economicon.DevTools.StateQueries.RowsAPage = 16 -> int
 const Economicon.DevTools.ToolsScreen.MostPlots = 32 -> int
 const Economicon.DevTools.StateQueries.SamplesAPlotReads = 128 -> int
+Economicon.DevTools.RecordingToScrub
+Economicon.DevTools.ReplayScrubbing
+Economicon.DevTools.ReplayScrubbing.<Clone>$() -> Economicon.DevTools.ReplayScrubbing!
+Economicon.DevTools.ReplayScrubbing.Equals(Economicon.DevTools.ReplayScrubbing? other) -> bool
+Economicon.DevTools.ReplayScrubbing.JumpTo.get -> System.Action<long>!
+Economicon.DevTools.ReplayScrubbing.JumpTo.init -> void
+Economicon.DevTools.ReplayScrubbing.Open.get -> Economicon.DevTools.RecordingToScrub!
+Economicon.DevTools.ReplayScrubbing.Open.init -> void
+Economicon.DevTools.ReplayScrubbing.ReplayScrubbing() -> void
+Economicon.DevTools.ReplayScrubbing.WhereItStands.get -> System.Func<Economicon.DevTools.ScrubbedPlayback>!
+Economicon.DevTools.ReplayScrubbing.WhereItStands.init -> void
+Economicon.DevTools.ScrubbedPlayback
+Economicon.DevTools.ScrubbedPlayback.Equals(Economicon.DevTools.ScrubbedPlayback other) -> bool
+Economicon.DevTools.ScrubbedPlayback.GoingTo.get -> long
+Economicon.DevTools.ScrubbedPlayback.GoingTo.init -> void
+Economicon.DevTools.ScrubbedPlayback.Jumping.get -> bool
+Economicon.DevTools.ScrubbedPlayback.Jumping.init -> void
+Economicon.DevTools.ScrubbedPlayback.LastTick.get -> long
+Economicon.DevTools.ScrubbedPlayback.LastTick.init -> void
+Economicon.DevTools.ScrubbedPlayback.ScrubbedPlayback() -> void
+Economicon.DevTools.ScrubbedPlayback.Stopped.get -> string?
+Economicon.DevTools.ScrubbedPlayback.Stopped.init -> void
+Economicon.DevTools.ScrubbedPlayback.StoppedAt.get -> long
+Economicon.DevTools.ScrubbedPlayback.StoppedAt.init -> void
+Economicon.DevTools.ScrubbedPlayback.Tick.get -> long
+Economicon.DevTools.ScrubbedPlayback.Tick.init -> void
+const Economicon.DevTools.ScrubbedPlayback.BeforeTheFirstTick = -1 -> long
+override Economicon.DevTools.ReplayScrubbing.Equals(object? obj) -> bool
+override Economicon.DevTools.ReplayScrubbing.GetHashCode() -> int
+override Economicon.DevTools.ReplayScrubbing.ToString() -> string!
+override Economicon.DevTools.ScrubbedPlayback.GetHashCode() -> int
+static Economicon.DevTools.ReplayScrubbing.operator !=(Economicon.DevTools.ReplayScrubbing? left, Economicon.DevTools.ReplayScrubbing? right) -> bool
+static Economicon.DevTools.ReplayScrubbing.operator ==(Economicon.DevTools.ReplayScrubbing? left, Economicon.DevTools.ReplayScrubbing? right) -> bool
+static Economicon.DevTools.ScrubbedPlayback.operator !=(Economicon.DevTools.ScrubbedPlayback left, Economicon.DevTools.ScrubbedPlayback right) -> bool
+static Economicon.DevTools.ScrubbedPlayback.operator ==(Economicon.DevTools.ScrubbedPlayback left, Economicon.DevTools.ScrubbedPlayback right) -> bool
+virtual Economicon.DevTools.RecordingToScrub.Invoke(System.ReadOnlySpan<char> named, System.Span<char> answer) -> int
+~override Economicon.DevTools.ScrubbedPlayback.Equals(object obj) -> bool
+~override Economicon.DevTools.ScrubbedPlayback.ToString() -> string

@@ -1,0 +1,45 @@
+[
+  // The replay scrubber: the line a recording is named on, the tick a jump is asked for, then where the
+  // playback stands, what the last ask was answered with and why it stopped. Both buttons give a command the
+  // tools' view model runs through the calls the game's own program handed in, so nothing here opens a file
+  // or plays a tick of its own.
+  { "type": "engine:widget", "id": "economicon.devtools:scrubber-controls",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:scrubber", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-name",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:scrubber-controls",
+    "width": { "pixels": 600 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-open",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:scrubber-controls", "text": "Open", "command": "open-recording",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+
+  // The tick a jump is taken to, typed rather than dragged: the engine has no slider widget, and the panel
+  // refuses a tick the recording does not hold with its own sentence (progress.md, T4, the decision record).
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-tick",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:scrubber-controls",
+    "width": { "pixels": 160 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-go",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:scrubber-controls", "text": "Go to tick", "command": "jump-to-tick",
+    "width": { "pixels": 108 }, "height": { "pixels": 24 } },
+
+  // Where the playback stands is written with the text it starts on and names no binding: the tick moves on
+  // every frame of a jump and a bound text value is a string, so the screen tells this widget its characters
+  // by the ID written here and the frame allocates nothing, exactly as the console's transcript is told its
+  // lines (work/m5-devtools-console/progress.md, T7).
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:scrubber", "text": "",
+    "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-answer",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:scrubber", "binding": "scrub-answer",
+    "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-stop",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:scrubber", "binding": "scrub-stop",
+    "height": { "pixels": 24 } }
+]
