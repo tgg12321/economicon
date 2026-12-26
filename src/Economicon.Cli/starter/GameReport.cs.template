@@ -5,4 +5,8 @@ namespace Game.Run;
 /// <summary>What one run of the game did, as the line it prints: the ticks it played and what it holds.</summary>
 /// <param name="Ticks">How many ticks the run advanced the world.</param>
 /// <param name="Holds">How many of each thing the world holds at the end, by the thing's content ID.</param>
-public sealed record GameReport(long Ticks, ImmutableArray<ThingHeld> Holds);
+/// <param name="Screen">
+/// What the run drew and where it wrote the picture, or null where it drew nothing. This is how an agent
+/// reads the screen the run put up (the visibility rule).
+/// </param>
+public sealed record GameReport(long Ticks, ImmutableArray<ThingHeld> Holds, ScreenShown? Screen);

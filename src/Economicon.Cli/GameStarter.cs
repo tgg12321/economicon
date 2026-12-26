@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 
@@ -29,21 +29,34 @@ internal static class GameStarter
         new("README.md.template", "README.md"),
         new("Game.Run.csproj.template", "src/Game.Run/Game.Run.csproj"),
         new("GameJson.cs.template", "src/Game.Run/GameJson.cs"),
+        new("GameLook.cs.template", "src/Game.Run/GameLook.cs"),
+        new("GameReadings.cs.template", "src/Game.Run/GameReadings.cs"),
         new("GameReport.cs.template", "src/Game.Run/GameReport.cs"),
+        new("GameRun.cs.template", "src/Game.Run/GameRun.cs"),
+        new("GameScreen.cs.template", "src/Game.Run/GameScreen.cs"),
+        new("GameScreensJson.cs.template", "src/Game.Run/GameScreensJson.cs"),
+        new("GameScreensModule.cs.template", "src/Game.Run/GameScreensModule.cs"),
         new("GameWorld.cs.template", "src/Game.Run/GameWorld.cs"),
         new("Program.cs.template", "src/Game.Run/Program.cs"),
+        new("ScreenLoading.cs.template", "src/Game.Run/ScreenLoading.cs"),
+        new("ScreenShown.cs.template", "src/Game.Run/ScreenShown.cs"),
         new("ThingHeld.cs.template", "src/Game.Run/ThingHeld.cs"),
+        new("ThingRow.cs.template", "src/Game.Run/ThingRow.cs"),
         new("Game.csproj.template", "src/Game/Game.csproj"),
         new("GameDefs.cs.template", "src/Game/GameDefs.cs"),
         new("GameModule.cs.template", "src/Game/GameModule.cs"),
         new("GamePack.cs.template", "src/Game/GamePack.cs"),
         new("ThingDef.cs.template", "src/Game/ThingDef.cs"),
+        new("look.json.template", "src/Game/pack/defs/look.json"),
+        new("screens.json.template", "src/Game/pack/defs/screens.json"),
         new("things.json.template", "src/Game/pack/defs/things.json"),
+        new("words.json.template", "src/Game/pack/defs/words.json"),
         new("pack.json.template", "src/Game/pack/pack.json"),
         new("tests.Directory.Build.props.template", "tests/Directory.Build.props"),
         new("GainingSystemTests.cs.template", "tests/Game.Tests/GainingSystemTests.cs"),
         new("Game.Tests.csproj.template", "tests/Game.Tests/Game.Tests.csproj"),
         new("GameUnderTest.cs.template", "tests/Game.Tests/GameUnderTest.cs"),
+        new("ScreenTests.cs.template", "tests/Game.Tests/ScreenTests.cs"),
     ];
 
     /// <summary>

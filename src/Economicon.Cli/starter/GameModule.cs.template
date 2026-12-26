@@ -23,6 +23,13 @@ public sealed class GameModule : IModule
     /// <summary>The system that gains each thing what its def says, once a tick.</summary>
     public static readonly NamespacedId Gaining = new("game:gaining");
 
+    /// <summary>
+    /// What the screen reads: a copy of <see cref="Stock"/> the world hands over at the end of each tick. A
+    /// publication is the only way simulation state reaches a frame, so nothing that draws ever touches the
+    /// store itself and the frame never waits for the world.
+    /// </summary>
+    public static readonly NamespacedId Holdings = new("game:holdings");
+
     /// <summary>The one column of <see cref="Stock"/>: how many of the thing the world holds.</summary>
     public const int StockCount = 0;
 
@@ -50,6 +57,10 @@ public sealed class GameModule : IModule
             {
                 Writes = [Stock],
             });
+
+        // One row per thing, as the store has: a publication's rows are the rows of the columns it copies.
+        builder.AddPublication(
+            new PublicationDeclaration(Holdings, new PublishedColumn(Stock, StockCount)) { Reads = [Stock] });
     }
 
     /// <summary>Declares the def types this game's packs are read against.</summary>

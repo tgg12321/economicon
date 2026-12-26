@@ -3,7 +3,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
-using Microsoft.Extensions.Logging;
+using Economicon.UI;
 
 namespace Game.Run;
 
@@ -17,21 +17,57 @@ public sealed class GameWorld : IDisposable
     private readonly JsonLinesLog _log;
     private readonly MetricSampler _metrics;
     private readonly JobScheduler _jobs;
+    private readonly bool _jobsAreMine;
+    private readonly PackSet _packs;
+    private readonly ThemeLibrary _themes = new();
+    private readonly TextLibrary _texts;
+    private readonly ScreenLibrary _screens;
 
-    /// <summary>Builds a world of this game's module over this game's content.</summary>
+    /// <summary>Builds a world of this game's module over this game's content, with a scheduler of its own.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="log"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The game's own pack has a fault, named with its file and line.</exception>
-    public GameWorld(Stream logTo, ulong seed)
+    public GameWorld(JsonLinesLog log, ulong seed)
+        : this(log, seed, new JobScheduler(threadCount: 1), jobsAreMine: true)
     {
-        IModule[] modules = [new GameModule()];
-        var content = Loaded(modules);
+    }
+
+    /// <summary>
+    /// The same world over <paramref name="jobs"/>, which is how a host builds it: the host owns the
+    /// scheduler the whole run shares, and the world is built on the thread that owns it.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="InvalidOperationException">The game's own pack has a fault, named with its file and line.</exception>
+    public GameWorld(JsonLinesLog log, ulong seed, JobScheduler jobs)
+        : this(log, seed, jobs, jobsAreMine: false)
+    {
+    }
+
+    // The log is the caller's: a host hands one log to the world and to the frames, so both halves of a run
+    // write to the same place and whoever made it closes it.
+    private GameWorld(JsonLinesLog log, ulong seed, JobScheduler jobs, bool jobsAreMine)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(jobs);
+        _log = log;
+        _texts = new TextLibrary(_log.CreateLogger("engine:text"));
+        _screens = new ScreenLibrary(new WidgetTypes(), TheViewModelTheScreenReads());
+        _jobs = jobs;
+        _jobsAreMine = jobsAreMine;
+
+        // The packs stay open for the life of the world: the screen's font is a file of this game's own
+        // pack, and the look is read out of it after the load (GameLook.Of).
+        _packs = PackSet.Open([GamePack.Folder]);
+        var content = this.Loaded();
         Defs = content.Database
             ?? throw new InvalidOperationException(
                 "This game's content did not load:" + Environment.NewLine
                 + string.Join(Environment.NewLine, content.Errors.Select(fault => "  " + fault)));
-        _log = new JsonLinesLog(logTo, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
-        _jobs = new JobScheduler(threadCount: 1);
-        World = new WorldBuilder(modules)
+
+        // The world is built from the simulation module alone. The module that says what fields a screen
+        // file has registers no store and no system: a screen is drawn, not simulated.
+        IModule[] simulation = [new GameModule()];
+        World = new WorldBuilder(simulation)
         {
             Seed = new WorldSeed(seed),
             Time = TimeProvider.System,
@@ -53,6 +89,9 @@ public sealed class GameWorld : IDisposable
     /// <summary>The defs the game's content came to, which name the rows of its stores.</summary>
     public DefDatabase Defs { get; }
 
+    /// <summary>How many things the content declares, which is how many rows every holding has.</summary>
+    public int Things => Defs.AllOf<ThingDef>().Length;
+
     /// <summary>Advances the world by <paramref name="ticks"/> ticks.</summary>
     public void Advance(int ticks)
     {
@@ -61,6 +100,14 @@ public sealed class GameWorld : IDisposable
             World.Advance();
         }
     }
+
+    /// <summary>
+    /// Everything the screen is styled, worded and drawn with, read out of the same packs the world was
+    /// built from. Heavy one-off work (it reads the font file), so it is called before the first frame and
+    /// never on the thread that draws.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The theme's font could not be read.</exception>
+    public GameLook OpenTheLook() => GameLook.Of(_themes, _texts, _screens, _packs.Lookup, _log);
 
     /// <summary>How many of each thing the world holds now, in the order the content declares them.</summary>
     public ImmutableArray<ThingHeld> Holdings()
@@ -79,16 +126,38 @@ public sealed class GameWorld : IDisposable
 
     public void Dispose()
     {
-        _jobs.Dispose();
+        if (_jobsAreMine)
+        {
+            _jobs.Dispose();
+        }
+
         _metrics.Dispose();
-        _log.Dispose();
+        _packs.Dispose();
     }
 
-    // The game's content: its own pack, loaded against the def types its modules bring. A mod's pack is
-    // loaded by this very call, after the game's own, which is why nothing here knows about mods.
-    private static ContentLoad Loaded(IModule[] modules)
+    // The view model the pack's screen files may name. Every binding of every widget is checked against it
+    // when the layout loads, so a name the view model has not is a fault of the pack rather than a widget
+    // that opens showing nothing.
+    private static ViewModelTypes TheViewModelTheScreenReads()
     {
-        using var packs = PackSet.Open([GamePack.Folder]);
-        return ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        var views = new ViewModelTypes();
+        views.Register(new NamespacedId("game:screens"), ViewModelType.Of<GameReadings>(GameScreen.View));
+        return views;
+    }
+
+    // The game's content: its own pack, read against the def types its modules bring - the simulation's own,
+    // and the screen def types the host registers. The look, the wording and the screens are read by stages
+    // of this one load, in that order, because a layout names the styles and the wordings the two before it
+    // declared. A mod's pack is loaded by this very call, after the game's own.
+    private ContentLoad Loaded()
+    {
+        IModule[] modules = [new GameModule(), new GameScreensModule()];
+        return ContentLoad.Of(
+            _packs,
+            ModuleDefTypes.Of(modules),
+            ModuleRuleValues.Of(modules),
+            _themes.Load,
+            _texts.Load,
+            _screens.Load);
     }
 }

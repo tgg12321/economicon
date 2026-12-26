@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using NUnit.Framework;
@@ -25,21 +25,34 @@ public class NewGameCommandTests
         "README.md",
         "src/Game.Run/Game.Run.csproj",
         "src/Game.Run/GameJson.cs",
+        "src/Game.Run/GameLook.cs",
+        "src/Game.Run/GameReadings.cs",
         "src/Game.Run/GameReport.cs",
+        "src/Game.Run/GameRun.cs",
+        "src/Game.Run/GameScreen.cs",
+        "src/Game.Run/GameScreensJson.cs",
+        "src/Game.Run/GameScreensModule.cs",
         "src/Game.Run/GameWorld.cs",
         "src/Game.Run/Program.cs",
+        "src/Game.Run/ScreenLoading.cs",
+        "src/Game.Run/ScreenShown.cs",
         "src/Game.Run/ThingHeld.cs",
+        "src/Game.Run/ThingRow.cs",
         "src/Game/Game.csproj",
         "src/Game/GameDefs.cs",
         "src/Game/GameModule.cs",
         "src/Game/GamePack.cs",
         "src/Game/ThingDef.cs",
+        "src/Game/pack/defs/look.json",
+        "src/Game/pack/defs/screens.json",
         "src/Game/pack/defs/things.json",
+        "src/Game/pack/defs/words.json",
         "src/Game/pack/pack.json",
         "tests/Directory.Build.props",
         "tests/Game.Tests/GainingSystemTests.cs",
         "tests/Game.Tests/Game.Tests.csproj",
         "tests/Game.Tests/GameUnderTest.cs",
+        "tests/Game.Tests/ScreenTests.cs",
     ];
 
     // What the two refusal tests leave behind: the file or the marker the test itself put there, and

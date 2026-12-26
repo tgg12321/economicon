@@ -1,0 +1,42 @@
+// The look the screen is drawn in: every colour, font and spacing on it. None of them is in the game's code,
+// so a mod that patches one of these styles changes the picture and nothing else.
+//
+// One style per kind of widget the screen uses. A kind nothing styles falls back to the engine's plain look.
+[
+  { "type": "engine:ui-theme", "id": "game:look" },
+
+  // The panel. The font named here is the font the whole screen is drawn in: a draw list is drawn from one
+  // font, and the screen reads it from the style of the panel under the root.
+  {
+    "type": "engine:ui-style", "id": "game:look-column",
+    "theme": "game:look", "widget": "engine:column",
+    "background": "#141820", "surface": "#1e242e", "foreground": "#e2e6ec",
+    "accent": "#7fb0d4", "hoveredSurface": "#2a323e",
+    "font": "game:body", "fontSize": { "pixels": 14 },
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
+  },
+  {
+    "type": "engine:ui-style", "id": "game:look-text",
+    "theme": "game:look", "widget": "engine:text",
+    "background": "#14182000", "surface": "#1e242e", "foreground": "#e2e6ec",
+    "accent": "#7fb0d4", "hoveredSurface": "#2a323e",
+    "font": "game:body", "fontSize": { "pixels": 14 },
+    "padding": { "left": 4, "top": 4, "right": 4, "bottom": 4 }
+  },
+  {
+    "type": "engine:ui-style", "id": "game:look-table",
+    "theme": "game:look", "widget": "engine:table",
+    "background": "#141820", "surface": "#1b202a", "foreground": "#e2e6ec",
+    "accent": "#7fb0d4", "hoveredSurface": "#2a323e",
+    "disabledSurface": "#202632", "disabledForeground": "#6a7280",
+    "font": "game:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 24 },
+    "padding": { "left": 6, "top": 3, "right": 6, "bottom": 3 }
+  },
+
+  // The mark round whichever widget the keyboard is on, which belongs to the screen rather than to a kind.
+  {
+    "type": "engine:ui-style", "id": "game:look-focus-mark",
+    "theme": "game:look", "widget": "engine:focus-mark",
+    "accent": "#7fb0d4", "thickness": { "pixels": 2 }
+  }
+]

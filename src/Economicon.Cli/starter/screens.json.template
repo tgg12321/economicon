@@ -1,0 +1,53 @@
+// This game's one screen, written as data. Nothing below is built in code: the widgets, their sizes, what
+// each one shows and the ID a tool or a test names it by are all here, so a mod may move, patch, restyle or
+// replace any of them without touching the game.
+//
+// A widget's "id" is its stable name. `game-run --picture` prints the whole tree under these IDs, which is
+// how an agent reads the screen with no window open, so change one only as deliberately as you would a save
+// format.
+[
+  // What the screen reads of the game. The names are the view model's own (src/Game.Run/GameReadings.cs) and
+  // the load checks every binding below against this list, so a widget bound to something the game does not
+  // publish is a fault of this file and never a widget that opens showing nothing.
+  {
+    "type": "engine:view",
+    "id": "game:screen-view",
+    "shows": [
+      { "name": "Held", "holds": "whole" },
+      { "name": "Things", "holds": "rows", "columns": { "count": 1 } }
+    ]
+  },
+
+  { "type": "engine:screen", "id": "game:screen", "view": "game:screen-view" },
+
+  // The panel everything sits in. The font the whole screen is drawn in comes from the style of this widget
+  // (src/Game/pack/defs/look.json).
+  {
+    "type": "engine:widget", "id": "game:panel",
+    "screen": "game:screen", "kind": "engine:column",
+    "width": { "pixels": 420 }, "height": { "pixels": 220 },
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 }
+  },
+
+  // What the screen says, worded in src/Game/pack/defs/words.json: a heading, and one line whose {Held} is
+  // filled from the number the simulation published.
+  {
+    "type": "engine:widget", "id": "game:heading",
+    "screen": "game:screen", "kind": "engine:text", "holder": "game:panel",
+    "says": "game:heading", "height": { "pixels": 28 }
+  },
+  {
+    "type": "engine:widget", "id": "game:held",
+    "screen": "game:screen", "kind": "engine:text", "holder": "game:panel",
+    "says": "game:held", "height": { "pixels": 28 }
+  },
+
+  // One row per thing the content declares, so a thing added to defs/things.json shows up here and in the
+  // world with no change in C# and none in this file.
+  {
+    "type": "engine:widget", "id": "game:things",
+    "screen": "game:screen", "kind": "engine:table", "holder": "game:panel",
+    "binding": "Things", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
+    "columns": [ { "header": "Held", "width": 380 } ]
+  }
+]

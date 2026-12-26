@@ -290,3 +290,99 @@ only where it takes a fingerprint, so what that number covers has not changed.
 - The starter's run program opens no window and the pack's art and screens are T3's.
 - Still open from T1: the starter sets no GC or PGO properties (they belong with T3's host), and a created
   game gets no `global.json` (T4).
+
+## 2026-12-26, T3: the starter's one screen, drawn in a window and as a picture
+
+The game `econ new-game` writes now has a screen, and it can be looked at with or without a window.
+
+- **The screen is content.** `src/Game/pack/defs/screens.json` declares the view the screen reads, the screen
+  itself and four widgets (a panel, a heading, the line that counts and a table of the things), `look.json`
+  the theme and one style per widget kind, `words.json` the language and the two wordings. The font the
+  theme names is the engine's own Apache-2.0 face, linked into `pack/fonts/game/body.ttf` with its licence
+  beside it rather than copied into the templates.
+- **The simulation publishes; the screen reads.** `GameModule` adds publication `game:holdings`, a copy of
+  its store handed over at each tick's end. `GameReadings` (`[ViewModel]`) reads that copy into `Held` and
+  `RowsOf<ThingRow> Things`, which are the names the layout binds to. Nothing that draws touches the running
+  world: the run's own report takes its numbers from the publication too.
+- **The screen itself.** `GameScreen` opens the layout by ID, fills the `{Held}` of the line that counts,
+  draws one frame (restyle, refresh, lay out, write the draw list, draw), gives the host's input to the
+  engine's `ScreenInput` step, clicks a widget by ID and writes the whole tree as JSON.
+- **The run.** `GameRun` composes host, world (built inside the host's build step, on the thread that owns
+  it), publication, look and screen, owns the glyph loading thread, and takes a picture: it draws until the
+  world has published and every glyph has reached the GPU, then writes the frame as a PNG.
+- **The program** takes `--window`, `--picture <file.png>`, `--size <w>x<h>` and `--click <widget>` beside
+  `--ticks`. A window and a picture differ in one line: whether the host is given a window title.
+- `GameWorld` now keeps its pack set open (the font is read out of it after the load), takes the log from its
+  caller, takes the host's job scheduler where a host builds it, and runs the theme, wording and screen
+  stages of the one content load.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 186.1s.
+`NewGameBuildsTests.TheFolderItWrote_BuiltInRelease_ShipsTheEngine_PassesItsTests_PlaysAWorld_AndDrawsItsScreen`
+(slow) passed in 48s: it creates the folder, builds it in Release against an engine beside it, runs the
+created game's own tests (now including `ScreenTests`), plays a world, validates the pack with `econ`, and
+runs `game-run --picture screen.png --ticks 7 --size 480x360 --click game:things`. It asserts the PNG exists
+and holds bytes, the report names `game:screen` at 480x360, the tree holds `game:panel`, `game:heading`,
+`game:held` and `game:things`, glyphs were really drawn, and the click was taken.
+
+**Looked at:** the line the created game printed (the test prints it, so a detailed run shows it):
+`{"ticks":8,"holds":[{"id":"game:first-thing","label":"first thing","count":7}],"screen":{...}}` with
+`widgets: 5`, `glyphsDrawn: 22`, `clicked: "game:things"`, `clickRefused: "None"`, `focused: "game:things"`,
+and in the tree `game:heading` saying "Your game", `game:held` saying "Held so far: 7" and `game:things`
+carrying one row whose cell is `"7"`. Every number on the screen came out of the pack and the publication.
+
+### Decision: where a created game's screen lives and how it is drawn headless (T3, 2026-12-26)
+
+Written up for the owner as `questions.md` A3 (one pack, with the host registering the seven screen def
+types) and A4 (one run draws both a window and an offscreen picture).
+
+**Options and sources:** `samples/IdleGameScreens/pack.json` and `samples/IdleGame.Run/IdleScreensModule.cs`
+(why the sample keeps screens in a pack of its own: a simulation-only load registers no screen def type);
+`samples/IdleGame.Presentation/GameScreens.cs` and `GameReadings*.cs` (the screen, the publication readers
+and the frame); `samples/IdleGame.Run/IdleGameRun.cs` (host, content stages, look, simulation start);
+`src/Economicon.Host/GameHost.Pictures.cs` (`TryCaptureFrame`, `WaitForEveryPicture`);
+`samples/SampleScene.Presentation/SettingsScreen.cs` (the smallest screen the repo has);
+`packs/economicon.devtools/defs/theme.json` and `samples/IdleGameScreens/defs/themes.json` (what a theme
+holds); `.github/ci-machines.ps1` and `.github/macos-gate.slnf` (the quality tests run on macOS too, where a
+graphics device is made only on a program's own main thread - which is why the picture is taken by the
+created game as a process and never inside the test).
+
+**Chosen:** one pack and one run, as above. The measurement that settled the first: with the screen files in
+the game's own pack and the screen module registered, `econ content validate` over a created game's pack came
+back `ok: true, defsChecked: true`, and a drawn frame held every widget the layout declares.
+
+### Other choices
+
+- Chose to put the presentation in `src/Game.Run` rather than a third project, as `samples/IdleGame` splits
+  `IdleGame.Presentation` from `IdleGame.Run`: a starter with one screen has nothing to share between two
+  assemblies, and the created game's tests already reference the run.
+- Chose a text widget whose wording holds `{Held}` over a bound string property: the count changes every
+  tick, and a string property would allocate on every change, where a filled wording allocates nothing.
+- Chose a table bound to rows beside the line that counts, so the starter shows both binding shapes and a
+  thing added to the pack appears on the screen with no change in C#.
+- Chose to report the world's own tick (through the host) beside holdings taken from the publication, and
+  said in `GameRun.Tick` why the two can differ by one: a publication is handed over at a tick's end and read
+  by the next frame.
+- Chose to wire the engine's screen input step in both modes, not only with a window, so an agent's input
+  takes the path a player's does.
+- The host project now sets the GC and PGO properties T1 left open (`ServerGarbageCollection` false,
+  `ConcurrentGarbageCollection` false, `TieredPGO` true), following `samples/IdleGame.Run`: this is the task
+  that gave the starter a frame to measure.
+
+### Notes for review this change adds
+
+- `tests/Economicon.Quality.Tests/NewGameBuildsTests.cs`: the one test is renamed
+  (`..._AndPlaysAWorld` to `..._PlaysAWorld_AndDrawsItsScreen`) because the task changes what it proves: the
+  created game now also draws its screen. Nothing it asserted before was dropped.
+
+### Follow-ups
+
+- `--ticks` means nothing in `--window` mode, where the game plays until the window closes. A window that
+  stops itself after a number of ticks would be useful for a bench scenario; the guide's own steps (T6) are
+  where that would earn its place.
+- A click by widget ID is aimed at the middle of the widget, so clicking the table focuses it without picking
+  a row (`selectedRow` stays -1). Picking a row by number is an engine capability the starter does not reach
+  for yet.
+- The starter has no control API and no save; both are the guide's later steps.
+- `MusicTrackTests.Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack` failed once in the
+  fast check while other programs used 78% of this PC, and passed alone and in the next whole run. Nothing in
+  this task touches audio; worth watching for a flake on a busy machine.

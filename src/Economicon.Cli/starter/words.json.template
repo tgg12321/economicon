@@ -1,0 +1,14 @@
+// Every line the screen says, and the language it says them in. A widget names one of these by ID and this
+// file words it, so a mod that patches a wording - or a pack that adds a whole language - changes what the
+// player reads without touching the layout.
+//
+// A wording with braces in it has that value filled from the game's own numbers: the name inside the braces
+// is the name of a value the view model publishes.
+[
+  { "type": "engine:ui-language", "id": "game:english", "code": "en", "isDefault": true },
+
+  { "type": "engine:ui-text", "id": "game:heading.en",
+    "text": "game:heading", "language": "en", "value": "Your game" },
+  { "type": "engine:ui-text", "id": "game:held.en",
+    "text": "game:held", "language": "en", "value": "Held so far: {Held}" }
+]

@@ -1,5 +1,6 @@
 using Economicon.Core;
 using Game.Run;
+using Microsoft.Extensions.Logging;
 
 namespace Game.Tests;
 
@@ -13,11 +14,23 @@ internal sealed class GameUnderTest : IDisposable
     /// <summary>The seed every test plays on, so a failing test is one anybody can play again.</summary>
     private const ulong Seed = 1;
 
+    private readonly JsonLinesLog _log;
     private readonly GameWorld _game;
 
-    private GameUnderTest(GameWorld game) => _game = game;
+    private GameUnderTest(JsonLinesLog log, GameWorld game)
+    {
+        _log = log;
+        _game = game;
+    }
 
-    internal static GameUnderTest Create() => new(new GameWorld(Stream.Null, Seed));
+    internal static GameUnderTest Create()
+    {
+        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        return new GameUnderTest(log, new GameWorld(log, Seed));
+    }
+
+    /// <summary>The world itself, for a test that asks it something these methods do not.</summary>
+    internal GameWorld Game => _game;
 
     internal void Advance(int ticks) => _game.Advance(ticks);
 
@@ -41,7 +54,11 @@ internal sealed class GameUnderTest : IDisposable
     /// <summary>The hash of the game's state, which is what two runs that must match are compared by.</summary>
     internal ulong StateHash() => _game.World.GetStore(GameModule.Stock).Hash();
 
-    public void Dispose() => _game.Dispose();
+    public void Dispose()
+    {
+        _game.Dispose();
+        _log.Dispose();
+    }
 
     private ThingHeld Found(NamespacedId thing)
     {

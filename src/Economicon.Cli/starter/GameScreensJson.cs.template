@@ -1,0 +1,18 @@
+using System.Text.Json.Serialization;
+using Economicon.UI;
+
+namespace Game.Run;
+
+/// <summary>
+/// The reader the screen, its look and its wording are read with, written by the compiler so reading them
+/// needs no reflection and the game keeps working in the build it ships as. One line per def type the host
+/// registers (<see cref="GameScreensModule"/>).
+/// </summary>
+[JsonSerializable(typeof(ThemeDef))]
+[JsonSerializable(typeof(StyleDef))]
+[JsonSerializable(typeof(LanguageDef))]
+[JsonSerializable(typeof(TextDef))]
+[JsonSerializable(typeof(ScreenDef))]
+[JsonSerializable(typeof(WidgetDef))]
+[JsonSerializable(typeof(ViewDef))]
+internal sealed partial class GameScreensJson : JsonSerializerContext;

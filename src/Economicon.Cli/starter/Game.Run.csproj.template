@@ -3,10 +3,21 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Game.Run</RootNamespace>
     <AssemblyName>game-run</AssemblyName>
+    <!-- A game draws frames: a background collection that runs beside them is a hitch a player sees, and the
+         workstation collector keeps the pauses short. Tiered profile-guided optimisation lets the hot
+         frame and tick paths be recompiled from what the run really does. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <!-- The game's simulation, and with it the engine assemblies it references. This project is the host:
-         it reads the clock, loads the content, builds the world and writes what happened. -->
+         it reads the clock, loads the content, builds the world, draws the screen and writes what happened. -->
     <ProjectReference Include="../Game/Game.csproj" />
+    <!-- What a host needs beyond the simulation: the window and its frames, the renderer behind them and the
+         interface the screen is built from. A simulation assembly may reference none of these. -->
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="$(EngineRoot)src/Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
 </Project>

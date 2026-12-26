@@ -21,5 +21,12 @@
          game was published and not only in this checkout. -->
     <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the screen's theme names, taken from the engine's own copy rather than duplicated here. A
+         font ID of `game:body` is read from `fonts/game/body.ttf` inside the pack, and the Apache-2.0 notice
+         travels with the bytes. Replace it with a font of your own and leave the file name as it is. -->
+    <Content Include="$(EngineRoot)src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest" Link="pack/fonts/game/body.ttf" />
+    <Content Include="$(EngineRoot)src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" Link="pack/fonts/game/body-LICENSE.txt" />
   </ItemGroup>
 </Project>

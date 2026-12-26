@@ -1,14 +1,20 @@
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
 
 namespace Game.Run;
 
 /// <summary>
-/// Where the game starts. With no window to open yet it plays a number of ticks and prints what the world
-/// came to as one line of JSON, so what the simulation did can be read with nothing on screen.
+/// Where the game starts. It plays its world and says what happened in one of three ways: with no window at
+/// all, in a window, or as a picture of its screen written to a file. The picture is what lets an agent or a
+/// test see the game exactly as a player would, with nothing on screen (the visibility rule).
 ///
 /// <code>
 /// dotnet run --project src/Game.Run -- --ticks 100
+/// dotnet run --project src/Game.Run -- --window
+/// dotnet run --project src/Game.Run -- --picture game.png --ticks 7
+/// dotnet run --project src/Game.Run -- --picture game.png --click game:things
 /// </code>
 ///
 /// Exit codes: 0 it played, 1 the game's own content has a fault, 2 the command line was wrong.
@@ -18,11 +24,19 @@ internal static class Program
     /// <summary>How many ticks a run plays when the command line names no number.</summary>
     private const int TicksByDefault = 10;
 
+    /// <summary>How large the window or the picture is when the command line names no size.</summary>
+    private const int WidthByDefault = 800;
+    private const int HeightByDefault = 600;
+
     /// <summary>
     /// The world's random root. One number here is one game: the same seed and the same content play the
     /// same run on every machine.
     /// </summary>
     private const ulong Seed = 1;
+
+    private const string Usage =
+        "Usage: game-run [--ticks <n>] [--window | --picture <file.png>] [--size <width>x<height>] "
+        + "[--click <widget>]";
 
     public static int Main(string[] args)
     {
@@ -37,9 +51,9 @@ internal static class Program
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        if (TicksAsked(args) is not { } ticks)
+        if (WhatWasAsked(args) is not { } asked)
         {
-            error.WriteLine("Usage: game-run [--ticks <n>]. A tick count is a whole number above nothing.");
+            error.WriteLine($"{Usage}. Got: game-run {string.Join(' ', args)}");
             return 2;
         }
 
@@ -48,9 +62,7 @@ internal static class Program
         GameReport played;
         try
         {
-            using var game = new GameWorld(logTo, Seed);
-            game.Advance(ticks);
-            played = new GameReport(game.World.Tick, game.Holdings());
+            played = asked.Window || asked.Picture is not null ? Drawn(asked, logTo) : Headless(asked, logTo);
         }
         catch (InvalidOperationException faulted)
         {
@@ -62,11 +74,100 @@ internal static class Program
         return 0;
     }
 
-    // The ticks the command line asks for, or null where it asks for something this program does not take.
-    private static int? TicksAsked(string[] args) => args switch
+    // The world with nothing on screen: the ticks are played as fast as the machine will and what the world
+    // came to is printed.
+    private static GameReport Headless(Asked asked, Stream logTo)
     {
-        [] => TicksByDefault,
-        ["--ticks", var count] when int.TryParse(count, CultureInfo.InvariantCulture, out var ticks) && ticks > 0 => ticks,
-        _ => null,
-    };
+        using var log = new JsonLinesLog(logTo, world: 1, LogLevel.Information);
+        using var game = new GameWorld(log, Seed);
+        game.Advance(asked.Ticks);
+        return new GameReport(game.World.Tick, game.Holdings(), null);
+    }
+
+    // The same world with its screen drawn: either in a window, until the player closes it, or offscreen
+    // until the screen is whole, when the frame is written to a file and reported.
+    private static GameReport Drawn(Asked asked, Stream logTo)
+    {
+        using var game = GameRun.Open(logTo, Seed, asked.Width, asked.Height, asked.Window);
+        if (asked.Picture is { } picture)
+        {
+            var shown = game.Picture(picture, asked.Ticks, asked.Click);
+            return new GameReport(game.Tick, game.Holdings(), shown);
+        }
+
+        while (!game.StopRequested)
+        {
+            _ = game.Frame();
+        }
+
+        return new GameReport(game.Tick, game.Holdings(), null);
+    }
+
+    // What the command line asked for, or null where it asked for something this program does not take. A
+    // window and a picture are two different things, so asking for both is a usage error.
+    private static Asked? WhatWasAsked(string[] args)
+    {
+        var asked = new Asked(
+            TicksByDefault, Window: false, Picture: null, WidthByDefault, HeightByDefault, Click: null);
+        for (var at = 0; at < args.Length; at++)
+        {
+            switch (args[at])
+            {
+                case "--window":
+                    asked = asked with { Window = true };
+                    break;
+                case "--ticks" when WholeAbove(Next(args, at)) is { } ticks:
+                    asked = asked with { Ticks = ticks };
+                    at++;
+                    break;
+                case "--picture" when Next(args, at) is { Length: > 0 } file:
+                    asked = asked with { Picture = file };
+                    at++;
+                    break;
+                case "--click" when Next(args, at) is { Length: > 0 } widget:
+                    asked = asked with { Click = widget };
+                    at++;
+                    break;
+                case "--size" when SizeOf(Next(args, at)) is { } size:
+                    asked = asked with { Width = size.Width, Height = size.Height };
+                    at++;
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return asked.Window && asked.Picture is not null ? null : asked;
+    }
+
+    private static string? Next(string[] args, int at) => at + 1 < args.Length ? args[at + 1] : null;
+
+    // A whole number above nothing, or null where that is not what was written. Ticks and pixels are both
+    // counted in these: none of them means anything at zero or below.
+    private static int? WholeAbove(string? written) =>
+        int.TryParse(written, CultureInfo.InvariantCulture, out var whole) && whole > 0 ? whole : null;
+
+    // A size as the line writes it, "800x600", or null where that is not a size at all. Both numbers have to
+    // be above nothing: the renderer makes no target of no pixels.
+    private static (int Width, int Height)? SizeOf(string? written)
+    {
+        if (written?.Split('x') is not [var wide, var tall]
+            || WholeAbove(wide) is not { } width
+            || WholeAbove(tall) is not { } height)
+        {
+            return null;
+        }
+
+        return (width, height);
+    }
+
+    /// <summary>What one command line asks the game for.</summary>
+    /// <param name="Ticks">How many ticks to play, or to play before a picture is taken.</param>
+    /// <param name="Window">Whether a window opens.</param>
+    /// <param name="Picture">Where to write a picture of the screen, or null to write none.</param>
+    /// <param name="Width">How wide the window or the picture is, in pixels.</param>
+    /// <param name="Height">How tall it is.</param>
+    /// <param name="Click">A widget to click before the picture is taken, by its ID, or null to click none.</param>
+    private readonly record struct Asked(
+        int Ticks, bool Window, string? Picture, int Width, int Height, string? Click);
 }

@@ -1,0 +1,134 @@
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Render;
+using Economicon.UI;
+
+namespace Game.Run;
+
+/// <summary>
+/// Everything the screen is read, styled, worded and drawn from, built once on the thread that opened the
+/// packs: reading packs and font files is heavy one-off work and never belongs on the thread that draws
+/// (design section 4.2).
+/// </summary>
+public sealed class GameLook
+{
+    /// <summary>The theme the screen is drawn in, which holds every colour on it.</summary>
+    public static readonly NamespacedId Theme = new("game:look");
+
+    /// <summary>The code of the language the screen is worded in.</summary>
+    public const string Language = "en";
+
+    /// <summary>The size the screen's text is laid out at, in logical pixels.</summary>
+    public const int PixelSize = 14;
+
+    // The one font the theme's styles name. A draw list is drawn from one font's pages, so the whole screen
+    // is drawn in it.
+    private const int TheOnlyFont = 0;
+    private const int LargestFontBytes = 4 * 1024 * 1024;
+    private const int AtlasPageSize = 1024;
+    private const int GlyphPixelsPerFrame = 4096;
+    private const int MostFramesAWarmingTakes = 60;
+
+    private GameLook(
+        ScreenLibrary screens,
+        TextLibrary texts,
+        PresentationContent content,
+        PresentationSwitch switching,
+        GlyphSupply glyphs,
+        IFontFace face)
+    {
+        this.Screens = screens;
+        this.Texts = texts;
+        this.Content = content;
+        this.Switching = switching;
+        this.Glyphs = glyphs;
+        this.Face = face;
+    }
+
+    /// <summary>The screens the load published, which one is opened out of by ID.</summary>
+    public ScreenLibrary Screens { get; }
+
+    /// <summary>The wordings the load published, which a widget's text ID is read from.</summary>
+    public TextLibrary Texts { get; }
+
+    /// <summary>The themes the load published, which a switch resolves a look out of.</summary>
+    public PresentationContent Content { get; }
+
+    /// <summary>The switch that carries a look and a wording onto the screen without a mixed frame.</summary>
+    public PresentationSwitch Switching { get; }
+
+    /// <summary>The glyphs the frames ask for, rasterized off the thread that draws.</summary>
+    public GlyphSupply Glyphs { get; }
+
+    /// <summary>The font the screen's text is measured and laid out with.</summary>
+    public IFontFace Face { get; }
+
+    /// <summary>
+    /// Builds the look out of the libraries the content load filled, reading the font file the theme names.
+    /// Call it on the thread that opened the packs and never on the thread that draws.
+    /// </summary>
+    /// <param name="themes">The themes and styles the load declared.</param>
+    /// <param name="texts">The wordings the load declared.</param>
+    /// <param name="screens">The screens the load declared.</param>
+    /// <param name="files">The load's packs seen as files, which hold the font.</param>
+    /// <param name="log">Where the interface's own log lines go.</param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The theme names no font, more than one, or a font file that could not be read.
+    /// </exception>
+    public static GameLook Of(
+        ThemeLibrary themes,
+        TextLibrary texts,
+        ScreenLibrary screens,
+        ContentLookup files,
+        JsonLinesLog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        var fonts = new FontLibrary(
+            TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        var presentation = new PresentationContent(themes, fonts, files, NoIconIsAsked);
+        var faults = new List<ContentError>();
+        var registered = presentation.RegisterTheFontsTheStylesName(faults);
+        if (faults.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The font this game's theme names could not be read: "
+                + string.Join("; ", faults.Select(fault => fault.Message)));
+        }
+
+        if (registered != 1)
+        {
+            throw new InvalidOperationException(
+                $"This game's theme names {registered} fonts, and its screen is drawn from one.");
+        }
+
+        // Reading a font file is refused on the thread that draws, and this runs before any frame, so it is
+        // handed to a thread of its own and waited for.
+        ScreenLoading.Once(() => fonts.Load());
+        if (!fonts.TryFace(TheOnlyFont, out var face))
+        {
+            throw new InvalidOperationException(
+                "The font this game's theme names was registered but could not be read.");
+        }
+
+        var glyphs = new GlyphSupply(
+            new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+            fonts,
+            GlyphPixelsPerFrame,
+            log.CreateLogger("engine:text"));
+        return new GameLook(
+            screens,
+            texts,
+            presentation,
+            new PresentationSwitch(
+                texts, fonts, glyphs, MostFramesAWarmingTakes, log.CreateLogger("engine:ui")),
+            glyphs,
+            face);
+    }
+
+    // Nothing in this game's look names an icon, so being asked for one means a style named a picture the
+    // game has no renderer to read outside a frame.
+    private static ArtTexture NoIconIsAsked(NamespacedId icon) =>
+        throw new InvalidOperationException(
+            $"A style of this game's theme names icon '{icon}', and the game draws no themed icons.");
+}

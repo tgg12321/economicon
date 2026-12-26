@@ -46,7 +46,7 @@
         "The slow test that creates the folder draws a frame from the created game and finds the screen's widgets in what it drew."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

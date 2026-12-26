@@ -26,11 +26,26 @@ dotnet run --project src/Game.Run
 The run plays ten ticks and prints one line of JSON saying what the world came to:
 
 ```json
-{"ticks":10,"holds":[{"id":"game:first-thing","label":"first thing","count":10}]}
+{"ticks":10,"holds":[{"id":"game:first-thing","label":"first thing","count":10}],"screen":null}
 ```
 
-`--ticks <n>` plays another number of them. There is no window yet: everything the game does can be read
-without one, which is how you and an agent check it.
+`--ticks <n>` plays another number of them.
+
+## See it
+
+```
+dotnet run --project src/Game.Run -- --window
+dotnet run --project src/Game.Run -- --picture screen.png --ticks 7 --size 480x360
+```
+
+The first opens a window on the game's one screen and plays until you close it. The second opens no window:
+it draws the same screen to `screen.png` and prints the whole screen beside the world's numbers - every
+widget with the ID the pack gave it, what it says and where it was laid out. That is how you check the game
+without looking at it, and the only way an agent can.
+
+`--size <width>x<height>` sets how large the window or the picture is. `--click <widget>` clicks one widget by
+its ID before the picture is taken - `--click game:things` clicks the table - and the line says whether the
+screen took it. That is how you, or an agent, play the game without a window.
 
 ## What is here
 
@@ -44,7 +59,13 @@ without one, which is how you and an agent check it.
 | `src/Game/GameModule.cs` | The game's one module: the store it keeps and the system that runs each tick. |
 | `src/Game/ThingDef.cs` | The one kind of content the game has, and the fields a def of it holds. |
 | `src/Game/pack` | The game's own content pack, loaded exactly as a mod is. |
-| `src/Game.Run` | The program: it loads the content, builds the world, plays it and prints what happened. |
+| `src/Game/pack/defs/screens.json` | The screen: every widget, its size and what it shows. |
+| `src/Game/pack/defs/look.json` | Its look: every colour, font and spacing on it. |
+| `src/Game/pack/defs/words.json` | Every line it says, and the language it says them in. |
+| `src/Game.Run` | The program: it loads the content, builds the world, plays it, draws it and prints what happened. |
+| `src/Game.Run/GameReadings.cs` | What the screen reads of the game: the values its widgets bind to. |
+| `src/Game.Run/GameScreen.cs` | The screen itself: built from the pack, drawn each frame, read as JSON. |
+| `src/Game.Run/GameRun.cs` | The window or the picture: the host, the world behind it and the frames. |
 | `tests/Game.Tests` | The tests, which play the same world the program does. |
 
 ## How the pieces fit
@@ -56,6 +77,23 @@ adding a second thing to the pack gives the world a second row and needs no chan
 
 That is the whole shape of a game on this engine: **content in the pack, mechanisms in the module, hosting in
 the run program.** Everything you add follows it.
+
+## How the screen gets its numbers
+
+The module publishes a copy of its store at the end of each tick. `GameReadings` reads that copy, and the
+screen's widgets are bound by name to what it holds (`Held`, `Things`), as `defs/screens.json` says. Nothing
+that draws ever reads the running world: the frame and the world run on different threads, and the
+publication is what passes between them, so a frame never waits for a tick and a tick never waits for a
+frame.
+
+Adding something to the screen is three small steps: publish it from the module, read it in `GameReadings`,
+and name it in `defs/screens.json`.
+
+## Why the screen is in files, not code
+
+Every widget, colour and word above is a def in the pack, loaded the way a mod's content is. So a mod can
+restyle the screen, move its widgets, reword it or add a language without touching the game, and your own
+screens get the same for free. The engine draws what the files say; the game only says what the numbers mean.
 
 ## Why there are two projects
 
@@ -69,5 +107,5 @@ in `src/Game.Run`.
 The starter calls everything `Game`. To make it yours, rename `Game.slnx`, the `src/Game`, `src/Game.Run` and
 `tests/Game.Tests` folders and their project files, and change `RootNamespace`, `AssemblyName` and the
 `namespace` in each `.cs` file to match. The pack's own ID, `game`, is in `src/Game/pack/pack.json` and at the
-front of every ID the pack and the code use (`game:thing`, `game:first-thing`, `game:stock`): change them
-together, before anyone has a save.
+front of every ID the pack and the code use (`game:thing`, `game:first-thing`, `game:stock`, `game:screen`
+and every widget on it): change them together, before anyone has a save.

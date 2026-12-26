@@ -4,8 +4,10 @@ namespace Game.Run;
 
 /// <summary>
 /// The report's own metadata, written by the compiler so the run prints its line without reflection: the
-/// build a game ships as has no reflection to serialize with.
+/// build a game ships as has no reflection to serialize with. The screen's widget tree inside it is written
+/// through as it came from the engine.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(GameReport))]
+[JsonSerializable(typeof(ScreenShown))]
 internal sealed partial class GameJson : JsonSerializerContext;
