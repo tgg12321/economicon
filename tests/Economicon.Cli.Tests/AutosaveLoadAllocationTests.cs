@@ -58,9 +58,11 @@ public class AutosaveLoadAllocationTests
     /// <summary>
     /// The runs a world's saves are measured over before the test gives up finding one no collection touched.
     /// The runtime may collect in spite of being asked not to, which it did on a hosted Linux machine in run
-    /// after run, so each save is told apart by the collections counted around it.
+    /// after run, so each save is told apart by the collections counted around it. Five runs were too few on one
+    /// of those machines (run 51871771829); a run takes about half a second, and only a
+    /// machine that keeps collecting needs more than one.
     /// </summary>
-    private const int MostRuns = 5;
+    private const int MostRuns = 40;
 
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
