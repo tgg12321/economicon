@@ -26,6 +26,8 @@ public class InterfaceSceneBudgetTests
     [TestCase(PresentationSuite.TypingLoadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     [TestCase(PresentationSuite.BindLoadName, 0.5, FrameAt144Fps, TwiceThatFrame)]
     [TestCase(PresentationSuite.TreeReadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.DevToolsConsoleName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.DevToolsConsoleClosedName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     public void Scenario_OfAnInterfaceScene_IsHeldToItsGoalsTimesAndToNoByte(
         string name, double median, double percentile99, double maximum)
     {
@@ -75,6 +77,37 @@ public class InterfaceSceneBudgetTests
         Assert.That(
             ScenarioNamed(presentation, PresentationSuite.TableLoadName).MeasuredTicks,
             Is.GreaterThanOrEqualTo(10_000));
+    }
+
+    /// <summary>
+    /// The tools over the drawn table: what opening them costs is the difference between the two rows'
+    /// medians, which the goal allows 0.05 ms of, and the closed row has to have run before the open one for
+    /// that difference to be read against anything (work/m5-devtools-console/goal.md, <c>Performance</c>).
+    /// Both rows measure the 10,000 frames the drawn table's own goal asks of a drawn scene.
+    /// </summary>
+    [Test]
+    public void DevToolsConsole_MayAdd50MicrosecondsOverTheSameSceneWithTheToolsClosed()
+    {
+        using var presentation = new PresentationSuite();
+
+        var names = presentation.Scenarios().Select(scenario => scenario.Name).ToList();
+        var open = ScenarioNamed(presentation, PresentationSuite.DevToolsConsoleName);
+        var closed = ScenarioNamed(presentation, PresentationSuite.DevToolsConsoleClosedName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                open.AddedCostLimit?.OfScenario, Is.EqualTo(PresentationSuite.DevToolsConsoleClosedName));
+            Assert.That(
+                open.AddedCostLimit?.AtMostOnItsMedian,
+                Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(0.05)));
+            Assert.That(closed.AddedCostLimit, Is.Null);
+            Assert.That(
+                names.IndexOf(PresentationSuite.DevToolsConsoleClosedName),
+                Is.LessThan(names.IndexOf(PresentationSuite.DevToolsConsoleName)));
+            Assert.That(open.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(closed.MeasuredTicks, Is.EqualTo(open.MeasuredTicks));
+        });
     }
 
     // The simulation's half of bind-load: what publishing adds to a tick, over the same tick unwatched, which

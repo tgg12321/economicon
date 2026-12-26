@@ -50,6 +50,11 @@
          them over a game's load order exactly as a mod's pack is read, so no file here names a bus
          (work/engine-audio/progress.md, T4). -->
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own development tools, which ship as an ordinary data pack as well: the devtools-console
+         scene reads their screens, their theme and the key they open on out of it through the same load path
+         a game's own order goes down, so no file here builds one of their widgets
+         (work/m5-devtools-console/goal.md, Done when). -->
+    <Content Include="../../packs/economicon.devtools/**/*" LinkBase="packs/economicon.devtools" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
     <!-- The starter econ new-game writes, as resources inside the binary rather than files beside it: a game
          is created wherever econ was published, and a template that went missing beside the binary would
@@ -155,6 +160,11 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The presentation suite's devtools-console scene composes the engine's own development tools over the
+         drawn table, which is the only way to measure what a frame with them open costs
+         (DevToolsConsoleLoad). No verb that does not render makes that suite, so a run of econ that draws
+         nothing loads neither this assembly nor SDL. -->
+    <ProjectReference Include="../Economicon.DevTools/Economicon.DevTools.csproj" />
     <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
          that reads every sound file and builds the bus tree: a def type reaches a load through a module of
          the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so

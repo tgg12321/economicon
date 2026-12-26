@@ -48,8 +48,8 @@ public sealed partial class PresentationSuite : IDisposable
 
     private InputFrameLoad? _inputFrame;
 
-    // Whichever interface scene ran last (widgets, typing, charts, layout, the drawn table, the switch, binding and the
-    // tree read): only
+    // Whichever interface scene ran last (widgets, typing, charts, layout, the drawn table, the switch, binding, the
+    // tree read and the development tools over the table): only
     // one of them can exist at a time, so one place holds the one there is.
     private IDisposable? _interfaceLoad;
 
@@ -77,7 +77,8 @@ public sealed partial class PresentationSuite : IDisposable
          HostScenario(10), HostScenario(20), HostScenario(40), HostScenario(0), HeaviestWorldScenario(),
          FrameLoadScenario(), LayoutLoadScenario(), LayoutLoadFrameScenario(), TableLoadScenario(), ThemeSwitchScenario(),
          BindLoadTickScenario(watched: false), BindLoadTickScenario(watched: true), BindLoadScenario(),
-         WidgetsLoadScenario(), TypingLoadScenario(), ChartLoadScenario(), TreeReadScenario()];
+         WidgetsLoadScenario(), TypingLoadScenario(), ChartLoadScenario(), TreeReadScenario(),
+         DevToolsConsoleScenario(toolsOpen: false), DevToolsConsoleScenario(toolsOpen: true)];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose()
