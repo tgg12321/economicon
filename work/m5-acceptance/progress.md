@@ -377,3 +377,105 @@ what lets the nightly policy be read off a row without drawing sixteen full-size
   owner's PC (T8).
 - If the Linux recording dispatch runs out of its six hours, recording only the rows a runner has no baseline
   for is the change to ask the owner for (see the window section above).
+
+## 2026-12-26, T4: One driven run of both samples, and the four tools that read a run
+
+`.github/ui-acceptance.ps1` drives one run of each sample through the control API by widget ID and keeps every
+request, reply and tree on disk, and `tests/Economicon.Quality.Tests/UiAcceptanceTests.cs` runs it against the
+builds of both samples on this machine.
+
+- **The sample screen**, held at a tick: a click on `samplescreen:step`, a press of the table's reading column
+  header, the focus moved on, the keyboard given to the table and an arrow key inside it, and text typed into
+  `samplescreen:note`. Each answer names the frame it was applied at and the tree read after it comes from a
+  later frame; the tick either side says the held run ran none of its own for them.
+- **The sample scene with the tools opened by the key their own pack binds** (`--open-the-tools` presses it
+  before any client reaches the run, and the tools answer a read only while they are open, so a tree at all is
+  that key having landed): the console, the inspector, the plots and the profiler view, each driven by widget
+  ID and read back off the tools' own tree.
+- The script names each tool it drove and holds the list of them, so one left undriven is a failure with a
+  name rather than a silence; the three tools that change the run are T5's.
+
+### Decision: how the one CI test that drives the screens and the tools is built (T4, 2026-12-26)
+
+**Options:**
+
+- *One PowerShell script under `.github/`, run by a slow NUnit test and by CI.* This is how every other driven
+  run of a sample in this repository is built - `.github/sample-control.ps1`, `sample-screen-control.ps1`,
+  `idle-control.ps1`, `sample-reload.ps1`, each with its own test in `tests/Economicon.Quality.Tests` and its
+  own step in `ci.yml`. The run is one documented command a person can paste, the client is the shipped
+  `econ call` rather than a test harness, and what it kept downloads from CI as artifacts a human or an agent
+  reads. Against it: PowerShell is not checked by the compiler, so the test has to cover the ways the script
+  could go green having driven nothing.
+- *An NUnit test driving both samples in process*, as `tests/SampleScene.Control.Tests` does with
+  `ControlledRun`. Typed and refactorable, and it is where the per-tool cases of this task went. Against it:
+  it is not a command the owner or an agent can run, the client is `ControlClient` and not the one that ships,
+  and nothing of the run is left on disk for a failure on another machine to be read from - which is most of
+  what the acceptance is for, since the item has to hold on three systems the owner does not have in front of
+  him.
+- *An `econ` verb of its own.* Rejected without measurement: the acceptance drives two game programs, which an
+  engine verb has no business starting, and it would be a public surface built for one test.
+
+**Sources:** the four existing control scripts and their tests, read in this session;
+`tests/Economicon.Quality.Tests/SampleScreenControlTests.cs` for the shape of the test over a script;
+`.github/workflows/ci.yml:237-280` for how such a step is run.
+
+**Chosen:** the script, with the per-tool behaviour that needs a typed assertion kept as in-process cases
+beside it (`ConsoleOverTheSampleTests`, `PlottedOverTheSampleTests`). The script is the acceptance - one run,
+one log, artifacts on three systems - and the in-process cases are where a tool's own answer is pinned.
+`UiAcceptanceTests` covers the two ways the script could lie: a run that never served (both samples replaced
+by a stand-in that exits 3) and a run whose replies hold a refusal or a frame of zero.
+
+### What the proof found broken, and fixed
+
+- **A plot added in the tools took the whole run down.** `DevelopmentToolsOverTheScene` gave the tools a
+  `UiDrawList` with room for quads and glyphs and none at all for lines, so the first chart a developer added
+  threw `ArgumentException` out of `LineChartWidget.ThrowIfTheListHasNoRoom` on the next frame and the process
+  left with an unhandled exception. The list now has room for one line a plot the tools' pack declares, each
+  of the samples a plot reads of its series (`ToolsScreen.MostPlots`, `StateQueries.SamplesAPlotReads`). This
+  breaks the epic's item 7 - the plots doing their own work driven by widget ID - in the one program that
+  composes the tools, so it is fixed here rather than listed.
+  `PlottedOverTheSampleTests.APlotAddedByWidgetId_DrawsItsSeriesOverTheSceneAndLeavesTheRunDrawing` fails when
+  the room is taken away again.
+- **The console ran one hard-written line and nothing of the run.** It now also runs the methods of the run's
+  own control API that a frame can answer, through the very code a client over the socket reaches
+  (`HostControl.TheMethodsAFrameAnswers`). Why only those, and what it would take to run the whole registry,
+  is questions.md A4.
+
+### Notes for review, and why
+
+- `.github/ui-acceptance.ps1 : changed (CI)` is this task's own new script: the driven run the milestone's
+  end-to-end item is accepted on. Nothing was removed from any workflow; `ci.yml` is T5's.
+- The two `nightly.yml` lines and `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt` are T2's and
+  T3's notes, carried along unchanged.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 279.0s** (build 36.8s, tests (fast) 236.2s, guard scan
+  6.1s; the 3 s fast-test limit went unjudged, other programs used 42 % of this PC).
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~UiAcceptanceTests"`: 3 passed,
+  0 failed in 25 s - the driven run of both samples holds and keeps every reply and tree, it names what it
+  drove on each tool of the list, and two stand-ins that serve nothing make it exit 1 with both streams kept.
+- `dotnet test tests/SampleScene.Control.Tests`: 37 passed, 0 failed, the five new cases among them.
+- What was looked at, not only the tests. The script run by hand on this PC (RTX 3090, direct3d12):
+
+      screen  1920x1080 screen samplescreen:main, 16 widgets, 3882 frames on direct3d12
+      tools   2560x1440, the tools drew 62 shapes and 906 characters over 8 figures
+      the sample screen: a button, a table header, the focus, an arrow key and typed text
+      the console: 'recolour', the command the sample's module registered, and 'world:tick', a method of
+        this run's own control API
+      the inspector: the store 'sample:things' (sample:things: 0 to 1 of 2, next none), the world's listing
+        paged forward and back, and 'def/sample:thing-001' with the pack of every field
+      the plots: 'engine:publications.rows' drawn as 1 series of 6 points
+      the profiler view: 5 systems under 4 modules with their tick times, and 4 passes of the frame with theirs
+
+  and it left 10 files in the folder it was given: a report, every reply, every tree and both streams for each
+  of the two runs, 16 requests and 7 trees for the screen and 49 requests and 19 trees for the tools. The
+  console's transcript read `> recolour` with the sample's answer and then `> world:tick` with
+  `{"tick":6,"framesDrawn":333,...}`, which is the JSON the same method answers a client.
+
+### Follow-ups (not tasks)
+
+- A console over a driven host that runs the whole registry needs the asynchronous console of questions.md A4.
+- `sample:things` is the sample scene's only table store and holds two rows, so the inspector's paging is
+  driven on the world's own listing (204 entries) rather than on a store's rows. A sample world with a store
+  of more than a page would let both be one step.

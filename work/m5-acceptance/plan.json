@@ -63,7 +63,7 @@
         "progress.md records the test structure chosen for \"one CI test\" (goal.md, *Agents decide*): what one script driving the samples over the control API was weighed against, and why."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

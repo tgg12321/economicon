@@ -78,3 +78,49 @@ of T3 are measured against this same scene, so they are measured against the har
 
 **To change it later:** A tick count or a row count on the sample's own movement system, and new numbers for
 whatever the nightly recorded against the scene by then.
+
+## A4 (T4, 2026-12-26): Owner review: The in-game console runs only what a frame can answer on its own
+
+**Question:** The milestone asks that the console run a command a module registered and a method of the
+control API in the one driven run. The engine already runs both through one registry
+(`Economicon.Session/ConsoleRegistry.cs:33`), and a world under `econ serve` does exactly that
+(`src/Economicon.Cli/ServedWorld.cs:47`). The one program that composes the tools over a *running* screen is
+the sample scene, where the console is a game-written `ConsoleRun` that until now took one line and refused
+every other, saying why: "A run's world is advanced on a thread of its own, so nothing here reads it"
+(`samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs`). What should the console of a driven host run?
+
+**Options:**
+
+- **Only what a frame can answer on its own.** The console's lines run on the thread that draws, inside the
+  frame the tools are drawn in: `ScreenReads.Drive` lodges a click and the frame thread serves it inside
+  `GameHost.NextFrame`. Every method that reads the world waits on the simulation owner through
+  `DrivenTicks.PumpUntil`, which **draws frames while it waits** (`src/DrivenHost/DrivenTicks.cs:273`), so
+  calling one from inside a frame re-enters the draw; and a module's console command "runs on the host's own
+  thread between ticks, so it may read the world's stores" (`ModuleBuilder.Console.cs:19`), which on the frame
+  thread is a race with the tick. So the console is given the methods whose whole answer is the host's own
+  counters - `world:tick` and `host:frame` - plus the command the sample's module registered, which is
+  submitted and not read, and refuses every other line by name.
+- Run the whole registry from the frame thread anyway. Smaller to write and silently wrong: a line reading a
+  store races the tick, and a line waiting for a frame stalls the run for the five seconds of
+  `ScreenControl.PatienceSeconds` and then throws.
+- Make the console asynchronous, the way the inspector already is: a line is queued for the simulation owner
+  and its answer reaches the transcript a frame or two later (`StateQueries.Ask`/`Answer` is the pattern, and
+  `GameHost.QueueStateCopy` the nearest existing seam). That is the design that lets a driven host run the
+  whole registry, and it is a feature of its own: a new queue-and-read pair on `GameHost` and
+  `SimulationDriver`, a change to what `ToolsScreen`'s `ConsoleRun` contract promises, and every composition
+  of the tools rewritten against it.
+
+**Chosen:** the first. The goal's own *Done when* item asks that each developer tool be "driven through the
+control API in one CI test", and the console now is: `.github/ui-acceptance.ps1` types a line into
+`economicon.devtools:console-entry`, clicks `economicon.devtools:console-run` and reads both answers out of
+`economicon.devtools:console-transcript` - the module's command and the JSON `world:tick` answers a client.
+What the registry can run end to end is already proved by
+`RunConsoleEntriesTests.RunningAnEntryFromTheConsoleAndFromTheControlApi_AnswersTheSameForAMethodAndForAModsCommand`
+and `ServedConsoleTests`, so nothing of the epic is unproved; what is left open is only that a *windowed* run's
+console reaches the same breadth. `HostControl.TheMethodsAFrameAnswers` holds the list, and
+`ConsoleOverTheSampleTests.TheConsole_GivenALineNoFrameCanAnswer_RefusesItRatherThanReadingTheWorldOrDrawing`
+pins the refusal so nobody widens it by accident.
+
+**To change it later:** the asynchronous console above. Nothing written here blocks it: the console keeps its
+own small list, and a queue-and-read seam would replace that list rather than work around it. Listed in the
+summary as a follow-up.

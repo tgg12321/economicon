@@ -20,10 +20,12 @@ namespace Economicon.DrivenHost;
 /// </summary>
 internal static class HostControl
 {
-    // The names of the methods above whose answer is the host's own counters and nothing else: the tick, the
+    // The names of the methods below whose answer is the host's own counters and nothing else: the tick, the
     // frames drawn and what they cost, and the report of the frame last submitted. Read by
-    // TheMethodsAFrameAnswers, which is what a console inside a frame is given.
-    private static readonly string[] AnsweredInsideAFrame = ["world:tick", "host:frame"];
+    // TheMethodsAFrameAnswers, which is what a console inside a frame is given. A property and not a static
+    // field: a presentation assembly compiles this folder and keeps no static state of its own
+    // (PresentationArchitectureTests), and the names are read once as a run opens its serve.
+    private static string[] AnsweredInsideAFrame => ["world:tick", "host:frame"];
 
     /// <summary>
     /// Opens the serve a host was asked for and starts accepting clients, or gives null where the command
@@ -128,10 +130,11 @@ internal static class HostControl
         IReadOnlyList<(string Name, ControlMethod Method)> methods)
     {
         ArgumentNullException.ThrowIfNull(methods);
-        var answered = new List<(string Name, ControlMethod Method)>(AnsweredInsideAFrame.Length);
+        var inside = AnsweredInsideAFrame;
+        var answered = new List<(string Name, ControlMethod Method)>(inside.Length);
         for (var i = 0; i < methods.Count; i++)
         {
-            if (Array.IndexOf(AnsweredInsideAFrame, methods[i].Name) >= 0)
+            if (Array.IndexOf(inside, methods[i].Name) >= 0)
             {
                 answered.Add(methods[i]);
             }
