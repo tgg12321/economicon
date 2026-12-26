@@ -2307,3 +2307,56 @@ and the CI, public-API and golden notes the gate lists are all from earlier task
 - `SeriesOnTheChart` is written here as 2 rather than read from the opened screen's tree. A mod that adds a
   series changes the count, but this test runs the base packs only and the modded cases pin their own counts
   (`SampleScreenModChartTests`: 360 and 480), so nothing in the repo reaches the difference.
+
+## 2026-12-26 - Adversary round 2: SHIP, all three round-1 fixes confirmed
+
+The goal's own full check on the tip `b5945ccd` (`scripts/check.ps1 -Full`, this PC): **GREEN in 1,182.9s** -
+build 107.4s, `tests (all)` 1,058.1s, guard scan 16.8s. The review's own fast gate in its scratch worktree at
+the same commit: **GREEN in 195.0s**; the slow quality cases over this screen **96 passed, 0 failed** and
+`tests/SampleScreen.Run.Tests` **130 passed, 0 failed**.
+
+Verdict: **SHIP**. No finding. Round 2 confirmed only round 1's three, each by reverting the fix and watching
+the guard go red:
+
+1. **The packs a run loads (T14)** - confirmed. The old expectation put back:
+   `SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed` **failed** on `Expected: String containing
+   ""packs":["samplescreen"]"` against the real `["economicon.ui","samplescreen"]`. The order case is not a
+   restatement: dropping the array index from the compared path in `.github/sample-screen-builds.ps1:120` turned
+   `WhenThePacksWereLoadedInAnotherOrder_ExitsRed` red while the other two list cases stayed green. The real
+   script was also probed on its own, against a report with a pack lost: it named `packs[2] = samplescreen.mod`
+   and exited 1 with the pictures reported `Same`.
+2. **A mod's chart lines (T15)** - confirmed. With `TheChartsOf` returning the old constant `(1, 2)`, both
+   `SampleScreenModChartTests` chart cases **failed**, each on the engine's own shortage message. The room
+   really comes from the opened screen: the review patched **seven** series onto the base chart from a data-only
+   pack of its own and the run exited 0 with `lineSegmentsDrawn 840` (7 x 120), which no constant could cover.
+   The remaining boundary still says what fell short rather than throwing: a pack patching `rowHeight` to 4 px
+   gave the sample's own message naming the quads, glyph runs and glyphs it needed, exit 1, no picture, no
+   stack frame.
+3. **The late-frames guard (T16)** - confirmed. With the per-tick stepping loop in
+   `DrawUntilTheScreenShowsTheTickAsked` deleted, all three assertions failed (the absolute 240 for the
+   undisturbed capture, the absolute 240 for the late one, and the bytes); restored, the four picture cases
+   pass.
+
+The review also swept the diff since `67d82f45` for a weakened check and found none: no test removed, skipped
+or loosened, no budget raised, no suppression added, no golden or baseline re-recorded, with
+`.github/sample-screen-references/` untouched in that range.
+
+**Follow-ups the round found** (not tasks; nothing the goal's own use reaches):
+- `samples/SampleScreen.Run/Program.cs`'s new `catch (ArgumentException)` is broad, so an
+  `ArgumentNullException` or `ArgumentOutOfRangeException` from anywhere inside a run would be reported as "the
+  packs it loaded" rather than as an engine fault. Still a message and a nonzero code, never a stack trace.
+- A failed frame deliberately leaves its atlas pages to the renderer (`DrawnScreen.Dispose` returns early when
+  `_failed`), which is right for a process that is exiting but worth remembering if the sample ever draws two
+  screens in one process.
+- The run writes its report as `<capture>.json` beside the picture, so redirecting stdout to that same path
+  makes the run fail on the file being in use. Only the review's own shell reached it.
+- T15's follow-up stands: the table and list counts in `TheDrawList` are still sized for one table and one
+  list.
+
+**CI has not run on the tip.** The two runs on this branch are dispatches of the stale `af7740f4` (T8), which is
+where T13's Mac chart failure and T14's pack-list failure were both found; both are fixed and both guards are
+confirmed above. No run has been started since, because a push to a goal branch starts nothing and
+`gh workflow run` is outside a session's set. The pull request this session opens brings the branch its own run,
+and a failure there comes back as a task.
+
+**Notes for review this change adds:** none; this session changed no code.
