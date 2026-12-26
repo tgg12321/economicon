@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -24,40 +23,29 @@ public static class Program
         Run(args, output, error, TimeProvider.System);
 
     /// <summary>
-    /// Runs one command line with the def types <c>content</c> is to check the packs' defs against. Until the
-    /// mod loader exists (M6), this is where a sample pack's or a mod's def types are handed in, as a mod's
-    /// module is handed to <c>diag</c> and its scenario to <c>bench</c>; without them nothing says what fields
-    /// a def has, so the defs are reported as not checked rather than as a pack full of unknown types.
-    /// <paramref name="catalog"/> are the modules the run is made with, which <c>content</c> prints as one
-    /// part of the fingerprint; without one the engine's own modules are what a run would have.
-    /// <paramref name="values"/> are the values a pack's rules may name, handed in beside the def types for
-    /// the same reason: a caller whose def types come from modules the catalog does not hold would otherwise
-    /// have its packs checked against values nothing registered.
+    /// Runs one command line with the modules whose def types <c>content</c> is to check the packs' defs
+    /// against and whose values those defs' rules may name. This is where a host that is not the <c>econ</c>
+    /// binary hands in a sample pack's or a mod's own module, as a mod's module is handed to <c>diag</c> and
+    /// its scenario to <c>bench</c>; a caller naming none registers no def type, so the defs are reported as
+    /// not checked rather than as a pack full of unknown types. The packs being read bring the modules their
+    /// own code declares in beside these. <paramref name="catalog"/> are the modules the run is made with,
+    /// which <c>content</c> prints as one part of the fingerprint; without one the engine's own modules are
+    /// what a run would have.
     /// </summary>
     public static int Run(
         string[] args,
         TextWriter output,
         TextWriter error,
-        DefTypeRegistry? defTypes,
-        ModuleCatalog? catalog = null,
-        RuleValueCatalogue? values = null)
+        IReadOnlyList<IModule>? contentModules,
+        ModuleCatalog? catalog = null)
     {
         var host = TheHost(output, error, TimeProvider.System) with
         {
             Catalog = catalog ?? ModuleCatalog.OfTheEngine,
         };
-        if (args is ["content", .. var options])
-        {
-            return ContentCommand.Run(
-                options,
-                output,
-                error,
-                defTypes,
-                values ?? host.Catalog.RuleValues(),
-                host.Catalog.IdsWithVersions);
-        }
-
-        return Dispatch(args, host);
+        return args is ["content", .. var options]
+            ? ContentCommand.Run(options, output, error, contentModules, host.Catalog.IdsWithVersions)
+            : Dispatch(args, host);
     }
 
     /// <summary>

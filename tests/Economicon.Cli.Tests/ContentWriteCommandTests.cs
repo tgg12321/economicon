@@ -110,7 +110,7 @@ public class ContentWriteCommandTests
         var run = Run(sources);
         Assert.That(run.ExitCode, Is.Zero, run.Error);
 
-        var registry = Registered();
+        var registry = ModuleDefTypes.Of(Registered());
         using var before = Opened(sources[4], sources[5]);
         using var after = Opened(Path.Combine(into, "sample"), Path.Combine(into, ModId));
 
@@ -260,11 +260,8 @@ public class ContentWriteCommandTests
         }
         """;
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = ModuleDefTypes.Of(new SampleModule(), new WidgetModule(), new EngineDefsModule());
-        return registry;
-    }
+    private static IModule[] Registered() =>
+        [new SampleModule(), new WidgetModule(), new EngineDefsModule()];
 
     private static string[] PacksIn(JsonElement written) =>
         [.. written.GetProperty("packs").EnumerateArray().Select(
@@ -298,7 +295,7 @@ public class ContentWriteCommandTests
     /// log sees the JSON of a real run (.claude/rules/visibility.md).
     /// </summary>
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, IReadOnlyList<IModule>? defTypes)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();

@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Quality.Tests</RootNamespace>
-    <!-- IdleGameCodeModBuildTests counts the bytes a tick of the built mod's world allocates, which is exact
-         only where the host does not collect in the background (Economicon.Testing.Allocation). -->
+    <!-- IdleGameCodeModBuildTests and SampleCodeModRunTests count the bytes a tick of a built mod's world
+         allocates, which is exact only where the host does not collect in the background
+         (Economicon.Testing.Allocation). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>

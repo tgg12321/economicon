@@ -85,8 +85,7 @@ internal static partial class Verbs
                 new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
             (options, host) => ContentCommand.Run(
-                options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-                host.Catalog.IdsWithVersions, host.Catalog)),
+                options, host.Output, host.Error, host.Catalog.OneOfEach(), host.Catalog.IdsWithVersions)),
         new(
             "help",
             "Lists every verb this binary has with its options and exit codes, and the file formats it reads "

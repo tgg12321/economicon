@@ -44,10 +44,21 @@ public static class SampleScreenPacks
     /// first, under everything, so the sample's own packs and a player's rebinding both land over them; then
     /// the base pack, and the data mod last of all for a modded run, so what the mod changes lands over it.
     /// </summary>
-    public static ImmutableArray<string> RootsFor(bool modded, string content) =>
-        modded
-            ? [NavigationPackIn(content), BasePackIn(content), ModPackIn(content)]
-            : [NavigationPackIn(content), BasePackIn(content)];
+    /// <param name="modded">Whether the sample's own data mod loads over its base pack.</param>
+    /// <param name="content">The folder the sample's own packs sit in.</param>
+    /// <param name="mods">
+    /// Pack folders the command line named, which load after the sample's own: the sample knows nothing of
+    /// them, so a mod of anybody's reaches this screen by being named there and never by being written into
+    /// the sample's own folders.
+    /// </param>
+    public static ImmutableArray<string> RootsFor(
+        bool modded, string content, ImmutableArray<string> mods = default) =>
+    [
+        NavigationPackIn(content),
+        BasePackIn(content),
+        .. modded ? [ModPackIn(content)] : ImmutableArray<string>.Empty,
+        .. mods.IsDefault ? ImmutableArray<string>.Empty : mods,
+    ];
 
     /// <summary>The order a run loads those packs in, which is the order a player's own list would be in.</summary>
     public static ImmutableArray<string> LoadOrderFor(bool modded) =>

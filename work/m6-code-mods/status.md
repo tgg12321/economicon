@@ -1,3 +1,3 @@
-**Now:** Loading mod code, its modder package and saves that know it are done; a sample mod is next
+**Now:** The sample mod is finished; once you merge it, nothing is left of mod code
 **Health:** on-track
-**Updated:** 2026-12-23T19:40:00Z
+**Updated:** 2026-12-26T11:05:00Z

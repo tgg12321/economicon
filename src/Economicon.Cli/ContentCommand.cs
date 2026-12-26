@@ -18,21 +18,19 @@ namespace Economicon.Cli;
 internal static partial class ContentCommand
 {
     /// <summary>
-    /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
-    /// defs are checked against, or null when none were handed in: without them nothing says what fields a
-    /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
-    /// type nobody registered. <paramref name="values"/> are the values those same modules let a rule name.
-    /// <paramref name="modules"/> are the modules of the host running the verb, which are one of the three
-    /// parts of the fingerprint it prints.
+    /// Runs one <c>econ content</c> command line. <paramref name="hostModules"/> are the modules of the host
+    /// running the verb: their def types are what the packs' defs are checked against and their rule values
+    /// what those defs' rules may name, and the packs' own code brings its modules in beside them. A host
+    /// that names none registers no def type, so stage (b) is reported as not run rather than reporting every
+    /// def of every pack as one of a type nobody registered. <paramref name="modules"/> are the same host's
+    /// modules with their versions, which are one of the three parts of the fingerprint it prints.
     /// </summary>
     public static int Run(
         string[] options,
         TextWriter output,
         TextWriter error,
-        DefTypeRegistry? defTypes = null,
-        RuleValueCatalogue? values = null,
-        IReadOnlyList<FingerprintedModule>? modules = null,
-        ModuleCatalog? catalog = null)
+        IReadOnlyList<IModule>? hostModules = null,
+        IReadOnlyList<FingerprintedModule>? modules = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
         {
@@ -40,15 +38,16 @@ internal static partial class ContentCommand
         }
 
         // What a def file may hold comes from the def types alone, so schema opens no pack: it writes the
-        // schema of every def type this run knows and reads nothing.
+        // schema of every def type this run knows and reads nothing. No pack is read, so no pack's code
+        // brings a def type to it either.
         return asked.Verb == ContentVerb.Schema
-            ? WriteSchemas(asked, output, error, defTypes)
-            : ReadPacks(asked, options, output, error, defTypes, values, modules ?? [], catalog);
+            ? WriteSchemas(asked, output, error, ModuleDefTypes.Of([.. hostModules ?? []]))
+            : ReadPacks(asked, options, output, error, hostModules ?? [], modules ?? []);
     }
 
     private static int ReadPacks(
-        ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes,
-        RuleValueCatalogue? values, IReadOnlyList<FingerprintedModule> modules, ModuleCatalog? catalog)
+        ContentOptions asked, string[] options, TextWriter output, TextWriter error,
+        IReadOnlyList<IModule> hostModules, IReadOnlyList<FingerprintedModule> modules)
     {
         PackSet packs;
         try
@@ -73,23 +72,29 @@ internal static partial class ContentCommand
 
         using (packs)
         {
-            // The modules the packs themselves carry, read before their defs are: a def type reaches a load
-            // through a module, so a pack set that brings its own code is read against the def types that
-            // code registers (ContentCommand.Modules.cs).
-            var theirs = TheirOwnCode(asked, packs, catalog);
-            var readAgainst = theirs.DefTypes ?? defTypes;
-            var load = TheDefsOf(asked, packs, readAgainst, theirs.Values ?? values);
-            var code = TheCodeOf(asked, packs, load, theirs.Loaded);
-            if (ReasonItCouldNotWrite(asked, packs, load, readAgainst, out var wrote) is { } why)
-            {
-                return AnEngineError(error, why);
-            }
-
-            var report = Report(
-                asked, packs, load, code, readAgainst ?? ModuleDefTypes.Of(), wrote,
-                theirs.Modules ?? modules);
-            return Reported(asked, report, output, error);
+            return Read(asked, packs, output, error, hostModules, modules);
         }
+    }
+
+    // What the verb answers over a pack set that opened: the stages it needs run, and the report written.
+    private static int Read(
+        ContentOptions asked, PackSet packs, TextWriter output, TextWriter error,
+        IReadOnlyList<IModule> hostModules, IReadOnlyList<FingerprintedModule> modules)
+    {
+        // The host's modules and the ones the packs' own code brings, which is where a pack that carries a
+        // mod gets its def types from: a modder checking their own pack has the mod in no catalog, and a run
+        // over the same packs reads them against exactly this list (NamedPacks).
+        var with = ModulesOf(hostModules, modules, packs, asked.Verb);
+        var defTypes = ModuleDefTypes.Of([.. with.Modules]);
+
+        // The values a rule may name come from the same modules the def types do.
+        var load = TheDefsOf(asked, packs, defTypes, ModuleRuleValues.Of([.. with.Modules]));
+
+        var code = TheCodeOf(asked, packs, load, with.Loaded);
+
+        return ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why
+            ? AnEngineError(error, why)
+            : Reported(asked, Report(asked, packs, load, code, defTypes, wrote, with.Fingerprinted), output, error);
     }
 
     /// <summary>
@@ -128,26 +133,20 @@ internal static partial class ContentCommand
     }
 
     /// <summary>
-    /// The code the set's packs carry as this verb answers with it, or null for a verb that answers with
-    /// none of it. The assemblies were read already, for the modules they declare
-    /// (<see cref="TheirOwnCode"/>); these are the two verbs that put that load in their answer. A set with
-    /// a fault has no load order, so there is nothing to answer with either. validate answers with it for
-    /// the fingerprint alone, and so only where one is taken: the number it prints has to be the number a
-    /// run over these packs takes, and that covers the bytes every assembly was loaded from
-    /// (progress.md, T6).
+    /// The code the set's packs carry, loaded, or null for a verb that asks about none of it. These are the
+    /// two verbs that load a pack's code and the only place this tool does. A set with a fault has no load
+    /// order, so there is nothing to load the code of either. validate loads it for the fingerprint alone,
+    /// and so only where one is taken: the number it prints has to be the number a run over these packs
+    /// takes, and that covers the bytes every assembly was loaded from (progress.md, T6).
     /// </summary>
     private static LoadedCode? TheCodeOf(
-        ContentOptions asked, PackSet packs, ContentLoad? load, LoadedCode? carried)
-    {
-        var answeredWith = asked.Verb switch
+        ContentOptions asked, PackSet packs, ContentLoad? load, LoadedCode? loaded) =>
+        asked.Verb switch
         {
-            ContentVerb.Code => packs.Ok,
-            ContentVerb.Validate => load is { Ok: true },
-            _ => false,
+            ContentVerb.Code when packs.Ok => loaded ?? LoadedCode.Of(packs),
+            ContentVerb.Validate when load is { Ok: true } => loaded ?? LoadedCode.Of(packs),
+            _ => null,
         };
-
-        return answeredWith ? carried ?? LoadedCode.Of(packs) : null;
-    }
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
     private static int Reported(

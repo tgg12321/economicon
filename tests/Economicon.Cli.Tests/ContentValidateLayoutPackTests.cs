@@ -97,6 +97,20 @@ public partial class ContentValidateLayoutPackTests
             ["samplescreen:main"],
             Fault: null),
 
+        // The screen the sample C# mod brings, read with the screen it adds its way in to and with the pack
+        // carrying the half it is bound to. Both of those packs name assemblies that the build lays in and
+        // the checkout does not commit, so the run ends in their fault and publishes no screen. What the tool
+        // makes of the mod once both halves are built is in SampleCodeModScreenTests.
+        new(
+            "samplepacks/SampleCodeMod.Screens/pack",
+            [
+                "samplepacks/SampleScreenPack/pack", "samplepacks/SampleCodeMod/pack",
+                "samplepacks/SampleCodeMod.Screens/pack",
+            ],
+            ContentFaults,
+            [],
+            "file-not-in-pack"),
+
         // The example settings screen, a pack of its own that a game ships as it stands or copies from.
         new(
             "samplepacks/SettingsScreenPack",

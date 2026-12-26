@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The screen this mod adds, and the button that opens it on the screen it is reached from. Nothing here is
+// built in code: the mod's drawing assembly registers the view model the screen reads and hands over the
+// bindings of it, and this file says which widgets the screen holds, what they show and where they lead.
+//
+// The screen this mod is reached from knows none of these IDs. The button below is written under that
+// screen's own toolbar, exactly as a pack that patches a screen writes a widget of its own into it, so
+// whoever opens that screen reaches the mod's own from it.
+//
+// The words are written here, as the screen this mod sits over writes its own: the sample screen declares no
+// language, so there are no wordings of their own for a screen of it to read labels out of.
+[
+  // What the mod's screen reads, said in data as the pack it sits over says its own, so the engine's own
+  // tool checks the binding below with no program behind it. The mod's assembly registers the same view
+  // model in its own code, and that registration is what a running program's load goes by.
+  {
+    "type": "engine:view", "id": "sample.code:tally-view",
+    "shows": [
+      { "name": "Parts", "holds": "rows", "columns": { "count": 2 } }
+    ]
+  },
+
+  // The mod's own screen: what it tallies, a row per part, and the way back.
+  { "type": "engine:screen", "id": "sample.code:tally", "view": "sample.code:tally-view" },
+  { "type": "engine:widget", "id": "sample.code:tally-panel",
+    "screen": "sample.code:tally", "kind": "engine:column",
+    "width": { "pixels": 960 }, "height": { "pixels": 1080 } },
+  { "type": "engine:widget", "id": "sample.code:tally-heading",
+    "screen": "sample.code:tally", "kind": "engine:text", "holder": "sample.code:tally-panel",
+    "text": "What the mod tallies", "height": { "pixels": 56 } },
+  { "type": "engine:widget", "id": "sample.code:parts",
+    "screen": "sample.code:tally", "kind": "engine:table", "holder": "sample.code:tally-panel",
+    "binding": "Parts", "rowHeight": { "pixels": 56 }, "height": { "pixels": 168 },
+    "columns": [ { "header": "Tallied", "width": 436 }, { "header": "Every step", "width": 436 } ] },
+  { "type": "engine:widget", "id": "sample.code:tally-back",
+    "screen": "sample.code:tally", "kind": "engine:button", "holder": "sample.code:tally-panel",
+    "text": "Back to the lines", "opens": "samplescreen:main",
+    "width": { "pixels": 436 }, "height": { "pixels": 72 } },
+
+  // The way in, on the toolbar of the screen this mod is reached from: a button of the mod's own beside the
+  // buttons that screen put there, so none of them is moved or patched.
+  { "type": "engine:widget", "id": "sample.code:to-tally",
+    "screen": "samplescreen:main", "kind": "engine:button", "holder": "samplescreen:toolbar",
+    "text": "What the mod tallies", "opens": "sample.code:tally",
+    "width": { "pixels": 320 }, "height": { "pixels": 72 } }
+]

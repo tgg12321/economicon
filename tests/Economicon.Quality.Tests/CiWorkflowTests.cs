@@ -18,8 +18,9 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
-    // The code pack's comparison waits for one file per machine and none from the native build, which
-    // refuses a pack that carries code: that count comes from the same script.
+    // The comparisons only a build that loads mod code takes part in - the code pack's fingerprint and the
+    // sample mod's trail - wait for one file per machine and none from the native build, which refuses a
+    // pack that carries code: that count comes from the same script.
     private const string CodeTrailsOfTheRun = "${{ needs.machines.outputs.codetrails }}";
 
     // What each machine of the run uploads the idle game's both-mods trail as, and the file it holds: one
@@ -345,6 +346,42 @@ public class CiWorkflowTests
             Assert.That(job, Does.Contain("os: ${{ fromJSON(needs.machines.outputs.systems) }}"));
             Assert.That(job, Does.Contain("-Folder scenarios"));
             Assert.That(job, Does.Contain("-Peers 2,4"));
+        });
+    }
+
+    // The sample C# mod is the one pack of this repository a machine builds for itself, so it is the one
+    // whose build has to work on each of them: the job copies the committed sample out of the checkout,
+    // restores it from the packages the pack job made, builds it there and plays its scenario. A job that
+    // lost a system, or stopped reading the packed packages and compiled against the checkout instead, would
+    // leave a mod that does not build on that system - or does not build from the package at all - with
+    // every other job green (goal.md, *Done when*, "the same state hash ... on all three systems in CI").
+    [Test]
+    public void CheckWorkflow_BuildsTheSampleModFromThePackedPackagesOnEverySystem()
+    {
+        var job = JobNamed("sample-mod");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Does.Contain("needs: [machines, packages]"));
+            Assert.That(job, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
+            Assert.That(job, Does.Contain("sample-mod-trail.ps1"));
+            Assert.That(job, Does.Contain("name: samplemod-${{ matrix.trail }}"));
+        });
+    }
+
+    // The same hole the sample and code-pack lines have: a trail file that never had its lines written
+    // compares equal to every other such file, so the comparison has to be told both names. The count is one
+    // file per machine of the run and none from the native build, which loads no mod code at all.
+    [Test]
+    public void CheckWorkflow_HoldsTheSampleModsComparisonToItsLinesOnEveryMachine()
+    {
+        var step = StepNamed("The sample mod's trail is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
+            Assert.That(step, Does.Contain($"-Required \"{SampleModTrailLines.Required}\""));
+            Assert.That(JobNamed("compare-trails"), Does.Contain("sample-mod"));
         });
     }
 

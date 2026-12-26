@@ -8,12 +8,12 @@ using TestMod;
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// <c>econ content validate</c> over sample packs as the golden tests run it: the base pack's def types and
-/// rule values registered in-process and one mod's module in the catalog, which is how both reach a run until
-/// the mod loader exists (M6). The catalog is one fixed module rather than the engine's own, so what the
-/// goldens freeze is decided by the packs and that module alone, not by how many synthetic modules the engine
-/// happens to ship; the values are handed in beside the def types rather than taken from that catalog, which
-/// registers none of them.
+/// <c>econ content validate</c> over sample packs as the golden tests run it: the base pack's module handed
+/// in for its def types and rule values, and one mod's module in the catalog, which is how both reach a run
+/// until the mod loader exists (M6). The catalog is one fixed module rather than the engine's own, so what
+/// the goldens freeze is decided by the packs and that module alone, not by how many synthetic modules the
+/// engine happens to ship; the modules whose def types are checked against are handed in beside it, because
+/// that one module registers none.
 /// </summary>
 internal static class ContentChecked
 {
@@ -29,12 +29,14 @@ internal static class ContentChecked
     private static (int ExitCode, string Output) Ran(string[] rest)
     {
         string[] arguments = ["content", "validate", .. rest];
-        var registry = ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule());
-        var values = ModuleRuleValues.Of(new SampleModule(), new EngineDefsModule());
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(
-            arguments, output, error, registry, new ModuleCatalog(() => new WorkshopModule()), values);
+            arguments,
+            output,
+            error,
+            [new SampleModule(), new EngineDefsModule()],
+            new ModuleCatalog(() => new WorkshopModule()));
         TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString().ReplaceLineEndings("\n"));

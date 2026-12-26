@@ -36,7 +36,7 @@ internal sealed class OpenedScreen : IDisposable
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(modded, SampleScreenRun.BesideTheProgram);
         this.Keys = new InputBindings();
-        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs, this.Keys);
+        var (screens, themes, _) = SampleScreenRun.TheScreensOf(_packs, this.Keys);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, fonts);
