@@ -616,6 +616,13 @@ reverse, because every block already names its path: turning the blocks into inc
   is what proves the game is still green after everything the guide told the reader to change.
 - `docs/guide/` has no index page yet. T8 writes the map of the engine and links the guide; the index belongs
   with it.
+- `MixerMusicTests.Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers` failed once
+  in the fast check at the end of this task (439688 bytes against a 262144 bound) while other programs used
+  58% of this PC, and passed alone in 2s and in the next whole run (GREEN in 110.9s). It measures the
+  difference between two `GC.GetTotalMemory(forceFullCollection: true)` readings and already takes the best
+  of several rounds, so a busy machine moves it. This branch changes no file under `src/` at all. That is the
+  second flake in `tests/Economicon.Audio.Tests` on a loaded PC (T3 saw `MusicTrackTests` go the same way):
+  the bound is the owner's to move, so nothing here was touched, but the pair is worth a look.
 - The guide's `prints` holds a command's output to what the guide says, line by line with spacing collapsed.
   Nothing yet holds a `prints` block to being about the command *immediately* before it rather than any
   earlier one in the same block - the guide writes only one command before each.
