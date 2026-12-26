@@ -51,3 +51,16 @@ for; a label is not translated, which no def of this game is today.
 **To change it later:** the three readers would ask a text library for the wording of each def instead of
 copying the label, and every pack would need a wording per def; the row, the column and the layout file stay
 as they are.
+
+## A3 (T4, 2026-12-26): A price that rounds to nothing reads as zero, with no minus in front of it
+**Question:** How is a negative value that rounds to zero at the places shown written: with its sign, as .NET
+writes it, or without?
+**Options:** With the sign, as `(-0.004).ToString("F2")` gives `-0.00` in .NET: it says the value was below
+zero, which a reader working to the second place cannot otherwise tell. Without it, `0.00`: what is shown is
+zero and reads as zero, which is what the goal asks a price to read as; the exact value is still in the
+reading an agent and a chart read, so nothing is lost where it matters.
+**Chosen:** without the sign. The goal's words are that numbers read as money, and `-0.00` on a market screen
+reads as a fault rather than a price. Only the text is affected: the value, the sort order, the chart, the
+save and the state hash all hold the exact number.
+**To change it later:** one condition in `Fixed64.WrittenRounded` and the two test cases over it; nothing
+else reads the sign.

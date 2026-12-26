@@ -287,3 +287,115 @@ kinds and upgrades once.
 everywhere, so it rewrote eleven files of `samples/IdleGame.Presentation` that this task never touched; they
 were reverted. Either the repo's `.editorconfig` should say it prefers `this.` or the command in CLAUDE.md
 should be used only on the files just written.
+
+## 2026-12-26 - T4: prices read as money, rounded for display only
+
+**What changed.** A `Fixed64` can be written to a count of decimal places
+(`TryFormat(destination, out written, decimalPlaces)`, `src/Economicon.Core/Fixed64.Display.cs`), rounded to
+the nearest and never cut, with `Fixed64.EveryPlace` meaning the ten places it wrote before and
+`Fixed64.MostPlaces` the limit a loader checks a pack's count against. Two places a pack can write that count
+reach it: a table column's `places` in a layout file (`ColumnDef.Places`, a `PlacesDef` record so the field
+can be left out, carried through `TableWidget` into `CellText` and out again through `WidgetRows.PlacesOf` so
+a copy of the screen reads the same characters the cell draws), and a count after a placeholder's name in a
+wording (`{ShownPrice:2}`, parsed once at load into `TextPart.Places` and handed to the language's number
+writing as `TextNumber.Places`). The idle game's own pack writes two places in both
+(`samples/IdleGameScreens/defs/screens.json`, `defs/texts.json`), so the market screen reads as money.
+
+### Decision: where the count of places is written, and to how many (T4, 2026-12-26)
+**Options:**
+- *The pack writes it, per column and per wording.* Every place a number is shown says how exact it reads.
+  This is how ICU's `MessageFormat` does it: a precision skeleton is written inside the message's own braces -
+  `{0, number, :: +! K currency/GBP}` is the user guide's example, and `.00` is "Exactly 2 fraction digits",
+  `.##` "At most 2" (https://unicode-org.github.io/icu/userguide/format_parse/numbers/skeletons.html). It is
+  also what .NET's composite formatting does with `{0:F2}`. For moddability it is the only one of the two that
+  works: a mod that adds a screen or patches a wording sets its own exactness with no code, and a mod that
+  wants the exact value still has the column with no `places` written. It costs one `int` per column held
+  beside the widths and one per wording part, both read at load, so a frame reads an array entry.
+- *The engine rounds every fixed-point value to one count.* One setting, nothing per column or per wording.
+  Against it: the engine's own `Fixed64` text is also what `econ`'s JSON, a save's text and a log line carry
+  (`Fixed64.ToString`), and ten places is the fewest that gives each of the 2⁶⁴ values its own text, so a
+  global rounding would either make two values print alike where an agent reads them or need a presentation-only
+  switch that a pack still could not vary per screen. A rate of 0.0001 and a price of 1.90 want different
+  counts on one screen, and no pack could say so.
+
+**Sources:** the ICU user guide page above, read this session; the repo's own
+`work/m1-fixed-math/questions.md` A30, which is why ten places is the default.
+
+**Chosen:** the pack writes it. It is what the goal asks for in plain words, it is what the two established
+message formats do, it reaches a mod with no code, and the per-frame cost is one array read per cell. The
+engine's default is unchanged: a column or a wording that writes nothing shows every place, so nothing an
+agent or a save reads moves.
+
+**Rounding rule.** Nearest, an exact half to the even last digit of the number as shown, which is what every
+other rounded `Fixed64` result already does (`TenPlacesOf`, the two float conversions). Worked out in one step
+from the raw count of 2⁻³² steps rather than by rounding the ten-place text again, because rounding twice
+sends 0.0449 to 0.05 by way of 0.045, the wrong neighbour. All integer arithmetic, no float and no
+`System.Math`, so the text is the same on every machine by construction; the tie at no places at all reads
+the whole number's own last digit, since there is no fraction digit to be even.
+
+Chose to suppress the sign of a value that rounds to zero over writing it as .NET does (`-0.00`): a price read
+as money reads `0.00`. The value itself is untouched. Recorded as assumption A3.
+
+Chose to let a count of places written on a column of whole numbers or of text be ignored rather than refused:
+the loader knows how many columns the bound rows have but not each column's kind
+(`ViewModelType.ColumnsOf` answers a count), so refusing it would need a new seam for one message. The
+documentation says it shows nothing, and `TableTextAllocationTests` writes two places on all eight columns of
+the `table-load` shape and asserts the whole-number column is unchanged.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 259.7s` (build, fast tests over 38 of 40
+test projects, guard scan). New tests:
+
+- `Fixed64DisplayTests.TryFormat_AValueAtFewerPlaces_RoundsToThatManyRatherThanCuttingThem` (19 cases over
+  the edges): a market price to two, four, zero and ten places; zero places of a whole value and of a value
+  under a half; the carry out of the fraction at `0.9999999998` and at the largest value of all; a negative
+  that rounds to zero; and every representable tie (an eighth, a quarter, a half) in both signs, each to the
+  even digit.
+- `Fixed64DisplayTests.TryFormat_AValueAtEveryPlace_WritesTheSameTextAsTheOverloadWithoutPlaces` (15 cases),
+  `TryFormat_AtMorePlacesThanTheTypeHolds_Throws`, `TryFormat_AtFewerPlacesIntoABufferOneShortOfThem_...`.
+- `Fixed64AllocationTests.TryFormat_AtFewerPlacesAfterWarmUp_AllocatesNothing`: 0 bytes, which is why the
+  powers of five are worked out rather than read from a static array and the places are written digit by
+  digit rather than through a `"D2"` format string.
+- `RoundedColumnTests` (4): a column given two places shows every cell rounded to two, a column given none
+  shows every place, a copy of the screen reads the same rounded text an agent sees, and a sort on a rounded
+  column orders by the exact values behind the cells.
+- `ScreenWidgetKindTests.Build_APackOfATableWhoseColumnWritesPlaces_ShowsThatColumnRoundedToThatMany` and
+  `Load_ATableColumnOfMorePlacesThanAValueHas_ReportsThePackTheFileAndTheLine`.
+- `TextNumberTests.Fill_APlaceholderWrittenWithAPlaceCount_WritesTheFractionToThatManyPlaces` (3 cases),
+  `Fill_APlaceholderWithNoPlaceCount_WritesEveryPlaceTheFractionHas`,
+  `Fill_AWholeNumberInAPlaceholderWrittenWithPlaces_WritesTheDigitsAndNoPoint`,
+  `Load_APlaceholderOfMorePlacesThanAValueHas_ReportsThePackTheFileAndTheLine`.
+- `TableTextAllocationTests.LayOut_AWarmedFrameWhoseColumnsRoundToTwoPlaces_AllocatesNothing`: a frame of the
+  `table-load` shape (ten thousand rows, eight columns, 2560x1440, scrolled a row a frame, 500 measured
+  frames) with every column written to two places reports 0 bytes, which is the per-frame budget.
+- `ScreensFromThePackTests.Run_OfTheMarketScreen_ShowsEveryPriceToTwoPlaces`: the real game's market screen
+  shows `A unit sells for 2.00` and prices of two places in every row, while the reading the game published
+  behind those cells still carries every place the simulation worked out.
+
+**The simulation is untouched.** `tests/IdleGame.Tests` is green with the rounding in place, all 125 tests,
+which includes `IdleDeterminismTests` (the same seed twice, and over several thread counts),
+`IdleSaveContinuationTests` (a save taken mid-run, loaded and played on, reaching the hash of a run that never
+stopped, and the same caught up in slices) and `BotDeterminismTests`. Nothing outside presentation was
+touched: `Fixed64.TryFormat` is a new overload and no existing caller passes a count.
+
+**Looked at.** Ran the game's own program at the market screen
+(`dotnet run --project samples/IdleGame.Run -- --ticks 2 --size 480x700 --screen idle.screens:market`) and
+read the widget tree and the readings out of the report. The price text came back as `A unit sells for 2.00`
+and the goods table as `['ore', '0', '2.00'] ['plate', '0', '11.87'] ['tool', '0', '39.41']`, where before it
+was `2.0003513477`, `11.8715728063` and `39.4145026128`. The same report's `readings.shownPrice` still reads
+`2.000351347727701`, which is the proof an agent has that the rounding never reached the number.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt` gained `Fixed64.TryFormat` with a count of
+places and the two constants `EveryPlace` and `MostPlaces`; `src/Economicon.UI/PublicAPI.Unshipped.txt` gained
+`PlacesDef`, `ColumnDef.Places`, `WidgetRows.PlacesOf`, `TextNumber.Places` and the two reshaped constructors
+(`TableWidget` and `WidgetRows` each took one more optional parameter). Both are the engine API this task
+adds, which a pack and a mod reach. The other two notes
+(`samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`, the generator's golden file) are T2's and T3's and
+already have their reasons above.
+
+**Follow-ups.**
+- The two examples this task added to `docs/formats/screen-styles.md` are not loaded by
+  `DocumentedPanelTests`, as the page's existing table example is not either: a table example needs a view
+  model the test project registers. A test over them would catch the page drifting from the format.
+- `TextLibrary.Placeholders` now reads a colon inside a placeholder as the start of a count of places, so a
+  wording whose placeholder name held a colon would be refused. No pack in the repo has one, and a bound
+  value's name is a C# property name, so none can.

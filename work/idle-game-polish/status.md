@@ -1,3 +1,3 @@
-**Now:** Every row of the three tables now names what it is; next is showing prices as money
+**Now:** Prices now read as money; 4 of 8 steps done, next is hiding what does not apply
 **Health:** on-track
-**Updated:** 2026-12-26T08:17:25Z
+**Updated:** 2026-12-26T09:02:00Z
