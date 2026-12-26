@@ -1,8 +1,8 @@
 # Updating the engine
 
 The engine moves on while your game is being built. This page is the whole of what that means for you: where
-the engine version your game is checked against is written, how to move it, and what to do when the move turns
-your game red.
+the engine version your game is checked against is written, how to move it, what to do when the move turns
+your game red, and what it can cost you in saves.
 
 It is not a step in building your first game, which is why it has no number. Come back to it the first time
 the engine has something you want.
@@ -117,12 +117,39 @@ It is usually a short read, and it tells you what to expect before you spend a b
 
 - **Your content.** The packs, screens, looks and words in `src/Game/pack` are yours and are loaded by their
   own files, not compiled into the engine.
-- **Your saves.** A save records the content it was made with - the packs, their versions and a hash over
-  their defs - and not the engine that wrote it. Moving the engine does not refuse your saves; changing your
-  own content does, and says which pack differs. The save format carries a version of its own, and a newer
-  engine reads what an older one wrote.
 - **Your pin, until you move it.** Nothing in the engine reaches into your repository. The engine never opens
   a pull request on your game, and no engine change can move your pin.
+
+## What an update can end: your saves
+
+A save records what wrote it twice over: the content - the packs, their versions and a hash over their defs -
+and the engine's own **simulation version**, the number that says which results this engine gives. A build
+whose simulation version differs from the one written into the save refuses the save at its first bytes,
+naming both numbers, and refuses it before any of the world reaches a store, so the world you were playing is
+left as it was. Changing your own content refuses a save too, and says which pack differs.
+
+The engine raises that number by hand, and only when a change can make the same seed, the same content and the
+same commands give a different world: a system's arithmetic, the order the systems run in, the bytes a store
+is written as. Most engine commits do not raise it, and across those your saves go on loading. The ones that
+do raise it end every save made before them, because the world those saves hold is no longer the world this
+engine would compute from the same inputs.
+
+So when a move raises it, you choose:
+
+- **Keep the old build for the saves that matter.** Your old checkout and your old pin still load them. This
+  is the answer while a save is worth something: a run you are studying, a bug you are chasing, a game
+  somebody is in the middle of.
+- **Let the update end them.** Make new saves on the new engine and throw the old ones away. This is the usual
+  answer while a game is being built, when a save is a few ticks of a test world.
+
+Nothing you write brings a save across that number. Your own stores can declare a version and a step that
+brings an older save's rows up to it - that is how a save outlives a change you make
+([a save](7-a-save.md)) - but no step of yours can turn a world one engine computed into the world another
+would have.
+
+The save format carries a version of its own as well, and a build reads only the layouts it was written to
+read - this one reads two, the current layout and the one before it. That is what this build happens to read,
+and not a promise that a newer engine reads anything older.
 
 ## Going back
 
@@ -142,3 +169,9 @@ A test in the engine creates a game, builds it and runs its tests against one en
 commit that changes the engine's shared settings, moves the game's pin to it, and builds and runs the game's
 tests again. It is green against both, and it reads the version out of the engine assembly the game was built
 against, so a move that quietly kept building the old engine would fail it.
+
+What this page says about saves is held by two more tests. One reads this page: it fails if the section above
+stops naming the simulation version and the refusal, if it stops telling you what to do when that number
+moves, or if saves drift back into what an update does not touch. The other loads a save of another
+simulation version into a world that has already run, and fails unless the engine refuses it naming both
+numbers and leaves that world exactly as it was.

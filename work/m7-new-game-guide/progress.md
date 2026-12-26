@@ -982,3 +982,54 @@ a probe test for the refusal.
 - A game created beside an engine *worktree* (`economicon--<goal>`, as every agent checkout here is) finds no
   engine and fails with MSBuild's bare "imported project was not found" rather than a message of the starter's
   own. Both this and pinning an unpushed commit are documented in the guide.
+
+## 2026-12-26 - T9: what the update page says a save survives
+
+The page told a game author the opposite of what the engine does (adversary round 1, above). Fixed and held.
+
+**The page.** `docs/guide/updating-the-engine.md` no longer counts saves among what an update does not touch.
+A new section, *What an update can end: your saves*, says what a save's head really records - the content and
+the engine's own simulation version - and that a build whose number differs refuses the save at its first
+bytes, naming both numbers, before any of the world reaches a store. It says when the engine raises that
+number (by hand, only when a change can move a hash), that most commits do not, and names the two choices a
+game author has when one does: keep the old build for the saves that matter, or let the update end them. The
+promise the old text made - "a newer engine reads what an older one wrote" - is gone; the page now says only
+that this build reads two layouts, which is not a promise about any other build. The page's own *How this
+page is kept true* section names the two new tests.
+
+**The page test.** `tests/Economicon.Quality.Tests/UpdatePageTests.cs`, beside `EngineMapTests`, four fast
+tests: the saves section names the simulation version and the refusal; it offers at least two choices; the
+"does not touch" section mentions no save at all (the exact drift that happened); and the refusal the page is
+written around is still in `src/Economicon.Persistence/SaveMetadata.cs`, judged against
+`EngineInfo.SimulationVersion`, so losing the refusal sends a reader back to the page rather than leaving the
+page wrong in the other direction. Red before the page was fixed: 3 of the 4 failed, the fourth being the
+engine-source one. Renaming `RefuseAnotherSimulationVersion` fails it (checked by renaming it and reverting).
+
+**The behaviour test.** `SaveReaderTests.Load_OfASaveOfAnotherSimulationVersion_RefusesNamingBothVersionsAndWritesNoStore`
+takes a real save of a world that ran four ticks, writes another simulation version into its head, and loads
+it into a world that has also run: the load throws naming both numbers, and the loaded world is left at its
+own tick with its own state hash. The file already held the browse-path refusal (`ReadMetadata_...`); the load
+path is where a store could have been written before the refusal, and nothing covered it. Both go red when
+the comparison in `RefuseAnotherSimulationVersion` is neutralised (checked, then reverted).
+
+**Looked at it, not only the tests.** `econ run scenarios/core-load.json --save game.esav` wrote a 1.5 MB
+save; loading it back is green ("Save made with 0 packs", exit 0). Writing simulation version 2 into bytes 5
+to 8 of a copy and loading that gives exactly what the page now promises:
+`Cannot load '...': The save is of simulation version 2, and this build reads version 1.`, exit 2. The scratch
+folder was removed afterwards.
+
+**Evidence.** Fast check GREEN in 57.7s (8 of 40 test projects, no notes for review). `UpdatePageTests` 4
+passed, `SaveReaderTests` 11 passed, and the slow `EngineUpdateTests` still passes (1 m 3 s), which is the
+other test this page is held by.
+
+### Notes for review this change adds
+
+- None. No setting, golden file, analyzer or existing test was touched; the one existing test file gained a
+  test and lost nothing.
+
+### Follow-ups
+
+- The page's claim that a save "refuses it before any of the world reaches a store" is now held for the
+  simulation version and was already held for the format version, the stores and the modules. Nothing holds
+  the same for a content fingerprint that differs, which `SaveLoad` checks elsewhere; the page does not lean
+  on it, so this is a note.
