@@ -3,7 +3,7 @@
 - **Status:** approved
 - **Size:** feature
 - **Created:** 2026-12-26, drafted by the orchestrator; the owner approved running each scenario in its own process
-  on 2026-12-24 ("Yes to all")
+  on 2026-12-25 ("Just go with your recommendations on those questions")
 - **Repo:** economicon
 
 ## For the owner
@@ -32,8 +32,10 @@ is in its numbers. Every baseline and budget is meant to describe the scenario a
 - [ ] **It is shown to help.** An alternating comparison on the owner's PC of at least three scenarios that read
       differently in the suite today, alone against in the suite, before and after, is in progress.md; the time a whole
       suite takes before and after is beside it.
-- [ ] **Baselines still hold.** No existing baseline is recorded again. A scenario whose numbers now fall outside its
-      baseline is listed with both numbers under `Owner review:` for the owner to decide.
+- [ ] **Old baselines are kept, and the misfits listed.** `docs/status/follow-ups.md` item 38 expects the baselines to
+      need recording again, and the owner has not been asked that yet: no existing baseline is recorded again here. Every
+      scenario whose numbers no longer fit its baseline, slower or faster, is listed with both numbers in questions.md as
+      one question for the owner, with a recommendation. How a baseline says which way it was measured is decided here.
 - [ ] **Gates and handoff**: checks green, final review passed, `benchmarks/README.md` and the follow-up line updated,
       summary written.
 
