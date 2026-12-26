@@ -209,8 +209,8 @@ internal static class Fuzzing
         {
             throw new AssertionException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Reading {reading} of {input.Length} bytes allocated {allocated} B on a second reading as "
-                + $"well as the first, over its bound of {bytesACaseMayAllocate} B."));
+                $"Reading {reading} of {input.Length} bytes allocated {allocated} B at the fewest "
+                + $"of {MostReadings} readings, over its bound of {bytesACaseMayAllocate} B."));
         }
 
         return readWhole;
