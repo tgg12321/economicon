@@ -6,6 +6,12 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Where the worktree is, so a test can resolve the look out of the data mod's committed packs the way
+         a player who installed them would. Linked rather than referenced, as the other sample test projects
+         link it. -->
+    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The game's program, whose command line, report and failures these tests drive. Its pack arrives
          beside these binaries through its own references, so a run here finds content as the program does. -->
     <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />

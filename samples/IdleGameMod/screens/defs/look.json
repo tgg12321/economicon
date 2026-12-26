@@ -49,6 +49,7 @@
     "type": "engine:ui-style", "id": "idle.mod.screens:market-table",
     "theme": "idle.screens:dusk", "widget": "engine:table", "styleClass": "market",
     "background": "#1a1208", "surface": "#3b2a14", "foreground": "#f2e4c8", "accent": "#e0a33c",
+    "selectedForeground": "#1a1208",
     "hoveredSurface": "#50391c", "disabledSurface": "#241a0c", "disabledForeground": "#8a7a5c"
   },
   {

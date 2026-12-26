@@ -48,11 +48,13 @@
     "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 32 },
     "padding": { "left": 10, "top": 6, "right": 10, "bottom": 6 }
   },
+  // The picked row is filled with the accent, so its own text is drawn in the dark the panel is filled
+  // with: the pale ink every other row reads in all but disappears on that green.
   {
     "type": "engine:ui-style", "id": "idle.screens:dusk-table",
     "theme": "idle.screens:dusk", "widget": "engine:table",
     "background": "#14141e", "surface": "#1b1d2b", "foreground": "#e4e4ec",
-    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "accent": "#7fd4a8", "selectedForeground": "#14141e", "hoveredSurface": "#2a2d42",
     "disabledSurface": "#202232", "disabledForeground": "#6a6c80",
     "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 24 },
     "padding": { "left": 6, "top": 3, "right": 6, "bottom": 3 }
