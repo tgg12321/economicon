@@ -15,6 +15,7 @@ internal static class ViewModelMembers
 {
     private const string Bound = "Economicon.UI.BoundAttribute";
     private const string FixedPoint = "Economicon.Core.Fixed64";
+    private const string CellWords = "Economicon.UI.CellWords";
     private const string Ui = "Economicon.UI";
     private const string RowsOf = "RowsOf`1";
 
@@ -196,10 +197,11 @@ internal static class ViewModelMembers
                 + (property.SetMethod is null ? "setter" : "getter");
     }
 
-    // A row is a plain struct copied as bytes, so it can hold no text: each field is one column of numbers,
-    // and a field of any other type is a column a screen could not show. An auto-property's backing field is
-    // left out with every other implicitly declared one, so a row that declares its columns as properties has
-    // no column at all, which is what the caller refuses.
+    // A row is a plain struct copied as bytes, so a column of text carries its characters inline as CellWords
+    // rather than a string; every other field is one column of numbers, and a field of any other type is a
+    // column a screen could not show. An auto-property's backing field is left out with every other
+    // implicitly declared one, so a row that declares its columns as properties has no column at all, which
+    // is what the caller refuses.
     private static ImmutableArray<BoundColumn> ColumnsOf(
         ITypeSymbol row,
         INamedTypeSymbol view,
@@ -215,8 +217,8 @@ internal static class ViewModelMembers
                 continue;
             }
 
-            var kind = KindOf(field.Type);
-            if (kind is not (BoundKind.Whole or BoundKind.FixedPoint))
+            var kind = KindOfRowField(field.Type);
+            if (kind is null)
             {
                 refuses.Add(ViewModelRefusal.OfARowField(row.Name, field, field.Type));
             }
@@ -235,6 +237,16 @@ internal static class ViewModelMembers
         return columns.ToImmutable();
     }
 
+    // The kinds a column of a row can be, which are not the kinds a bound value can be: a row carries text as
+    // CellWords, and holds no truth and no list of its own.
+    private static BoundKind? KindOfRowField(ITypeSymbol declared) => declared switch
+    {
+        { SpecialType: SpecialType.System_Int64 } => BoundKind.Whole,
+        INamedTypeSymbol named when IsFixedPoint(named) => BoundKind.FixedPoint,
+        INamedTypeSymbol named when IsCellWords(named) => BoundKind.Text,
+        _ => null,
+    };
+
     private static BoundKind? KindOf(ITypeSymbol declared) => declared switch
     {
         { SpecialType: SpecialType.System_String } => BoundKind.Text,
@@ -247,6 +259,9 @@ internal static class ViewModelMembers
 
     private static bool IsFixedPoint(INamedTypeSymbol named) =>
         string.Equals(named.ToDisplayString(), FixedPoint, StringComparison.Ordinal);
+
+    private static bool IsCellWords(INamedTypeSymbol named) =>
+        string.Equals(named.ToDisplayString(), CellWords, StringComparison.Ordinal);
 
     // Matched by metadata name so that renaming the type parameter of RowsOf cannot quietly stop this from
     // recognising a list property.

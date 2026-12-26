@@ -58,19 +58,34 @@ internal sealed class FlexibleLayout
     /// </summary>
     private int SizeAlongTheAxis(Widget[] widgets, Widget holder, LaidOutRect inside, bool alongX)
     {
-        var taken = holder.Layout.Gap * (holder.ChildCount - 1);
+        var taken = 0;
+        var shown = 0;
         for (var place = 0; place < holder.ChildCount; place++)
         {
             var child = holder.FirstChild + place;
+
+            // A child its own reading hides takes no size and no gap, so the children under it close up over
+            // it rather than leaving a hole where it was. Settled, so no round of the sharing below gives it
+            // any of the space its siblings are placed in.
+            if (widgets[child].HiddenByItsReading)
+            {
+                _sized[place] = 0;
+                _settled[place] = true;
+                continue;
+            }
+
             var asked = widgets[child].Layout;
             ThrowIfAMinimumIsAboveItsMaximum(child, asked);
             _sized[place] = Clamped(alongX ? asked.Width : asked.Height, asked, alongX);
             _settled[place] = false;
             taken += _sized[place];
+            shown++;
         }
 
-        return (alongX ? inside.Width : inside.Height) - taken;
+        return (alongX ? inside.Width : inside.Height) - taken - (holder.Layout.Gap * AtLeastNoGaps(shown - 1));
     }
+
+    private static int AtLeastNoGaps(int gaps) => gaps > 0 ? gaps : 0;
 
     /// <summary>
     /// Hands the space a container has left over to the children that grow, or takes the space it is short
@@ -177,6 +192,15 @@ internal sealed class FlexibleLayout
         for (var place = 0; place < holder.ChildCount; place++)
         {
             var child = holder.FirstChild + place;
+
+            // A child the screen does not show is left with no box at all, so nothing reads the box it held
+            // when it was last shown, and the children after it are placed as though it were not there.
+            if (widgets[child].HiddenByItsReading)
+            {
+                widgets[child].Rectangle = default;
+                continue;
+            }
+
             var asked = widgets[child].Layout;
             var stated = alongX ? asked.Height : asked.Width;
             var crossSize = Clamped(

@@ -18,12 +18,23 @@ public sealed partial class TableWidget
     private const int RowsBeyondTheArea = 2;
 
     private readonly int[] _columnWidths;
+
+    /// <summary>The places each column shows, as the caller wrote them; shorter than the columns is allowed.</summary>
+    private readonly int[] _decimalPlaces;
+
     private readonly CellText _cellText;
     private readonly int _ownRowHeight;
     private readonly RowOrder _order;
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
     private readonly int _rowWidth;
+
+    /// <summary>
+    /// The clip the last layout put the table under, which every cell is drawn inside: the screen, cut down
+    /// by the scroll containers above the table. A column's own clip is this cut down to that column, so the
+    /// clip a cell is drawn under is the one the tree would have set for the whole table either way.
+    /// </summary>
+    private LaidOutRect _clip;
     private LaidOutCell[] _cells = [];
     private int _cellCount;
     private int _firstPositionLaidOut;
@@ -56,13 +67,20 @@ public sealed partial class TableWidget
     /// The name of each column, in column order, which a click on sorts the table by. Empty for a table with
     /// no header strip at all, which is what a list of one column is.
     /// </param>
+    /// <param name="decimalPlaces">
+    /// How many decimal places each column's fixed-point values show, in column order, rounded to the nearest
+    /// and never cut; <see cref="Economicon.Core.Fixed64.EveryPlace"/> for a column that shows every place, which is what a
+    /// column left out of this is. Display only: the values behind the cells, and so the order a sort puts
+    /// the rows in, are the exact ones.
+    /// </param>
     public TableWidget(
         RowSource rows,
         ReadOnlySpan<int> columnWidths,
         int rowHeight,
         IFontFace face,
         int pixelSize,
-        ReadOnlySpan<string> headers)
+        ReadOnlySpan<string> headers,
+        ReadOnlySpan<int> decimalPlaces = default)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(face);
@@ -92,7 +110,8 @@ public sealed partial class TableWidget
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         BuildTheHeaders(headers, face, pixelSize);
-        _cellText = new CellText(rows, face, pixelSize);
+        _decimalPlaces = decimalPlaces.ToArray();
+        _cellText = new CellText(rows, face, pixelSize, decimalPlaces);
         _order = new RowOrder(rows);
         foreach (var width in _columnWidths)
         {
@@ -178,7 +197,8 @@ public sealed partial class TableWidget
     /// The rows a reader of the screen sees: the source, the order the table shows it in, and the run of that
     /// order the last layout laid out.
     /// </summary>
-    internal WidgetRows TheRowsItShows() => new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut);
+    internal WidgetRows TheRowsItShows() =>
+        new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut, _decimalPlaces, Cells);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
@@ -259,6 +279,7 @@ public sealed partial class TableWidget
     {
         var rowsBox = LayOutTheHeaders(area);
         _rowsBox = rowsBox;
+        _clip = clip;
 
         // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
         // shorter than itself costs what that container shows and not what the table's own box would hold.

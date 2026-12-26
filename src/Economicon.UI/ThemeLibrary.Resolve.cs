@@ -175,6 +175,7 @@ public sealed partial class ThemeLibrary
         Set(style.HoveredSurface, style, from, StyleField.HoveredSurface);
         Set(style.DisabledSurface, style, from, StyleField.DisabledSurface);
         Set(style.DisabledForeground, style, from, StyleField.DisabledForeground);
+        Set(style.SelectedForeground, style, from, StyleField.SelectedForeground);
         Set(style.RefusedSurface, style, from, StyleField.RefusedSurface);
         Set(style.Caret, style, from, StyleField.Caret);
         Set(style.Grid, style, from, StyleField.Grid);
@@ -227,6 +228,7 @@ public sealed partial class ThemeLibrary
         HoveredSurface = from[(int)StyleField.HoveredSurface]?.HoveredSurface,
         DisabledSurface = from[(int)StyleField.DisabledSurface]?.DisabledSurface,
         DisabledForeground = from[(int)StyleField.DisabledForeground]?.DisabledForeground,
+        SelectedForeground = from[(int)StyleField.SelectedForeground]?.SelectedForeground,
         RefusedSurface = from[(int)StyleField.RefusedSurface]?.RefusedSurface,
         Caret = from[(int)StyleField.Caret]?.Caret,
         Grid = from[(int)StyleField.Grid]?.Grid,
