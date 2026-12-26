@@ -27,3 +27,28 @@ resolved theme's JSON with the pack and line it came from.
 **To change it later:** the field would have to move from `StyleDef`/`PackStyle`/`ResolvedStyle` to `WidgetDef`,
 the load's colour parsing with it, and every pack that writes it would have to move the value from its theme to
 its screens. The drawing itself (`WidgetTree.Drawing.WriteTheBackdrop`) and the reporting would stay as they are.
+
+## A2 (T2, 2026-12-25): Owner review: a setting a panel cannot use stops the pack loading
+
+**Question:** Is a property written on a widget whose kind cannot read it a refusal that stops the load, or a
+warning the load goes on past?
+
+**Options:**
+- A refusal, reported as `field-the-widget-kind-has-not`, which is what every load already does with a field
+  it cannot use: a binding on a kind that shows no bound value (`ScreenLibrary.Bindings.cs:115`), a command on
+  one that gives none (`:227`), a widget said to be about another where its kind is about none
+  (`ScreenLibrary.Load.cs:239`), a range written on a text field, and a widget written with both a run of text
+  and the ID of a worded one (`ScreenLibrary.Look.cs:31`). A load that reports anything publishes nothing, so
+  the screens already in use stay in use.
+- A warning the load goes on past. There is no such thing in the engine: `ContentError` carries a stage, a
+  kind, a place and a sentence and no severity at all, and nothing in `Economicon.Content` has the word. It
+  would be a new idea for every loading stage, decided here for one field.
+
+**Chosen:** a refusal, the same kind every other field a kind cannot read is already reported under. The
+moddability rule is the other half of it: mod input is untrusted external data, reported with the pack, the
+file and the line, and "never silently ignored". The fault names the pack, the file, the line, the screen,
+the widget, the field and the fields that kind does read, so a modder is told where the value belongs.
+
+**To change it later:** `ContentError` would need a severity, every stage that reports would have to set one,
+and the tool and the game would both have to show warnings apart from faults. That is a change to the whole
+loader, not to this check: this check would only pick the lighter of the two.

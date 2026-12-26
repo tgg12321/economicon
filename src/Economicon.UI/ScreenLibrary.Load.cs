@@ -194,23 +194,30 @@ public sealed partial class ScreenLibrary
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
-        _types.TypeOf(named.Kind)?.ReportWhatItCannotUse(asWritten);
+        var type = _types.TypeOf(named.Kind);
+        type?.ReportWhatItCannotUse(asWritten);
+        var widget = faults.Count > reported ? null : OneWidgetOfTheScreen(def, written, named);
 
-        return faults.Count > reported
-            ? null
-            : new PackWidget
-            {
-                Id = def.Id,
-                Where = def.Where,
-                Screen = named.Screen,
-                Kind = named.Kind,
-                Holder = named.Holder,
-                BelongsTo = named.BelongsTo,
-                Said = named.Said,
-                Opens = named.Opens,
-                Written = written,
-            };
+        // A value nothing would read says nothing about the widget itself, so the widget stays one of the
+        // screen and whatever it holds is not reported as held by nothing after it: no fault of a layout is
+        // a follow-on of another (design section 7).
+        ReportTheFieldsItsKindReadsNone(asWritten, named.Kind, type);
+        return widget;
     }
+
+    private static PackWidget OneWidgetOfTheScreen(BoundDef def, WidgetDef written, NamedByTheFile named) =>
+        new()
+        {
+            Id = def.Id,
+            Where = def.Where,
+            Screen = named.Screen,
+            Kind = named.Kind,
+            Holder = named.Holder,
+            BelongsTo = named.BelongsTo,
+            Said = named.Said,
+            Opens = named.Opens,
+            Written = written,
+        };
 
     // Every ID one widget's file named, read in one pass so a file with two wrong names hears about both in
     // the same run. What they name is checked after the whole load is read, where the screens and the widgets

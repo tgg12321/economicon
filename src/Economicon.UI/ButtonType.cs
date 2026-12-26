@@ -54,6 +54,8 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         }
     }
 
+    protected internal override WidgetFields FieldsItReads => WidgetFields.Text | WidgetFields.Says;
+
     protected internal override bool GivesACommand => true;
 
     protected internal override bool StateReadsTheViewModel => false;
