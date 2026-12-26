@@ -526,3 +526,109 @@ command line needs its assembly built into the local feed, which only the test f
 - A test that throws inside `IdleGameRun.Open` makes every later rendering fixture fail with
   `SDL is already running in this process`. Pre-existing, and it turns one red test into twenty, which costs
   time to read. Worth a teardown that shuts SDL down after a failed open.
+
+## 2026-12-26 - T6: the settings screen reads plainly
+
+### Decision: how a screen shows the wording of an ID a reading holds (T6, 2026-12-26)
+**Context.** The settings screen's key line is one wording, `{ActionInForce} answers to {KeyInForce}`, whose
+first placeholder is filled from a reading holding the action's ID. Which actions there are is the packs' to
+say, so the game's code may not name one; nothing in the engine turned an ID into words.
+
+**Options:**
+- *A placeholder filled with the wording of the ID the reading holds* (`FillsWithTheWordingOf` beside the
+  three `Fills` methods): the reading stays the identity, the screen shows the words, and every game and mod
+  on this engine gets it. The lookup is `TextLibrary.Wording`, which answers the string the load already holds
+  for a plain wording, so a screen whose reading moves takes nothing from the heap for it.
+- *The game's view model words it itself*: `GameReadings` takes a `TextLibrary` and writes the worded string
+  into `ActionInForce`. No engine API, but the reading stops being the identity (a test and an agent can no
+  longer tell which action is on view), every other game writes the same code again, and the engine's own
+  example settings screen gets nothing.
+**Sources:** the engine's own behaviour, read this session: `BoundValues.Says` already shows a placeholder
+nothing fills with its braces (`src/Economicon.UI/BoundValues.SaidTexts.cs:36`), and `TextLibrary.NumberOf`
+already answers a text no pack words with that text's own ID and logs it once
+(`src/Economicon.UI/TextLibrary.cs:155`). Both behaviours are what the new reader had to match, so a wording
+read by ID is read exactly as a widget saying it would be.
+**Chosen:** the engine seam. The reading keeps holding the ID - which is what the tests and the control API
+read - and one line of the game's pack-binding code says the placeholder is worded. Where the wording lives is
+A4 in questions.md.
+
+**What changed.**
+- `TextLibrary.Wording(NamespacedId)` answers the characters a pack worded that ID with in the language in
+  use: the string the load holds for a plain wording (no allocation), the ID itself where no pack words it in
+  the language or the one it falls back to, and the wording with its placeholders in braces where it has any.
+  `CharactersPerWording` is now the one place the 512-character room of a whole wording is written;
+  `BoundValues.CharactersPerSaidText` reads it.
+- `BoundValues<TView>.FillsWithTheWordingOf(widget, name, from)` fills a placeholder with the wording of the
+  `pack:name` that text property holds. A value that is no ID at all - which is what a reading holds before a
+  run has read anything into it - is written as it stands rather than refused on the frame thread.
+- `samples/IdleGameScreens/defs/texts.json` words the 26 actions the engine's interface pack binds, and the
+  two the engine has for when a setting's change acts. `GameScreens` fills `ActionInForce` and
+  `WhenTheChangeActs` with `FillsWithTheWordingOf`.
+- `GameReadings.InterfaceScaleInForce` is a whole number rather than characters (the view def says `whole`),
+  which is what the field is opened at and removes the per-change `ToString`. On the screen's first frame
+  `GameScreens.TakeWhatWasTypedIn` shows that number in `idle.screens:interface-scale-field` and selects all
+  of it, so the field opens holding the size in force, is not refused before anyone types, and the first digit
+  a player types replaces the size rather than landing on the end of it. Only on the first frame: a field the
+  player is in must never be written over by the frame after him.
+- `GameReadings.AChangeWasMade` is new, and `idle.screens:when-the-change-acts` carries
+  `"shownWhile": "AChangeWasMade"`, so the line is off a screen nobody has changed anything on.
+- A text field reports `refused` in the tree an agent reads, which is the one thing about a field that is
+  drawn and never said (`TextFieldType.WriteState`).
+- `docs/formats/screen-styles.md` gained *Wording an action a key answers to*: the wording def whose `text` is
+  the action's own ID, what an unworded action reads as, why the engine's pack words nothing, and how it looks
+  without a window.
+
+Chose to fix the change-acts line in this task rather than leave it as a follow-up: *The settings read
+plainly* is not met while the screen says `That change takes effect at-once`, which is the same raw machine
+name as the action ID the goal complains of, on the next line of the same screen, and the code's own comment
+said a pack was meant to word it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 87.7s` (build 40.5s, fast tests 40.3s,
+guard scan 6.8s), after a `GREEN in 133.7s` over the 28 projects the earlier steps touched. New tests:
+
+- `TextWordingTests`, 5: a plain wording, the wording of the language in use, an ID no pack words answering
+  itself, a placeholder shown with its braces, and the same string handed back twice (the no-allocation
+  claim).
+- `SaidTextTests`, 4 new: a placeholder filled with the wording of the ID its property holds; an ID no pack
+  words filled as that ID; a property holding no ID filled as it stands; and a refresh after the property
+  named another text saying the new wording.
+- `SettingsScreenFromThePackTests`, 5 new over the real program's widget tree:
+  `Run_OnTheSettingsScreen_ReadsTheActionsWordingAndNotItsId` (red before the change, reading
+  `economicon.ui:activate answers to Return`), `Run_OnAFreshlyOpenedSettingsScreen_StartsTheScaleFieldAtThe
+  SizeInForceAndRefusesNothing` (red before: the field was empty and `refused`),
+  `Run_OnAFreshlyOpenedSettingsScreen_LeavesOutTheLineAboutWhenAChangeActs`,
+  `Run_WithAModThatBindsAKeyToAnActionOfItsOwn_ReadsThatActionInTheModsOwnWords` and
+  `Run_WithAModWhoseActionNoPackWords_ReadsThatActionAsItsIdRatherThanAsNothing`, both over a new committed
+  pack (`tests/IdleGame.Rendering.Tests/packs/own-key`) that binds two actions of its own and words one.
+- `Frame_ShowingTheSettingsScreen_AllocatesNoBytesOnTheFrameThread` still reports 0 bytes with the two worded
+  placeholders and the truth reading on the screen.
+
+**Looked at.** The game's own program on the settings screen
+(`--ticks 2 --size 480x700 --screen idle.screens:settings`): `Act on what is chosen answers to Return`, the
+scale field holding `100` with `selectionFrom 0, selectionTo 3, refused false`, and
+`idle.screens:when-the-change-acts` at `shown=false`. Then the same run served
+(`--control <folder>`) and driven over the control API with `econ call`: after
+`ui:click --widget idle.screens:next-window-size` the tree read
+`That change takes effect when the game next starts` and `Window size: 1280x720`; after
+`ui:click --widget idle.screens:next-action` and `--widget idle.screens:next-key`,
+`Leave what is open answers to A` and `That change takes effect straight away`.
+
+**Notes for review.**
+- `Take_ATextFieldWithASelection_ReportsItsCaretAndBothEndsOfTheSelection` was renamed to
+  `...ReportsItsCaretBothEndsOfTheSelectionAndThatNothingIsRefused`: this task adds the `refused` field it
+  asserts, which is the behaviour that test covers.
+- `tests/Economicon.UI.Tests/ScreenCopyJson.verified.txt` changed by one line: the text field of the copied
+  screen now reports `"refused": false`. Intended, and the only change to the shape an agent reads.
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` gained `GameReadings.AChangeWasMade` and
+  `InterfaceScaleInForce` changed from characters to a whole number; `src/Economicon.UI/PublicAPI.Unshipped.txt`
+  gained `TextLibrary.Wording` and `BoundValues.FillsWithTheWordingOf`. The other notes are earlier tasks' and
+  have their reasons in those entries.
+- `tests/Economicon.Quality.Tests/CommittedPackTests.cs` gained one line for the new `idlegame.own-key` test
+  pack; no other pack's place changed.
+
+**Follow-ups.**
+- `WindowSizeInForce` and `WindowModeInForce` are still the settings' own option names (`windowed`,
+  `2560x1440`). They read plainly enough for a player, but they are not worded, so a second language cannot
+  say them. A pack-worded option name would need the engine to hand a setting's option out as an ID.
+- The engine's own example settings screen (`samples/SampleScene.Presentation/SettingsScreen.cs`) still shows
+  its scale as characters and never opens its field at the size in force. Nothing in this goal reaches it.

@@ -29,10 +29,11 @@
       { "name": "CatchingUp", "holds": "truth" },
       { "name": "WindowSizeInForce", "holds": "text" },
       { "name": "WindowModeInForce", "holds": "text" },
-      { "name": "InterfaceScaleInForce", "holds": "text" },
+      { "name": "InterfaceScaleInForce", "holds": "whole" },
       { "name": "ActionInForce", "holds": "text" },
       { "name": "KeyInForce", "holds": "text" },
-      { "name": "WhenTheChangeActs", "holds": "text" }
+      { "name": "WhenTheChangeActs", "holds": "text" },
+      { "name": "AChangeWasMade", "holds": "truth" }
     ],
     "gives": [
       "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame",
@@ -236,7 +237,8 @@
   // start. Empty until something has been changed.
   { "type": "engine:widget", "id": "idle.screens:when-the-change-acts",
     "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
-    "says": "idle.screens:when-the-change-acts", "height": { "pixels": 28 } },
+    "says": "idle.screens:when-the-change-acts", "shownWhile": "AChangeWasMade",
+    "height": { "pixels": 28 } },
 
   { "type": "engine:widget", "id": "idle.screens:settings-ways",
     "screen": "idle.screens:settings", "kind": "engine:row", "holder": "idle.screens:settings-panel",

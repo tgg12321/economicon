@@ -1,3 +1,3 @@
-**Now:** The game hides what does not apply; 5 of 8 steps done, next is the settings screen
+**Now:** The settings read in plain words; 6 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T09:55:00Z
+**Updated:** 2026-12-26T10:45:00Z

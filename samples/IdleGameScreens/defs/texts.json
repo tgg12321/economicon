@@ -61,6 +61,13 @@
     "text": "idle.screens:when-the-change-acts", "language": "en",
     "value": "That change takes effect {WhenTheChangeActs}" },
 
+  // When a change acts, worded from the two the engine has. The screen holds the ID and reads the wording, so
+  // a pack that says it in other words, or in another language, changes what the player reads here.
+  { "type": "engine:ui-text", "id": "idle.screens:at-once.en",
+    "text": "idle.screens:at-once", "language": "en", "value": "straight away" },
+  { "type": "engine:ui-text", "id": "idle.screens:at-the-next-start.en",
+    "text": "idle.screens:at-the-next-start", "language": "en", "value": "when the game next starts" },
+
   // What the settings screen reads where it shows the key an action answers to. A wording is looked up by the
   // action's own ID, so these word the engine's interface pack's own actions and a mod that binds a key to an
   // action of its own words it the same way, in its own file. An action nothing words is read as its ID.

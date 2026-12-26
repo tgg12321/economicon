@@ -1,5 +1,7 @@
 ﻿#nullable enable
 IdleGame.Presentation.GameReadings
+IdleGame.Presentation.GameReadings.AChangeWasMade.get -> bool
+IdleGame.Presentation.GameReadings.AChangeWasMade.set -> void
 IdleGame.Presentation.GameReadings.ActionInForce.get -> string!
 IdleGame.Presentation.GameReadings.ActionInForce.set -> void
 IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool

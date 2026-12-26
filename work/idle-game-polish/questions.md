@@ -64,3 +64,27 @@ reads as a fault rather than a price. Only the text is affected: the value, the 
 save and the state hash all hold the exact number.
 **To change it later:** one condition in `Fixed64.WrittenRounded` and the two test cases over it; nothing
 else reads the sign.
+
+## A4 (T6, 2026-12-26): The game's own pack words the engine's actions, not the engine's pack
+**Question:** Where does the wording of an action a key answers to live: in the engine's own interface pack,
+beside the bindings it declares, or in the pack of the game that shows a key?
+
+**Options:**
+- *The engine's pack words its own actions* (`packs/economicon.ui/defs/texts.json`): every game that loads it
+  reads `Act on what is chosen` with nothing of its own. Tried, and it broke eleven fixtures: a host that
+  loads that pack for its bindings alone registers no text def types, and a pack carrying a def type the host
+  has not registered is a load fault by design (`SampleScreen.Run.TheScreensOf` registers only
+  `ScreenDefsModule`). Making it work means every host that loads the interface pack also registering a text
+  library it may never use, and a run that draws a picture and answers no keyboard has no use for one.
+- *The game's pack words the actions it shows* (`samples/IdleGameScreens/defs/texts.json`): nothing changes
+  for a host that loads the interface pack for keys alone, and a game that shows no key writes nothing. The
+  cost is 26 wording defs in each game that does show keys.
+
+**Chosen:** the game's pack. A pack must carry only defs its hosts can read, and the engine's interface pack
+is declared as bindings and nothing else; the alternative taxes every host, including ones with no text at
+all, for words only a settings screen reads. The lookup itself is by the action's own ID either way, so a mod
+words its own action in its own file (tested: `idlegame.own-key`).
+
+**To change it later:** move the 26 wording defs into a pack of the engine's and add a text library to every
+host that loads it, or ship them as a second engine pack a game adds to its load order. The lookup, the
+engine API (`TextLibrary.Wording`, `BoundValues.FillsWithTheWordingOf`) and every screen stay as they are.

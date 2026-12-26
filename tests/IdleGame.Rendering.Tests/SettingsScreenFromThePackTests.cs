@@ -45,6 +45,9 @@ public class SettingsScreenFromThePackTests
     /// <summary>The interface size a test types in, as a percentage of the display's own.</summary>
     private const int TheScaleTyped = 175;
 
+    /// <summary>The line that says when the change a player just made acts.</summary>
+    private const string TheChangeActsLine = "idle.screens:when-the-change-acts";
+
     /// <summary>The action the mod with a key of its own binds, and the one it words nothing of.</summary>
     private const string TheModsAction = "idlegame.own-key:dig";
 
@@ -112,7 +115,9 @@ public class SettingsScreenFromThePackTests
         {
             Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
             Assert.That(game.Choices.WindowSizeInForce, Is.Not.EqualTo(before));
-            Assert.That(game.Readings.WhenTheChangeActs, Is.EqualTo("at-the-next-start"));
+            Assert.That(
+                TheTextOf(game, TheChangeActsLine),
+                Is.EqualTo("That change takes effect when the game next starts"));
             Assert.That(
                 game.Host.Size,
                 Is.EqualTo((480, 700)),
@@ -133,7 +138,7 @@ public class SettingsScreenFromThePackTests
         {
             Assert.That(refusal, Is.EqualTo(InputRefusal.None));
             Assert.That(game.Choices.WindowModeInForce, Is.Not.EqualTo(before));
-            Assert.That(game.Readings.WhenTheChangeActs, Is.EqualTo("at-once"));
+            Assert.That(TheTextOf(game, TheChangeActsLine), Is.EqualTo("That change takes effect straight away"));
         });
     }
 
@@ -154,7 +159,7 @@ public class SettingsScreenFromThePackTests
         {
             Assert.That(game.Choices.Engine.InterfaceScalePercent, Is.EqualTo(175));
             Assert.That(game.Readings.InterfaceScaleInForce, Is.EqualTo(TheScaleTyped));
-            Assert.That(game.Readings.WhenTheChangeActs, Is.EqualTo("at-once"));
+            Assert.That(TheTextOf(game, TheChangeActsLine), Is.EqualTo("That change takes effect straight away"));
             Assert.That(game.Screens.Widgets, Is.EqualTo(widgets), "the screen was rebuilt rather than relaid");
         });
     }
@@ -366,6 +371,28 @@ public class SettingsScreenFromThePackTests
                 field.GetProperty("text").GetString(),
                 Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged.ToString(CultureInfo.InvariantCulture)));
             Assert.That(field.GetProperty("state").GetProperty("refused").GetBoolean(), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// The line about when a change acts is off a screen nobody has changed anything on, and reads the words
+    /// the pack gives the engine's own effect rather than the name the engine knows it by: it said "That
+    /// change takes effect at-once" before this task (work/idle-game-polish/goal.md, <i>The settings read
+    /// plainly</i>).
+    /// </summary>
+    [Test]
+    public void Run_OnAFreshlyOpenedSettingsScreen_LeavesOutTheLineAboutWhenAChangeActs()
+    {
+        using var game = AGameOnTheSettingsScreen();
+
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        var line = widgets[AtTheWindow.TheWidgetCalled(widgets, TheChangeActsLine)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(line.GetProperty("shown").GetBoolean(), Is.False);
+            Assert.That(game.Readings.WhenTheChangeActs, Is.Empty, "it says a change nobody made");
         });
     }
 

@@ -524,7 +524,7 @@ public sealed class GameScreens : IDisposable
         FillWithAText(bound, tree, "idle.screens:window-mode", nameof(GameReadings.WindowModeInForce), readings);
         FillWithTheWordingOfAnId(bound, tree, "idle.screens:key", nameof(GameReadings.ActionInForce), readings);
         FillWithAText(bound, tree, "idle.screens:key", nameof(GameReadings.KeyInForce), readings);
-        FillWithAText(
+        FillWithTheWordingOfAnId(
             bound, tree, "idle.screens:when-the-change-acts", nameof(GameReadings.WhenTheChangeActs), readings);
     }
 
