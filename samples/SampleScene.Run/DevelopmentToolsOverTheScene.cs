@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Economicon.Content;
@@ -61,6 +62,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private const int MostGlyphRuns = 512;
     private const int MostGlyphs = 32 * 1024;
 
+    // And how many lines, with the points they hold between them: the plots are the only tool that draws a
+    // line, one series for each plot their pack declares, and a plot's series is the samples it reads of it
+    // reduced to a point a pixel column (StateQueries.SamplesAPlotReads). A chart handed a list with no room
+    // for its line throws rather than drawing less of it (LineChartWidget.ThrowIfTheListHasNoRoom), which
+    // took the whole run down on the first plot a developer added (work/m5-acceptance/progress.md, T4).
+    private const int MostLines = ToolsScreen.MostPlots;
+    private const int MostLinePoints = ToolsScreen.MostPlots * StateQueries.SamplesAPlotReads;
+
     // How wide and tall one page of the tools' glyph atlas is, in pixels, and how many pages it has: room for
     // every character of the console and the panel at PixelSize, with the pages the engine's own screens use.
     private const int AtlasPageSize = 1024;
@@ -92,7 +101,11 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private readonly GlyphSupply _glyphs;
     private readonly int _font;
     private readonly UiDrawList _list = new(
-        new DrawQuad[MostQuads], new DrawGlyphRun[MostGlyphRuns], new LaidOutGlyph[MostGlyphs]);
+        new DrawQuad[MostQuads],
+        new DrawGlyphRun[MostGlyphRuns],
+        new LaidOutGlyph[MostGlyphs],
+        new DrawPolyline[MostLines],
+        new Vector2[MostLinePoints]);
 
     private readonly PresentationReloadOverTheScene _saves;
     private readonly ScreenReads _reads = new();
