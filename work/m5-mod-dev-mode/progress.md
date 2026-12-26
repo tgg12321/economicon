@@ -975,3 +975,59 @@ hard-coded is now `WaitForAReportWhileTheWriterHoldsIt`, and an unused private m
 - On Linux and macOS a save written in pieces more than a quarter of a second apart is read once per piece.
   Each read either succeeds or is refused with pack, file and line, so nothing is lost, but a modder there sees
   a refusal a Windows modder does not. A10 puts the choice to the owner.
+
+## 2026-12-26 - Adversary round 2
+
+**Verdict: SHIP.** No findings. Round 2 confirmed only round 1's three fixes, each with a probe that reverts
+the fix and watches a test fail; it swept nothing new, as the second round does not.
+
+**The three fixes, each caught by a revert.**
+- *Off means absent in Release.* With the three `[MethodImpl(NoInlining)]` lines taken off
+  `DevelopmentToolsOverTheScene` (147, 328, 347), `Run_WithTheModeOff_LoadsNoAssemblyTheModeWouldBring` fails
+  with `< "Economicon.HotReload", "Economicon.DevTools" >`; restored, `Passed! 4 of 4`. The assertion is over
+  every assembly the run loaded, and the failure prints the whole 90-entry list.
+- *The watcher half can fail now.* Misspelling the name back to round 1's value fails
+  `TheAssembliesTheModeWouldBring_AreNamedAsTheyAreBuilt`; with the names right, a `FileSystemWatcher` really
+  opened in `SampleSceneRun.ThePacksTheToolsAdd` (a body the mode-off run executes) fails the mode-off test
+  with `< "System.IO.FileSystem.Watcher" >`. Both halves are load-bearing.
+- *The half-written save on every system.* Forcing `TheShareModeTellsAWriterApart` to `false` on this Windows
+  PC leaves exactly one failure, the anchor test that asks the operating system itself - so a constant that
+  disagrees with its OS fails on whichever OS runs it, and Linux runs on a pull request. With the Unix path so
+  forced and the expectations reverted to round 1's Windows-only values, all four named tests fail plus the
+  anchor (`Failed: 5, Passed: 50`): that is the red CI round 1 predicted. Dropping either the baseline calls in
+  `PackWatch.MakeWhatWentOutWithoutASweepTheBaseline` or the body of `PackSweep.Remember(IEnumerable<string>)`
+  fails tests too. A8, A9 and A10 each name what Linux and macOS do.
+
+**Its own checks.** `scripts/check.ps1` `GREEN in 323.7s` on `3ad63cc8` (its first attempt was red on
+`TimeControlsOnTheFrameThreadTests.Step_BeforeTheRunHasFinishedIt_...`, 52.5 ms against the 13.9 ms frame
+budget with other programs on 81 per cent of the PC - a file this branch does not touch, passing standalone).
+`tests/SampleScene.Run.WithTheModeOff.Tests -c Release` 4 of 4; `tests/Economicon.HotReload.Tests -c Release`
+55 of 55, five runs over, no flake.
+
+**The full gate here: red twice on a PC another session was building on, green on everything this branch
+touches.** Both runs failed on *disjoint* sets of tests, none of them in a file this branch changed, and every
+one of them passed standalone in Release afterwards:
+
+| Run | Failed | Standalone afterwards |
+|---|---|---|
+| 1, `RED in 1,209.4s` | `TimeControlsOnTheFrameThreadTests.Step_BeforeTheRunHasFinishedIt_...`, 88.7 ms against 13.9 ms, inside the nested `Check_AfterEveryPublicApiChangeIsReverted_IsGreen` gate | 6 runs, all passed |
+| 2, `RED in 1,656.4s` | `InterfaceSceneScenarioTests.ThemeSwitch_AtASmallSize_...` ("2 frames drew with glyphs missing"); two `pass`-baseline tests whose `dotnet build` hit its 6-minute timeout; `EconProcessTests.Stop_WhileAReaderNeverLetsGoOfTheConnectionFile_...` (file in use) | each passed |
+
+The PC held 76 to 100 per cent CPU and 40 to 65 `dotnet` processes throughout, from a sibling worktree's
+session; the second run's build alone took 271.9s against the first run's 93.4s. `scripts/check.ps1` (fast) is
+`GREEN in 267.5s` on `3ad63cc8` and reported "other programs used 78% of this PC during the tests"; the
+adversary's own fast run was green as well. The branch's own slow tests - the Release mode-off run, the whole
+hot-reload suite five times, the rendering test, the quality test - all pass. The pull request's own full run
+is the arbiter for the gate as a whole.
+
+**Round 2's notes (non-blocking, no task).**
+- With only the body of `PackSweep.Remember(IEnumerable<string>)` neutralised, the real-folder test
+  `TryTakeEdit_ForTwoSavesWithNothingAskingTheWatch_...` passed where dropping the call failed it, though the
+  two are the same behaviour: that test is timing-sensitive at the margin. `PackSweepTests` is the reliable
+  guard and fails either way. Already a follow-up of T10 ("any test that writes a file of the pack and then
+  drives the burst by hand races the real watcher").
+- Nothing stops a fourth member of `DevelopmentToolsOverTheScene` naming a tools type without the attribute;
+  only the Release mode-off test catches it, and the fast check builds Debug, so it shows on CI. Already a
+  T9 follow-up.
+- All twelve lines under "Notes for review" predate round 1 and each has its reason in this file. Nothing in
+  `edd463e6..HEAD` adds a suppression, a skip, a loosened budget, a re-recorded baseline or a package.
