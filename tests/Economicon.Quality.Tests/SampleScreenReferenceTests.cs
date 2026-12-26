@@ -31,6 +31,7 @@ public class SampleScreenReferenceTests
             new("ultrahd", 3840, 2160, "2", 100, "2/1", "base"),
             new("playerscaled", 1920, 1080, "1", 125, "5/4", "base"),
             new("modded", 1920, 1080, "1", 100, "1/1", "modded"),
+            new("codemod", 1920, 1080, "1", 100, "1/1", "base"),
         ];
 
     /// <summary>The tick every reference shows, which is the tick the helper captures at.</summary>
@@ -39,9 +40,9 @@ public class SampleScreenReferenceTests
     private static readonly string References =
         Path.Combine(Worktree.Root, ".github", "sample-screen-references");
 
-    // A machine that captures and has no reference for one of the five cases is a machine whose comparison
+    // A machine that captures and has no reference for one of the six cases is a machine whose comparison
     // has nothing to compare with, which is a red step in CI and no reference here to fix it with. Read from
-    // the machines that capture, not from the folder, so a machine missing all five is caught too.
+    // the machines that capture, not from the folder, so a machine missing all six is caught too.
     [Test]
     public async Task SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheCheckCapturesOn()
     {

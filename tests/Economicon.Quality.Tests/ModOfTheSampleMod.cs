@@ -23,10 +23,10 @@ internal static class ModOfTheSampleMod
             .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
             .Select(sample => Path.Combine(sample, "pack"))
             .Where(pack => File.Exists(Path.Combine(pack, PackManifest.FileName))
-                && DependenciesOf(pack).Contains(TheCodeModsPackId, StringComparer.Ordinal))
+                && IsDataOver(ManifestOf(pack)))
             .ToArray();
 
-        Assert.That(packs, Has.Length.EqualTo(1), "one sample pack depends on the code mod's pack");
+        Assert.That(packs, Has.Length.EqualTo(1), "one sample pack of files alone depends on the code mod's pack");
         return packs[0];
     }
 
@@ -40,10 +40,13 @@ internal static class ModOfTheSampleMod
             .Order(StringComparer.Ordinal)];
     }
 
-    private static string[] DependenciesOf(string pack) =>
-        [.. PackManifest
-            .Read(pack, File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName)))
-            .Manifest!
-            .Dependencies
-            .Select(dependency => dependency.Id)];
+    // Files alone, because the code mod's own screens are a pack over it too, and that one is the same mod's
+    // other half and no mod of it.
+    private static bool IsDataOver(PackManifest manifest) =>
+        !manifest.CarriesCode
+        && manifest.Dependencies.Any(dependency =>
+            string.Equals(dependency.Id, TheCodeModsPackId, StringComparison.Ordinal));
+
+    private static PackManifest ManifestOf(string pack) =>
+        PackManifest.Read(pack, File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName))).Manifest!;
 }
