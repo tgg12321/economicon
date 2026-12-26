@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
-using Economicon.Quality.Tests;
 using Economicon.Render;
 using Economicon.UI;
 using Microsoft.Extensions.Logging;
@@ -19,7 +17,7 @@ namespace IdleGame.Run.Tests;
 /// (work/idle-game-polish/goal.md, <i>Readable at a glance</i>), which no test of the colours alone would
 /// catch: a colour is only wrong beside the one it is drawn on.
 /// </summary>
-public class PickedRowReadsTests
+public sealed partial class PickedRowReadsTests
 {
     /// <summary>
     /// The contrast a picked row's text holds against its fill, as a ratio of their relative luminances. 4.5
@@ -34,16 +32,6 @@ public class PickedRowReadsTests
 
     /// <summary>The style class the data mod puts on the market screen's widgets, with a look of its own.</summary>
     private const string TheModsClass = "market";
-
-    /// <summary>
-    /// The data mod's two packs as they are committed, so the class it styles is resolved from the files a
-    /// player would install and not from a copy.
-    /// </summary>
-    private static ImmutableArray<string> TheDataMod =>
-    [
-        Path.Combine(Worktree.Root, "samples", "IdleGameMod", "pack"),
-        Path.Combine(Worktree.Root, "samples", "IdleGameMod", "screens"),
-    ];
 
     /// <summary>
     /// Every table style of the look, with and without the mod's class over it: the row a click picks is

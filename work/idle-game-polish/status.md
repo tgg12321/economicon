@@ -1,3 +1,3 @@
-**Now:** The settings read in plain words; 6 of 8 steps done
+**Now:** Picked rows and button labels read clearly; 7 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T10:45:00Z
+**Updated:** 2026-12-26T11:31:00Z

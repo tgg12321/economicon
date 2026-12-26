@@ -88,3 +88,30 @@ words its own action in its own file (tested: `idlegame.own-key`).
 **To change it later:** move the 26 wording defs into a pack of the engine's and add a text library to every
 host that loads it, or ship them as a second engine pack a game adds to its load order. The lookup, the
 engine API (`TextLibrary.Wording`, `BoundValues.FillsWithTheWordingOf`) and every screen stay as they are.
+
+## A5 (T7, 2026-12-26): Owner review: Buttons are wider and their words sit closer to the edge
+**Question:** The labels of six buttons are wider than the boxes they are drawn in. What gives way: the
+buttons' width, the room their style leaves inside them, the size of their text, or the words themselves?
+
+**Options:**
+- *Wider buttons, and the engine's own padding inside them.* The twelve buttons that lead between screens go
+  from 124 to 129 logical units and keep one width between them, so a row of three still reads as a row of
+  three; the three that move a key take 142, 120 and 124, which is what each of their own words needs. The
+  button style's side padding goes from 10 to 6, which is what the engine's own neutral look uses: at 10 the
+  widest word a button of this game says ("Workshops", 116 units at this font) cannot fit three to a row of
+  the 420-unit panel at any width. The two long buttons of the C# sample mod's own screen ("Back to the
+  workshops" at 243 units and "To the market" at 147) take a line each instead of sharing one, because
+  together they need 422 units of a 404-unit row whatever their padding.
+- *Smaller text on buttons.* One number in the look and nothing else moves, but every button's text is then
+  smaller than the text beside it, which is a change to the look of every screen rather than to six boxes.
+- *Shorter words.* The shortest change on screen and the one nobody may make here: what a button says is the
+  owner's, and the goal's own wording is what the screens were approved with.
+
+**Chosen:** wider buttons with the engine's own padding. It changes only what the goal asked to be readable,
+keeps every row of ways looking like one row, and leaves what each button says exactly as it was. Every width
+is a number in a pack's own file, so nothing about it is hard to undo.
+
+**To change it later:** the widths and the padding are three files of pack data
+(`samples/IdleGameScreens/defs/screens.json`, `.../themes.json` and the C# mod's own `screens.json`); a test
+over the tree says which buttons hold their labels at each interface size, so another set of numbers is
+judged the same way.

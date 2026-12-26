@@ -46,7 +46,9 @@
     "accent": "#7fd4a8", "hoveredSurface": "#31406a",
     "disabledSurface": "#202232", "disabledForeground": "#6a6c80",
     "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 32 },
-    "padding": { "left": 10, "top": 6, "right": 10, "bottom": 6 }
+    // Six either side, which is the engine's own padding: at ten the widest label a button of this game
+    // says ("Workshops") was wider than the room three buttons share in a row of this panel.
+    "padding": { "left": 6, "top": 6, "right": 6, "bottom": 6 }
   },
   // The picked row is filled with the accent, so its own text is drawn in the dark the panel is filled
   // with: the pale ink every other row reads in all but disappears on that green.

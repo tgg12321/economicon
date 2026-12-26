@@ -632,3 +632,107 @@ scale field holding `100` with `selectionFrom 0, selectionTo 3, refused false`, 
   say them. A pack-worded option name would need the engine to hand a setting's option out as an ID.
 - The engine's own example settings screen (`samples/SampleScene.Presentation/SettingsScreen.cs`) still shows
   its scale as characters and never opens its field at the size in force. Nothing in this goal reaches it.
+
+## 2026-12-26 - T7: a picked row and every button label read clearly
+
+### Decision: how a screen says that a button cannot hold its label (T7, 2026-12-26)
+**Context.** The goal asks that every label fit its button at four interface sizes, with a test over the
+tree. Nothing in the tree an agent reads said how wide a label is or how much room a button gives it, and
+nothing outside the engine can work it out: the width of a run of text is the font's answer, and the font is
+loaded from the pack the theme names.
+
+**Options:**
+- *The button reports whether its whole label is drawn inside it* (`"labelFits"`, beside `"pressed"`): one
+  field per button, computed from the layout the frame already did, and a reader needs nothing but the tree.
+  It is the engine's judgement, not the reader's, which is what `"refused"` already is for a number field
+  (`TextFieldType.WriteState`).
+- *The button reports the label's width and the room it has*, two numbers, and every reader compares them
+  itself. More for a developer sizing a def to read, but every reader repeats the comparison, and the
+  comparison has a case that two numbers do not show: a label that wrapped is no wider than its room and
+  still too tall for it.
+**Sources:** the engine's own reported state, read this session: a text field already reports `refused`,
+which is the same shape of answer (`src/Economicon.UI/TextFieldType.cs`), and `ScreenCopy` allows 16 fields a
+kind (`ScreenCopy.MostFieldsAKindReports`), so a field per button costs nothing.
+**Chosen:** the one field. The wrap case is the one that bit this goal - the three key buttons of the
+settings screen wrap and overflow downwards, not sideways - and a reader that compared two numbers would
+have called them fitting.
+
+### Decision: what gives way where a label is wider than its button (T7, 2026-12-26)
+Recorded for the owner as A5 in questions.md, with the measurements: the widest label a way button says is
+116 logical units, the widest of the three key buttons 129, and the C# mod's two back buttons 243 and 147,
+against a panel row of 404 units. Chose wider buttons at the engine's own 6-unit side padding over a smaller
+button font or shorter words.
+
+**What changed.**
+- *The engine.* `ButtonType` lays its label out in the room it is drawn in rather than in the whole content
+  box. The label was wrapped at the content width and drawn inside the style's padding, so a label up to the
+  padding wider than its room stayed on one line and was drawn over the button's own edge - which is exactly
+  what the goal saw of "Workshops". A button also reports `labelFits` in the tree an agent reads.
+- *The engine.* A style carries `selectedForeground`, the ink the text of a picked row is drawn in, through
+  the def, the pack style, the resolved style, the resolved theme's JSON and `StyleField`; `NeutralLook`
+  names the ink it falls back to (`SelectedRowText`, which is the ink of every other row); a table draws the
+  cells of the picked row in it. A theme that names none leaves that row's text in `foreground`, which is
+  what every theme written before this field said.
+- *The game's look.* `idle.screens:dusk-table` keeps `#14141e`, the dark the panel is filled with, for the
+  picked row, and the data mod's market class keeps its own `#1a1208`. The button style's side padding is 6
+  rather than 10.
+- *The game's screens.* The twelve buttons that lead between screens are 129 units wide, one width between
+  them; the three that move a key are 142, 120 and 124. In the C# sample mod the four yard buttons and the
+  three ways in are 129, and the two long back buttons of its own screen take a line each at the panel's full
+  width instead of sharing a row.
+- *The documentation.* `docs/formats/screen-styles.md` gained *The ink of a row a click picked* (the two
+  fields, what a theme that names no ink gets, the contrast the game's own look had and has) and *A button
+  holds its label* (how a label is laid out, and `labelFits` in the tree).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 126.8s` (build 5.1s, fast tests 111.8s,
+guard scan 9.9s). New tests:
+
+- `ButtonWidgetTests.LayOut_AButtonWhoseLabelIsWiderThanTheRoomInsideItsPadding_WrapsItInThatRoom`: red
+  before the change (one line 14 units wide in a room of 8).
+- `ReportedStateTests.Take_AButtonTooSmallForItsLabel_ReportsThatItDoesNotHoldIt`, and
+  `Take_AButton_...AndThatItHoldsItsWholeLabel`.
+- `TableStylingTests.WriteDrawList_ThePickedRowOfAStyledTable_DrawsItsTextInTheInkThatStyleKeepsForIt` (red
+  before the change) and `...WhoseStyleKeepsNoInkForIt_DrawsItsTextInThePlainInk`.
+- `PickedRowReadsTests` (2 cases, `tests/IdleGame.Run.Tests`): resolves each look the game ships - its own
+  and the data mod's market class - through the same call the frame thread's switch resolves it by, and holds
+  the contrast of a picked row's text against its fill to the 4.5 to 1 WCAG 2.2 asks of text at a reading
+  size. Put the ink back as it was and the game's own look reads 1.40 to 1 (checked by reverting the line:
+  the case fails naming both colours). The engine's own neutral look is 6.28 to 1 and needed no change.
+- `ButtonsHoldTheirLabelsTests` (18 cases): every button of each of the four screens at 50, 100, 200 and 300
+  per cent, and the market screen with the data mod at 100 and 300. With the padding put back as it was the
+  case fails naming `idle.screens:market-to-workshops: 'Workshops'`, which is the button the goal names.
+- `BothModsOnTheGamesScreensTests.Screens_OfBothModsAtAnInterfaceSize_...` (4 cases, slow): the same over the
+  two screens only the C# mod brings and the game's screens with that mod's buttons on them, laid out at the
+  four sizes with no graphics at all.
+
+Whether a label fits turned out not to depend on the interface size at all: a screen is laid out in logical
+units and its text at the style's own pixel size, so the four sizes are four equal checks. They are kept
+because the goal asks for them and because a change that made text scale with the window would be caught.
+
+**Looked at.** The game served (`--control`) and driven with `econ call`: after
+`ui:click --widget idle.screens:goods` the tree read `selectedRow 1` over rows `ore/plate/tool`, and every
+button of the market screen read `labelFits true` at 129 units wide. Then the drawn pixels, read back off the
+GPU with the game open on the market screen and row 1 picked: the row's band is 8,620 pixels of `#7fd4a8`
+with its glyphs in blends of that green towards `#14141e` (`#334c46`, `#365149`), so the text on the picked
+row is drawn dark on green rather than pale on green; the only other pixels of the accent are the focus mark
+round the table and the price chart's own line. No picture file: the game's own program has no option that
+writes one, which is T8's to look at.
+
+**Notes for review.**
+- `Take_AButton_ReportsWhetherItIsBeingPressed` was renamed to
+  `..._ReportsWhetherItIsBeingPressedAndThatItHoldsItsWholeLabel`: this task adds the `labelFits` field that
+  test asserts. The other renames in the list are earlier tasks' and have their reasons in those entries.
+- `tests/Economicon.UI.Tests/ScreenCopyJson.verified.txt` changed by one field: every button of the copied
+  screen now reports `"labelFits": true`. Intended, and the only change to the shape an agent reads.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` gained `SelectedForeground` on the three style records and on
+  `StyleField`, and `NeutralLook.SelectedRowText`.
+- `tests/IdleGame.Run.Tests/IdleGame.Run.Tests.csproj` links `Worktree.cs`, as the other sample test projects
+  do, so the contrast test resolves the data mod's look out of its committed packs.
+
+**Follow-ups.**
+- A list draws its picked row in the accent with its text still in the plain foreground (`ListType`), exactly
+  as the table did. Nothing in this game uses a list, so the field reaches only the table for now.
+- A checkbox lays its label out in the whole content box too, so a long checkbox label runs past its box the
+  way a button's did. Nothing in this game has one that long.
+- A pressed button's label is drawn in `foreground` over the accent its face takes while the pointer holds it
+  down, which is the same unreadable pair this task fixed for rows, for as long as a press lasts.

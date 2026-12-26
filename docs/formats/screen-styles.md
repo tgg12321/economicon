@@ -327,3 +327,48 @@ What to know about it:
 
 The widget's `text` in the tree an agent reads is the wording, so an action read as a bare `pack:name` there
 is one no loaded pack words.
+
+## The ink of a row a click picked
+
+A table fills the row a click picked with its style's `accent`, in place of the fill the other rows have. The
+text of that row is drawn in the ink the style keeps for a picked row:
+
+| Field of the style | What a table does with it |
+|--------------------|---------------------------|
+| `accent` | The fill behind the picked row, across every column, `#rrggbb` or `#rrggbbaa`. |
+| `selectedForeground` | **The ink of that row's text**, read against that fill. |
+
+```json
+// example: a table whose picked row is filled with a pale green and written in the dark behind the panel
+[
+  { "type": "engine:ui-style", "id": "apack.look:table",
+    "theme": "apack.look:dusk", "widget": "engine:table",
+    "surface": "#1b1d2b", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "selectedForeground": "#14141e" }
+]
+```
+
+What to know about it:
+
+- **A style that names no `selectedForeground` leaves the picked row's text in `foreground`**, which is what
+  every theme written before this field said. That is readable on a dark accent and all but gone on a pale
+  one: the game's own look had `#e4e4ec` on `#7fd4a8`, a contrast of 1.4 to 1 where text is read at 4.5 to 1.
+- **The engine's own neutral look names one too**, which is the ink of its other rows: a screen no theme
+  styles is drawn in a dark blue picked fill that the neutral text reads on at 6.3 to 1.
+- **Pick the ink against the accent, not against the panel.** A style class laid over the table's own style
+  inherits whichever of the two fields it does not name, so a class that gives a picked row a new accent
+  gives it an ink as well.
+
+## A button holds its label
+
+A button is drawn exactly as wide as its widget def asks and its label is laid out in what the style's
+`padding` leaves inside that: a label with no room left wraps, and a label with no room for its lines is
+drawn past the button's edge. A pack that widens a button or narrows its padding is the only fix; nothing in
+the engine shrinks a label to fit.
+
+### Looking at it without a window
+
+Every button in the tree an agent reads carries `"labelFits"`, which is false where the whole label is not
+drawn inside the button. A pack author sizing a row of buttons reads that field rather than a picture: the
+widest label of a row decides the width the row's buttons need, and the row's own `gap` decides how many of
+them fit.
