@@ -46,7 +46,7 @@ was in the way they say which module's system a slow tick was in. Those zones ar
 build; this is not, so a run that ships still names the view.
 
 ```json
-"slowestView": { "view": "economicon.ui:screen", "cpuTimeMilliseconds": 0.41 }
+"slowestView": { "view": "sample:scene", "cpuTimeMilliseconds": 0.41 }
 ```
 
 It says which view drew longest, nothing more. A frame where every view is quick still names one, and a
@@ -144,7 +144,7 @@ A frame of a run that has drawn a while on a busy PC, with the counting armed at
     "processorTimeMilliseconds": 1.12
   },
   "slowestView": {
-    "view": "economicon.ui:screen",
+    "view": "sample:scene",
     "cpuTimeMilliseconds": 0.41
   },
   "lateFrames": {
@@ -153,7 +153,7 @@ A frame of a run that has drawn a while on a busy PC, with the counting armed at
     "latestFrame": 1807,
     "latestCause": "waiting-for-the-screen",
     "latestSlowestView": {
-      "view": "economicon.ui:screen",
+      "view": "sample:scene",
       "cpuTimeMilliseconds": 0.38
     },
     "causes": {

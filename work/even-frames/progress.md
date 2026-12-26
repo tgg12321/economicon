@@ -1043,3 +1043,57 @@ The other notes the check lists are T1's, T2's and T6's, explained in their entr
   would demonstrate the choice the docs now describe.
 - `HeaviestWorldLoad` lost T6's warm-up and did not get it back (T8, unchanged).
 - The renderer's constructor still has no failure path, and `IdleGame.Run` still arms no counting (T6, T7).
+
+## 2026-12-26, finish: Adversary round 1 - SHIP
+
+**Verdict: SHIP.** No findings. The adversary reviewed commit `292f5956` on `goal/even-frames` from its own
+worktree, ran `check.ps1` there (GREEN in 178.4s, 29 of 40 test projects, the same three notes), the Release
+slow tier of everything this goal touched (`Economicon.Host.Tests` 5/5 slow and 274/274 whole,
+`Economicon.Render.Tests` 24/24 slow and 323/323 whole, `Economicon.Cli.Rendering.Tests`'
+`Scenarios_StartedOneAfterAnother_EachGetSdlFromThePassBeforeThem` 1/1, and T9's
+`ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut` four consecutive times in Release with
+the whole Render and Host suites running beside it as load, the exact condition that failed it before).
+
+**The probes that held.** Four mutations planted on the goal's own fixes were each caught by a test that went
+red and green again when restored: the texel put back on the spread-out `CreateTexture` (two fast-tier tests),
+`HostLoad.FillTheFrameQueue` made a no-op, so T8's fix reverted (`Scenarios_StartedOneAfterAnother_...` red in
+Release), the collection pause read as the process total instead of the frame's delta (two fast-tier tests),
+and `Report.FirstPicture ??=` made a plain assignment (T9's "the reading is kept" assertion red). It also read
+the whole cause table's six outcomes and both boundary cases, waits and pauses longer than the frame itself, a
+view that throws mid-frame, 64 views at once (32x what T4 measured: **0 bytes** over 128 frames, 0.0525 ms a
+frame), `econ bench presentation` in Release (0 allocated bytes and 0 hitches in all three scenarios, far
+inside budget), and `econ call host:frame` against a live 17,081-frame Release run, where
+`whereTheFrameWent`, `slowestView`, `firstPicture` and `lateFrames` all served as JSON with no window.
+
+**The three check notes hold.** It read both sides of the rename diff:
+`FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone` became
+`...BlockedOnTheGpuOrTheDisplay...` and went from 3 cases to 5 with nothing dropped; both
+`PublicAPI.Unshipped.txt` changes are pure additions of the new report types. `benchmarks/baselines.jsonl` is
+untouched, no budget is loosened and nothing is skipped or `[Ignore]`d anywhere in the diff.
+
+**Fixed in this session, no second review.** `docs/formats/late-frames.md` illustrated `slowestView` with
+`economicon.ui:screen`, a view id that exists nowhere in the repo; it now uses `sample:scene`, the sample's
+real view (`SampleSceneModule.Figures`). An invented example, not a wrong claim.
+
+**Follow-ups the review added, not tasks.**
+- **The host suite never sees a non-zero window-image wait reach `WhereTheFrameWent`.** Every host test draws
+  offscreen, so that wire is pinned only by an equality against zero plus the renderer's slow test; a wiring
+  mutation there would survive the host suite. Immaterial in practice (the acquire measures 0.035 - 0.073 ms a
+  frame) and the renderer's own test covers the reading itself.
+- **Arming the late-frame counting twice silently freezes the first `LateFrames` object.** A game still
+  holding that reference under-reports with no error. Nothing in the repo arms twice.
+- **`LateFrames` indexes its counters by the enum's own values**, so inserting a cause in the middle of
+  `LateFrameCause` renumbers the public API and the JSON `causes` order. Appending a cause is free. Fine as
+  built, worth knowing before the next cause is added.
+- **A fourth hand-rolled texel warm-up survives in `testmods/TestMod.Presentation/FloorBenchmark.cs`**, made
+  redundant by T6 and not removed. It still works; it is dead weight.
+- **`HeaviestWorldLoad` still lacks T8's fix** (already recorded at T8): a reader given one tick of that scene
+  would see `completedFrame` 0, and `Scenarios_StartedOneAfterAnother_...` only guards `presentation:host-*`.
+
+**The two risks it names, neither a finding.** `ThreadProcessorTime` derives its cycles-per-tick rate from
+`GetThreadTimes`, which moves in 15.625 ms quanta, so the rate is quantised in the first second of a run; it
+biases towards *under*-reporting processor time, which is towards "no processor for the thread" and away from
+blaming the engine - the safe direction and the stated intent - but the "within about two per cent" the docs
+quote was measured on a settled thread, not on the opening frames. And on a 60 Hz screen the sample's fixed
+14.5 ms budget makes every frame late under "waiting for the screen"; goal.md puts a player-facing frame-rate
+setting out of scope, so that is expected.
