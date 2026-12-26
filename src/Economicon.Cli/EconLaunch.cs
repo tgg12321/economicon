@@ -22,11 +22,15 @@ internal sealed record EconLaunch(string Program, IReadOnlyList<string> Before)
     /// <summary>
     /// How this process was started, or none when there is no assembly beside this build to point a
     /// <c>dotnet</c> at: a single-file or ahead-of-time published econ has none, and such a build measures
-    /// its scenarios in the process it was started in instead (goal.md, <c>Done when</c>, item 2). Read
+    /// its scenarios in the process it was started in instead (goal.md, <c>Done when</c>, item 2). None, too,
+    /// when the parent that started this process asked for the whole suite in one process
+    /// (<see cref="BenchInOneProcess"/>), which is what a comparison's passes are asked for. Read
     /// before anything is measured, so no scenario is measured twice to find out.
     /// </summary>
     public static EconLaunch? OfThisBuild() =>
-        Of(Environment.ProcessPath, Assembly.GetEntryAssembly()?.GetName().Name, AppContext.BaseDirectory);
+        BenchInOneProcess.Asked()
+            ? null
+            : Of(Environment.ProcessPath, Assembly.GetEntryAssembly()?.GetName().Name, AppContext.BaseDirectory);
 
     /// <summary>
     /// The launch of a process started as <paramref name="processPath"/> whose entry assembly is called

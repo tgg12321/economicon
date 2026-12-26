@@ -44,7 +44,7 @@
         "What `econ bench --against` does about isolation is decided, recorded in progress.md and logged in questions.md as an assumption, including what it means against a base build older than this change; the existing comparison tests stay green."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

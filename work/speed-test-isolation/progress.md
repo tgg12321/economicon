@@ -247,3 +247,68 @@ cross-platform program is; the stuck-child test proves a limit is applied, honou
 
 **Follow-ups noticed.** None. T7 (no child left behind when the parent is stopped) is the remaining half of
 the same *Done when* item and has its own task.
+
+## 2026-12-26 - T3 Give each child the run's own options, and settle what a comparison does
+
+Three parts, each committed as it went green.
+
+**The run's options reach every child.** `BenchOptions.WhatAChildIsGiven(recording)` composes what a child is
+given between the suite and `--only`: `--for-a-suite-run`, the baseline file as the absolute path the parent
+resolved (never the child's own default, which is read under the folder econ was run in), and then
+`--record`, `--pictures`, `--hitch-over`, `--nightly`, `--frames-in-flight` and `--trace-fences` as the line
+asked for them. The two drawn-suite options are left off where the run asked for neither, so a child's command
+line holds what was asked for rather than what it would have defaulted to.
+
+`--record` is decided per scenario, not per run: a suite where some scenarios already have a baseline records
+only the rest, and a child asked to record a scenario that already has one would refuse the whole line and
+measure nothing (`BenchCommand.MeasureOnTheHost`). The condition is the one the parent already used to decide
+whether a recording run is worth starting, now named `NoBaselineIsStoredFor`.
+
+**A child measures one scene of an acceptance run.** `presentation-acceptance` refuses a line that would leave
+a drawn scene out, which is every line a child is given. `--for-a-suite-run` says the run measures one
+scenario on behalf of a run of the whole suite that has already been held to the whole inventory, and the rule
+stands down for it. The suite's scenes are measured in children again (T2 had left it measuring in one
+process until this was settled); a run that hands drawn scenes in by code still measures them all in the
+process it was started in, because no econ declares them.
+
+**A comparison measures both builds whole.** Recorded as assumption A2 with `Owner review:`. `BenchPass` now
+starts every pass with `ECONOMICON_BENCH_IN_ONE_PROCESS=1`, and `EconLaunch.OfThisBuild()` answers no launch
+when it is set, so a comparison measures each build's suite as one pass. Without it, this build's pass would
+have measured one child per scenario while a base build of an older commit measured the suite in one pass, and
+`benchmarks/README.md` records 10 to 15 % between ways of measuring: that difference would have gone into
+every ratio the comparison judges. A variable rather than an option, because an econ of an older commit
+refuses an option it does not know and would measure nothing at all.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build and fast tests green in 178.2 s; the guard scan
+red on Q1 alone. 2,303 fast tests in `Economicon.Cli.Tests`, and the comparison fixtures
+(`BenchPassTests`, `BenchComparisonTests`, `ComparedBuildsTests`, 47 tests) green and unweakened. New tests:
+
+- `BenchChildOptionsTests` (2, fast): every option of a run reaches every child, with the baseline file as the
+  absolute path, `--record` only on the scenario this machine has nowhere to record yet; and a run that asked
+  for nothing gives its children the baseline file alone. Read off the command line each child was started
+  with, which a child that cannot be started carries into its one failure - so no process is started.
+- `PresentationAcceptanceTests.Bench_TheAcceptanceForASuiteRunWithOneScene_IsNotRefusedAndGoesOnToReadTheHost`
+  (fast). The red step: with the rule's `ForASuiteRun` guard removed it fails on all three assertions. The four
+  tests that hold the refusal for a line a person typed stay green and unchanged
+  (`PresentationAcceptanceTests`, two of them, plus the caller's-scene one, plus
+  `TestModPresentationBenchTests`).
+- `EconLaunchTests.OfThisBuild_AProcessAskedToMeasureInOneProcess_IsNone` (fast): a launch is found for this
+  build, and none once the variable is set. It restores whatever it found.
+- `BenchPassTests.Measure_APass_IsAskedToMeasureTheWholeSuiteInOneProcess` (slow): the fixture econ writes
+  down the variable it was given beside the arguments it was given, so what a pass asks a build for is read
+  from the build's side. The red step: setting the flag to false fails it. It also holds the variable's name
+  against the engine's own constant, because the fixture is another program and cannot share it.
+
+**Looked at, not only tested.** The Release build, `econ bench engine --baselines <scratch> --record --only
+engine:entity-ids --only engine:fixed-math`, five times: each child reported "recorded run n of 5 of the
+baseline", the partial runs went to the scratch file's own recording sidecar, and the fifth run wrote both
+rows into the scratch baseline file - the rows a recording run wrote before this change, from children.
+Scenario order was the suite's own (`engine:fixed-math` before `engine:entity-ids`). No committed baseline was
+read or written: the whole check ran against a scratch file, which was then removed.
+
+**Routine choices.** `--for-a-suite-run` is given to every child and not only to an acceptance one: it states
+a true fact about the run, and one shape of child command line is easier to read than two. It is in the usage
+line and in `econ help bench`, so a reader of a child's failure can run the same line by hand.
+
+**Still open from T2's list.** T5 (a limit that names another scenario, read across processes) is the one gap
+left; T4 and T7 are untouched by this task.
