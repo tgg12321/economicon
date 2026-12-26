@@ -17,6 +17,11 @@ public class DeveloperConsoleTests
 {
     private const string TheLaneTheModsCommandIsAsked = "2";
 
+    // Why a run takes no command of its own, as a playback of a recording says it.
+    private const string WhyNoCommandIsTaken =
+        "A recording is being played back, and a playback plays the commands the recording logged and "
+        + "nothing else.";
+
     private static readonly string[] TheThreeLinesRun = ["world:step 1", "world:stepp 2", "world:step 3"];
 
     private static readonly ConsoleArgument Count = new(
@@ -39,6 +44,13 @@ public class DeveloperConsoleTests
         new ConsoleEntry("world:query", [Store], "Answers a store."),
         (in ControlRequest request, Utf8JsonWriter answer) =>
             answer.WriteStringValue(ControlArguments.Text(request, Store)));
+
+    // What a console over a world that takes no command of its own answers for, which is the one thing a
+    // line that changes a world is refused for here: a playback of a recording plays the commands the
+    // recording logged and nothing else (work/m5-replay-scrubber/plan.json, T6).
+    private static readonly RunnableEntry SetTunable = new(
+        new ConsoleEntry("world:set-tunable", [], "Changes one tunable.", ChangesTheWorld: true),
+        (in ControlRequest _, Utf8JsonWriter answer) => answer.WriteStringValue("set"));
 
     private static readonly RunnableEntry Broken = new(
         new ConsoleEntry("world:broken", [], "Fails."),
@@ -301,8 +313,75 @@ public class DeveloperConsoleTests
         });
     }
 
+
+    /// <summary>
+    /// A line that would change a world no command reaches - the world a playback of a recording holds - is
+    /// refused before it runs, naming the line and saying why, so a developer scrubbing a recording is told
+    /// rather than left to wonder what his line did (work/m5-replay-scrubber/goal.md, <i>Done when</i>).
+    /// </summary>
+    [Test]
+    public void Run_ALineThatChangesTheWorld_OverARunThatTakesNoCommand_IsRefusedNamingTheLineAndWhy()
+    {
+        using var host = new WorldHost();
+        using var console = TheConsoleOver(host, WhyNoCommandIsTaken, SetTunable, Step);
+
+        var ran = console.Run("world:set-tunable");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.False);
+            Assert.That(console.RefusedBecause, Does.Contain("world:set-tunable"), "the line's own name");
+            Assert.That(console.RefusedBecause, Does.Contain(WhyNoCommandIsTaken), "and why it did not run");
+            Assert.That(TheAnswerOf(console), Is.Empty, "the entry never ran");
+        });
+    }
+
+    /// <summary>
+    /// And a line that only reads is answered over such a run exactly as it is over a running game: a
+    /// developer reads a replayed world with the console as he reads a live one.
+    /// </summary>
+    [Test]
+    public void Run_ALineThatOnlyReads_OverARunThatTakesNoCommand_AnswersAsItDoesOverARunningGame()
+    {
+        using var host = new WorldHost();
+        using var console = TheConsoleOver(host, WhyNoCommandIsTaken, SetTunable, Step);
+
+        var ran = console.Run($"{ConsoleModule.Crates} {TheLaneTheModsCommandIsAsked}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.True, console.RefusedBecause);
+            Assert.That(TheAnswerOf(console), Is.EqualTo("""{"lane":2,"crates":0}"""));
+        });
+    }
+
+    /// <summary>
+    /// The same console over a run that does take commands runs that line: what the console refuses for is
+    /// the run it is over and never the line alone.
+    /// </summary>
+    [Test]
+    public void Run_ALineThatChangesTheWorld_OverARunThatTakesCommands_RunsIt()
+    {
+        using var host = new WorldHost();
+        using var console = TheConsoleOver(host, SetTunable, Step);
+
+        var ran = console.Run("world:set-tunable");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.True, console.RefusedBecause);
+            Assert.That(TheAnswerOf(console), Is.EqualTo("\"set\""));
+        });
+    }
+
     private static DeveloperConsole TheConsoleOver(WorldHost host, params RunnableEntry[] methods) =>
         new(new ConsoleRegistry(methods, host.Build([new ConsoleModule()])));
+
+    // The same console over a run that takes no command of its own, which is what a playback of a recording
+    // is: the reason is the playback's own and the console only says it.
+    private static DeveloperConsole TheConsoleOver(
+        WorldHost host, string whyNoCommandIsTaken, params RunnableEntry[] methods) =>
+        new(new ConsoleRegistry(methods, host.Build([new ConsoleModule()])), () => whyNoCommandIsTaken);
 
     private static string TheAnswerOf(DeveloperConsole console) => Encoding.UTF8.GetString(console.Answer);
 

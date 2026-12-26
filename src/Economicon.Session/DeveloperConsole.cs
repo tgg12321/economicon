@@ -37,6 +37,7 @@ public sealed class DeveloperConsole : IDisposable
     public const int LinesOfHistoryKept = 64;
 
     private readonly ConsoleRegistry _registry;
+    private readonly Func<string?>? _whyNoCommandIsTaken;
 
     // The lines the session has run, oldest first, as a ring of buffers written again rather than strings
     // allocated per line. _lines is how many of them hold a line; _next is where the following one goes.
@@ -49,11 +50,19 @@ public sealed class DeveloperConsole : IDisposable
     private readonly ArrayBufferWriter<byte> _answer = new(MostCharactersALineHolds);
     private readonly Utf8JsonWriter _answerWritten;
 
-    /// <summary>A console over <paramref name="registry"/>: what it can run is what that lists.</summary>
-    public DeveloperConsole(ConsoleRegistry registry)
+    /// <summary>
+    /// A console over <paramref name="registry"/>: what it can run is what that lists.
+    /// <paramref name="whyNoCommandIsTaken"/> is asked, for each line, why the run this console is over
+    /// takes no command of its own - what a playback of a recording answers
+    /// (<c>ReplayScrub.TakesNoCommand</c>) - and a line that would change the world is then refused with
+    /// that reason instead of running. A console over a run that takes commands is handed none, or one that
+    /// answers null, and runs every line it lists.
+    /// </summary>
+    public DeveloperConsole(ConsoleRegistry registry, Func<string?>? whyNoCommandIsTaken = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         _registry = registry;
+        _whyNoCommandIsTaken = whyNoCommandIsTaken;
         _argumentsWritten = new Utf8JsonWriter(_arguments);
         _answerWritten = new Utf8JsonWriter(_answer);
         for (var i = 0; i < _history.Length; i++)
@@ -107,6 +116,11 @@ public sealed class DeveloperConsole : IDisposable
         if (index == ConsoleRegistry.NoEntry)
         {
             return RefusedWith($"this run has nothing named '{name}'. Its entries are listed by name.");
+        }
+
+        if (_registry.Entries[index].ChangesTheWorld && _whyNoCommandIsTaken?.Invoke() is { } why)
+        {
+            return RefusedWith($"'{_registry.Entries[index].Name}' would change the world. {why}");
         }
 
         return TheValuesGiven(_registry.Entries[index], values)

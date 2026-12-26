@@ -235,11 +235,16 @@ internal static class ServedMethods
             + "presentation views were handed in with it, and then only for a named view at a named size: a "
             + "serve has no window of its own to picture.");
 
+    // One of the two entries that put a command into the world, which is what a console over a playback of a
+    // recording refuses (ConsoleEntry.ChangesTheWorld). Running ticks is not one of them: a step or a run-to
+    // over a playback plays the ticks the recording logged, which is the scrubbing itself and not a change to
+    // it (work/m5-replay-scrubber/plan.json, T6).
     public static readonly ConsoleEntry SetTunable = new(
         "world:set-tunable",
         [TunableToSet, ValueTypeToSet, ValueToSet],
         "Sets one of the world's tunables for the next tick to run and answers where that set landed; a "
-            + "tunable the world does not have, a value of the wrong kind or one outside its range is refused.");
+            + "tunable the world does not have, a value of the wrong kind or one outside its range is refused.",
+        ChangesTheWorld: true);
 
     public static readonly ConsoleEntry Snapshot = new(
         "world:snapshot",
@@ -260,7 +265,8 @@ internal static class ServedMethods
         "world:submit-command",
         [CommandToSubmit, PayloadToSubmit],
         "Submits one command for the next tick to run and answers where it landed; a command type this world "
-            + "does not register, or input that type cannot read, is refused.");
+            + "does not register, or input that type cannot read, is refused.",
+        ChangesTheWorld: true);
 
     public static readonly ConsoleEntry Tunables = new(
         "world:tunables",
