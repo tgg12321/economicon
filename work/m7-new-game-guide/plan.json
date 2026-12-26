@@ -32,7 +32,9 @@
         "Run without a window, the created game advances its world and prints the store's state as JSON, so what the system did can be read with no window open.",
         "The created game's own test project holds a test of that system, and the slow test that creates the folder builds it and runs its tests green."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -45,7 +47,9 @@
         "The screen reads a view model the sim published and never live sim state, and its input goes through the engine's screen input step.",
         "The slow test that creates the folder draws a frame from the created game and finds the screen's widgets in what it drew."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -59,7 +63,9 @@
         "The created folder holds an ignore file covering build output, test results and local settings.",
         "A test asserts each of those files is among what the verb writes, and that the workflow names both checkouts and reads the pinned engine commit from the file that holds it."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -73,7 +79,10 @@
         "The guide's steps for a def, a store and system, and a command are written and are run by that test.",
         "A test of the harness itself shows that a code block which does not compile, or a block the guide and the compiled source disagree on, fails the guide test."
       ],
-      "depends": ["T3", "T4"],
+      "depends": [
+        "T3",
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -86,7 +95,9 @@
         "The bot the guide adds plays the created game with no window for the ticks the guide names, with the engine's invariants on, and the test fails when an invariant breaks.",
         "The guide's last step adds a small mod over the created game's pack with no file of the created game edited, and the test shows the mod's change in the running game."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -98,7 +109,9 @@
         "The guide has a page on updating the engine: what the pinned engine version is, how to move it, and what to do when the engine's shared settings changed under the game.",
         "A slow test builds and tests a created game against one engine version, moves its pin to a later one, and builds and tests it again, green both times."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -111,8 +124,26 @@
         "The guide's first page links the map and the engine's README links the guide, so a reader starting a game finds both.",
         "tradegame-game's gate is run against this branch unchanged and is green, with the result recorded in progress.md."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Correct what the update page says a save survives, and hold it with a test",
+      "acceptance": [
+        "The update page's bullet on saves says what the engine does: a save's head records the engine's simulation version as well as the content, and a build whose simulation version differs refuses the save before a byte reaches a store (src/Economicon.Persistence/SaveFormat.cs, SaveMetadata.RefuseAnotherSimulationVersion, Economicon.Core/EngineInfo.SimulationVersion).",
+        "The page says what a game author does about it: when an engine update raises that number, saves made before it no longer load, and the page names the choices (keep the old build to read them, or accept that the update ends them). It makes no promise the format does not keep: this build reads the two save format versions it names, which is not a general promise that a newer engine reads anything older.",
+        "A test fails when the page's saves bullet loses the simulation-version refusal, the way the map page's test holds the map (tests/Economicon.Quality.Tests, beside EngineMapTests), so the page cannot drift from the engine again.",
+        "A probe test proves the behaviour the page now describes: a save written at one simulation version is refused by a build at another, naming both versions (extend EngineUpdateTests across the pin move, or assert it directly against SaveMetadata); the test fails when the refusal is removed.",
+        "The fast check is green and the slow tests that cover the update page still pass."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
       "blocked_by": null
     }
   ]

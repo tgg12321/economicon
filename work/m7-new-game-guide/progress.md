@@ -917,3 +917,68 @@ test above.
 - The map's prose counts ("a headless game references three, the game the starter writes six") are held only
   by the starter-references test for the six; the three is unheld. A sentence is cheap to fix and the number
   is in the same templates, so this is a note, not a task.
+
+## Adversary round 1 (2026-12-26, commit 5efa8cf0)
+
+**Verdict: FIX FIRST.** One blocking finding, nine notes. The check was green for the adversary too
+(177.7s whole, no notes for review), and it re-ran the slow sets in a throwaway worktree: Quality 503 passed,
+Cli 262 passed, and the three heavy new tests (`GuideTests`, `NewGameBuildsTests`, `EngineUpdateTests`) pass in
+2.96 min.
+
+### The blocking finding, verified here and taken as T9
+
+`docs/guide/updating-the-engine.md:120` tells a game author the opposite of what the engine does: "A save
+records the content it was made with ... **and not the engine that wrote it**. Moving the engine does not
+refuse your saves". It does. Read in this session: `src/Economicon.Persistence/SaveFormat.cs:15` writes a
+`u32 simulation version` into the save head, `SaveMetadata.RefuseAnotherSimulationVersion` (line 134) throws a
+`ByteFormatException` when that number differs from `EngineInfo.SimulationVersion`, and
+`src/Economicon.Core/EngineInfo.cs:26` says the number is raised by hand exactly when a change can move a hash
+- that is, on the engine updates this page exists for. Nothing holds the page: it is unnumbered, so
+`GuidePages.InOrder()` skips it, and `EngineUpdateTests` never writes or loads a save across the pin move.
+*Done when* item 4 ("updating the engine is documented and tested") is not met while the documentation is
+wrong, so this is a task, not a follow-up: **T9**, with the page fix, a page test beside `EngineMapTests` and
+a probe test for the refusal.
+
+### Notes fixed in this session
+
+- `src/Economicon.Cli/Verbs.cs:137`: `econ help`'s summary for `new-game` still said "one project"; T2 made it
+  three (`src/Game`, `src/Game.Run`, `tests/Game.Tests`). Reworded to name the game, program and test
+  projects. No test asserted the old phrase.
+- `docs/guide/1-your-first-game.md:7`: "Everything in a grey box on these pages is run by a test" was not true
+  of the page's three `text aside` boxes. It now says every command and code box is run and that the aside
+  boxes only show what to expect.
+
+### Notes taken as follow-ups (not tasks: the goal's own use does not reach them)
+
+- The starter ships no `--mods` option, so a created game is mod-reachable only after the guide's page 8 adds
+  it. goal.md scopes it that way; `GameWorld.cs.template`'s comment "A mod's pack is loaded by this very call"
+  reads as if it were already true. Worth either the option or a plainer comment next time the starter moves.
+- No harness self-test covers a `prints` block the game did not print. The adversary's probe showed the
+  behaviour is right (such a block is refused); only the compile and `matches` failures have their own test.
+- `src/Economicon.Cli/starter/check.yml.template:37` interpolates `${{ inputs.engine-ref }}` into a bash `run:`
+  block in every created game's CI. An env var would close the usual injection hole for whoever can dispatch
+  that workflow.
+- A created game ships no `global.json`, so it builds locally with whatever SDK is installed while its CI takes
+  the engine's pinned one. The update page mentions only the CI half.
+- `econ content def`/`order` now load pack code as `validate` does; a pack whose module registers a def-type ID
+  the host already has would reach `DefTypeRegistry.Add`'s `ArgumentException` uncaught and print a stack trace
+  instead of exiting 1. `econ run` has had the same exposure through `ScenarioCode`, so this is pre-existing
+  and wider than this goal.
+- 21 guide `change=` blocks target `src/Game.Run/Program.cs` and 12 target `GameModule.cs`, each matching
+  starter-template context exactly, so one edit to those templates can invalidate many blocks and only a
+  ~3-minute slow test says which. Accepted by design (the guide and its test share one source by construction),
+  but the cost lands on whoever next edits the starter.
+- The map's prose count "a headless game references three" is still unheld; already listed above under T8.
+
+### Risks the adversary raised, recorded without action
+
+- *Done when* item 6 is half-evidenced locally: `tradegame-game`'s gate was run against a worktree of
+  `8d2799b9`, and the three-system CI runs on the pull request. The new slow tests add several Release builds
+  of a created game to the `quality` job on Windows and Ubuntu. The pull request's own run is what settles it,
+  and a failure there comes back as a task.
+- "Opens a window with one screen" is proven only offscreen. The window path differs from the picture path by
+  `windowTitle`, `visible` and `focusable` alone, so the risk is small, but no window of a created game has
+  been recorded as opening.
+- A game created beside an engine *worktree* (`economicon--<goal>`, as every agent checkout here is) finds no
+  engine and fails with MSBuild's bare "imported project was not found" rather than a message of the starter's
+  own. Both this and pinning an unpushed commit are documented in the guide.

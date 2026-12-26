@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-26T09:05:00Z
+**Now:** Fixing one problem the final review found: what the guide says saves survive
+**Health:** slowed
+**Updated:** 2026-12-26T09:45:00Z

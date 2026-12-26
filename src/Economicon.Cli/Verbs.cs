@@ -134,9 +134,10 @@ internal static partial class Verbs
         new(
             "new-game",
             "Writes a new game on this engine into a folder of its own: its solution, its build and package "
-                + "settings, one project that references the engine beside it, and a README that says how to "
-                + "build and run it. The folder has to be empty or not there yet, and outside the engine's "
-                + "own checkout, because a game sits beside that checkout and finds it by walking up.",
+                + "settings, the game, program and test projects that reference the engine beside it, and a "
+                + "README that says how to build and run it. The folder has to be empty or not there "
+                + "yet, and outside the engine's own checkout, because a game sits beside that "
+                + "checkout and finds it by walking up.",
             "<folder>",
             [VerbOption.Alone("--json", "Print what was written as JSON instead of as text.")],
             [
