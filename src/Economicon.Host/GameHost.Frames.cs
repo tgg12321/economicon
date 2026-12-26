@@ -50,6 +50,26 @@ public sealed partial class GameHost
         return hitches;
     }
 
+    /// <summary>
+    /// Counts every frame of this run that goes over <paramref name="budget"/> under the cause the frame's
+    /// own numbers put it down to, and names the cause of the latest one
+    /// (<see cref="FrameNumbers.WhyItWasLate"/>). Armed between frames, at any point of a run; a frame then
+    /// costs the counting one judgement over numbers it has already read, and nothing on the heap. Unlike
+    /// <see cref="CaptureHitchesOver"/> it needs no profiler and keeps no zones: it says why the frames of a
+    /// run were late, not what one slow frame was doing.
+    /// </summary>
+    /// <param name="budget">What a frame has to stay inside not to be late.</param>
+    /// <returns>The counting, which the frame report carries too.</returns>
+    public LateFrames CountLateFramesOver(TimeSpan budget)
+    {
+        RequireOwner();
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(budget, TimeSpan.Zero);
+
+        var late = new LateFrames(budget);
+        this.Report.LateFrames = late;
+        return late;
+    }
+
     /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
     public FrameReport NextFrame(Rgba clear)
     {
@@ -111,6 +131,7 @@ public sealed partial class GameHost
     {
         AttributeCompletedResponse(report);
         ReadWhereTheFrameWent(report);
+        Report.LateFrames?.FrameClosed(report.SubmittedFrame, Report.WhereTheFrameWent);
         this.Hitches?.FrameClosed(
             report.SubmittedFrame,
             Report.WhereTheFrameWent.CpuTime,

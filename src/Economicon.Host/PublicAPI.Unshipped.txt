@@ -224,6 +224,14 @@ Economicon.Host.LateFrameCause.NotExplained = 5 -> Economicon.Host.LateFrameCaus
 Economicon.Host.LateFrameCause.NotLate = 0 -> Economicon.Host.LateFrameCause
 Economicon.Host.LateFrameCause.TheEnginesOwnWork = 1 -> Economicon.Host.LateFrameCause
 Economicon.Host.LateFrameCause.WaitingForTheScreen = 2 -> Economicon.Host.LateFrameCause
+Economicon.Host.GameHost.CountLateFramesOver(System.TimeSpan budget) -> Economicon.Host.LateFrames!
+Economicon.Host.HostFrameReport.LateFrames.get -> Economicon.Host.LateFrames?
+Economicon.Host.LateFrames
+Economicon.Host.LateFrames.Budget.get -> System.TimeSpan
+Economicon.Host.LateFrames.CountOf(Economicon.Host.LateFrameCause cause) -> int
+Economicon.Host.LateFrames.LatestCause.get -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrames.LatestFrame.get -> long?
+Economicon.Host.LateFrames.Total.get -> int
 override Economicon.Host.FrameNumbers.GetHashCode() -> int
 static Economicon.Host.FrameNumbers.operator !=(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
 static Economicon.Host.FrameNumbers.operator ==(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
