@@ -172,6 +172,13 @@ The run plays 2,000 ticks with the game's rules checked every tick, gives the or
 mod's among them) and ends by checking what each of its claims says the world holds. It exits 0 when every
 claim held, and 1 naming the first claim that did not, with a failure bundle beside the report.
 
+## Install it the way a player would
+
+A player drops the built mod into a `mods` folder beside the game's program - `mods/IdleGameCodeMod/pack` and
+`mods/IdleGameCodeMod/screens` - and the game finds it the next time it starts. A mod carrying code is found
+exactly as a mod of files alone is; nothing in the search treats an assembly specially, because the build a
+game ships as is untrimmed and JIT for that reason. `docs/formats/release-build.md` has the whole convention.
+
 ## The screen it adds
 
 The mod adds a screen of its own, `idle.code:salvage`, and a button on the game's workshops screen that
