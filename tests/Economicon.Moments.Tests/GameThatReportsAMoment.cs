@@ -59,6 +59,7 @@ internal sealed class GameThatReportsAMoment : IDisposable
     // answers is; reset by HoldTheWorldCopyBack, which is how a test makes a stage that never answers.
     private readonly ManualResetEventSlim _theWorldMayBeCopied = new(initialState: true);
 
+    private int _worldsCopied;
     private InputState? _input;
     private float _mouseX;
     private float _mouseY;
@@ -165,7 +166,8 @@ internal sealed class GameThatReportsAMoment : IDisposable
     internal Key TheGamesOwnKey => _host.Bindings.TryKey(Walking, out var key) ? key : Key.Unknown;
 
     /// <summary>How many times the simulation has copied its world for a report.</summary>
-    internal int WorldsCopied { get; private set; }
+    /// <remarks>Counted on the simulation's thread and read on the test's, so neither waits for the other.</remarks>
+    internal int WorldsCopied => Volatile.Read(ref _worldsCopied);
 
     /// <summary>The host itself, for the few tests that drive its own pictures and focus.</summary>
     internal GameHost Host => _host;
@@ -373,12 +375,27 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// </summary>
     internal void HoldTheWorldCopyBack() => _theWorldMayBeCopied.Reset();
 
+    /// <summary>
+    /// Lets the copy <see cref="HoldTheWorldCopyBack"/> held through, and answers once the simulation has
+    /// taken it: the copy is then sitting in the host for the next frame to read, which is what a test
+    /// needs settled before it asks for the report that frame would hand the copy to.
+    /// </summary>
+    internal void LetTheWorldBeCopied()
+    {
+        var taken = this.WorldsCopied;
+        _theWorldMayBeCopied.Set();
+        Assert.That(
+            SpinWait.SpinUntil(() => this.WorldsCopied > taken, HowLongAReportMayTake),
+            Is.True,
+            "the simulation took the copy it was holding back");
+    }
+
     // The game's own copy of its world, taken on the simulation's thread between two ticks. A real game
     // writes a save here; this one writes the tick it was taken at, which is all any test reads back.
     private StateOfTheMoment CopyTheWorld(long tick)
     {
         _theWorldMayBeCopied.Wait();
-        this.WorldsCopied++;
+        _ = Interlocked.Increment(ref _worldsCopied);
         return new StateOfTheMoment(
             tick, to => to.Write(System.Text.Encoding.UTF8.GetBytes($"the world at {tick}")), NotCopied: null);
     }

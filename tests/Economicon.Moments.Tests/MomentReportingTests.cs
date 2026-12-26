@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Platform;
 using Economicon.Reports;
 using NUnit.Framework;
@@ -314,6 +315,42 @@ public class MomentReportingTests
             Assert.That(failed.Value.Stage, Is.Not.Null.And.Not.Empty, "which stage did not answer");
             Assert.That(Directory.Exists(failed.Value.Folder), Is.False, "a failed request leaves nothing");
             Assert.That(game.TheLog(), Does.Contain(failed.Value.Stage!), "the stage is in the diagnostic");
+        });
+    }
+
+    /// <summary>
+    /// A copy of the world belongs to the request it was asked for and to no other. A request given up while
+    /// its copy was still being taken leaves that copy to be dropped by the frame that reads it, and the
+    /// report pressed meanwhile - which was told on its own press that no copy was coming - publishes with no
+    /// save and the reason, never with a world copied for the moment before it (adversary round 1, F2).
+    /// </summary>
+    [Test]
+    public void Submit_AfterTheCopyOfAGivenUpRequestCameBack_PublishesWithNoSaveAndSaysWhy()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+        game.HoldTheWorldCopyBack();
+        game.Press(game.TheReportKey);
+        game.Reporting.Cancel();
+        game.FramesUntilTheReportEnds();
+        game.LetTheWorldBeCopied();
+
+        game.Press(game.TheReportKey);
+        game.Reporting.Submit("the figures went backwards");
+        game.FramesUntilTheReportEnds();
+
+        var report = game.Reporting.TheReport;
+        using var bundle = JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(report!.Value.Folder, MomentReport.FileName)));
+        var save = bundle.RootElement.GetProperty("save");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Value.Ended, Is.EqualTo(HowAMomentEnded.Published));
+            Assert.That(
+                File.Exists(Path.Combine(report.Value.Folder, MomentReport.SaveFileName)),
+                Is.False,
+                "the copy taken for the request that was given up is no state of this one");
+            Assert.That(save.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(save.GetProperty("notWritten").GetString(), Is.Not.Null.And.Not.Empty);
         });
     }
 

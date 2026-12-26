@@ -29,6 +29,10 @@ public sealed class MomentBeingCollected : IDisposable
     // What the frame selected and what became of the file, in whichever order the two threads tell them.
     private const int TellingsOfAPicture = 2;
 
+    /// <summary>What the manifest says of a copy taken before the frame the picture shows was published.</summary>
+    private const string TheCopyWasOlderThanThePicture =
+        "the copy of the world was taken before the frame this picture shows";
+
     private readonly MomentReport _report;
     private readonly RunFacts _run;
     private readonly MachineFacts _machine;
@@ -51,6 +55,10 @@ public sealed class MomentBeingCollected : IDisposable
     // frame has told what it selected. Both tellings count towards the picture's stage and whichever lands
     // second finishes it, or a report would name no frame for a picture sitting beside its manifest.
     private int _pictureTold;
+
+    // Whether the state's stage has been answered, which the first telling does and no later one: a copy
+    // handed over after it was taken for a moment that is not this one (see StateCopied).
+    private bool _stateTold;
 
     private PictureOfTheMoment? _picture;
     private string? _pictureNotWritten;
@@ -151,12 +159,15 @@ public sealed class MomentBeingCollected : IDisposable
         lock (_handles)
         {
             // A copy handed over after the request was given up is dropped where it arrives: nothing is left
-            // to write it, and a world's stores are the largest thing a report ever holds.
-            if (_cancelled || _released)
+            // to write it, and a world's stores are the largest thing a report ever holds. So is one handed
+            // over after the stage was answered: the answer already in the manifest's hands is this report's,
+            // and what comes after it was copied for another moment (adversary round 1, F2).
+            if (_cancelled || _released || _stateTold)
             {
                 return;
             }
 
+            _stateTold = true;
             _state = state;
             _stateDone.Set();
         }
@@ -196,13 +207,14 @@ public sealed class MomentBeingCollected : IDisposable
             return false;
         }
 
+        var picture = ThePictureCollected();
         _collected = new MomentEvidence
         {
             Note = string.Empty,
             Run = _run,
             Machine = _machine,
-            Picture = ThePictureCollected(),
-            Save = _report.TheSaveWritten(_state),
+            Picture = picture,
+            Save = _report.TheSaveWritten(TheCopyThePictureCanBeReadWith(picture, _state)),
             RecentLog = _recentLog is { } ring ? _report.TheRecentLogWritten(ring, Left(until)) : null,
         };
 
@@ -289,6 +301,17 @@ public sealed class MomentBeingCollected : IDisposable
 
         return collected;
     }
+
+    // A copy taken before the publication the picture drew is no state of this moment: the manifest says how
+    // far the save stands past what was drawn, and a distance running backwards would say the picture shows a
+    // state the save had not reached (docs/formats/moment-report-file.md). Nothing in the engine hands one
+    // over, and a game's own copy or a mod's reaches this the same way, so it is refused here rather than
+    // written and explained.
+    private static StateOfTheMoment TheCopyThePictureCanBeReadWith(
+        PictureOfTheMoment? picture, StateOfTheMoment state) =>
+        picture?.ShownTick is { } drawn && state.Tick < drawn
+            ? new StateOfTheMoment(state.Tick, Write: null, TheCopyWasOlderThanThePicture)
+            : state;
 
     private void TheStageOfThePictureTold(int tellings)
     {

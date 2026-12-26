@@ -247,6 +247,67 @@ public class MomentBeingCollectedTests
         });
     }
 
+    /// <summary>
+    /// A copy handed over after the state's stage has been answered is dropped where it arrives: it was
+    /// taken for an earlier request, and the reason the stage was answered with stands (adversary round 1,
+    /// F2).
+    /// </summary>
+    [Test]
+    public void StateCopied_AfterTheStageWasAnswered_WritesNoSaveAndKeepsTheReasonItWasAnsweredWith()
+    {
+        const string TheLastCopyHadNotComeBack = "the copy the report before this one asked for had not come back";
+        var collecting = ACollection(out var report);
+        collecting.PictureSelected(APictureOfFrame(91, shownTick: 7));
+        File.WriteAllText(report.Picture, "a picture of the moment");
+        collecting.PictureWritten(notWritten: null);
+        collecting.StateCopied(new StateOfTheMoment(9, Write: null, TheLastCopyHadNotComeBack));
+
+        collecting.StateCopied(AStateAt(9, "the world of the moment before this one"));
+        var ready = collecting.CollectTheEvidence(LongEnough);
+        collecting.Published("the till jammed");
+
+        var save = TheManifestIn(report).GetProperty("save");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ready, Is.True, "the stage was answered, so the evidence is ready");
+            Assert.That(save.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(save.GetProperty("notWritten").GetString(), Is.EqualTo(TheLastCopyHadNotComeBack));
+            Assert.That(File.Exists(report.Save), Is.False, "the second copy wrote nothing");
+        });
+    }
+
+    /// <summary>
+    /// The save is never an older state than the picture beside it: a reader is told how far the save stands
+    /// past what the picture drew, and that distance running backwards would say the picture shows a state
+    /// the save had not reached (docs/formats/moment-report-file.md). A copy that old was taken for an
+    /// earlier moment, so no save is written and the manifest says why.
+    /// </summary>
+    [Test]
+    public void CollectTheEvidence_WithACopyTakenBeforeThePictureWasDrawn_WritesNoSaveAndNamesNoDistance()
+    {
+        var collecting = ACollection(out var report);
+        collecting.PictureSelected(APictureOfFrame(91, shownTick: 11));
+        File.WriteAllText(report.Picture, "a picture of the moment");
+        collecting.PictureWritten(notWritten: null);
+        collecting.StateCopied(AStateAt(9, "the world at tick 9"));
+
+        var ready = collecting.CollectTheEvidence(LongEnough);
+        collecting.Published("the till jammed");
+
+        var save = TheManifestIn(report).GetProperty("save");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ready, Is.True);
+            Assert.That(save.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(save.GetProperty("notWritten").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(
+                save.GetProperty("ticksAfterThePicture").ValueKind,
+                Is.EqualTo(JsonValueKind.Null),
+                "no save stands beside this manifest to measure against the picture");
+            Assert.That(File.Exists(report.Save), Is.False);
+        });
+    }
+
     private static PictureOfTheMoment APictureOfFrame(long frame, long shownTick) =>
         new(frame, shownTick, [new ViewInThePicture(new NamespacedId("sample:world"), shownTick)], null);
 

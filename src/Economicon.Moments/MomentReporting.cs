@@ -94,7 +94,11 @@ public sealed partial class MomentReporting
     // Read once, because reading an id from its text splits the text in two and a frame may allocate nothing.
 
     private long _pressedAt;
-    private bool _theWorldIsBeingCopied;
+
+    // The request the one copy in flight was asked for, or null while none is, read and written on the
+    // thread that draws as every other field here is. The request and not a flag, because a copy is only
+    // ever the state of the moment it was taken for (see TakeTheCopyOfTheWorldIfItCameBack).
+    private MomentBeingCollected? _theCopyWasAskedForBy;
 
     /// <summary>
     /// Reports of moments in <paramref name="host"/>, collected as <paramref name="requests"/> allows and

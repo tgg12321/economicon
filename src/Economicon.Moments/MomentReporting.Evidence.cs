@@ -55,7 +55,7 @@ public sealed partial class MomentReporting
     // frame that throws.
     private void AskTheSimulationForACopy(MomentBeingCollected request)
     {
-        if (_theWorldIsBeingCopied)
+        if (_theCopyWasAskedForBy is not null)
         {
             // Nothing is coming for this request, so its state stage is finished here and it is published
             // with the picture, the log and the note, saying why there is no save.
@@ -64,21 +64,24 @@ public sealed partial class MomentReporting
         }
 
         _host.QueueStateCopy(_copyTheWorld);
-        _theWorldIsBeingCopied = true;
+        _theCopyWasAskedForBy = request;
     }
 
     private void TakeTheCopyOfTheWorldIfItCameBack()
     {
-        if (!_theWorldIsBeingCopied || !_host.TryReadStateCopy(out var copied))
+        if (_theCopyWasAskedForBy is not { } asked || !_host.TryReadStateCopy(out var copied))
         {
             return;
         }
 
-        _theWorldIsBeingCopied = false;
+        _theCopyWasAskedForBy = null;
 
-        // A request that was given up while its copy was still being taken is gone, and the copy goes with
-        // this frame rather than being held for a report nobody will read.
-        Collecting?.StateCopied(copied);
+        // The copy belongs to the request it was asked for and to no other: a request given up while its
+        // copy was still being taken drops it where it arrives, and the report pressed meanwhile was told on
+        // its own press that no copy was coming. Handing it to whoever is collecting now would make a world
+        // copied for an earlier moment the state behind this one's picture, which is older than it
+        // (adversary round 1, F2).
+        asked.StateCopied(copied);
     }
 
     // What the box says of a report that has ended: where the bundle is, which is the one thing the player

@@ -124,8 +124,12 @@ internal sealed class MomentManifest : IDisposable
         _json.WriteNumber("tick", save.Tick);
 
         // How far the save stands past what the picture drew, which is the whole of what a reader has to
-        // know to tell the two apart. None where the picture drew no publication to measure from.
-        WriteTickOrNull("ticksAfterThePicture", shownTick is { } drawn ? save.Tick - drawn : null);
+        // know to tell the two apart. None where the picture drew no publication to measure from, and none
+        // where there is no save: a report with no state beside it stands nowhere relative to its picture,
+        // and a distance measured from a copy that was never written could run backwards.
+        WriteTickOrNull(
+            "ticksAfterThePicture",
+            save.NotWritten is null && shownTick is { } drawn ? save.Tick - drawn : null);
         _json.WriteEndObject();
     }
 
