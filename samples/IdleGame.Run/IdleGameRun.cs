@@ -789,11 +789,11 @@ internal sealed class IdleGameRun : IDisposable
                 return (packs, refused);
             }
 
-            // Every installed mod a fault is about, by the ID its manifest declares, which is what a fault
+            // Every installed mod a fault blames, by the ID its manifest declares, which is what a fault
             // of the ordering stage names a pack by. Each round leaves out at least one, so a load that
             // keeps refusing mods ends with none installed rather than going round for ever.
             var blamed = carried
-                .Where(pack => packs.Errors.Any(fault => IsAbout(fault, pack.Id)))
+                .Where(pack => packs.Errors.Any(fault => BlamesThePack(fault, pack.Id)))
                 .Select(pack => pack.Id)
                 .ToImmutableArray();
 
@@ -803,7 +803,7 @@ internal sealed class IdleGameRun : IDisposable
             }
 
             refused = refused.AddRange(
-                packs.Errors.Where(fault => blamed.Any(id => IsAbout(fault, id))));
+                packs.Errors.Where(fault => blamed.Any(id => BlamesThePack(fault, id))));
             carried = [.. carried.Where(pack => !blamed.Contains(pack.Id, StringComparer.Ordinal))];
             packs.Dispose();
         }
@@ -822,12 +822,21 @@ internal sealed class IdleGameRun : IDisposable
         .. mods,
     ];
 
-    // Whether a fault is about the pack of this ID: the place it names, the second place it has, or the IDs
-    // it is about, because a fault about two packs - one ID claimed twice - names the other in one of those.
-    private static bool IsAbout(ContentError fault, string id) =>
+    // Whether a fault is one to leave the pack of this ID out of the load for: the manifest it is written
+    // in, the second place it has, or - for a fault about several packs at once, one ID claimed twice or a
+    // circle none of whose packs can load first - any pack it is about. A dependency fault is about two
+    // packs as well, but only the one declaring the entry got anything wrong: the pack it asked for loads
+    // on, so a mod a player installed is never taken out for being named by somebody else's dependency
+    // entry (work/m7-release-build/progress.md, adversary round 3).
+    private static bool BlamesThePack(ContentError fault, string id) =>
         string.Equals(fault.Where.Pack, id, StringComparison.Ordinal)
         || string.Equals(fault.Also?.Pack, id, StringComparison.Ordinal)
-        || fault.Ids.Contains(id, StringComparer.Ordinal);
+        || (!IsADependencyEntrysOwnFault(fault) && fault.Ids.Contains(id, StringComparer.Ordinal));
+
+    // Whether a fault is one pack's dependency entry gone wrong, which names the pack asked for beside the
+    // pack that asked: a dependency the set has not, or one it has at a version outside the entry's range.
+    private static bool IsADependencyEntrysOwnFault(ContentError fault) =>
+        fault.Kind is ContentErrorKind.MissingDependency or ContentErrorKind.DependencyVersionMismatch;
 
     // What a load nobody can make says: where every pack was looked for and what was wrong with them. The
     // set is closed here, because a set with a fault holds nothing open and is never handed on.

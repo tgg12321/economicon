@@ -1210,3 +1210,57 @@ installs both mods through `.github/release-mods.ps1` and starts the build with 
 
 **The next round is a confirming round only.** T12 and T13 are round 3's two findings; round 4 confirms those
 two fixes, each with a test that fails when the fix is reverted, and sweeps nothing new.
+
+## 2026-12-26 - T12: blame the mod at fault, not every mod a fault names
+
+Round 3's first finding, fixed. `IdleGameRun` decided which installed mods to leave out of a load with
+`IsAbout(fault, id)`, which matched `fault.Ids` - and `PackOrder` writes `Ids = [pack.Id, dependency.Id]` for
+`MissingDependency` and `DependencyVersionMismatch` (`src/Economicon.Content/PackOrder.cs:158,175`). So one
+mod with a bad dependency entry took the mod it named out with it, and that mod - content the player
+installed, loading perfectly well - was in neither `packs` nor `refusedMods`.
+
+`IsAbout` is now `BlamesThePack`, and it reads `Ids` only for a fault that is not one dependency entry's own
+(`IsADependencyEntrysOwnFault`: `MissingDependency`, `DependencyVersionMismatch`). Those two are blamed by the
+manifest they are written in - `dependency.Where.Pack` and `dependency.VersionsWhere.Pack` are the declaring
+pack's ID (`src/Economicon.Content/PackManifest.cs:100-111`) - so the pack that was asked for loads on. A fault
+that really is about several packs at once keeps every ID it names: a duplicate pack ID (both places are the
+same ID anyway) and a dependency circle (one fault, every pack in it). A game version mismatch is unreachable
+from here, because the run opens its set with no game version (`PackSet.Open(roots)`), and PackOrder's own
+tests cover its shape; nothing in PackOrder changed.
+
+Chose a fault-kind test over reading `Ids[0]` as "the pack that asked": the kind is what the contract is
+written in, and `Ids` order is not promised anywhere.
+
+**Evidence.** Fast check `GREEN in 391.7s`; it was `GREEN in 305.6s` at `f8862078` before the change, and my
+change added no new line under "Notes for review". Three new tests in
+`tests/IdleGame.Run.Tests/ModsBesideTheGameTests.cs`, red before the fix and green after
+(`Failed: 2, Passed: 7` then `Failed: 0, Passed: 9`):
+
+- `OpenThePacksAndTheModsInstalled_WithAModAskingForAnotherAtAVersionItIsNotAt_KeepsTheOneAskedFor` - the
+  finding itself: `innocent` loads, `asker` does not, and the one refusal is written in `asker`'s manifest.
+- `OpenThePacksAndTheModsInstalled_WithSomeModsTheLoadWillNotHave_DropsExactlyTheModsItBlames` - four mods
+  installed, two the load will not have: the mods missing from the load are exactly the mods the refusals are
+  written in, so the load and the refusals can never disagree about a mod the player installed.
+- `OpenThePacksAndTheModsInstalled_WithTwoModsDependingOnEachOther_LeavesBothOutAndNamesBoth` - green before
+  the fix as well as after, on purpose: it holds the blame of a fault about several packs at once where it
+  was, which is what the narrower rule had to leave alone.
+
+**Looked at it, not only the tests.** Built the game, put `mods/AskerMod` (needs `innocent` `[2.0.0,)`) and
+`mods/InnocentMod` (1.0.0) beside the program and ran it for 10 ticks. It exits 0 with
+`packs: ["economicon.ui","idle","idle.keys","idle.look","idle.screens","innocent"]` - `innocent` is in the load
+now, where before the fix it was absent - and one line on the error stream and one entry in `refusedMods`,
+both naming `asker` alone: `asker/pack.json:5:60: pack 'asker' needs pack 'innocent' at versions [2.0.0,) and
+the one being loaded is 1.0.0`.
+
+**The branch's last CI run is red on a test this branch cannot have broken.** Run 51899437465, job `check
+(ubuntu-latest, Engine half)`: `Render_OverSeveralMinutesOfALoopingTrack_HoldsOnlyItsBuffersHoweverLongItPlays`
+grew 4,124,072 bytes against a budget of 262,144. `git diff origin/main...HEAD` touches nothing under
+`src/Economicon.Audio` or `tests/Economicon.Audio.Tests`, the same job is green on `main` at `51899885490`, and
+an earlier run of this branch (`51874122643`) was green all through. The test's own commit is `1dec41e8`
+"test: two memory tests that a busy machine turned red", so it is load-sensitive on a hosted runner. Left as
+it is - loosening a memory budget is the owner's call, not a task's - and the pull request's next run will say
+whether it holds.
+
+**Follow-up noticed** (not a task): `MissingDependency`'s half of the rule is unreachable today, because a
+pack the set has not got cannot be a pack installed beside the program. It is fixed with its twin because it
+is the same rule and the same two-ID fault shape, not because a test reaches it.

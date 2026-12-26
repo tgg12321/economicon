@@ -21,6 +21,17 @@ public class ModsBesideTheGameTests
     private static readonly string[] TheGamesOwnPacks =
         ["economicon.ui", "idle", "idle.keys", "idle.look", "idle.screens"];
 
+    /// <summary>
+    /// The two mods of the four installed in
+    /// <see cref="OpenThePacksAndTheModsInstalled_WithSomeModsTheLoadWillNotHave_DropsExactlyTheModsItBlames"/>
+    /// that the load will not have: one asks for a mod at a version it is not at, the other for a mod
+    /// nobody installed.
+    /// </summary>
+    private static readonly string[] TheModsTheLoadWillNotHave = ["asker", "orphan"];
+
+    /// <summary>The two mods that depend on each other, which neither the load nor a reader can order.</summary>
+    private static readonly string[] TheModsOfTheCircle = ["circle.one", "circle.two"];
+
     private string _folder = null!;
 
     [SetUp]
@@ -180,6 +191,98 @@ public class ModsBesideTheGameTests
                 Path.Combine(_folder, "no-content-here"), [], InstalledMods.Beside(_folder)));
 
         Assert.That(refused!.Message, Does.Contain("no-content-here"));
+    }
+
+    /// <summary>
+    /// A mod asking for a second mod at a version the second is not at: the one that asked is left out, and
+    /// the one it asked for - a mod of this game that loads perfectly well - plays on. The bug this catches
+    /// is a blame that reads both pack IDs a dependency fault names, which took the mod that was asked for
+    /// out of the load as well and left it in neither the load nor the refusals: content a player installed,
+    /// gone, with nothing an agent can read saying so.
+    /// </summary>
+    [Test]
+    public void OpenThePacksAndTheModsInstalled_WithAModAskingForAnotherAtAVersionItIsNotAt_KeepsTheOneAskedFor()
+    {
+        InstallAMod("AnAskerMod", "asker", dependencies: """["idle", { "id": "innocent", "versions": "[2.0.0,)" }]""");
+        InstallAMod("AnInnocentMod", "innocent", dependencies: """["idle"]""");
+
+        var (packs, refused) = IdleGameRun.OpenThePacksAndTheModsInstalled(
+            IdleGameRun.BesideTheProgram, [], InstalledMods.Beside(_folder));
+
+        using (packs)
+        {
+            var loaded = packs.Packs.Select(pack => pack.Manifest.Id).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(loaded, Does.Contain("innocent"));
+                Assert.That(loaded, Does.Not.Contain("asker"));
+                Assert.That(
+                    refused.Select(fault => fault.Kind),
+                    Is.EqualTo(new[] { ContentErrorKind.DependencyVersionMismatch }));
+                Assert.That(refused[0].Where.Pack, Is.EqualTo("asker"));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Four mods installed, two of which the load will not have: every mod the run drops is blamed by a
+    /// refusal written in its own manifest, and every mod it does not drop is in the load. The bug this
+    /// catches is a load and a list of refusals that disagree about a mod the player installed - a mod in
+    /// neither, which an agent reading the report cannot tell from one that was never installed.
+    /// </summary>
+    [Test]
+    public void OpenThePacksAndTheModsInstalled_WithSomeModsTheLoadWillNotHave_DropsExactlyTheModsItBlames()
+    {
+        InstallAMod("ASalvageMod", "salvage", dependencies: """["idle"]""");
+        InstallAMod("AnAskerMod", "asker", dependencies: """["idle", { "id": "innocent", "versions": "[2.0.0,)" }]""");
+        InstallAMod("AnInnocentMod", "innocent", dependencies: """["idle"]""");
+        InstallAMod("AnOrphanMod", "orphan", dependencies: """["idle", "nothing.installed"]""");
+        var installed = InstalledMods.Beside(_folder);
+
+        var (packs, refused) = IdleGameRun.OpenThePacksAndTheModsInstalled(
+            IdleGameRun.BesideTheProgram, [], installed);
+
+        using (packs)
+        {
+            var loaded = packs.Packs.Select(pack => pack.Manifest.Id).ToList();
+            var dropped = installed.Packs
+                .Select(pack => pack.Id)
+                .Where(id => !loaded.Contains(id, StringComparer.Ordinal))
+                .ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(dropped, Is.EquivalentTo(TheModsTheLoadWillNotHave));
+                Assert.That(refused.Select(fault => fault.Where.Pack), Is.EquivalentTo(dropped));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Two mods that depend on each other: neither can load first, so both are left out and the one fault
+    /// about the circle names them both. A fault about several packs at once is not one pack's dependency
+    /// entry gone wrong, so its blame stays on every pack it names - which is what has to keep working
+    /// while a dependency fault blames only the pack that declares the entry.
+    /// </summary>
+    [Test]
+    public void OpenThePacksAndTheModsInstalled_WithTwoModsDependingOnEachOther_LeavesBothOutAndNamesBoth()
+    {
+        InstallAMod("AFirstMod", "circle.one", dependencies: """["idle", "circle.two"]""");
+        InstallAMod("ASecondMod", "circle.two", dependencies: """["idle", "circle.one"]""");
+
+        var (packs, refused) = IdleGameRun.OpenThePacksAndTheModsInstalled(
+            IdleGameRun.BesideTheProgram, [], InstalledMods.Beside(_folder));
+
+        using (packs)
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(packs.Packs.Select(pack => pack.Manifest.Id), Is.EqualTo(TheGamesOwnPacks));
+                Assert.That(
+                    refused.Select(fault => fault.Kind),
+                    Is.EqualTo(new[] { ContentErrorKind.DependencyCycle }));
+                Assert.That(refused[0].Ids, Is.EquivalentTo(TheModsOfTheCircle));
+            });
+        }
     }
 
     // A mod of files alone, as a player installs one: a folder under the mods folder holding a manifest.
