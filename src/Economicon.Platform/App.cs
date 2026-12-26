@@ -31,8 +31,10 @@ public sealed unsafe partial class App : IDisposable
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
-    /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the one SDL picks: the
-    /// one its SDL_GPU_DRIVER environment variable names, or else the first that works here.
+    /// SDL's name of the GPU backend to measure on (direct3d12, vulkan, metal), or null for the engine's own
+    /// order. It is the backend or nothing: a start that cannot have it throws rather than falling back, so a
+    /// benchmark never measures a backend it did not name. A player's choice is
+    /// <paramref name="chosenGpuDriver"/>, which does fall back; naming both uses this one.
     /// </param>
     /// <param name="createGpuDevice">
     /// False for an App that only opens a window and reads input: SDL still starts, with video and events,
@@ -62,6 +64,12 @@ public sealed unsafe partial class App : IDisposable
     /// that is nowhere on screen and so needs no display. A window a person is to look at needs the system's
     /// own driver, which SDL lists first in SDL_GetVideoDriver.
     /// </param>
+    /// <param name="chosenGpuDriver">
+    /// SDL's name of the GPU backend a player chose, or null for none. It is asked for first and the
+    /// platform's own order follows it, so a choice this system cannot start, or does not have at all, never
+    /// keeps the game from starting; <see cref="GpuStart"/> says what was asked for and what was used. SDL's
+    /// own SDL_GPU_DRIVER environment variable comes before it.
+    /// </param>
     /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
     public App(
         string? gpuDriver = null,
@@ -69,8 +77,17 @@ public sealed unsafe partial class App : IDisposable
         string? videoDriver = null,
         bool readGamepads = false,
         bool playSound = false,
-        string? audioDriver = null)
-        : this(gpuDriver, gpuDriverOrder: null, createGpuDevice, videoDriver, readGamepads, playSound, audioDriver)
+        string? audioDriver = null,
+        string? chosenGpuDriver = null)
+        : this(
+            gpuDriver,
+            chosenGpuDriver,
+            gpuDriverOrder: null,
+            createGpuDevice,
+            videoDriver,
+            readGamepads,
+            playSound,
+            audioDriver)
     {
     }
 
@@ -80,6 +97,7 @@ public sealed unsafe partial class App : IDisposable
     internal App(ImmutableArray<string?> gpuDriverOrder)
         : this(
             gpuDriver: null,
+            chosenGpuDriver: null,
             gpuDriverOrder,
             createGpuDevice: true,
             videoDriver: null,
@@ -91,6 +109,7 @@ public sealed unsafe partial class App : IDisposable
 
     private App(
         string? gpuDriver,
+        string? chosenGpuDriver,
         ImmutableArray<string?>? gpuDriverOrder,
         bool createGpuDevice,
         string? videoDriver,
@@ -116,7 +135,8 @@ public sealed unsafe partial class App : IDisposable
 
         if (createGpuDevice)
         {
-            (GpuBackend, GpuDevice, DriverDiagnostics, GpuStart) = CreateDevice(gpuDriver, gpuDriverOrder);
+            (GpuBackend, GpuDevice, DriverDiagnostics, GpuStart) =
+                CreateDevice(gpuDriver, chosenGpuDriver, gpuDriverOrder);
         }
     }
 

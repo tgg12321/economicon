@@ -124,7 +124,8 @@ public class GpuStartTests
     {
         var start = new GpuStart(
             GpuStart.Walk([ThePlayersDriver, TheBackupDriver], Fails(ThePlayersDriver, ItCouldNotCreateADevice)),
-            used: TheBackupDriver);
+            used: TheBackupDriver,
+            askedForByTheEnvironment: false);
 
         Assert.Multiple(() =>
         {
@@ -137,9 +138,66 @@ public class GpuStartTests
     [Test]
     public void FellBack_WhenTheFirstDriverAskedForWorked_IsFalse()
     {
-        var start = new GpuStart(GpuStart.Walk([ThePlayersDriver, TheBackupDriver], Works), used: ThePlayersDriver);
+        var start = new GpuStart(
+            GpuStart.Walk([ThePlayersDriver, TheBackupDriver], Works),
+            used: ThePlayersDriver,
+            askedForByTheEnvironment: false);
 
         Assert.That(start.FellBack, Is.False);
+    }
+
+    // The one place the precedence lives: SDL's own environment variable, then the player's choice, then the
+    // order the platform names (questions.md A1).
+    [Test]
+    public void OrderFor_WhenTheEnvironmentNamesADriver_AsksForThatOneAndNothingBehindIt()
+    {
+        var order = GpuStart.OrderFor(
+            fromTheEnvironment: TheBackupDriver,
+            chosen: ThePlayersDriver,
+            GpuStart.OrderOn(OSPlatform.Windows));
+
+        Assert.That(order, Is.EqualTo(new[] { TheBackupDriver }));
+    }
+
+    [Test]
+    public void OrderFor_WithAPlayersChoiceThePlatformDoesNotName_AsksForItFirstAndKeepsThePlatformOrderBehindIt()
+    {
+        var order = GpuStart.OrderFor(
+            fromTheEnvironment: null,
+            chosen: "no-such-driver",
+            GpuStart.OrderOn(OSPlatform.Windows));
+
+        Assert.That(order, Is.EqualTo(new[] { "no-such-driver", ThePlayersDriver, TheBackupDriver }));
+    }
+
+    // SDL matches a driver's name without regard to case (SDL_strcasecmp in SDL_gpu.c), so a choice that is
+    // the platform's own driver under another case must not be asked for twice.
+    [TestCase("vulkan")]
+    [TestCase("VULKAN")]
+    public void OrderFor_WithAPlayersChoiceThePlatformAlsoNames_AsksForItOnlyOnceAndFirst(string chosen)
+    {
+        var order = GpuStart.OrderFor(fromTheEnvironment: null, chosen, GpuStart.OrderOn(OSPlatform.Windows));
+
+        Assert.That(order, Is.EqualTo(new[] { chosen, ThePlayersDriver }));
+    }
+
+    [Test]
+    public void OrderFor_WithAPlayersChoiceWhereThePlatformNamesNone_KeepsSdlsOwnPickBehindIt()
+    {
+        var order = GpuStart.OrderFor(fromTheEnvironment: null, chosen: TheBackupDriver, GpuStart.SdlsOwnPick);
+
+        Assert.That(order, Is.EqualTo(new string?[] { TheBackupDriver, null }));
+    }
+
+    [Test]
+    public void OrderFor_WithNothingChosenAndNothingInTheEnvironment_IsThePlatformsOwnOrder()
+    {
+        var order = GpuStart.OrderFor(
+            fromTheEnvironment: null,
+            chosen: null,
+            GpuStart.OrderOn(OSPlatform.Windows));
+
+        Assert.That(order, Is.EqualTo(Direct3D12ThenVulkan));
     }
 
     private static string? Works(string? driver) => null;

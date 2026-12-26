@@ -5,6 +5,7 @@ Economicon.Platform.App.DriverDiagnostics.get -> bool
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
 const Economicon.Platform.App.DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS" -> string!
+Economicon.Platform.GpuStart.AskedForByTheEnvironment.get -> bool
 Economicon.Platform.PlatformException
 Economicon.Platform.SettingsFile
 Economicon.Platform.SettingsFile.Dispose() -> void
@@ -542,7 +543,7 @@ Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
 Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
 Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect
 static Economicon.Platform.EngineSettings.WhereThereIsNoScreen(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.EngineSettings!
-Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null) -> void
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null, string? chosenGpuDriver = null) -> void
 Economicon.Platform.SystemSoundDevice
 Economicon.Platform.SystemSoundDevice.SystemSoundDevice(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 static Economicon.Platform.SystemSoundDevice.Backend.get -> string?

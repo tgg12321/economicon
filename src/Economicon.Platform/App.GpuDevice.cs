@@ -36,6 +36,7 @@ public sealed unsafe partial class App
 
     private (string Backend, string Device, bool Diagnostics, GpuStart Start) CreateDevice(
         string? gpuDriver,
+        string? chosenGpuDriver,
         ImmutableArray<string?>? gpuDriverOrder)
     {
         var diagnostics = TurnDriverDiagnosticsOn();
@@ -49,10 +50,16 @@ public sealed unsafe partial class App
                 throw ShutDownAfter("SDL could not create a GPU device");
             }
 
-            return Describe(diagnostics, [new GpuDriverAttempt(gpuDriver, null)]);
+            return Describe(diagnostics, [new GpuDriverAttempt(gpuDriver, null)], askedForByTheEnvironment: false);
         }
 
-        var tried = GpuStart.Walk(gpuDriverOrder ?? OrderToWalk(), driver => AskSdlForADevice(driver, diagnostics));
+        // An order given outright is a test standing a failing driver in the walk, and answers for where the
+        // drivers came from itself.
+        var fromTheEnvironment = gpuDriverOrder is null ? DriverFromTheEnvironment() : null;
+        var order = gpuDriverOrder
+            ?? GpuStart.OrderFor(fromTheEnvironment, chosenGpuDriver, GpuStart.OrderOnThisSystem);
+
+        var tried = GpuStart.Walk(order, driver => AskSdlForADevice(driver, diagnostics));
         if (tried[^1].Failure is not null)
         {
             // Every reason is already in hand, so this failure says more than SDL's last error on its own.
@@ -60,7 +67,7 @@ public sealed unsafe partial class App
             throw new PlatformException(GpuStart.NoDriverStarted(tried));
         }
 
-        return Describe(diagnostics, tried);
+        return Describe(diagnostics, tried, fromTheEnvironment is not null);
     }
 
     // SDL says nothing about a driver that is failing unless it is asked to: the formatted result of a failed
@@ -99,16 +106,14 @@ public sealed unsafe partial class App
         return _device is null ? SDL_GetError() : null;
     }
 
-    // SDL's own environment variable still names the driver, for a measured run and for a gate that forces a
-    // backend: the engine names none of its own over it (questions.md A1).
-    private static ImmutableArray<string?> OrderToWalk() =>
-        SDL_GetEnvironmentVariable(SDL_GetEnvironment(), GpuDriverVariable) is null
-            ? GpuStart.OrderOnThisSystem
-            : GpuStart.SdlsOwnPick;
+    // SDL reads its hints from its own copy of the process's environment, not from .NET's.
+    private static string? DriverFromTheEnvironment() =>
+        SDL_GetEnvironmentVariable(SDL_GetEnvironment(), GpuDriverVariable);
 
     private (string Backend, string Device, bool Diagnostics, GpuStart Start) Describe(
         bool diagnostics,
-        ImmutableArray<GpuDriverAttempt> tried)
+        ImmutableArray<GpuDriverAttempt> tried,
+        bool askedForByTheEnvironment)
     {
         var backend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
 
@@ -117,7 +122,7 @@ public sealed unsafe partial class App
             SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
             ?? UnnamedDevice;
 
-        return (backend, device, diagnostics, new GpuStart(tried, backend));
+        return (backend, device, diagnostics, new GpuStart(tried, backend, askedForByTheEnvironment));
     }
 
     // Standard error rather than the structured log: these messages arrive while a driver is failing, and a

@@ -16,10 +16,11 @@ public sealed class GpuStart
     private const string Vulkan = "vulkan";
     private const string ThePickItself = "the driver SDL picks itself";
 
-    internal GpuStart(ImmutableArray<GpuDriverAttempt> tried, string used)
+    internal GpuStart(ImmutableArray<GpuDriverAttempt> tried, string used, bool askedForByTheEnvironment)
     {
         Tried = tried;
         Used = used;
+        AskedForByTheEnvironment = askedForByTheEnvironment;
     }
 
     /// <summary>Every driver asked for, in the order it was asked for. Never empty.</summary>
@@ -36,6 +37,13 @@ public sealed class GpuStart
 
     /// <summary>True when the first driver asked for did not work and another was tried in its place.</summary>
     public bool FellBack => Tried.Length > 1;
+
+    /// <summary>
+    /// True when SDL's own SDL_GPU_DRIVER environment variable named the driver asked for. It comes before a
+    /// player's choice and falls back to nothing, so a measured run gets the backend it named or no device at
+    /// all (questions.md A1).
+    /// </summary>
+    public bool AskedForByTheEnvironment { get; }
 
     /// <summary>
     /// The one entry of an order that names no driver: SDL then takes the driver from its own SDL_GPU_DRIVER
@@ -59,6 +67,25 @@ public sealed class GpuStart
             OperatingSystem.IsWindows() ? OSPlatform.Windows
             : OperatingSystem.IsMacOS() ? OSPlatform.OSX
             : OSPlatform.Linux);
+
+    /// <summary>
+    /// The drivers to ask SDL for, in order, from the three places a driver comes from: SDL's own environment
+    /// variable, which stands alone and never falls back; then a player's choice, with the platform's order
+    /// behind it so a choice this system cannot start never keeps the game from starting; then the platform's
+    /// order alone (questions.md A1).
+    /// </summary>
+    /// <param name="fromTheEnvironment">The driver SDL's SDL_GPU_DRIVER environment variable names, or null.</param>
+    /// <param name="chosen">The driver the player chose, or null for none.</param>
+    /// <param name="platformOrder">The order the platform names, from <see cref="OrderOn"/>.</param>
+    internal static ImmutableArray<string?> OrderFor(
+        string? fromTheEnvironment,
+        string? chosen,
+        ImmutableArray<string?> platformOrder) =>
+        fromTheEnvironment is not null ? [fromTheEnvironment]
+        : chosen is null ? platformOrder
+            // SDL matches a driver's name without regard to case, so the choice is dropped from the order
+            // behind it the same way, rather than being asked for twice.
+            : [chosen, .. platformOrder.Where(driver => !string.Equals(driver, chosen, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>
     /// Asks <paramref name="askSdlForADevice"/> for a device on each driver of <paramref name="order"/> until
