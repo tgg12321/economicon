@@ -940,3 +940,19 @@ four idle frames read 0.30 ms against 0.10 ms in the text run, and five scenes a
 13.9 ms maximum (139 ms, 118 ms, 61 ms, 29 ms) that the quieter run did not have. One number did not move:
 `presentation:moment-report`'s median, 13.8702 ms against 13.8609 ms, which is 72.1 Hz twice over while
 everything beside it slowed by three. That is the screen pacing those frames, and it is what A7 is about.
+
+
+## T9 can run now: how to use the quiet window (orchestrator, 2026-12-26)
+
+The owner has said the PC is free for tests. The other lanes are frozen for you while you measure:
+
+1. First do everything that needs no quiet: build Release, publish nothing extra, and have the exact commands ready.
+2. Then create the empty file `tmp/quiet-wanted` in this worktree and wait for `tmp/quiet-granted` to appear (poll it
+   every few seconds; it can take some minutes while the machine settles). Build and test nothing while it is open.
+3. The window lasts 40 minutes at most and closes early when you delete `tmp/quiet-wanted`; `tmp/quiet-granted` is
+   removed when it closes. A run under way at that moment does not count. A whole run took about four minutes on a busy
+   PC, so the plain run and the five `--record` runs fit in one window; the runs stay one after another, never side by side.
+   A second window can be asked for in the same way if something has to be repeated.
+4. Delete `tmp/quiet-wanted` as soon as the last run ends, before you write anything up.
+5. Record first baselines only, for scenes inside all their limits. Nothing already stored is re-recorded and no limit is
+   loosened; a miss is recorded as a miss with its suspected cause.

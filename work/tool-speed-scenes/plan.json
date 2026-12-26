@@ -122,7 +122,7 @@
       ],
       "depends": ["T8"],
       "passes": false,
-      "blocked_by": "waits on the quiet window on the owner's PC that the orchestrator arranges (goal.md, How to work here)"
+      "blocked_by": null
     }
   ]
 }
