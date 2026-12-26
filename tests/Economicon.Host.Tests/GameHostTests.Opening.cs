@@ -52,9 +52,11 @@ public partial class GameHostTests
     [Test]
     public void FirstPicture_OfARunThatDrewOne_SaysNothingWasStillReachingTheGpuWhenItWasShown()
     {
-        // An agent with no window to look at reads, at any point of a run, that the window's first picture
-        // was whole: what frame it was, that it skipped nothing and that nothing was still on its way to the
-        // GPU (.claude/rules/visibility.md; work/even-frames/plan.json, T6).
+        // An agent with no window to look at reads, at any point of a run, how the window's first picture
+        // came out: what frame it was, how many sprites it drew of the ones it was given, how many it had to
+        // skip and what was still on its way to the GPU (.claude/rules/visibility.md;
+        // work/even-frames/plan.json, T6). What it drew is beside what it skipped because a skipped count on
+        // its own does not say how much of the picture that was (T9).
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var host = new GameHost(
             log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
@@ -74,6 +76,10 @@ public partial class GameHostTests
         {
             Assert.That(host.Report.FirstPicture?.Frame, Is.EqualTo(1), "and it is still the first one");
             Assert.That(first.GetProperty("frame").GetInt64(), Is.EqualTo(1));
+            Assert.That(
+                first.GetProperty("spritesDrawn").GetInt32(),
+                Is.EqualTo(1),
+                "the one filled rectangle the view drew, from the texel the renderer already holds");
             Assert.That(first.GetProperty("spritesSkipped").GetInt32(), Is.Zero);
             Assert.That(first.GetProperty("texturesStillToReachTheGpu").GetInt32(), Is.Zero);
             Assert.That(first.GetProperty("meshesStillToReachTheGpu").GetInt32(), Is.Zero);
