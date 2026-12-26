@@ -310,3 +310,52 @@ dotnet build -c Release src/Economicon.Cli -m:8
 **The full check** (T4's own acceptance): `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in
 1,454.0s` (build 163.2s, all tests 1,284.0s, guard scan 6.8s), one note for review, the
 `PublicAPI.Unshipped.txt` one T1 recorded.
+
+## 2026-12-26 - T5: a theme that names no backdrop costs the drawing nothing
+
+T4 measured this build 1.6 times slower than `main` at `presentation:layout-load`, the scene of 5,000 nested
+widgets that is mostly containers. The cause was T1's drawing descent: it read every container's resolved
+style to ask whether that style named a backdrop, where before a container cost the descent nothing at all.
+A resolved theme now answers that once, while it is resolved (`ResolvedTheme.NamesABackdrop`, a pass over
+the styles the theme flattened), and `WidgetTree.WriteDrawList` reads the answer once a frame instead: a
+theme that names no backdrop skips the style read for every container, and a theme that names one pays for
+the read only then. No shipped theme but the idle game's own names a backdrop, so every screen in the repo
+is back to what the descent cost before this goal.
+
+`Chose the answer on the resolved theme over a flag on the tree, kept at Restyle: the theme is what knows,
+it is computed where the styles are already in hand, and a tree that switches themes cannot be left holding
+a stale answer.`
+
+**Evidence:**
+- `econ bench presentation --against <the branch before this fix> --only presentation:layout-load` (Release,
+  the owner's PC, other agents on it): **ratio 0.609, interval 0.595 to 0.680, base median 38,600 ns, this
+  build 23,500 ns, 12 pairs, 0 bytes.** The fix is worth 1.64 times, which is exactly what T4 measured as
+  lost, measured against the same tree with and without it.
+- `econ bench presentation --against main --only presentation:layout-load --only presentation:widgets-load`:
+  **`layout-load` ratio 0.955 (interval 0.933 to 1.017), `widgets-load` ratio 0.955 (0.911 to 1.227)**, both
+  inside the 5% tolerance and both at 0 bytes. `main` had moved on while this goal ran (401ccac8, 58 commits
+  past this branch), which is why the fix was measured against the branch's own previous commit as well: that
+  pair isolates this change and nothing else.
+- `dotnet test tests/Economicon.UI.Tests --filter "~ContainerBackdrop|~ThemeResolve|~DocumentedPanel"`:
+  35 passed. The new test is
+  `NamesABackdrop_AThemeWhoseStyleNamesOne_IsTrueAndAThemeWithNoneSaysSo`: a theme whose panel class names a
+  backdrop answers yes, a theme whose containers only set a background answers no, and so does the theme a
+  screen carries before a host gives it one. The eight painting tests of `ContainerBackdropTests` and the
+  idle game's rendering tests are what hold the shortcut honest: a theme that does name one still paints
+  every panel, and a wrong answer there turns them red.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 354.4s`, the one `PublicAPI.Unshipped.txt` note.
+- **Looked at, not only tested:** the idle game run again under the control API with this build
+  (`IdleGame.Run --control tmp/panel-look/t5 --screen idle.screens:workshops --size 480x700`), its tree read
+  with `econ call ui:tree` and its picture taken with `econ call world:screenshot`. The panel is the same
+  solid 420 by 620 box with `"state": {"backdrop": true}`, its heading still at `{"x": 8, "y": 8,
+  "width": 404}`, the yard not showing through it, and the frame still 2 draw calls and 173 sprites in the
+  interface pass, as T3's own run reported. The run was stopped with `econ call host:stop`.
+
+**Notes for review:** none of this task's own; `NamesABackdrop` is internal, so the declared public API is
+unchanged by it.
+
+**Follow-ups noticed:**
+- The same once-a-frame answer would let a theme that names no focus mark skip that work too; nothing
+  measures it today, so it is a follow-up and not a task.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` after the fix: `GREEN in 1,308.5s` (build 101.7s, all
+  tests 1,188.2s, guard scan 18.5s), the same one note for review.

@@ -1,3 +1,3 @@
-**Now:** The guide for mods is written; a speed check found the panels cost drawing too much
-**Health:** slowed
-**Updated:** 2026-12-26T02:10:00Z
+**Now:** Panels cost the drawing nothing again where nothing asks for one; all steps done
+**Health:** on-track
+**Updated:** 2026-12-26T03:10:00Z

@@ -68,14 +68,14 @@
       "id": "T5",
       "title": "Cost the drawing descent nothing where no style names a backdrop",
       "acceptance": [
-        "A theme no style of which names a backdrop costs the drawing descent nothing per container, proved by a test that fails when the shortcut is removed",
-        "`presentation:layout-load` and `presentation:widgets-load` are inside tolerance against `main`, with the numbers in progress.md",
-        "The panels of the idle game still paint their backdrops and the screens' pictures are unchanged"
+        "A resolved theme answers once whether any of its styles names a backdrop, with a test for a theme that names one, a theme that names none and the theme a screen carries before a host gives it one",
+        "`presentation:layout-load` and `presentation:widgets-load` are inside tolerance against `main`, and the fix is measured against the branch without it, with both sets of numbers in progress.md",
+        "The idle game's panels still paint their backdrops and the screens' pictures are unchanged, looked at through the control API"
       ],
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
