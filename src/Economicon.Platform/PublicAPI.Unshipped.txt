@@ -552,3 +552,4 @@ Economicon.Platform.ModDevelopmentMode.ModDevelopmentMode(Economicon.Platform.Pl
 Economicon.Platform.ModDevelopmentMode.TurnOn() -> Economicon.Platform.SettingEffect
 const Economicon.Platform.ModDevelopmentMode.LaunchOption = "--mod-development" -> string!
 static Economicon.Platform.ModDevelopmentMode.SettingId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.App.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SDL;
@@ -121,6 +122,29 @@ public sealed unsafe class App : IDisposable
         {
             var version = SDL_GetVersion();
             return $"{SDL_VERSIONNUM_MAJOR(version)}.{SDL_VERSIONNUM_MINOR(version)}.{SDL_VERSIONNUM_MICRO(version)} ({SDL_GetRevision()})";
+        }
+    }
+
+    /// <summary>
+    /// SDL's names for the GPU backends the SDL in use was built with, in the order SDL itself tries them:
+    /// direct3d12 before vulkan on Windows. It can be read with no App and no GPU device, because SDL answers
+    /// out of a table it compiled in, so a start-up that has to offer a player a driver, or check the one he
+    /// chose, needs nothing running to do it.
+    /// </summary>
+    public static ImmutableArray<string> GpuDrivers
+    {
+        get
+        {
+            var count = SDL_GetNumGPUDrivers();
+            var drivers = ImmutableArray.CreateBuilder<string>(count);
+            for (var index = 0; index < count; index++)
+            {
+                drivers.Add(
+                    SDL_GetGPUDriver(index)
+                    ?? throw new PlatformException($"SDL did not name its GPU driver {index} of {count}: {SDL_GetError()}"));
+            }
+
+            return drivers.MoveToImmutable();
         }
     }
 

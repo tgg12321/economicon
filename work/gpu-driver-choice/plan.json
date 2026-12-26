@@ -20,7 +20,7 @@
         "The record says whether reading the list needs SDL started, and the public API reflects that (a static read if it does not, an App member if it does)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The unknown in goal.md, *Why*, is proved here before anything is built on it. SDL_GetNumGPUDrivers, SDL_GetGPUDriver, SDL_GPUSupportsShaderFormats and SDL_GPUSupportsProperties are all exported by the bundled SDL3 (ppy.SDL3-CS 2026.1002.1). Earlier findings to reuse, not retest: work/m4-gpu-spike/progress.md records that an unknown name gives \"SDL_HINT_GPU_DRIVER <name> unsupported!\", that an empty SDL_GPU_DRIVER refuses every backend, and that the device is created for DXIL, SPIR-V and MSL (src/Economicon.Platform/App.cs:28). Adds lines to src/Economicon.Platform/PublicAPI.Unshipped.txt; give the reason in progress.md."
     },
