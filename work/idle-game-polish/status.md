@@ -1,3 +1,3 @@
-**Now:** Table names stay in their own column; one step left, the text a field has selected
+**Now:** Every task done; the size field's selected text now reads on its highlight
 **Health:** on-track
-**Updated:** 2026-12-26T12:57:31Z
+**Updated:** 2026-12-26T13:45:00Z

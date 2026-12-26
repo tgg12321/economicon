@@ -66,8 +66,9 @@ public sealed record StyleDef
     public string? DisabledForeground { get; init; }
 
     /// <summary>
-    /// The colour the glyphs of a selected row are drawn in, over the <see cref="Accent"/> its fill is.
-    /// A theme that names none leaves that row's text the ink of every other row's.
+    /// The colour the glyphs of a selected row, and of the text a field has selected, are drawn in, over
+    /// the <see cref="Accent"/> each is filled with. A theme that names none leaves both in the ink of every
+    /// other row's text.
     /// </summary>
     public string? SelectedForeground { get; init; }
 

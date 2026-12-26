@@ -60,7 +60,7 @@ public sealed record PackStyle
     /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
     public Rgba? DisabledForeground { get; init; }
 
-    /// <summary>The colour the glyphs of a selected row are drawn in.</summary>
+    /// <summary>The colour the glyphs of a selected row, or of a field's selected text, are drawn in.</summary>
     public Rgba? SelectedForeground { get; init; }
 
     /// <summary>The fill of a widget holding a value that is refused.</summary>

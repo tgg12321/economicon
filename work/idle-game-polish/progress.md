@@ -924,3 +924,84 @@ whole so the renderer cuts at the pixel rather than the character.
   list, so only the table's path is exercised by a screen.
 - A cell is cut mid-glyph with no mark that anything was cut; a pack author sees it in `cellsFit` but a
   player sees only a short word. An ellipsis would be a game-design choice, not this goal's.
+
+## 2026-12-26 - T10: a field draws its selected text in the ink kept for picked text
+
+**What changed.**
+- `TextFieldType` splits the field's glyphs into up to three runs where the style keeps a
+  `selectedForeground` and the field has something selected: what is before the selection and what is after
+  it in the field's plain ink, and the characters the selection covers in that ink. A style naming none
+  leaves the whole text as one run in the plain ink, exactly as before. Every run is placed from the start of
+  the text, because a glyph's x is measured from there.
+- `TextLayout.GlyphsBefore` (internal) counts the glyphs `TextLayout.Of` writes for a prefix, which is how a
+  character index becomes a glyph index: a space writes no glyph and nor does a character the face draws
+  nothing for, so the two indices part company and the glyph buffer cannot be read back by character.
+- The game's look names `selectedForeground` on its number-field style, the same dark the panel is filled
+  with that the table already uses, so the settings screen's size field is read on the green it opens
+  selected with.
+- `docs/formats/screen-styles.md` gains *The text a field has selected* under the picked-row section: which
+  ink the characters are drawn in, what a style naming none does, and that a field opening with its text
+  selected is read in this ink.
+- `src/Economicon.UI/TextFieldType.cs` passed the guard's 400-line limit once the split was in it, so what the
+  field puts in a draw list moved to `TextFieldType.Drawing.cs`, beside the `TextFieldType.Written.cs` that
+  already held its loading. Nothing else moved and nothing changed on the way; the file also lost a byte-order
+  mark `.editorconfig` does not ask for, and a comment about the field's face went back to the method it
+  describes.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 212.9s, with no note of its own added.
+
+- `TextFieldWidgetTests` (3 new): the selection's characters in the picked ink and what is before them in the
+  plain one; a word selected in the middle drawn as three runs, each placed from the start of the text; a
+  style naming no picked ink drawing the whole text as one run. The first two fail without the change.
+- `TextPenTests` (2 new, 7 cases): `GlyphsBefore` counts what `Of` writes for the same prefix, over a run
+  holding a space, a character of two units and a character the face draws nothing for; and text broken over
+  two lines counts neither break as a glyph, which fails if the break is counted as the missing glyph.
+- `PickedRowReadsTests.Resolve_TheSelectedTextOfTheSizeField_IsReadAgainstWhatItsSelectionIsFilledWith`:
+  the shipped look's number field, held to the same 4.5 to 1 the picked-row cases are. Before the look named
+  the ink it read 1.40 to 1, the number the goal's recording showed.
+- `SettingsScreenFromThePackTests.Run_OnAFreshlyOpenedSettingsScreen_StartsTheScaleFieldAtTheSizeInForceAndRefusesNothing`
+  gained two assertions: the field opens with the whole size selected, which is what makes that ink the one a
+  player reads the size in.
+- `TextFieldAllocationTests`: its theme now keeps an ink for picked text, so the measured frames walk the
+  split and still allocate zero bytes over 1,000 frames.
+
+**What I looked at.** The settings screen through the CLI and in two pictures, not only the tests. The game
+served control (`IdleGame.Run --control tmp/t10/run --player-folder tmp/t10/player --saves tmp/t10/saves
+--size 480x700`), paused at tick 173 and walked to the settings screen by widget ID.
+
+- `ui:tree` reads the field as `text: "100"`, `selectionFrom: 0`, `selectionTo: 3`: it opens with the whole
+  size selected.
+- `tmp/t10/run/screenshot-1-tick173.png`: `100` drawn dark on the pale green selection, clearly readable,
+  where the same picture in T8 had it pale on pale.
+- `ui:type` of `250` into the field, then `tmp/t10/run/screenshot-3-tick173.png`: the size took effect at 250
+  per cent and the typed number, with nothing selected, is back in the field's plain pale ink. Nothing under
+  `tmp/` is committed.
+
+**Decision: how a field draws part of its text in another ink (T10, 2026-12-26).**
+**Options:** *A tint a glyph*: each glyph its own entry, which is exact but would make a draw list entry a
+glyph instead of a run and cost a renderer batch a glyph. *Three runs, split by glyph index*: one more run
+entry than before at most, with the split counted by walking the characters before each end of the selection.
+*Three runs, split by the pen's x*: no walk at all, the glyph span cut where its x passes the selection's
+edges, but a glyph whose kerning against the one before it is negative stands slightly left of the pen and
+would fall on the wrong side of the cut.
+**Sources:** the repo's own code read this session - `UiDrawList.AddGlyphRun` writes one entry a run and
+`UiDrawer.DrawGlyphRuns` starts a renderer batch wherever the clip or the tint changes, so the cost is counted
+in runs; `TextPen.Place` puts a glyph at `pen + kerning` and writes none at all for a space or a glyph without
+coverage, which is what rules the x split out and what `GlyphsBefore` had to mirror; `TextLayout.PenAfter`
+already says in as many words that the glyph buffer cannot be read back by character index.
+**Chosen:** three runs split by glyph index. It holds the frame cost to one extra entry a field whatever the
+text is, it is exact for every face whether it kerns or not, and `GlyphsBefore` is the same kind of walk as the
+`PenAfter` beside it, which the field already does twice a frame to place the selection's own quad.
+
+**Choices that needed no research.** Chose to apply the picked ink to a disabled field as well as an enabled
+one: the accent behind the selection is drawn whether the field answers or not, so its text has to be read
+against that accent either way. Chose to write no run for a part of the split that holds no glyph, over
+writing three runs always: a selection at either end of the text would otherwise leave an empty entry for a
+renderer to walk over.
+
+**Follow-ups.**
+- A theme that names `selectedForeground` but no `accent` gets the engine's own selection fill under the
+  picked ink it chose, which may read badly. Nothing shipped does it, and a style naming one of the pair and
+  not the other is already called out in the pack author's page.
+- The ink is the same field a table reads, so a theme cannot give a picked row one ink and a field's selection
+  another without a style class. Nothing in this game wants to.

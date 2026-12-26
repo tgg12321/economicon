@@ -49,9 +49,9 @@ public readonly record struct ResolvedStyle
     public Rgba? DisabledForeground { get; init; }
 
     /// <summary>
-    /// The colour the glyphs of a selected row are drawn in, which is read against the
-    /// <see cref="Accent"/> that row's fill is. Nothing leaves that row's text the ink of every other
-    /// row's, which is what a theme written before this field said.
+    /// The colour the glyphs of a selected row, and of the text a field has selected, are drawn in, which
+    /// is read against the <see cref="Accent"/> each of them is filled with. Nothing leaves both in the ink
+    /// of every other row's text, which is what a theme written before this field said.
     /// </summary>
     public Rgba? SelectedForeground { get; init; }
 

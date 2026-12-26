@@ -11,11 +11,12 @@ using NUnit.Framework;
 namespace IdleGame.Run.Tests;
 
 /// <summary>
-/// The text of a picked table row read against the fill behind it, in every look the game ships: the look
-/// its own screens are drawn in and the one its data mod puts on the market screen. The goal's recording
-/// showed that text all but gone on the green a picked row is filled with
+/// The text drawn on an accent read against that accent, in every look the game ships: the look its own
+/// screens are drawn in and the one its data mod puts on the market screen. The goal's recording showed a
+/// picked table row's text all but gone on the green it is filled with
 /// (work/idle-game-polish/goal.md, <i>Readable at a glance</i>), which no test of the colours alone would
-/// catch: a colour is only wrong beside the one it is drawn on.
+/// catch: a colour is only wrong beside the one it is drawn on. The settings screen's size field, which
+/// opens with the whole size selected, is read the same way.
 /// </summary>
 public sealed partial class PickedRowReadsTests
 {
@@ -56,6 +57,29 @@ public sealed partial class PickedRowReadsTests
             ContrastBetween(ink, fill),
             Is.GreaterThanOrEqualTo(LeastContrast),
             $"the contrast of a picked row's text against its fill, {ink} on {fill}");
+    }
+
+    /// <summary>
+    /// The size field of the settings screen opens with the whole size selected, so its characters sit on
+    /// the accent the selection is filled with and are read against it exactly as a picked row's text is
+    /// against its fill. Left in the field's plain ink they were as good as gone on that green.
+    /// </summary>
+    [Test]
+    public void Resolve_TheSelectedTextOfTheSizeField_IsReadAgainstWhatItsSelectionIsFilledWith()
+    {
+        var theme = TheLookTheGameShips();
+        var style = theme.StyleOf(WidgetTree.NumberField, styleClass: null);
+        ref readonly var resolved = ref theme.Style(style);
+
+        var fill = resolved.Accent ?? NeutralLook.SelectedRow;
+
+        // The same fall-back the field itself draws by: the ink kept for picked text, else the field's plain
+        // ink, else the engine's own.
+        var ink = resolved.SelectedForeground ?? resolved.Foreground ?? NeutralLook.Text;
+        Assert.That(
+            ContrastBetween(ink, fill),
+            Is.GreaterThanOrEqualTo(LeastContrast),
+            $"the contrast of the selected text of a field against its selection, {ink} on {fill}");
     }
 
     /// <summary>

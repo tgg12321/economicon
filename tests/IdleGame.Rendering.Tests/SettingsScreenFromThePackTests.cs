@@ -354,7 +354,8 @@ public class SettingsScreenFromThePackTests
     /// <summary>
     /// The field for the interface size opens holding the size in force, so a player reads what he has
     /// before he types: an empty field is no number, which the field itself refuses, so the screen opened
-    /// drawn as a fault nobody had made.
+    /// drawn as a fault nobody had made. It opens with the whole of that size selected, which is what makes
+    /// the ink of its selected text the ink a player reads the screen's size in.
     /// </summary>
     [Test]
     public void Run_OnAFreshlyOpenedSettingsScreen_StartsTheScaleFieldAtTheSizeInForceAndRefusesNothing()
@@ -371,6 +372,14 @@ public class SettingsScreenFromThePackTests
                 field.GetProperty("text").GetString(),
                 Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged.ToString(CultureInfo.InvariantCulture)));
             Assert.That(field.GetProperty("state").GetProperty("refused").GetBoolean(), Is.False);
+            Assert.That(
+                field.GetProperty("state").GetProperty("selectionFrom").GetInt32(),
+                Is.Zero,
+                "the whole size is selected as the screen opens");
+            Assert.That(
+                field.GetProperty("state").GetProperty("selectionTo").GetInt32(),
+                Is.EqualTo(
+                    EngineSettings.InterfaceScaleWhenUnchanged.ToString(CultureInfo.InvariantCulture).Length));
         });
     }
 

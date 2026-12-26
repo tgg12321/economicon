@@ -10,7 +10,7 @@ What a pack writes to make a screen readable, section by section:
 | [How many decimal places a price shows](#how-many-decimal-places-a-price-shows) | Reading a fixed-point number as money, in a column and in a wording. |
 | [A widget on the screen only while a reading says so](#a-widget-on-the-screen-only-while-a-reading-says-so) | Putting a line, a button or a whole container on the screen only while it applies. |
 | [Wording an action a key answers to](#wording-an-action-a-key-answers-to) | Showing a key's action in words rather than as an ID a player cannot read. |
-| [The ink of a row a click picked](#the-ink-of-a-row-a-click-picked) | Keeping a picked row's text legible against the fill it is picked out with. |
+| [The ink of a row a click picked](#the-ink-of-a-row-a-click-picked) | Keeping a picked row's text, and the text a field has selected, legible against the fill it is picked out with. |
 | [A number field says whether its value is refused](#a-number-field-says-whether-its-value-is-refused), [A button holds its label](#a-button-holds-its-label) | The two things a widget draws about itself that an agent reads out of the tree. |
 
 Everything here is pack content, so a mod reaches it exactly as a game's own pack does: no panel, wording or
@@ -386,6 +386,34 @@ What to know about it:
 - **Pick the ink against the accent, not against the panel.** A style class laid over the table's own style
   inherits whichever of the two fields it does not name, so a class that gives a picked row a new accent
   gives it an ink as well.
+
+### The text a field has selected
+
+A text field and a number field fill what is selected inside them with the same `accent`, behind the
+characters it covers, and draw those characters in the same `selectedForeground`. The rest of the text stays
+in `foreground`, so a field with a word selected in the middle of its text is drawn as three runs:
+
+```json
+// example: a field whose selected text is written in the dark behind the panel, like a picked row's
+[
+  { "type": "engine:ui-style", "id": "apack.look:number-field",
+    "theme": "apack.look:dusk", "widget": "engine:number-field",
+    "surface": "#1b1d2b", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "selectedForeground": "#14141e" }
+]
+```
+
+What to know about it:
+
+- **A style that names no `selectedForeground` leaves the whole text in `foreground`**, the selected
+  characters with it, which is what every theme written before that field said.
+- **A field that opens with its text selected is read in this ink, not in `foreground`.** The settings screen
+  of the idle game opens its size field with the whole size selected, so the ink a player reads that size in
+  is this one.
+- **A disabled field keeps it.** Its unselected text is `disabledForeground`, and what is selected is still
+  drawn in `selectedForeground`, because the accent behind it is drawn whether the field answers or not.
+- **The same ink serves both.** A theme names it once a widget kind: a table's rows and a field's selection
+  are filled with the same `accent` of their own style, so each reads its own ink against its own fill.
 
 ## A number field says whether its value is refused
 
