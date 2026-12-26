@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.ComponentModel;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -22,6 +23,30 @@ internal sealed class ChildrenEndWithThisProcessTests
     {
         Assert.That(ChildrenEndWithThisProcess.Arranged(), Is.EqualTo(OperatingSystem.IsWindows()));
     }
+
+    /// <summary>
+    /// The one way this can fail is Windows refusing, and a verb has to be able to report that: every other
+    /// way starting a child fails is an engine error with a message, not a Win32Exception out of the top of
+    /// econ (<see cref="ChildProcess"/>, work/bench-ab/progress.md, T5).
+    /// </summary>
+    [Test]
+    public void WhatWindowsRefused_AnErrorWindowsAnswered_IsAnEngineErrorSayingWhatCouldNotBeDone()
+    {
+        var refused = ChildrenEndWithThisProcess.WhatWindowsRefused("make the job", AccessIsDenied);
+
+        Assert.That(refused, Is.InstanceOf<InvalidOperationException>());
+        Assert.That(
+            refused.Message,
+            Does.Contain("econ could not make the job").And.Contain("Nothing was measured"));
+
+        // The code itself, for a refusal nobody has seen before: the message Windows gives is the one a
+        // reader looks up, and the error is kept inside the engine error rather than thrown as one.
+        Assert.That(refused.InnerException, Is.InstanceOf<Win32Exception>());
+        Assert.That(((Win32Exception)refused.InnerException!).NativeErrorCode, Is.EqualTo(AccessIsDenied));
+    }
+
+    /// <summary>What Windows answers when a process may not be put in a job (ERROR_ACCESS_DENIED).</summary>
+    private const int AccessIsDenied = 5;
 
     /// <summary>
     /// Called before every child econ starts (<see cref="ChildProcess"/>), so a suite of forty scenarios

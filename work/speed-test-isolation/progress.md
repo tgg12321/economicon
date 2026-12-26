@@ -552,3 +552,14 @@ runs, and a measurement taken against that would say nothing about what the chan
 
 Nothing else is left to work. The gate is red on `work/speed-test-isolation/goal.md` alone (Q1, the owner's),
 with build and the fast tests green.
+
+**One defect found reading the diff back (T7, 2026-12-26).** `ChildrenEndWithThisProcess.Arranged` threw a
+`Win32Exception` where Windows refused, and `ChildProcess.Started` calls it before its own `try`, so that
+exception would have left the top of econ as a crash - exactly what that method's own doc comment says must
+not happen ("an engine error a verb can report, rather than a Win32Exception out of the top of econ",
+work/bench-ab/progress.md, T5, follow-ups). It now throws an `InvalidOperationException` naming what econ
+could not do, with Windows's own message and the error code kept inside it, which `ScenarioPass` already turns
+into one failed scenario with a reason. Covered by
+`ChildrenEndWithThisProcessTests.WhatWindowsRefused_AnErrorWindowsAnswered_IsAnEngineErrorSayingWhatCouldNotBeDone`;
+the refusal itself cannot be provoked on a working Windows, so the test pins the shape of the error rather
+than the call that makes it. Fast tier after the fix: 2319 passed, 0 failed.

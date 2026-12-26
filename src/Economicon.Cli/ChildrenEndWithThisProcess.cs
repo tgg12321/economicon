@@ -27,10 +27,11 @@ internal static partial class ChildrenEndWithThisProcess
     /// False off Windows, which has no job object: a child there outlives a parent that was stopped, until
     /// its own pass ends. Does nothing after the call that arranged it.
     /// </summary>
-    /// <exception cref="Win32Exception">
+    /// <exception cref="InvalidOperationException">
     /// Windows refused to make the job or to put this process in it. Thrown rather than swallowed: a run that
     /// believed its children were tied to it when they were not would leave them behind on the one day it
-    /// mattered.
+    /// mattered. An engine error a verb can report, as every other way starting a child can fail is, rather
+    /// than a Win32Exception out of the top of econ (<see cref="ChildProcess"/>).
     /// </exception>
     public static bool Arranged()
     {
@@ -67,8 +68,7 @@ internal static partial class ChildrenEndWithThisProcess
         var job = CreateJobObjectW(nint.Zero, null);
         if (job.IsInvalid)
         {
-            throw new Win32Exception(
-                Marshal.GetLastWin32Error(), "econ could not make the job its children are to end with.");
+            throw WhatWindowsRefused("make the job its children are to end with", Marshal.GetLastWin32Error());
         }
 
         var limits = default(JobObjectExtendedLimitInformation);
@@ -79,10 +79,25 @@ internal static partial class ChildrenEndWithThisProcess
         {
             var why = Marshal.GetLastWin32Error();
             job.Dispose();
-            throw new Win32Exception(why, "econ could not put itself in the job its children are to end with.");
+            throw WhatWindowsRefused("put itself in the job its children are to end with", why);
         }
 
         return job;
+    }
+
+    /// <summary>
+    /// What econ could not do and what Windows said about it, as the engine error a verb reports: the one
+    /// shape a caller of <see cref="Arranged"/> has to handle, and the shape every other way of failing to
+    /// start a child already takes (<see cref="ChildProcess"/>). The Win32 error is kept inside it, because
+    /// the code is what a reader of a refusal nobody has seen before would look up.
+    /// </summary>
+    internal static InvalidOperationException WhatWindowsRefused(string couldNot, int error)
+    {
+        var windows = new Win32Exception(error);
+        return new InvalidOperationException(
+            $"econ could not {couldNot}: {windows.Message} Nothing was measured, because a child of a run "
+            + "that cannot end its children would go on measuring after the run was stopped.",
+            windows);
     }
 
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
