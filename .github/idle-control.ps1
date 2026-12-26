@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # CI's driven game of the idle sample: the game started with --control behind the hidden window every run of it
 # draws into, and played from a new game to a saved game carried on, by widget ID alone, over the control API with the client that ships
@@ -115,6 +115,16 @@ $theKinds = 'idle.screens:kinds'
 $theUpgrades = 'idle.screens:upgrades-table'
 $theWorkshopsPurse = 'idle.screens:workshops-purse'
 $theUpgradesPurse = 'idle.screens:upgrades-purse'
+
+# The columns those two tables show each number in, which is the order the rows the game publishes declare
+# their fields in (IdleGame.Presentation, KindRow and UpgradeRow): the name content gave the row comes first,
+# so its numbers start at the column after. Named here because a column read one place along asks for a whole
+# number and is handed a name, which ends this script in its first seconds
+# (Economicon.Quality.Tests, IdleControlColumnsTests).
+$standingColumn = 1
+$nextCostColumn = 2
+$upgradeCostColumn = 1
+$upgradeBoughtColumn = 2
 
 # The slot the game is saved into and loaded from, which is the first a player chooses: the game's own timer
 # writes slot 0, and these runs have the timer off anyway.
@@ -482,7 +492,7 @@ if ($played.served) {
     $null = Invoke-Click -Run $played -Widget $switchSelling -Gives
 
     $null = Invoke-Click -Run $played -Widget 'idle.screens:market-to-workshops'
-    $nextWorkshop = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column 1
+    $nextWorkshop = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column $nextCostColumn
     $aTicksEarnings = $null
     if ($null -ne $nextWorkshop) {
         $null = Wait-ForCoins -Run $played -Purse $theWorkshopsPurse -Costing $nextWorkshop
@@ -490,11 +500,11 @@ if ($played.served) {
     }
 
     $beforeTheWorkshop = if ($null -eq $aTicksEarnings) { $null } else { $aTicksEarnings.Purse }
-    $standing = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column 0
+    $standing = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column $standingColumn
     $null = Invoke-Click -Run $played -Widget $buyAWorkshop -Gives
     $boughtAt = Invoke-ServedMethod -Run $played -Method 'world:tick'
     $builtWidgets = Get-Screen -Run $played
-    $built = Get-Cell -Widgets $builtWidgets -Table $theKinds -Row 0 -Column 0
+    $built = Get-Cell -Widgets $builtWidgets -Table $theKinds -Row 0 -Column $standingColumn
     $afterTheWorkshop = Get-Purse -Widgets $builtWidgets -Named $theWorkshopsPurse
     if ($null -ne $standing -and $null -ne $built -and $built -ne $standing + 1) {
         $problems.Add("a click on the build button left $built workshops of the first kind standing, not $($standing + 1).")
@@ -522,13 +532,13 @@ if ($played.served) {
     $null = Invoke-Click -Run $played -Widget $theUpgrades
     $onTheUpgrades = Get-Screen -Run $played
     $picked = if ($null -eq $onTheUpgrades) { 0 } else { [int]$onTheUpgrades[$theUpgrades].state.selectedRow }
-    $upgradeCost = Get-Cell -Widgets $onTheUpgrades -Table $theUpgrades -Row $picked -Column 0
+    $upgradeCost = Get-Cell -Widgets $onTheUpgrades -Table $theUpgrades -Row $picked -Column $upgradeCostColumn
     if ($null -ne $upgradeCost) {
         $null = Wait-ForCoins -Run $played -Purse $theUpgradesPurse -Costing $upgradeCost
     }
 
     $null = Invoke-Click -Run $played -Widget $buyAnUpgrade -Gives
-    $bought = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theUpgrades -Row $picked -Column 1
+    $bought = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theUpgrades -Row $picked -Column $upgradeBoughtColumn
     if ($null -ne $bought -and $bought -ne 1) {
         $problems.Add("a click on the buy button left the upgrade of row $picked unbought.")
     }
@@ -583,9 +593,9 @@ if ($carriedOn.served) {
     }
 
     # Playing on by hand from the loaded game, which is what a player comes back to.
-    $standing = Get-Cell -Widgets (Get-Screen -Run $carriedOn) -Table $theKinds -Row 0 -Column 0
+    $standing = Get-Cell -Widgets (Get-Screen -Run $carriedOn) -Table $theKinds -Row 0 -Column $standingColumn
     $null = Invoke-Click -Run $carriedOn -Widget $buyAWorkshop -Gives
-    $built = Get-Cell -Widgets (Get-Screen -Run $carriedOn) -Table $theKinds -Row 0 -Column 0
+    $built = Get-Cell -Widgets (Get-Screen -Run $carriedOn) -Table $theKinds -Row 0 -Column $standingColumn
     if ($null -ne $standing -and $null -ne $built -and $built -ne $standing + 1) {
         $problems.Add(
             "a click on the build button of the carried-on game left $built workshops standing, not $($standing + 1).")
