@@ -61,6 +61,11 @@ public class M5AcceptanceRecordTests
     /// </summary>
     private const string NoModAtAll = "None: a spike";
 
+    /// <summary>The epic item that asks for every screen and tool in one driven run, and what answers it.</summary>
+    private const string TheEndToEndItem = "7";
+    private const string TheDrivenRunScript = ".github/ui-acceptance.ps1";
+    private const string TheJobThatDrivesThem = "check";
+
     private static readonly string[] TheWaysAModReachesARun =
         ["A pack", "The public module API", "A pack and the public module API", NoModAtAll];
 
@@ -190,6 +195,25 @@ public class M5AcceptanceRecordTests
                     Is.Empty,
                     $"row {row.Key} is met over a gap");
             }
+        });
+    }
+
+    /// <summary>
+    /// The epic's end-to-end item is the one no test of a single tool can answer: it asks that every screen
+    /// and every development tool be driven by widget ID in one CI run, on the three systems. The row for it
+    /// rests on the script that drives them and the job that runs it, so a row left naming only the per-tool
+    /// tests would read as answered while nothing ran them together (goal.md, "End to end by widget ID").
+    /// </summary>
+    [Test]
+    public void Record_AcceptsTheEndToEndItem_OnTheDrivenRunOfEveryToolAndTheJobThatRunsIt()
+    {
+        var item = Array.Find(Rows, each => each.Key.Equals(TheEndToEndItem, StringComparison.Ordinal));
+
+        Assert.That(item, Is.Not.Null, $"a row for epic item {TheEndToEndItem}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(item!.Proofs, Does.Contain($"{RepoFile}{TheDrivenRunScript}"));
+            Assert.That(item.Proofs, Does.Contain($"{CiJob}{TheJobThatDrivesThem}"));
         });
     }
 

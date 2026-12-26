@@ -5,12 +5,14 @@
 # API with the client that ships (work/m5-acceptance/goal.md, "End to end by widget ID"). Nothing here draws,
 # ticks or decides anything itself: the runs do the drawing and `econ call` does the asking.
 #
-# Two runs, one of each sample, each a program of its own with its own window and its own run folder. They are
-# the samples' own documented command lines with --capture <picture> replaced by --control <run folder>:
+# Three runs, each a program of its own with its own window and its own run folder. They are the samples' own
+# documented command lines with --capture <picture> replaced by --control <run folder>:
 #
 #   SampleScreen.Run --control <run folder> --tick 20 --size 1920x1080
 #   SampleScene.Run  --control <run folder> --seed 1 --tick 5 --size 2560x1440 --variant base
 #                    --mod-development --open-the-tools
+#   SampleScene.Run  --control <run folder> --seed 1 --tick 5 --size 2560x1440
+#                    --mod-development --open-the-tools --scrub <that same run folder>
 #
 #   pwsh -NoProfile -File .github/ui-acceptance.ps1 -Screen dotnet -ScreenAssembly <SampleScreen.Run.dll>
 #     -Scene dotnet -SceneAssembly <SampleScene.Run.dll> -Econ dotnet -EconAssembly <econ.dll>
@@ -34,6 +36,16 @@
 #                  back, and shows a def with the pack every one of its fields came from
 #   the plots      adds a plot of a metric series the run publishes and draws it as a chart with points on it
 #   the profiler   lists the world's systems by module with their tick times, and the frame's own passes
+#   the tunables   sets one of the world's own tunables, which the world takes at the tick after the set and
+#                  not while it is held, because the panel submits it as a command
+#   the time       holds the run, steps it one tick and puts it on another speed, each read back off the
+#                  panel's own line
+#
+# And over a third run of the sample scene, the one tool whose world is a recording rather than a game: the
+# replay scrubber, driven over the 32 ticks the run records of itself before it serves anything.
+#
+#   the scrubber   opens that recording by name, jumps the playback to its last tick and back to an early one
+#                  with the state hash read at each, and is refused a tick the recording does not hold
 #
 # After every input the tree is read and the effect checked in it, and the frame the tree was taken at is held
 # against the frame the input's own answer named: the tree must come from a later frame than the input was
@@ -45,7 +57,7 @@
 # a name rather than a silence.
 #
 # What it leaves in -Into, named for the system and architecture it came from, so the downloads of several
-# machines can sit in one place, with <run> being 'screen' or 'tools':
+# machines can sit in one place, with <run> being 'screen', 'tools' or 'scrubber':
 #
 #   ui-<system>-<arch>-<run>.json             the report the run printed when it was stopped
 #   ui-<system>-<arch>-<run>.replies.json     every request of that run and the reply it got
@@ -57,7 +69,7 @@
 # from. Anything of these names an earlier run left behind is removed first, so nothing old can be read as
 # this run's.
 #
-# Exit code 0 = every step of both runs held, 1 = one did not, with every reason named.
+# Exit code 0 = every step of all three runs held, 1 = one did not, with every reason named.
 
 [CmdletBinding()]
 param(
@@ -134,6 +146,23 @@ $firstPlot = 'economicon.devtools:plot-1'
 $profilerSystemsButton = 'economicon.devtools:profiler-systems-button'
 $profilerSystems = 'economicon.devtools:profiler-systems'
 $profilerFramePasses = 'economicon.devtools:profiler-frame-passes'
+$tunableName = 'economicon.devtools:tunable-name'
+$tunableValue = 'economicon.devtools:tunable-value'
+$tunableSet = 'economicon.devtools:tunable-set'
+$tunablesAnswer = 'economicon.devtools:tunables-answer'
+$timeState = 'economicon.devtools:time-state'
+$hold = 'economicon.devtools:pause'
+$goOn = 'economicon.devtools:resume'
+$stepOnce = 'economicon.devtools:step'
+$fastest = 'economicon.devtools:speed-5'
+$scrubName = 'economicon.devtools:scrub-name'
+$scrubOpen = 'economicon.devtools:scrub-open'
+$scrubTick = 'economicon.devtools:scrub-tick'
+$scrubGo = 'economicon.devtools:scrub-go'
+$scrubState = 'economicon.devtools:scrub-state'
+$scrubAnswer = 'economicon.devtools:scrub-answer'
+$scrubStopped = 'economicon.devtools:scrub-stop'
+$scrubFailure = 'economicon.devtools:scrub-failure'
 
 # What the tools are asked for over the scene's own world: a store of it with rows to show, a def of its
 # content whose fields each name the pack they came from, and a metric series the engine publishes every tick.
@@ -147,10 +176,48 @@ $seriesAsked = 'engine:publications.rows'
 $theModulesCommand = 'recolour'
 $theRunsOwnMethod = 'world:tick'
 
-# The tools this script drives, so one of them left out is a failure with a name rather than a silence. The
-# three that change the run - the tunables panel, the time controls and the replay scrubber - are not in this
-# list yet; they join it with the step that drives them.
-$theToolsDriven = @('the console', 'the inspector', 'the plots', 'the profiler view')
+# The world's own store of the values its tunables stand at, which is what the panel's change has to reach:
+# the panel's own listing says what the run was last told to set, so only the world says a set landed.
+$theTunablesStore = 'engine:tunables'
+
+# The tunable the panel is driven on and what it is set to: the narrowest the sample's own range takes, which
+# is not the value the run starts at.
+$theTunable = 'sample:scene-east-span'
+$theTunableStartsAt = 8
+$theTunableSetTo = 1
+
+# The speed the run is put on, which is not the one the tools start it at (3).
+$theSpeedSetTo = 5
+
+# How many ticks of itself a scrubbing run of the sample records before it serves anything, and so the last
+# tick its recording holds (samples/SampleScene.Run/TheRecordingTheSampleScrubs.cs, TicksRecorded). A run
+# that recorded another number of them fails the jumps below by name rather than quietly scrubbing less.
+$ticksRecorded = 32
+$lastRecordedTick = $ticksRecorded - 1
+
+# The ticks the playback is taken to: the last the recording holds, then an early one, so one jump runs
+# forward and the other back over the recorded recolour that makes the two halves different worlds.
+$jumpForwardTo = $lastRecordedTick
+$jumpBackTo = 2
+
+# And a tick the recording does not hold, which the panel refuses with the engine's own sentence rather than
+# jumping anywhere: a panel that answered this would not be reading the recording it opened.
+$tickPastTheEnd = $ticksRecorded
+
+# Every tool of the milestone's list with the widgets of its own this script drives it on. A tool with no
+# line of its own in the summary, or one of these widgets never driven, is a failure with a name rather than
+# a silence a reader of a CI log has to notice.
+$theTools = @(
+    @{ Name = 'the console'; Widgets = @($consoleEntry, $consoleRun) }
+    @{ Name = 'the inspector'
+        Widgets = @($inspectorQuery, $inspectorOpen, $inspectorHolds, $inspectorForward, $inspectorBack)
+    }
+    @{ Name = 'the plots'; Widgets = @($plotSeries, $plotAdd) }
+    @{ Name = 'the profiler view'; Widgets = @($profilerSystemsButton) }
+    @{ Name = 'the tunables panel'; Widgets = @($tunableName, $tunableValue, $tunableSet) }
+    @{ Name = 'the time controls'; Widgets = @($hold, $goOn, $stepOnce, $fastest) }
+    @{ Name = 'the replay scrubber'; Widgets = @($scrubName, $scrubOpen, $scrubTick, $scrubGo) }
+)
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }
 $architecture = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToLowerInvariant()
@@ -162,6 +229,10 @@ $runsPath = (Get-Item -LiteralPath $RunFolder).FullName
 
 $problems = [System.Collections.Generic.List[string]]::new()
 $drove = [System.Collections.Generic.List[string]]::new()
+
+# Every widget any request of any run named, so the summary reads off what was driven rather than off what
+# the steps say they drove.
+$widgetsDriven = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
 # The run being driven now: its name, where it serves, and everything it has been asked and has shown. Set by
 # Start-TheRun and read by every function below, so a reply and a tree are always filed under the run they
@@ -200,6 +271,11 @@ function Invoke-ServedMethod {
     $line = @()
     if ($EconAssembly) { $line += $EconAssembly }
     $line += @('call', $Method, '--run', $script:runFolderPath) + $Takes
+
+    $named = [array]::IndexOf($Takes, '--widget')
+    if ($named -ge 0 -and $named + 1 -lt $Takes.Count) {
+        $null = $widgetsDriven.Add($Takes[$named + 1])
+    }
 
     $client = Start-Redirected -FileName $Econ -Line $line
     $printing = $client.StandardOutput.ReadToEndAsync()
@@ -270,6 +346,19 @@ function Get-WidgetText {
     if ($null -eq $widget) { return $null }
     if ($null -eq $widget.text) { return '' }
     return "$($widget.text)"
+}
+
+# What the world itself holds its one tunable at, and the tick it answered at. Read off the engine's own
+# store through a state query, not off the panel: the panel lists what the run was last told to set, so only
+# this says whether a change reached the world (src/Economicon.Cli/ServedWorld.Queries.cs).
+function Get-TunableInTheWorld {
+    $answer = Invoke-ServedMethod -Method 'world:query' -Takes @('--query', $theTunablesStore)
+    if ($null -eq $answer -or $null -eq $answer.state -or $answer.state.rows.Count -lt 1) {
+        $problems.Add("$($script:runName): the world answered no row of '$theTunablesStore'.")
+        return $null
+    }
+
+    return [ordered]@{ tick = $answer.tick; value = $answer.state.rows[0][0] }
 }
 
 # Reads frames until a tool says what the step is waiting for, or names it as a failure: a click never waits
@@ -554,6 +643,87 @@ if ($toolsRun.served) {
         $problems.Add("tools: the key the tools' pack binds opened no screen of theirs to read.")
     }
 
+    # The time controls, and the tunables panel behind them. The run is held from its own panel first: a
+    # change the panel submits is a command, so the only way to read that it landed at a tick and not at the
+    # moment it was taken is to hold the run, set it, and then run exactly one tick of it.
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $hold) -What 'the run held from its own panel'
+    $held = Wait-ForTheTool -Widget $timeState -Until { param($said) $said -match '^Tick (\d+), held at speed 3 \(' } `
+        -What 'the time controls said the run is held'
+    $heldAt = if ($held -match '^Tick (\d+), held at speed 3 \(') { [long]$Matches[1] } else { -1 }
+    if ($heldAt -lt 0) {
+        $problems.Add("tools: the time controls say '$held', which is no held run of theirs.")
+    }
+
+    $before = Get-TunableInTheWorld
+    if ($null -ne $before -and $before.value -ne $theTunableStartsAt) {
+        $problems.Add(
+            "tools: the world holds '$theTunable' at $($before.value) and not the $theTunableStartsAt a run " +
+            'of this sample starts at, so a change to it would prove nothing.')
+    }
+
+    Clear-Field -Widget $tunableName
+    $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $tunableName, '--text', $theTunable) `
+        -What 'the tunable named in the panel'
+    Clear-Field -Widget $tunableValue
+    $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $tunableValue, '--text', "$theTunableSetTo") `
+        -What 'the value typed into the panel'
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $tunableSet) -What 'the tunable set'
+    $tookTheSet = Wait-ForTheTool -Widget $tunablesAnswer -Until { param($said) $said.Length -gt 0 } `
+        -What 'the tunables panel answered the set'
+    if ($tookTheSet -ne "$theTunable will be $theTunableSetTo from the next tick.") {
+        $problems.Add("tools: the tunables panel answered the set with '$tookTheSet'.")
+    }
+
+    # Still the value it was, because no tick has run: a panel that wrote into the world beside the command
+    # path would show the new one here.
+    $stillHeld = Get-TunableInTheWorld
+    if ($null -ne $stillHeld -and $stillHeld.value -ne $theTunableStartsAt) {
+        $problems.Add(
+            "tools: the world took '$theTunable' at $($stillHeld.value) while it was held at tick " +
+            "$($stillHeld.tick); a set from the panel is a command and reaches no world until a tick runs.")
+    }
+
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $stepOnce) -What 'the run stepped one tick'
+    $stepped = Wait-ForTheTool -Widget $timeState `
+        -Until { param($said) $said.StartsWith("Tick $($heldAt + 1), held at speed 3 (") } `
+        -What "the time controls said the run stands at tick $($heldAt + 1)"
+    if (-not $stepped.StartsWith("Tick $($heldAt + 1), held at speed 3 (")) {
+        $problems.Add(
+            "tools: the run was held at tick $heldAt and the step left the panel saying '$stepped', which " +
+            'is not that run one tick on and still held.')
+    }
+
+    $after = Get-TunableInTheWorld
+    if ($null -ne $after -and ($after.value -ne $theTunableSetTo -or $after.tick -ne $heldAt + 1)) {
+        $problems.Add(
+            "tools: the one tick after the set left '$theTunable' at $($after.value) at tick " +
+            "$($after.tick), not the $theTunableSetTo set at tick $($heldAt + 1).")
+    }
+
+    $drove.Add("the tunables panel: '$theTunable' set to $theTunableSetTo by widget ID, which the world took " +
+        "at tick $($heldAt + 1) and not while it was held at tick $heldAt")
+
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $fastest) -What 'the run put on another speed'
+    $sped = Wait-ForTheTool -Widget $timeState `
+        -Until { param($said) $said.Contains("held at speed $theSpeedSetTo (") } `
+        -What "the time controls said the run goes on at speed $theSpeedSetTo"
+    if (-not $sped.Contains("held at speed $theSpeedSetTo (")) {
+        $problems.Add("tools: the time controls say '$sped' and not a held run at speed $theSpeedSetTo.")
+    }
+
+    # And let go again, which is what the speed set above is for and what the four tools below are driven
+    # over: each of them reads a world that is running, as a developer's is.
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $goOn) -What 'the run let go from its own panel'
+    $running = Wait-ForTheTool -Widget $timeState `
+        -Until { param($said) $said.Contains("running at speed $theSpeedSetTo (") } `
+        -What "the time controls said the run goes on at speed $theSpeedSetTo"
+    if (-not $running.Contains("running at speed $theSpeedSetTo (")) {
+        $problems.Add("tools: the time controls say '$running' and not a run let go at speed $theSpeedSetTo.")
+    }
+
+    $drove.Add("the time controls: the run held at tick $heldAt, stepped to tick $($heldAt + 1), put on " +
+        "speed $theSpeedSetTo and let go ($running)")
+
     # The console: the command the sample's own module registered, and a method of this run's control API.
     Clear-Field -Widget $consoleEntry
     $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $consoleEntry, '--text', $theModulesCommand) `
@@ -696,22 +866,131 @@ if ($null -ne $toolsReport) {
     }
 }
 
-# Which tool of the epic's list was driven, and which was not: a tool left undriven is a failure with a name
-# rather than a silence a reader of a CI log has to notice.
+# ----------------------------------------------------------------------------------------------------------
+# The one tool whose world is a recording and not a game: the sample scene started to scrub, which records
+# the 32 ticks of itself its own program records and plays them back behind the tools. The playback holds
+# every checkpoint it plays against the hash the recording holds for that tick and stops with the engine's own
+# sentence where one differs (src/Economicon.Persistence/ReplayScrubStop.cs), so a jump that lands with
+# nothing stopped is the world standing at the state the recording recorded there.
+# ----------------------------------------------------------------------------------------------------------
+$scrubbed = Join-Path $runsPath 'scrubber'
+$scrubberRun = Start-TheRun -Name 'scrubber' -Program $Scene -Assembly $SceneAssembly -Line @(
+    '--seed', '1'
+    '--tick', "$SceneTick"
+    '--size', "${SceneWidth}x${SceneHeight}"
+    '--mod-development'
+    '--open-the-tools'
+    '--scrub', $scrubbed
+)
+
+if ($scrubberRun.served) {
+    # Held first, as a developer scrubbing holds it: a playback left running plays the recording's own ticks
+    # on, and a read of where a jump landed would read where the playback had got to since.
+    $null = Invoke-ServedMethod -Method 'world:pause'
+    $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $scrubName, '--text', $scrubbed) `
+        -What 'the recording named in the scrubber'
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $scrubOpen) -What 'the recording opened'
+    $opened = Wait-ForTheTool -Widget $scrubState -Until { param($said) $said.StartsWith("Recording ${scrubbed}:") } `
+        -What 'the scrubber showed the recording it opened'
+    if (-not $opened.StartsWith("Recording ${scrubbed}:")) {
+        $problems.Add("scrubber: the panel says '$opened' and not the recording this run made of itself.")
+    }
+
+    $hashes = [ordered]@{}
+    foreach ($tick in @($jumpForwardTo, $jumpBackTo)) {
+        Clear-Field -Widget $scrubTick
+        $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $scrubTick, '--text', "$tick") `
+            -What "tick $tick typed into the scrubber"
+        $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $scrubGo) -What "the jump to tick $tick"
+        $stands = Wait-ForTheTool -Widget $scrubState `
+            -Until { param($said) $said.EndsWith("tick $tick of $lastRecordedTick") } `
+            -What "the playback stood at tick $tick"
+        if (-not $stands.EndsWith("tick $tick of $lastRecordedTick")) {
+            $problems.Add("scrubber: the jump to tick $tick left the panel saying '$stands'.")
+        }
+
+        $state = Invoke-ServedMethod -Method 'world:state-hash'
+        $hashes["$tick"] = if ($null -eq $state) { '' } else { "$($state.stateHash)" }
+
+        # The playback stops at the first checkpoint whose hash is not the recording's, and says so on its
+        # own two lines. Nothing on them is the world standing at the recorded state of every tick it played.
+        foreach ($line in @(@{ Id = $scrubStopped; What = 'stopped' }, @{ Id = $scrubFailure; What = 'failed' })) {
+            $said = Get-WidgetText -Id $line.Id
+            if (-not [string]::IsNullOrEmpty($said)) {
+                $problems.Add("scrubber: the playback $($line.What) on the way to tick ${tick}: $said")
+            }
+        }
+    }
+
+    if ($hashes["$jumpForwardTo"] -eq $hashes["$jumpBackTo"]) {
+        $problems.Add(
+            "scrubber: ticks $jumpForwardTo and $jumpBackTo of the recording both hash to " +
+            "'$($hashes["$jumpForwardTo"])'; the recorded recolour between them leaves them different " +
+            'worlds, so a jump that went nowhere would read like this.')
+    }
+
+    # And a tick the recording does not hold, refused by the panel with the ticks it does hold: a panel that
+    # jumped somewhere for this would not be reading the recording it opened.
+    Clear-Field -Widget $scrubTick
+    $null = Invoke-Input -Method 'ui:type' -Takes @('--widget', $scrubTick, '--text', "$tickPastTheEnd") `
+        -What "tick $tickPastTheEnd typed into the scrubber"
+    $null = Invoke-Input -Method 'ui:click' -Takes @('--widget', $scrubGo) -What "the jump to tick $tickPastTheEnd"
+    $refused = Wait-ForTheTool -Widget $scrubAnswer -Until { param($said) $said.Length -gt 0 } `
+        -What "the scrubber refused tick $tickPastTheEnd"
+    $itsOwnRefusal =
+    "This recording holds ticks 0 to $lastRecordedTick, so it has no tick $tickPastTheEnd."
+    if ($refused -ne $itsOwnRefusal) {
+        $problems.Add("scrubber: tick $tickPastTheEnd was answered with '$refused' and not '$itsOwnRefusal'.")
+    }
+
+    $drove.Add("the replay scrubber: the recording of this run's own $ticksRecorded ticks opened by name, " +
+        "jumped to tick $jumpForwardTo ($($hashes["$jumpForwardTo"])) and back to tick $jumpBackTo " +
+        "($($hashes["$jumpBackTo"])) with nothing stopped, and tick $tickPastTheEnd refused by name")
+}
+
+$scrubberReport = Stop-TheRun -Run $scrubberRun -Width $SceneWidth -Height $SceneHeight
+if ($null -ne $scrubberReport) {
+    $where = $scrubberReport.scrubbing
+    if ($null -eq $where) {
+        $problems.Add('scrubber: the run reports no playback at all, so it scrubbed nothing.')
+    }
+    else {
+        "  scrubber  the playback stands at tick $($where.tick) of $($where.lastTick) of $($where.recording)"
+        if ($where.tick -ne $jumpBackTo -or $where.lastTick -ne $lastRecordedTick -or $where.jumping -or
+            $null -ne $where.stopped -or $null -ne $where.failure -or $null -ne $where.refusal) {
+            $problems.Add(
+                "scrubber: the run was left at tick $($where.tick) of $($where.lastTick), jumping " +
+                "$($where.jumping), stopped '$($where.stopped)', refused '$($where.refusal)', failed " +
+                "'$($where.failure)'; the jumps left it standing at tick $jumpBackTo with nothing of the kind.")
+        }
+    }
+}
+
+# Which tool of the epic's list was driven and on which of its widgets, and which was not: a tool left
+# undriven is a failure with a name rather than a silence a reader of a CI log has to notice.
 ''
 'Driven by widget ID over the control API:'
 $drove | ForEach-Object { "  $_" }
-$undriven = @($theToolsDriven | Where-Object {
-        $tool = $_
-        -not ($drove | Where-Object { $_.StartsWith("${tool}:") })
-    })
-if ($undriven.Count -gt 0) {
-    $problems.Add("these tools of the milestone's list were not driven at all: $($undriven -join ', ').")
+''
+'Tool by tool, the widgets of its own each was driven on:'
+foreach ($tool in $theTools) {
+    $said = @($drove | Where-Object { $_.StartsWith("$($tool.Name):") })
+    $missed = @($tool.Widgets | Where-Object { -not $widgetsDriven.Contains($_) })
+    "  $($tool.Name): $($tool.Widgets -join ', ')"
+    if ($said.Count -eq 0) {
+        $problems.Add("$($tool.Name), of the milestone's list, says nothing it drove.")
+    }
+
+    if ($missed.Count -gt 0) {
+        $problems.Add(
+            "$($tool.Name) was never driven on $($missed -join ', '), which is $($missed.Count) of the " +
+            "$($tool.Widgets.Count) widget(s) this run drives it by.")
+    }
 }
 
 if ($problems.Count -eq 0) {
     "  every step held, and every one of them landed in a later frame than the one its answer named"
-    "  the trees both runs read are beside their replies in $intoPath"
+    "  the trees all three runs read are beside their replies in $intoPath"
     exit 0
 }
 

@@ -8,16 +8,17 @@ namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// The milestone's one driven run of everything a game shows (<c>.github/ui-acceptance.ps1</c>), run the way
-/// CI runs it: the sample screen's five inputs and, over the sample scene's running screen, the development
-/// tools that read a run - the console, the inspector, the plots and the profiler view - each reached by
-/// widget ID over the control API (work/m5-acceptance/goal.md, <i>Done when</i>, "End to end by widget ID").
+/// CI runs it: the sample screen's five inputs and, over the sample scene's running screen, every one of the
+/// development tools - the console, the inspector, the plots, the profiler view, the tunables panel, the time
+/// controls and the replay scrubber - each reached by widget ID over the control API
+/// (work/m5-acceptance/goal.md, <i>Done when</i>, "End to end by widget ID").
 /// The ways it could go green having driven nothing of the kind - a run that never served, one whose inputs
 /// were all refused, and one whose trees came from frames before the inputs - are tested here rather than
 /// left to one CI run to show.
 /// </summary>
 /// <remarks>
-/// Slow, not fast: two runs load packs and make a device, and every request is a process of its own, which is
-/// a minute and no fast test's to spend (.claude/rules/tests.md). Each screen is driven at the size its own
+/// Slow, not fast: three runs load packs and make a device, and every request is a process of its own, which
+/// is minutes and no fast test's to spend (.claude/rules/tests.md). Each screen is driven at the size its own
 /// layout needs: the sample screen at the size its layout file is written in, because a smaller target covers
 /// the table header one input presses, and the tools at a size that holds their whole panel, because a tool
 /// left under its neighbour refuses a click by ID as covered.
@@ -25,8 +26,8 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class UiAcceptanceTests
 {
-    /// <summary>The two runs the script makes, named as the files each leaves behind are.</summary>
-    private static readonly string[] TheTwoRuns = ["screen", "tools"];
+    /// <summary>The three runs the script makes, named as the files each leaves behind are.</summary>
+    private static readonly string[] TheThreeRuns = ["screen", "tools", "scrubber"];
 
     private const int Held = 0;
     private const int Refused = 1;
@@ -44,8 +45,12 @@ public class UiAcceptanceTests
     private const int SceneWidth = 2560;
     private const int SceneHeight = 1440;
 
-    /// <summary>Two devices, two packs and some seventy client processes; ten minutes means something is stuck.</summary>
-    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(10));
+    /// <summary>The last tick a scrubbing run's recording of itself holds, and the tick it is left at.</summary>
+    private const long LastRecordedTick = 31;
+    private const long JumpedBackTo = 2;
+
+    /// <summary>Three devices, three packs and some hundred client processes; twenty minutes means it is stuck.</summary>
+    private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(20));
 
     // All three are beside these tests because the project references both samples and the CLI, so they are
     // the ones the solution build produced in this configuration.
@@ -65,6 +70,7 @@ public class UiAcceptanceTests
         Assert.That(held.ExitCode, Is.EqualTo(Held), held.Output);
         var screen = Kept(folder, "screen");
         var tools = Kept(folder, "tools");
+        var scrubber = Kept(folder, "scrubber");
         Assert.Multiple(() =>
         {
             // Every request of each run, in the order it was made, with the reply it got, and every tree
@@ -73,19 +79,24 @@ public class UiAcceptanceTests
                 screen.Methods, Is.EqualTo(TheScreensMethods()).AsCollection, "the sample screen's own run");
             Assert.That(screen.Trees, Has.Length.EqualTo(7), "a tree before the inputs and one after each");
             Assert.That(tools.Methods, Is.Not.Empty, "the tools' own run");
-            Assert.That(tools.Trees, Has.Length.EqualTo(19), "a tree after every drive of the four tools");
+            Assert.That(tools.Trees, Has.Length.EqualTo(26), "a tree after every drive of the six tools");
+            Assert.That(scrubber.Methods, Is.Not.Empty, "the scrubbing run");
+            Assert.That(scrubber.Trees, Has.Length.EqualTo(12), "a tree after every drive of the scrubber");
             Assert.That(screen.ExitCodes, Is.All.Zero);
             Assert.That(tools.ExitCodes, Is.All.Zero);
+            Assert.That(scrubber.ExitCodes, Is.All.Zero);
 
             // Both runs reached their widgets: a run whose every input was refused would otherwise read as a
             // run that drove them.
             Assert.That(screen.Refusals, Is.All.EqualTo("none"));
             Assert.That(tools.Refusals, Is.All.EqualTo("none"));
+            Assert.That(scrubber.Refusals, Is.All.EqualTo("none"));
 
             // And what the whole step is about: each input's answer names an earlier frame than the tree read
             // after it was taken at. One frame earlier exactly is what the screens' own tests prove.
             Assert.That(screen.Frames, Is.All.GreaterThan(0));
             Assert.That(tools.Frames, Is.All.GreaterThan(0));
+            Assert.That(scrubber.Frames, Is.All.GreaterThan(0));
 
             Assert.That(screen.Report.GetProperty("width").GetInt32(), Is.EqualTo(ScreenWidth));
             Assert.That(screen.Report.GetProperty("height").GetInt32(), Is.EqualTo(ScreenHeight));
@@ -94,6 +105,16 @@ public class UiAcceptanceTests
                 tools.Report.GetProperty("toolsGlyphsDrawn").GetInt32(),
                 Is.GreaterThan(0),
                 "the key the tools' pack binds opened them over the scene");
+
+            // And where the scrubbed playback was left: the early tick the last jump took it to, with
+            // nothing stopped, which is the recording's own state there.
+            var scrubbing = scrubber.Report.GetProperty("scrubbing");
+            Assert.That(scrubbing.ValueKind, Is.Not.EqualTo(JsonValueKind.Null), "the third run scrubbed");
+            Assert.That(scrubbing.GetProperty("tick").GetInt64(), Is.EqualTo(JumpedBackTo));
+            Assert.That(scrubbing.GetProperty("lastTick").GetInt64(), Is.EqualTo(LastRecordedTick));
+            Assert.That(scrubbing.GetProperty("jumping").GetBoolean(), Is.False);
+            Assert.That(scrubbing.GetProperty("stopped").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(scrubbing.GetProperty("failure").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 
@@ -117,7 +138,10 @@ public class UiAcceptanceTests
                     .And.Contain("the console:")
                     .And.Contain("the inspector:")
                     .And.Contain("the plots:")
-                    .And.Contain("the profiler view:"));
+                    .And.Contain("the profiler view:")
+                    .And.Contain("the tunables panel:")
+                    .And.Contain("the time controls:")
+                    .And.Contain("the replay scrubber:"));
         });
     }
 
@@ -136,7 +160,7 @@ public class UiAcceptanceTests
             Assert.That(refused.ExitCode, Is.EqualTo(Refused), refused.Output);
             Assert.That(refused.Output, Does.Contain("served nothing"));
             Assert.That(refused.Output, Does.Contain("cannot render"));
-            foreach (var run in TheTwoRuns)
+            foreach (var run in TheThreeRuns)
             {
                 Assert.That(
                     File.ReadAllText(folder.PathOf($"{NameOf(run)}.stdout.txt")), Does.Contain("stand-in stdout"));
