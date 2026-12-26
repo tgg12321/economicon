@@ -1,0 +1,119 @@
+{
+  "goal": "m7-new-game-guide",
+  "outcomes": [
+    "**The starter works:** one command creates a new game folder outside the engine; it builds, passes its own check, and opens a window with one screen, one module and one pack.",
+    "**The guide is run:** a test follows the guide's steps in order (add a def, a store and system, a command, a view model and screen, a bot, a save) and each code block in the guide is the code the test compiled.",
+    "**The game's own repo is set up:** CI, checks, agent instructions and licence notes come with the starter, using the shared files the engine already provides.",
+    "**Updating the engine** in a game is documented and tested from one engine version to a later one.",
+    "**A map of the engine:** one page listing each subsystem, what it is for, where the idle game uses it and which `econ` command shows it.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add the econ verb that writes a new game folder, and prove the folder builds against the engine",
+      "acceptance": [
+        "progress.md holds a decision record on how a created game reaches the engine - a project reference to the engine checkout beside it, as tradegame-game does, against the mod kit's packages - and on where the starter's own files live in this repo, given that any repo path holding scripts/, .claude/, CLAUDE.md or LICENSE is a guarded process path, with the sources read and the choice.",
+        "econ <verb> <folder> writes a game folder with its own solution, build props, package props, one project and a README, and prints what it wrote as text, or as JSON with --json.",
+        "econ <verb> refuses with a usage error a folder that already holds files and a folder inside the engine checkout, says what was wrong, and writes nothing.",
+        "econ help lists the new verb with its options and exit codes, and econ help --json carries the same entry.",
+        "A slow test runs the verb beside a copy of the engine, builds the created folder in Release, and finds the engine's assemblies beside the built game."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Give the starter its one pack and one module: a def, a store and a system an agent can read",
+      "acceptance": [
+        "The created game's pack loads with no fault under econ content validate, and econ content def prints its one def by ID.",
+        "The created game registers one module through the public module API, with one store and one system that changes that store each tick.",
+        "Run without a window, the created game advances its world and prints the store's state as JSON, so what the system did can be read with no window open.",
+        "The created game's own test project holds a test of that system, and the slow test that creates the folder builds it and runs its tests green."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give the starter its one screen, and draw it with and without a window",
+      "acceptance": [
+        "The created game opens a window showing one screen built from a screen def in its own pack, with stable widget IDs.",
+        "Asked for a picture instead of a window, the created game draws that screen to a file and reports what it drew as JSON.",
+        "The screen reads a view model the sim published and never live sim state, and its input goes through the engine's screen input step.",
+        "The slow test that creates the folder draws a frame from the created game and finds the screen's widgets in what it drew."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Ship the created repo's own checks, CI, agent instructions and licence note",
+      "acceptance": [
+        "The created folder holds its own check script, which forwards to the engine's gate rather than copying it, and running that script inside the created folder is green.",
+        "The created folder holds a CI workflow that checks the game and the engine out side by side at the engine commit the folder pins, and runs the game's full gate.",
+        "The created folder holds its agent instructions, which point at the engine's shared agent guidance instead of copying it, and a licence note saying what the engine's licence asks of a game built on it.",
+        "The created folder holds an ignore file covering build output, test results and local settings.",
+        "A test asserts each of those files is among what the verb writes, and that the workflow names both checkouts and reads the pinned engine commit from the file that holds it."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Write the guide's first steps and the test that runs every code block in it",
+      "acceptance": [
+        "progress.md holds a decision record on how the guide's code and its test share one source, with at least two options compared against this project's constraints and the sources read in that session.",
+        "The guide's first page takes a reader from an empty folder to a built, running game with the one command, and the test follows that page.",
+        "A test reads the guide's code blocks in order, applies each to a created game folder at the place its block names, and builds the result; a block that does not compile fails the test.",
+        "The guide's steps for a def, a store and system, and a command are written and are run by that test.",
+        "A test of the harness itself shows that a code block which does not compile, or a block the guide and the compiled source disagree on, fails the guide test."
+      ],
+      "depends": ["T3", "T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Write the guide's remaining steps: a screen, a bot, a save and a mod over the starter's pack",
+      "acceptance": [
+        "The guide's steps for a view model and screen, a bot and a save are written and are run by the guide test, in the order the guide gives them.",
+        "After the save step the test starts the created game again, loads that save, and finds the state the guide said it would.",
+        "The bot the guide adds plays the created game with no window for the ticks the guide names, with the engine's invariants on, and the test fails when an invariant breaks.",
+        "The guide's last step adds a small mod over the created game's pack with no file of the created game edited, and the test shows the mod's change in the running game."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Document and test moving a game from one engine version to a later one",
+      "acceptance": [
+        "progress.md holds a decision record on how an engine update is tested, with at least two options compared and the sources or measurements behind the choice.",
+        "The guide has a page on updating the engine: what the pinned engine version is, how to move it, and what to do when the engine's shared settings changed under the game.",
+        "A slow test builds and tests a created game against one engine version, moves its pin to a later one, and builds and tests it again, green both times."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Write the map of the engine and link the guide, and run tradegame-game's gate unchanged",
+      "acceptance": [
+        "One page lists every public engine assembly with what it is for, where the idle game uses it, and the econ command that shows it.",
+        "A test fails when a public engine assembly is missing from that page, and when the page names an assembly the engine no longer has.",
+        "The guide's first page links the map and the engine's README links the guide, so a reader starting a game finds both.",
+        "tradegame-game's gate is run against this branch unchanged and is green, with the result recorded in progress.md."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
