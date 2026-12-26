@@ -175,3 +175,118 @@ test that caught it and fails again if the metadata is dropped.
   where a frame can be measured; nothing in T1 would show their effect.
 - A created game gets no `global.json`, so it builds with the newest SDK on the machine rather than the one
   the engine pins. T4 sets the created repo's checks and CI up and is where the pin belongs.
+
+## 2026-12-26, T2: the starter's one pack, one module, one store and one system
+
+The game `econ new-game` writes is now a simulation, not a greeting. It has:
+
+- `src/Game`, a lockstep simulation assembly (`EconomiconSimTier=L`) holding `ThingDef` (one def type, two
+  fields), `GamePack` (the def-type registration and where the pack sits beside the binaries), `GameModule`
+  (one store `game:stock` with one row per thing the content declares, one `Update` system `game:gaining`
+  that adds each thing's `gainedPerTick` to its row, `checked`), and `pack/` with `pack.json` and
+  `defs/things.json` declaring `game:first-thing`.
+- `src/Game.Run`, the host: `GameWorld` loads the pack through `PackSet.Open` and `ContentLoad.Of` and builds
+  the world with `WorldBuilder`, and `Program` plays `--ticks <n>` (ten by default) and prints one line of
+  JSON (`{"ticks":7,"holds":[{"id":"game:first-thing","label":"first thing","count":7}]}`). Exit codes 0, 1
+  (the game's own content has a fault, named with its file and line) and 2 (the command line).
+- `tests/Game.Tests`, which plays the same world the program does: the system gains what the pack says over 1
+  and 7 ticks, an untouched world holds nothing, two runs of one seed end on one state hash, and advancing
+  100 ticks after a warm-up allocates nothing.
+- `Directory.Build.targets`, which copies the game's own assembly into its pack beside every project's
+  binaries, and `tests/Directory.Build.props`, which imports the engine's shared test settings.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 133.3s (build, fast tests, guard scan).
+`NewGameBuildsTests.TheFolderItWrote_BuiltInRelease_ShipsTheEngine_PassesItsTests_AndPlaysAWorld` (slow)
+creates the folder with the built `econ`, builds `Game.slnx` in Release against an engine copy found by
+walk-up, runs `dotnet test` on it (green), runs `game-run.dll --ticks 7` and reads its JSON, then runs
+`econ content validate` and `econ content def --id game:first-thing` over the created pack. Five new fast
+tests in `ContentPackCodeDefTypesTests` cover the engine half; three of the five fail when the one line that
+hands the catalog to `econ content` is reverted.
+
+**Looked at:** the created game's own JSON line (ticks 7, one thing held 7), `econ content validate --json`
+over its pack (`ok: true`, `defsChecked: true`, one pack in load order, the assembly it carries listed), and
+`econ content def --id game:first-thing --json` (type `game:thing`, `gainedPerTick` 1 with the file and line
+it was written on).
+
+### Decision: how a tool reads the content of a game built on this engine (T2, 2026-12-26)
+
+T2 asks that the created game's pack load with no fault under `econ content validate` and that
+`econ content def` print its one def by ID. Measured first: the created game's pack, validated by the
+shipped `econ`, came back `ok: false` with `unknown-def-type: no def type 'game:thing' is registered` at
+`defs/things.json:5` - not "not checked" but a fault, because the engine's own catalog brings def types and a
+game's are not among them.
+
+**Options:**
+- *The game references `Economicon.Cli` and exposes the verbs itself.* `Program.Run(args, output, error,
+  DefTypeRegistry?, ModuleCatalog?, RuleValueCatalogue?)` exists for exactly this and its own summary says a
+  game's packs "join a catalog of its own the same way" (`src/Economicon.Cli/ModuleCatalog.cs`, read this
+  session). But `Economicon.Cli.csproj` references `samples/IdleGame` and `samples/SampleScene.Presentation`
+  as well as every engine assembly, so a created game would ship the engine's sample game inside it.
+- *The pack carries the game's own simulation assembly, and `econ content` reads the def types the packs'
+  code brings.* `LoadedCode.Of(packs)` and `PackModules.Of(loaded)` already do this for `econ run`
+  (`src/Economicon.Cli/ScenarioCode.cs:51`) and for the verbs that work on a file
+  (`src/Economicon.Cli/NamedPacks.cs:89`); `econ content` alone took its def types from
+  `host.Catalog.DefTypes()` and nothing else (`src/Economicon.Cli/Verbs.cs:87`).
+- *Leave it: read the game's content only through the game's own tests.* An agent then cannot see a created
+  game's content at all without building and running the game, which the visibility rule refuses.
+
+**Sources:** `ScenarioCode.cs`, `NamedPacks.cs`, `ContentCommand.cs`, `Verbs.cs`, `ModuleCatalog.cs`,
+`PackManifest.cs` and `PackCode.cs`, all read this session; the measurement above, taken by running the
+built `econ` over a created game's pack.
+
+**Chosen:** the second. `econ content` now loads the set's code once, before its defs, and reads the defs
+against the def types the host's and the packs' modules register together
+(`src/Economicon.Cli/ContentCommand.Modules.cs`); the starter's `pack.json` declares `carriesCode` with
+`code/game.dll`, and `Directory.Build.targets` puts the file there. It is the moddability rule applied to the
+base game ("the base game loads as the first content pack through the same path as any mod"), it costs a
+created game nothing at run time (the game builds its world from the module it compiled in, and never loads
+its pack's code), and it gives `econ run` and `econ inspect` the created game as well. Reversing it means
+dropping `carriesCode` from the starter's manifest and the one line in `Verbs.cs`.
+
+Two things the change deliberately does not do. A module the loader refuses, and one the binary already
+holds, bring no def types and are **not** reported as faults of their pack: the set is then read against the
+host's own def types exactly as before, so no pack that validated before this change stops validating. (The
+test packs under `tests/Economicon.Cli.Tests` carry `TestMod`, whose modules are `testmod:*` inside packs
+named `mod` or `carrier`; reading their modules as faults would have turned eight existing tests red over
+packs the engine's own rule has always called wrong.) And `validate` still puts the loaded code in its answer
+only where it takes a fingerprint, so what that number covers has not changed.
+
+### Other choices
+
+- Chose two projects for the starter, `src/Game` (the simulation, tier L) and `src/Game.Run` (the host), over
+  one, following `samples/IdleGame` and `samples/IdleGame.Run`. The module must be in a tier L assembly for
+  the determinism bans to hold it, and a tier L assembly may not touch `Console` or a clock, which the
+  program must. T1's single `src/Game` Exe could not be both.
+- Chose one neutral name for each thing the starter brings: pack `game`, def type `game:thing`, def
+  `game:first-thing`, store `game:stock`, system `game:gaining`, module `game:game`. The starter carries no
+  game design (goal.md, *Decisions already made*), and the README says which IDs to change together.
+- Chose `[assembly: DeclaredModules(typeof(Game.GameModule))]` in `GameModule.cs` over a file of its own:
+  the loader refuses an assembly that declares no module, and the line belongs beside the module it names.
+- Chose `GC.GetAllocatedBytesForCurrentThread()` in the starter's own test project over a shared helper: the
+  engine ships none a game repo can reach, and the ten lines are the pattern a game copies for every per-tick
+  path it adds.
+- Chose a source-generated `JsonSerializerContext` for the run's report, as `samples/IdleGame` does for its
+  def types: the build a game ships as has no reflection to serialize with.
+- Widened `PackFolder.PackCarrying` by a `params` of files rather than writing a near-duplicate helper, so a
+  test can build a pack that carries code and holds defs of the type that code brings.
+
+### Notes for review this change adds
+
+- `tests/Economicon.Quality.Tests/NewGameBuildsTests.cs`: the one test is renamed
+  (`..._ShipsTheEngineBesideTheGame` to `..._ShipsTheEngine_PassesItsTests_AndPlaysAWorld`) because the task
+  changes what it proves: the folder now also passes its own tests and plays a world. Nothing it asserted
+  before was dropped.
+
+### Follow-ups
+
+- `econ content` says nothing about a module it refused to take from a pack's code: a pack whose module ID
+  sits outside its own pack ID, or whose module the binary already has, is reported as a pack full of defs of
+  an unknown type instead of being told why. Naming the module fault would be the better message, and would
+  need the test packs carrying `TestMod` renamed to `testmod` first.
+- `ModuleCatalog.DefTypes()` throws `ArgumentException` where two modules register one def type ID, so a pack
+  whose code brings a def type the binary already has would end `econ content` with a stack trace rather than
+  a fault naming the pack. `econ run` and `econ inspect` have had the same exposure since the mod loader
+  landed; it belongs with them, not here.
+- The starter's run program opens no window and the pack's art and screens are T3's.
+- Still open from T1: the starter sets no GC or PGO properties (they belong with T3's host), and a created
+  game gets no `global.json` (T4).

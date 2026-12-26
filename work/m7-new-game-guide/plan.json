@@ -33,7 +33,7 @@
         "The created game's own test project holds a test of that system, and the slow test that creates the folder builds it and runs its tests green."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -30,3 +30,26 @@ already hold that shape to a Release build.
 **To change it later:** the starter's build props, package props and pinned-version file, the created repo's
 CI workflow, and the engine-update page. Nothing in the game's own code or content changes, because the
 reference is a build-time matter only.
+
+## A2 (T2, 2026-12-26): Owner review: a new game comes as two projects, and its content carries its code
+
+**Question:** How is a created game laid out, and how does an engine tool read the game's own content?
+
+**Options:**
+- *Two projects, and the game's pack carries the game's simulation assembly.* `src/Game` is the simulation
+  (lockstep tier: the determinism bans hold it, so no clock, no floating point in state, no printing) and
+  `src/Game.Run` is the host that loads content, builds the world and prints. The pack declares the
+  simulation assembly, so `econ content validate`, `econ content def` and `econ run` load the game's module
+  out of the pack and read its content without the game. This is what `samples/IdleGame` and
+  `samples/IdleGame.Run` do, and the moddability rule applied to the base game.
+- *One project.* What T1 wrote. A single Exe cannot be a lockstep simulation assembly and print at the same
+  time, so the module would sit outside the tier that checks it.
+- *The game references the engine's command-line tool to read its own content.* The engine's tool references
+  the sample idle game and the sample scene, so a created game would ship the engine's sample game inside it.
+
+**Chosen:** the first. Measured on the way: before the change, the shipped engine tool reported every def
+file of a created game as content of a type nobody registered.
+
+**To change it later:** the starter's project files, its manifest and build targets, and the one line that
+hands the engine tool's own module list to the content verb. A game already created would keep working:
+nothing of its run-time behaviour depends on the pack carrying the code.

@@ -31,6 +31,20 @@ public class GainingSystemTests
         Assert.That(game.Held(FirstThing), Is.EqualTo(game.GainedPerTick(FirstThing) * ticks));
     }
 
+    // A system runs every tick for as long as the game does, so it must allocate nothing: a collection is a
+    // hitch a player sees. Every per-tick path of your game gets a test like this one.
+    [Test]
+    public void AdvancingTheWorld_OnceItHasWarmedUp_AllocatesNothing()
+    {
+        using var game = GameUnderTest.Create();
+        game.Advance(ticks: 50);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        game.Advance(ticks: 100);
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
     // Two runs of the same seed over the same content are the same run: this is the property every
     // simulation assembly of this game has to keep, and the one a change to a system is most likely to break.
     [Test]
