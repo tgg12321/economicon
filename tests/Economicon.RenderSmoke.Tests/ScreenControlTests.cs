@@ -12,9 +12,9 @@ using NUnit.Framework;
 namespace Economicon.RenderSmoke.Tests;
 
 /// <summary>
-/// The UI methods a windowed host answers: the tree read as JSON, and a click, a focus move, typed text, a
-/// scroll and a sort asked for by widget ID, each against a real host drawing real frames. Every answer here
-/// is written off the thread that draws, and every input shows in the tree read after it.
+/// The UI methods a windowed host answers: the tree read as JSON, and a click, a focus move, typed text, an
+/// editing action, a scroll and a sort asked for by widget ID, each against a real host drawing real frames.
+/// Every answer here is written off the thread that draws, and every input shows in the tree read after it.
 /// </summary>
 // The method tests run a real host, and SDL's state is process-wide: one App may exist at a time, so this
 // fixture never runs beside another.
@@ -22,7 +22,7 @@ namespace Economicon.RenderSmoke.Tests;
 public sealed class ScreenControlTests
 {
     private static readonly string[] TheNamesAScreenAnswers =
-        ["ui:tree", "ui:click", "ui:focus", "ui:navigate", "ui:type", "ui:scroll", "ui:sort"];
+        ["ui:tree", "ui:click", "ui:focus", "ui:navigate", "ui:edit", "ui:type", "ui:scroll", "ui:sort"];
 
     /// <summary>The first two rows of the table as it starts, and as its price column sorts it.</summary>
     private static readonly string[] AsTheTableStarts = ["cloth", "ale"];
@@ -293,6 +293,59 @@ public sealed class ScreenControlTests
         });
     }
 
+    /// <summary>
+    /// Select all and then Backspace, fired at the field that holds the keyboard: the text it held is gone
+    /// in the tree read after them. Without this a field driven by widget ID could only be typed into, so a
+    /// typo in one left the screen unusable to anything without a keyboard
+    /// (.claude/rules/visibility.md, work/m5-replay-scrubber/plan.json, T10).
+    /// </summary>
+    [Test]
+    public void Edit_SelectingAllAndDeletingBack_EmptiesTheFieldInTheTreeReadAfterIt()
+    {
+        using var run = new DrivenScreenRun();
+        _ = Answer(run, ScreenControl.Type, $$"""{"widget":"{{CheckScreen.Field}}","text":"ale"}""");
+
+        _ = Answer(run, ScreenControl.Edit, Editing(EditAction.SelectAll));
+        var deleted = JsonDocument.Parse(Answer(run, ScreenControl.Edit, Editing(EditAction.DeleteBack)))
+            .RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted.GetProperty("widget").GetString(), Is.EqualTo(CheckScreen.Field));
+            Assert.That(deleted.GetProperty("frame").GetInt64(), Is.GreaterThan(0), "the frame it fired at");
+            Assert.That(
+                WidgetNamed(Answer(run, ScreenControl.Tree), CheckScreen.Field).GetProperty("text").GetString(),
+                Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Edit_WhileNothingTakesTheKeyboard_SaysNoWidgetAnsweredAndLeavesTheRunAnswering()
+    {
+        using var run = new DrivenScreenRun();
+
+        var edited = JsonDocument.Parse(Answer(run, ScreenControl.Edit, Editing(EditAction.DeleteBack)))
+            .RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(edited.GetProperty("widget").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(edited.GetProperty("frame").GetInt64(), Is.GreaterThan(0), "it still reached a frame");
+        });
+    }
+
+    [TestCase("not-an-id", "not an ID at all", TestName = "an edit named by a word with no pack in it")]
+    [TestCase("economicon.ui:unsay-it", "no editing action of this engine", TestName = "an edit nothing has")]
+    public void Edit_AnActionTheEngineDoesNotHave_SaysSoAndNamesTheOnesItDoes(string named, string says)
+    {
+        using var run = new DrivenScreenRun();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Answer(run, ScreenControl.Edit, $$"""{"action":"{{named}}"}"""));
+
+        Assert.That(refused!.Message, Does.Contain(named).And.Contains(says));
+    }
+
     [Test]
     public void Scroll_ThePage_ShowsItsOffsetInTheTreeReadAfterIt()
     {
@@ -388,6 +441,10 @@ public sealed class ScreenControlTests
     // What a client asks ui:navigate for: the action's own ID, which is how a pack names the key it binds.
     private static string Acting(NavigationAction action) =>
         $$"""{"action":"{{NavigationActions.IdOf(action)}}"}""";
+
+    // And what it asks ui:edit for, named the same way.
+    private static string Editing(EditAction action) =>
+        $$"""{"action":"{{EditActions.IdOf(action)}}"}""";
 
     private static int SelectedRow(DrivenScreenRun run) =>
         WidgetNamed(Answer(run, ScreenControl.Tree), CheckScreen.Table)
