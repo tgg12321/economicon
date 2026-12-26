@@ -1,0 +1,136 @@
+{
+  "goal": "m5-replay-scrubber",
+  "outcomes": [
+    "**Opens a recording** in the host and plays, pauses and steps it with the time controls.",
+    "**Jumps to a tick** forward and backward; the world's hash there equals the recording's. A new jump cancels one in progress.",
+    "**The frame goes on.** Re-simulation runs off the frame thread with progress each frame; a test shows the frame thread never waits for it.",
+    "**Problems are shown plainly:** a hash that differs from a checkpoint, a recording made with other content or another engine version, and M3's stop at a recorded hot reload each give their reason and the tick.",
+    "**Read-only.** No command is accepted while scrubbing: command buttons and the console's changing commands are refused with that reason.",
+    "**The tools show the replayed world:** inspector, plots and profiler view follow each jump, `TestMod`'s stores included.",
+    "Driven by widget ID in a test without graphics; 0 bytes per warmed frame while idle on a tick.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Jump a playback of a recording to a tick forward and backward, with progress and cancellation",
+      "acceptance": [
+        "progress.md holds the decision record for how re-simulation is driven - the host's simulation thread in slices, a thread of the playback's own, or a job of the pool - compared against at least two real options with the sources opened in that session, with the measured cost of one jump of 1,000 ticks in a test and what it would cost to change later.",
+        "A playback of a recording of the `core-load` world at a size a test plays in seconds plays tick by tick from the recording's first tick, and its hash at every checkpoint tick it reaches equals the recording's.",
+        "A jump forward plays on from where the playback stands and a jump backward rebuilds the world from the recording and plays up to the tick asked for; either way the hash at the checkpoint the jump passed or landed on equals the recording's, and a jump to a tick between two checkpoints says which checkpoint its hash trail ends at.",
+        "While a jump runs, the tick it has reached and the tick it is going to are readable by its caller without waiting and change at least once every few milliseconds, and a jump of 1,000 ticks runs at the machine's own tick speed rather than at the ticks a second a run is scheduled at.",
+        "A jump asked for while one is running cancels it: the playback reaches the newer tick and stands nowhere near the older one (its tick and the hash there prove it), the caller waits for nothing, and opening another recording while a jump runs does the same."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Say why a playback stopped: a hash that differs, other content, and a recorded reload",
+      "acceptance": [
+        "A recording whose checkpoint hash differs from the playback's own stops the playback at that checkpoint with a reason naming the tick, the recorded hash and the played one, and no later tick is played.",
+        "A recording made over other content or by another engine version is refused as it is opened, with the engine's own reason for what differs, and the playback goes on standing where it was with the recording it already had.",
+        "A recording that holds a hot reload stops at the tick the reload applied at with M3's own reason and that tick, and a jump past it stops there too rather than playing on.",
+        "Each of the three is answered to the caller and never thrown at it, so a caller that asked for a jump between frames neither faults nor waits, and each has a test naming the tick it reports.",
+        "A playback that stopped for one of the three says so until another recording is opened or another jump is asked for, and a jump asked for backward of the stop plays again from the recording's first tick."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Drive a playback from the game host without the frame waiting and without a command reaching it",
+      "acceptance": [
+        "A host whose simulation is a playback plays the recording, holds it at a tick, steps it one tick and changes speed through the tools' existing time controls, and the tick each control answers at is the recording's own.",
+        "A command submitted to a playback - a host order or a view model's command - is refused with the reason that a recording is being scrubbed, the world's hash after it is the one the recording holds, and the recording's own logged commands still play.",
+        "A test with a jump of at least 1,000 ticks running shows the frame thread waited on the simulation not once and read a changed progress on frame after frame, with no frame of it blocked on the jump.",
+        "After a backward jump the host's state queries and state hash are answered from the world the playback now holds and never from the one before it, shown by the tick and the hash of the answer.",
+        "A playback stopped for one of T2's reasons leaves the host running and answering its controls, with the reason and the tick readable between frames."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Open a recording and jump from the scrubber panel, driven by widget ID",
+      "acceptance": [
+        "The scrubber's widgets are a layout file of the `economicon.devtools` pack under the tools' own screen, each with a stable ID, and the tools' view model declares every binding and command they use, so `econ content validate` passes over the pack with no world behind it.",
+        "A test without graphics opens a recording, plays, holds, steps and jumps by widget ID alone, and the panel shows the recording it opened, the tick it stands at, the last tick the recording holds, and how far a jump has got.",
+        "Taking the slider to a tick jumps there, and taking it again while that jump runs cancels it and goes to the newer tick; progress.md records the slider's behaviour, how progress is shown and how a recording is chosen.",
+        "The panel shows each of T2's three refusals with its reason and its tick, and clears what it shows when the next recording is opened or the next jump starts."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Follow every jump with the inspector, the plots and the profiler view, TestMod's stores included",
+      "acceptance": [
+        "After a jump the inspector's store rows, an entity's components and a def are of the world the playback now holds at the tick it stands at, and a page read before the jump is never shown as though it were of after it.",
+        "A jump taken backward while a store's rows are open on screen leaves no view holding the world before it: the next answer is of the new world and its tick, shown by a test that jumps with the table open and reads the rows and the tick.",
+        "The plots and the profiler view show the replayed world's metrics and its systems after a jump, with the series and the system list of the playback rather than of whatever was shown before it.",
+        "A recording of `TestMod`'s own scenario is scrubbed in a test and the stores `TestMod` publishes show in the inspector at the tick jumped to, with no engine file naming the mod."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Refuse what would change a scrubbed world, and hold a warmed frame at zero bytes",
+      "acceptance": [
+        "Every command of the tools that would change the world - the tunables panel's set among them - is refused while a recording is being scrubbed, with that reason in the panel, while the controls that only hold, step and speed the playback go on working.",
+        "A console line that would change the world is refused with the same reason and the line's own name, and a line that only reads answers exactly as it does over a running game; progress.md says where the refusal is raised and why there.",
+        "A warmed frame with the tools open and the playback held on a tick allocates exactly 0 bytes, and so does a warmed frame while a jump is running (allocation tests in the fast tier)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Open a recording from the sample's own program and report what the scrubber is doing as JSON",
+      "acceptance": [
+        "The sample's program records a run of its own into a run folder and opens that recording in a window, its command line and every refusal of a path it cannot read printed in its usage; the declared public API files of the projects that change are updated and progress.md gives the reason.",
+        "A run of the sample over a recording reports, with no window open, the recording it opened, the tick it stands at, the tick it is going to, how far a jump has got and any refusal, as JSON an agent reads.",
+        "A test of that run without a window opens a recording, jumps forward and backward by widget ID and reads the state hash at the tick it reached, equal to the recording's for that checkpoint.",
+        "`pwsh scripts/check.ps1 -Full` passes in `tradegame-game` built against this branch with no file of that repo changed, and the gate's time before and after this goal is in progress.md."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure a jump to tick 9,000 of a 10,000-tick core-load recording and record its first baseline",
+      "acceptance": [
+        "A bench scenario jumps to tick 9,000 of a 10,000-tick `core-load` recording on eight threads, reporting its frame times and the playback's tick times, and appears in `econ bench --json` with its counts.",
+        "On the owner's PC in a quiet window: no frame over 13.9 ms, and the playback's tick median within 10 % of `core-load`'s own `econ bench` median at eight threads, with both numbers, the machine and the command in progress.md.",
+        "The scenario's first baseline is recorded and the regression budget applies to it from then on."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "the heavy timing pass waits for the quiet window on the owner's PC that the orchestrator arranges (goal.md, Performance: the 2026-12-22 pause on heavy performance runs)"
+    }
+  ]
+}
