@@ -204,6 +204,82 @@ public class AppLifetimeTests
         Assert.That(SdlGpu.Backends, Does.Contain(app.GpuBackend));
     }
 
+    // With nothing chosen, the engine names the first driver of its own order rather than leaving SDL to
+    // pick: Direct3D 12 on Windows, which the owner chose as the default (goal.md, *Why*).
+    [Test]
+    [Category("Slow")]
+    public void Create_WithNoDriverNamed_UsesTheFirstDriverTheEngineNamesAndRecordsNoFallback()
+    {
+        // The shell may have named a driver for the whole test run, which wins over the engine's own order.
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, null);
+            using var app = new App();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.GpuStart!.AskedFor, Is.EqualTo(SdlGpu.OrderTheEngineNames[0]));
+                Assert.That(app.GpuStart.Used, Is.EqualTo(app.GpuBackend));
+                Assert.That(app.GpuStart.FellBack, Is.False);
+                Assert.That(app.GpuStart.Tried, Has.Length.EqualTo(1));
+            });
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_WhenADriverCannotPrepare_FallsBackToTheNextAndKeepsTheReasonSdlGave()
+    {
+        using var app = new App(gpuDriverOrder: ["no-such-driver", null]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(app.GpuStart!.AskedFor, Is.EqualTo("no-such-driver"));
+            Assert.That(app.GpuStart.Tried[0].Failure, Does.Contain("no-such-driver unsupported!"));
+            Assert.That(app.GpuStart.FellBack, Is.True);
+            Assert.That(SdlGpu.Backends, Does.Contain(app.GpuStart.Used));
+            Assert.That(app.GpuStart.Used, Is.EqualTo(app.GpuBackend));
+        });
+    }
+
+    [Test]
+    public void Create_WhenNoDriverStarts_ThrowsNamingEveryDriverTriedAndLeavesSdlShutDown()
+    {
+        Assert.That(
+            () => new App(gpuDriverOrder: ["no-such-driver", "no-driver-either"]),
+            Throws.TypeOf<PlatformException>().With.Message
+                .Contains("no-such-driver: SDL_HINT_GPU_DRIVER no-such-driver unsupported!")
+                .And.Message.Contains("no-driver-either: SDL_HINT_GPU_DRIVER no-driver-either unsupported!"));
+        Assert.That(SDL3.SDL_WasInit(EverySubsystem), Is.EqualTo(NoSubsystem));
+    }
+
+    // A measured run names its backend in SDL's own environment variable, and the engine's order must not
+    // quietly put another one in its place (questions.md A1): a benchmark that cannot reach the driver it
+    // named has to fail, not measure the other driver.
+    [Test]
+    public void Create_WhenSdlsEnvironmentVariableNamesADriver_LeavesThatDriverToSdlRatherThanNamingItsOwn()
+    {
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, "no-such-driver");
+
+            Assert.That(
+                () => new App(),
+                Throws.TypeOf<PlatformException>().With.Message.Contains(
+                    "SDL_HINT_GPU_DRIVER no-such-driver unsupported!"));
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
     // SDL reads its hints from its own copy of the process's environment, not from .NET's.
     private static unsafe string? SdlEnvironmentVariable(string name) =>
         SDL3.SDL_GetEnvironmentVariable(SDL3.SDL_GetEnvironment(), name);

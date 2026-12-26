@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using SDL;
 using static SDL.SDL3;
 
@@ -14,27 +12,10 @@ namespace Economicon.Platform;
 /// the host creates it and hands it on; nothing reaches it through a static. One may exist in a process at a
 /// time.
 /// </summary>
-public sealed unsafe class App : IDisposable
+public sealed unsafe partial class App : IDisposable
 {
-    // The forms the engine's shaders are compiled to, one per backend: SDL offers a backend only when the
-    // app says it can supply that backend's shader format.
-    private const SDL_GPUShaderFormat ShaderFormats =
-        SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL
-        | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV
-        | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
-
-    /// <summary>
-    /// The hint that turns the GPU driver's own account of itself on: set it to "1", as a hint or as an
-    /// environment variable of the same name, and the device is created in SDL's debug mode and every message
-    /// SDL's driver writes goes to standard error. It is off by default because a debug-mode device validates
-    /// every call and so costs frame time, which a measured run must not pay.
-    /// </summary>
-    public const string DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS";
-
     // SDL_WasInit answers for every subsystem when asked about none.
     private const SDL_InitFlags EverySubsystem = default;
-
-    private const string UnnamedDevice = "unnamed";
 
     private readonly int _owningThread;
 
@@ -89,6 +70,33 @@ public sealed unsafe class App : IDisposable
         bool readGamepads = false,
         bool playSound = false,
         string? audioDriver = null)
+        : this(gpuDriver, gpuDriverOrder: null, createGpuDevice, videoDriver, readGamepads, playSound, audioDriver)
+    {
+    }
+
+    // The drivers to walk rather than the ones this platform names, for the tests: a fallback over a driver
+    // SDL cannot prepare, and a start where no driver works, happen on no machine on demand, so the order is
+    // what a test stands a failing driver in.
+    internal App(ImmutableArray<string?> gpuDriverOrder)
+        : this(
+            gpuDriver: null,
+            gpuDriverOrder,
+            createGpuDevice: true,
+            videoDriver: null,
+            readGamepads: false,
+            playSound: false,
+            audioDriver: null)
+    {
+    }
+
+    private App(
+        string? gpuDriver,
+        ImmutableArray<string?>? gpuDriverOrder,
+        bool createGpuDevice,
+        string? videoDriver,
+        bool readGamepads,
+        bool playSound,
+        string? audioDriver)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -108,7 +116,7 @@ public sealed unsafe class App : IDisposable
 
         if (createGpuDevice)
         {
-            (GpuBackend, GpuDevice, DriverDiagnostics) = CreateDevice(gpuDriver);
+            (GpuBackend, GpuDevice, DriverDiagnostics, GpuStart) = CreateDevice(gpuDriver, gpuDriverOrder);
         }
     }
 
@@ -166,6 +174,12 @@ public sealed unsafe class App : IDisposable
     /// without a GPU device.
     /// </summary>
     public bool DriverDiagnostics { get; }
+
+    /// <summary>
+    /// How this App reached its GPU device: the driver it asked for, the driver it got, and every driver it
+    /// tried on the way with the reason each failed. Null in an App created without a GPU device.
+    /// </summary>
+    public GpuStart? GpuStart { get; }
 
     // How many frames have begun through this App: 0 until the pump runs its first. It belongs to the App
     // rather than to the pump because the window is created before the first frame and its log line carries
@@ -302,50 +316,6 @@ public sealed unsafe class App : IDisposable
         return names.Count == 1
             ? $"{names[0]} subsystem"
             : $"{string.Join(" and ", names)} subsystems";
-    }
-
-    private (string Backend, string Device, bool Diagnostics) CreateDevice(string? gpuDriver)
-    {
-        // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
-        // it. Only an overriding hint puts the caller's choice first.
-        if (gpuDriver is not null)
-        {
-            SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
-        }
-
-        // SDL says nothing about a driver that is failing unless it is asked to: the formatted result of a
-        // failed allocation and the Direct3D debug layer's own messages are written only by a device in debug
-        // mode, and only at a priority above the GPU category's default.
-        var diagnostics = SDL_GetHintBoolean(DriverDiagnosticsHint, default_value: false);
-        if (diagnostics)
-        {
-            SDL_SetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU, SDL_LogPriority.SDL_LOG_PRIORITY_VERBOSE);
-            SDL_SetLogOutputFunction(&WriteDriverMessage, IntPtr.Zero);
-        }
-
-        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: diagnostics, name: (byte*)null);
-        if (_device is null)
-        {
-            throw ShutDownAfter("SDL could not create a GPU device");
-        }
-
-        var backend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
-
-        // SDL calls every device property optional, and this one is only ever shown to a person.
-        var device =
-            SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
-            ?? UnnamedDevice;
-
-        return (backend, device, diagnostics);
-    }
-
-    // Standard error rather than the structured log: these messages arrive while a driver is failing, and a
-    // run the driver then kills has to leave them behind. SDL calls this from whichever thread was drawing.
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void WriteDriverMessage(IntPtr userdata, int category, SDL_LogPriority priority, byte* message)
-    {
-        Console.Error.WriteLine($"SDL {priority} in category {category}: {Marshal.PtrToStringUTF8((IntPtr)message)}");
-        Console.Error.Flush();
     }
 
     private Exception NothingToDrawOn() =>

@@ -17,4 +17,12 @@ internal static class SdlGpu
         OperatingSystem.IsWindows() ? ["direct3d12", "vulkan"]
         : OperatingSystem.IsMacOS() ? ["metal", "vulkan"]
         : ["vulkan"];
+
+    /// <summary>
+    /// The drivers the engine itself names at start-up on the system the tests run on, in the order it tries
+    /// them: Direct3D 12 then Vulkan on Windows, and nothing at all elsewhere, where SDL's own pick stands
+    /// (goal.md, *Done when*).
+    /// </summary>
+    public static string?[] OrderTheEngineNames =>
+        OperatingSystem.IsWindows() ? ["direct3d12", "vulkan"] : [null];
 }
