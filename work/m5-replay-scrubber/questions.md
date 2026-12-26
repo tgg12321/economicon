@@ -161,3 +161,27 @@ with nothing allocated per frame.
 **To change it later:** a rebindable view reader in the engine, then `ThePlaybackOf` in
 `samples/SampleScene.Run/SampleSceneRun.cs` re-subscribes on each rebuild and the two guards above come back.
 The sample's side is about twenty lines; the engine's is the real cost.
+
+## A9 (T10, 2026-12-26): A screen driven without a keyboard can now take text back out of a field
+**Question:** A field reached by widget ID could only be typed into: text arrives at the caret, so one
+mistyped tick stood in the scrubber's field for the rest of the run and every later tick was typed after it.
+How should a run with no keyboard take text back out of a field - in the scrubber's panel, or for every
+screen the engine serves?
+**Options:** Empty the scrubber's own fields when the panel refuses what was typed in them. Five lines, and
+it leaves the refused text unreadable beside the sentence that refused it, mends nothing for the inspector's
+query, the plot series, the two tunable fields or the console's entry, and still leaves a field an agent
+mistyped and has not yet clicked with no way back. Or add a replacing mode to the typing method, which is new
+text behaviour on every widget kind that takes the keyboard and would need a new overridable step for it. Or
+serve the engine's own editing actions, which already exist as a closed set bound by packs
+(`EditAction`, `EditActions`) and already reach a field through `WidgetTree.Edit`, over the control API as
+`ui:edit`, the way the navigation actions are already served as `ui:navigate`.
+**Chosen:** `ui:edit`. It adds no behaviour to the interface at all - it carries an action that the keyboard
+already fires to the screen that already answers it - and it is symmetrical with `ui:navigate`, so the answer,
+the refusal of a name the engine has no action for, and the "no widget answered it" case are the shapes a
+client already reads. Select all and then Backspace empty any field on any screen, so the hole is closed for
+the whole engine and not only for the scrubber, which is what the visibility rule asks. Its clipboard is the
+control API's own and not the PC's: an agent driving a screen must not take over what the person at the
+keyboard has on theirs while he games.
+**To change it later:** the verb, its argument and the two resolvers in `src/DrivenHost` and
+`src/Economicon.Cli/ServedScreen.cs` come out together, about seventy lines; nothing of the interface itself
+changes, because none of it was touched.

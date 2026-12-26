@@ -994,3 +994,73 @@ facts and a stop is cleared by a click while a failure is cleared by the playbac
 
 Follow-up noticed: the panel keeps the tick it refused in its field and nothing an agent can call empties it,
 which is F2 and T10 - the run above left `99999` standing there.
+
+## 2026-12-26 - T10: a tick the scrubber refused, corrected without a keyboard
+
+The adversary's F2. A field reached by widget ID could only be typed into - `ui:type` puts text in at the
+caret, `economicon.ui:cancel` does nothing to a field and no editing action was served - so one refused tick
+left the scrubber unjumpable for the rest of a run unless somebody reached for the keyboard.
+
+**What was added: `ui:edit`.** One more control method beside `ui:navigate`, taking an editing action by its
+own ID (`economicon.ui:select-all`, `delete-back`, `copy`, `paste`, ...) and firing it at whatever holds the
+keyboard, answering the action, the widget that answered it or null, and the frame. Select all and then
+delete-back empty any field on any screen the engine serves; `ui:focus` gives the field the keyboard first,
+because a click on the button beside it takes the keyboard away. Nothing of the interface changed: the actions
+are the closed set `EditAction` that packs already bind to keys, and `WidgetTree.Edit` is the path a key event
+already takes, so what an agent fires is exactly what a player's key fires. `ScreenControl.Navigating` and
+the new `Editing` are now one `Firing` helper, since the two are asked for and answered in the same shape.
+
+The panel was left as it is: a tick it refused still stands in its field, beside the sentence that says what
+was wrong with it, until the next recording or the next jump. That is now a readable state rather than a dead
+end.
+
+### Decision: how a screen driven without a keyboard takes text back out of a field (T10, 2026-12-26)
+**Options:** (a) Empty the scrubber's own two fields on a refusal as well as on a jump the panel took
+(`ToolsScreen.EmptyWhatTheScrubberTook` already has the mechanism): five lines, but it mends only the
+scrubber - the inspector's query, the plot series, the two tunable fields and the console's entry stay
+append-only - and it still leaves a field an agent mistyped and has not yet clicked with no way back.
+(b) A replacing mode on `ui:type`: `EditableText.Insert` returns early on empty text, so clearing a field
+would need a new step on `WidgetType` overridden by `TextFieldType`, which is new text behaviour on every
+widget kind. (c) Serve the engine's own editing actions as `ui:edit`.
+**Sources:** the code opened this session - `src/Economicon.UI/EditAction.cs` and `EditActions.cs` (the closed
+set and its `pack:name` IDs, already read from pack bindings), `WidgetTree.Edit` in `WidgetTree.Text.cs`
+(the path a key event takes, already public), `TextFieldType.Edit` (select all, Backspace, the clipboard),
+`EditableText.Insert` (the early return on empty text that rules (b) out), and `ScreenControl.Navigating`,
+which already serves `NavigationAction` the same way. Measured nothing: this is not a hot path, and a control
+request is answered off the frame thread.
+**Chosen:** (c). It adds no behaviour to the interface, closes the hole for every screen rather than for one
+panel (.claude/rules/visibility.md: a screen is driven by widget ID), and is the shape a client already reads
+from `ui:navigate`. Its clipboard is an `InMemoryClipboard` of the control API's own and not the PC's, so an
+agent copying out of a driven screen does not take over the clipboard of the person gaming on this machine.
+
+Evidence: `check.ps1` GREEN in 236.4s (build 61.1s, fast tests 168.3s over 22 of 40 projects, guard scan 6.9s;
+the four PublicAPI notes only, all four from earlier tasks of this goal). The engine test
+`ScrubbedRecordingInTheToolsTests.TheScrubber_TakenToAGoodTickAfterOneItRefused_IsCorrectedByWidgetIdAndLandsWithTheRecordingsHash`
+was red first with `Sequence contains no matching element` - the control wiring served no such method - and
+now types tick 6 into a 6-tick recording, reads the refusal, empties the field with `ui:focus` plus the two
+editing actions, jumps to tick 4 and finds the recording's own checkpoint hash there, with the refusal still
+up while the field is corrected and cleared by the jump. `ScreenControlTests` has four more over a real
+windowed host (29 passed, 9s): select all then Backspace empties the field in the tree read after it, an
+action nothing holds the keyboard for answers `"widget":null`, and a name that is not an ID and an ID the
+engine has no action for are each refused with the list of actions there are. `CallCommandTests` has `ui:edit`
+in the shipped listing with its `action` argument.
+
+Looked at it, not only at the tests. `econ call --json` lists `ui:edit` beside the other seven UI methods,
+with the fourteen action IDs in its description and the line "Select all and then delete-back empties a field,
+which is the only way to take back what was typed into one" - which is what an agent reads before it drives a
+screen. And the real sample program, over the control API with no window:
+`ScrubbedRecordingOfTheSampleTests.TheScrubber_CorrectedAfterATickItRefused_IsJumpedByWidgetIdAloneToTheRecordingsOwnStateThere`
+(slow tier, 1 passed, 14s) starts the program with `--scrub` on a run folder of its own, types tick 32 into a
+32-tick recording, reads "This recording holds ticks 0 to 31, so it has no tick 32.", empties the field with
+`ui:focus` and two `ui:edit` calls - the tick field reads empty in the tree and the refusal is still on show -
+then jumps to tick 31 and `world:state-hash` there equals the recording's own checkpoint hash.
+
+Notes for review this session added: none. The four PublicAPI lines listed are from T7 and T9; no public
+engine API changed here, because `WidgetTree.Edit` and `EditActions` were already public.
+
+One comment was wrong and is fixed: `ToolsScreen.EmptyWhatTheScrubberTook` said "nothing a developer or an
+agent can ask for empties one", which this task is the end of.
+
+Follow-up noticed: the other four fields of the tools (the inspector's query, the plot series and the two
+tunable fields) keep what was typed into them after the tools have used it, so the same two `ui:edit` calls
+are now what clears them; nothing in the repo reaches a case where that is wrong, so it is not a task.

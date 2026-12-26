@@ -7,9 +7,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// The methods a run showing a screen answers, and the arguments each takes: the tree read as data, and a
 /// click, a focus move, a navigation action, an editing action, typed text, a scroll and a sort. A type of
-/// its own rather than
-/// more of <see cref="ServedMethods"/>, because one type's static fields may not be split across files and
-/// be sure of their order; <see cref="ServedMethods.All"/> holds these beside the world's own, so an agent
+/// its own rather than more of <see cref="ServedMethods"/>, because one type's static fields may not be
+/// split across files and be sure of their order; <see cref="ServedMethods.All"/> holds these beside the world's own, so an agent
 /// reaching a hosted screen needs no list of its own (.claude/rules/visibility.md: screens are data).
 /// </summary>
 internal static class ServedScreen

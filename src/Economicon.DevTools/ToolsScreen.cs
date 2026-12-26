@@ -274,8 +274,9 @@ public sealed partial class ToolsScreen
 
     // A field whose text the scrubber has taken is emptied, so the next recording or tick typed into it
     // stands alone rather than after the last one: text reaches a field at its caret, exactly as a typed key
-    // does, and nothing a developer or an agent can ask for empties one (progress.md, T4). A field the panel
-    // refused what was typed in is left exactly as it was, so the mistake can be corrected.
+    // does (progress.md, T4). A field the panel refused what was typed in is left exactly as it was, so the
+    // mistake can be read and corrected: select all and Backspace empty it, whether they come from the
+    // keyboard or from the control API's own ui:edit (progress.md, T10).
     private void EmptyWhatTheScrubberTook()
     {
         if (_view.ScrubberTookTheName)

@@ -139,6 +139,7 @@ public sealed class ScrubbedRecordingOfTheSampleTests
         var emptied = this.TextOf(client, TickField);
         var stillRefused = this.TextOf(client, Answer);
         var landed = this.JumpedTo(client, AheadOfTheCommand);
+        var afterTheJump = this.TextOf(client, Answer);
 
         _ = this.Call(client, "host:stop");
         Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok), run.Reported);
@@ -156,7 +157,7 @@ public sealed class ScrubbedRecordingOfTheSampleTests
                 landed,
                 Is.EqualTo(TheRecordedHashAt(AheadOfTheCommand)),
                 "the tick typed after it was jumped to, with the recording's own state there");
-            Assert.That(this.TextOf(client, Answer), Is.Empty, "and the refusal cleared by that jump");
+            Assert.That(afterTheJump, Is.Empty, "and the refusal cleared by that jump");
         });
     }
 

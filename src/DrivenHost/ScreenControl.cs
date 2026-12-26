@@ -19,9 +19,9 @@ namespace Economicon.DrivenHost;
 /// <summary>
 /// The screen of a hosted run as its control client reaches it: the tree read as JSON, a click, a focus
 /// move, typed text, a scroll or a sort asked for by widget ID, and the keyboard's own navigating and
-/// editing actions fired where the focus stands. Every method here is answered by the screen
-/// the frame thread serves (<see cref="ScreenReads"/>), so an input goes through hit testing and the focus
-/// exactly as a real mouse or keyboard leaves it, and a read is of one frame and never of half of two.
+/// editing actions fired where the focus stands. Every method here is answered by the screen the frame
+/// thread serves (<see cref="ScreenReads"/>), so an input goes through hit testing and the focus exactly as
+/// a real mouse or keyboard leaves it, and a read is of one frame and never of half of two.
 /// </summary>
 internal static class ScreenControl
 {
@@ -126,10 +126,10 @@ internal static class ScreenControl
             };
     }
 
-    // A navigation action is the one input that names no widget: the keyboard goes wherever the focus is, so
-    // what a client asks for is the action and what it is told is which widget answered. An answer of its own
-    // shape and not Driving's, because nothing was refused by name: an action nothing answered still reached
-    // the screen, and the screen simply had nothing to do with it.
+    // A navigation action names no widget: the keyboard goes wherever the focus is, so what a client asks
+    // for is the action and what it is told is which widget answered. An answer of its own shape and not
+    // Driving's, because nothing was refused by name: an action nothing answered still reached the screen,
+    // and the screen simply had nothing to do with it.
     private static ControlMethod Navigating(Func<ScreenReads?> openScreen, Action drawAFrame) =>
         Firing(openScreen, drawAFrame, Navigate, static (asked, screen) => screen.Navigate(asked.Action));
 
