@@ -1,3 +1,3 @@
-**Now:** The report and its data now name why a frame came late; 3 of 7 steps done
+**Now:** The slow view in a frame is named; next the engine's own causes of a late frame
 **Health:** on-track
-**Updated:** 2026-12-26T11:27:00Z
+**Updated:** 2026-12-26T12:06:03Z

@@ -324,3 +324,105 @@ T6 is about - rather than for all of them. The hitch capture in the same answer 
   One line in that game's own composition root when it wants it.
 - Arming the counting twice replaces it and starts the counts again, as arming a second hitch capture does.
   Nothing in the repo arms either twice.
+
+## 2026-12-26 — T4: name the view a frame put down to the engine's own work was in
+
+Every open view now draws inside a profiler zone of its own, named by the view's own `pack:name` ID - the
+same name the profiler already records a module's system under (`Economicon.Sim.Schedule.Of`), so the zones
+of a hitch say which view a slow frame was in the way they say which system a slow tick was in. Beside the
+zone, each view's own drawing is timed, and `GameHost.DrawEveryView` keeps the longest of them as
+`SlowestView` (`src/Economicon.Host/SlowestView.cs`): the view's ID and what its drawing cost the frame
+thread. The frame report carries it as `HostFrameReport.SlowestView` for the frame just drawn, and
+`LateFrames.LatestSlowestView` for the latest late frame; both reach a client as the `slowestView` object of
+the frame's JSON and as `lateFrames.latestSlowestView`. Null where no view drew.
+`docs/formats/late-frames.md` has a section of its own for it, with what it does **not** claim: it says which
+view drew longest, not what made the frame late.
+
+The timing is independent of the zones, because the counting of late frames is in a shipped build of the
+sample and the zones are not (T3): a game that ships still names the view its frame drew longest into.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 287.7s` (28 of 40 test projects, build
+72.1s, fast tests 207.9s, guard scan 7.7s). Tests, all in
+`tests/Economicon.Host.Tests/GameHostTests.ViewTimes.cs` unless said otherwise:
+`NextFrame_WithAProfilerCapturing_OpensAZoneForEachViewUnderItsOwnId`,
+`NextFrame_WithOneViewSlowerThanTheRest_NamesThatViewAsTheFramesSlowest` (three views on a clock the test
+sets, the slow one in the middle, so neither "the first view" nor "the last view" passes),
+`NextFrame_ThatDrewNoView_NamesNoSlowestView`,
+`CountLateFramesOver_WithALateFrameOneViewWasSlowIn_NamesThatViewOnTheLateFrame`,
+`CountLateFramesOver_WithALaterLateFrameThatDrewNoView_NamesNoViewOnIt` (the named view belongs to the latest
+late frame, never to an older one), `ToJson_OfAnyFrameReport_NamesTheSlowestViewOfThatFrame`,
+`ToJson_OfAFrameThatDrewNoView_SaysThereIsNoSlowestView`,
+`ToJson_OfAFrameReportWithLateFramesCounted_NamesTheSlowestViewOfTheLatestLateFrame`,
+`ToJson_OfALateFrameThatDrewNoView_SaysTheLatestLateFrameNamesNoView`, and
+`NextFrame_FrameAfterFrameWithAZoneForEachView_NamesTheSlowestAndAllocatesNothing` (0 bytes over 128 measured
+frames after 16 warmed, two views, a profiler capturing). In the slow tier,
+`SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysWhyItsLateFramesWereLate` now also proves the
+sample's own view reaches a client by name through `host:frame`, and
+`ZonesCompiledOutTests.Build_OfTheHost_HoldsTheFramesZoneNamesOnlyWhereZonesAreCompiledIn` still passes both
+ways, so the zones-off build of the host compiles and holds no frame zone name.
+
+**What a view's zone and timing cost a frame.** Measured this session in Release on the owner's PC, an AMD
+Ryzen 9 9950X3D, over 5 rounds of 2,000,000 iterations each, in a scratch project that was deleted after:
+- the two clock readings a view's timing adds, with the comparison on them: **38.5 ns a view** (38.52 to
+  38.57 over the five rounds);
+- the zone itself, opened under the view's ID and closed, with the profiler capturing: **39.1 ns a view**
+  (39.08 to 39.19);
+- the same zone with the profiler set but not capturing, which is what a development build that is not
+  recording pays: **0.4 to 0.55 ns a view**. A host with no profiler at all pays nothing: `OpenZone` returns
+  before touching a ring.
+
+So a profiled frame of the sample pays about 78 ns for its one view and a shipped frame about 39 ns, against
+a 6,900,000 ns frame budget. At the frame level the alternating comparison agrees:
+`econ bench presentation --only presentation:host-paused --against d8995d3b` in Release, 12 pairs, each
+pair's order drawn from seed 1314645509 - ratio 1.008, interval 0.984 to 1.048 at 961 per mille, base median
+35,600 ns against a head median of 35,900 ns, 0 bytes, 0 hitches. The change is inside the noise of a PC the
+owner is using.
+
+**What was looked at, not only the tests.** A hidden-window `--control` run of the sample at 640x360, asked
+for its frame with `econ call host:frame`. After 72 frames it answered
+`"slowestView":{"view":"sample:scene","cpuTimeMilliseconds":0.0151}` and the same object again under
+`lateFrames.latestSlowestView` beside `latestCause` `waiting-for-the-screen`, which is the honest reading:
+the view drew for 15 microseconds and the frame waited 251.6 ms on a frame in flight, so the view is named as
+the longest draw and not as the cause. The two captured hitches in the same answer now carry the view's zone
+inside the views stage - frame 1 held `frame:views` 32.29 ms with `sample:scene` 27.48 ms inside it, which
+says the one-off opening work T6 is about is in the view's own first draw and not in the stage around it.
+
+**Decisions.**
+- *The timing has a time source of its own, `GameHost.ViewClock`, internal and set at construction.* A view
+  that is slow has to be nameable without a wall clock (this task's acceptance), and a clock is a boundary a
+  test fakes (`.claude/rules/tests.md`). Chose an internal `init` property over a public constructor
+  parameter: no game needs to set it yet, and the constructor already takes eleven. The rest of the frame
+  path still reads `Stopwatch` directly; `TimeProvider.System` is the same stopwatch at the same frequency,
+  so the view's time and the frame's own numbers are in one unit. Cheap to change either way.
+- *The view's zone is named by the bare ID, with no prefix,* because that is exactly how a module's system is
+  named (`Schedule.Of`) and what the acceptance asks for. It also means the host assembly carries no name of
+  its own for a view's zone: `NamespacedId.ToString` hands back the text the ID already holds, so a zones-off
+  build has nothing to hold and a frame has nothing to build. The three stage names are still the only frame
+  zone names in the assembly, which `ZonesCompiledOutTests` keeps proving.
+- *`LatestSlowestView` is the slowest view of the latest late frame whatever that frame was put down to,* not
+  only of one put down to the engine's own work. It is a fact about the frame either way and withholding it
+  would leave an agent unable to check the verdict; the documentation says plainly that only
+  `the-engines-own-work` makes the view it names to blame. Routine choice, one line to reverse.
+- *`slowestView` is written on every frame's JSON,* armed counting or not, for the same reason T3 wrote
+  `whereTheFrameWent` on every frame: an agent that reads only a verdict cannot check it.
+
+**Notes for review this change added, each with its reason.**
+- *`src/Economicon.Host/PublicAPI.Unshipped.txt` changed* - the 16 lines that declare `SlowestView`,
+  `HostFrameReport.SlowestView` and `LateFrames.LatestSlowestView`. A mod opens a view and a tool reads which
+  one was slow, so this is engine API, not internals.
+- *Four zone expectations rewritten* (`GameHostTests.Zones.cs` once, `GameHostTests.Hitches.cs` three times):
+  each listed `frame:pump, frame:views, frame:submit` and now lists the test's own view between the first
+  two. The task changes that behaviour - that is the whole of acceptance 1 - and the rewritten expectations
+  are what proves the zones of a hitch name the view.
+- The three notes `check.ps1` still lists (`FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone`
+  removed, the host's and the renderer's declared API changed) are T1's and T2's, already explained in their
+  entries above.
+
+**Follow-ups noticed, not tasks.**
+- A zones-off build cannot be tested for *opening* no per-view zone the way it is tested for holding no name,
+  because there is no name to search an assembly for. The `#if` block is the guarantee, and it is the same
+  block the existing build test already proves works.
+- Only the longest view of a frame is kept. A frame of many views where two are nearly as slow reads as one
+  view; keeping a few would want memory per frame and nothing in the repo draws enough views to need it.
+- `IdleGame.Run` still arms no counting, so its frames name no slowest view in a report. One line in that
+  game's composition root when it wants it (noted in T3 too).

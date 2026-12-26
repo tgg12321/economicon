@@ -15,8 +15,8 @@ profiler zones one slow frame was in, which says what that frame was doing, whil
 a whole run were late.
 
 Both reach a reader through the frame report: `HostFrameReport.LateFrames` and
-`HostFrameReport.WhereTheFrameWent` in code, and the `lateFrames` and `whereTheFrameWent` objects of
-`HostFrameReport.ToJson()`, which is what the control API serves as `host:frame`. The frame's own numbers are
+`HostFrameReport.WhereTheFrameWent` in code, and the `lateFrames`, `whereTheFrameWent` and `slowestView`
+objects of `HostFrameReport.ToJson()`, which is what the control API serves as `host:frame`. The frame's own numbers are
 of that frame alone and are read again on the next pump; the counts are of the whole run. A reader that keeps
 a frame's numbers past the next pump copies both out with them.
 
@@ -37,6 +37,22 @@ The processor time is answered on Windows and nowhere else today. It is the fram
 rate the thread's two running totals give between them, measured to within about two per cent, so a frame the
 thread ran throughout can read back a shade longer than the frame itself.
 
+## The slowest view
+
+`slowestView` names the view that took the longest of this frame's drawing, with what that view's own
+drawing cost the frame thread. It is `null` where no view drew. Each view also draws inside a profiler zone
+of its own, named by the same `pack:name` ID, so the zones a hitch capture keeps say which view a slow frame
+was in the way they say which module's system a slow tick was in. Those zones are compiled out of a shipped
+build; this is not, so a run that ships still names the view.
+
+```json
+"slowestView": { "view": "economicon.ui:screen", "cpuTimeMilliseconds": 0.41 }
+```
+
+It says which view drew longest, nothing more. A frame where every view is quick still names one, and a
+frame late from waiting for the screen names the view that drew longest in it, which is not what made it
+late. Only a frame put down to `the-engines-own-work` is one the view it names is to blame for.
+
 ## The late frames
 
 `lateFrames` is `null` on a run that armed no counting, which is how a reader tells a run that judges no
@@ -48,6 +64,7 @@ frame from one that judged its frames and found none late.
 | `total` | Frames of this run that went over it, whatever they were put down to. |
 | `latestFrame` | The submission the latest late frame became, or `null` while no frame has gone over. |
 | `latestCause` | What that frame was put down to. `not-late` while no frame has gone over. |
+| `latestSlowestView` | The view that took the longest of that frame's drawing, in the shape above, or `null` while no frame has gone over and for a late frame that drew no view. |
 | `causes` | How many frames of the run each cause took over the budget. The counts sum to `total`. |
 
 The latest late frame stays named while later frames meet the budget: a reader asking between two of them is
@@ -64,7 +81,7 @@ work last.
 | `waiting-for-the-screen` | The frame met the budget once the waits for the window's next image and for a frame in flight were out of it: the display's own pacing. | Not that the display was at fault. A run that holds its pace waits here on nearly every frame; it is only a cause when the frame also went over. |
 | `a-collection-by-the-runtime` | The waits do not account for it, but the runtime's pause does: a collection landed in this frame. | Not which collection, nor what allocated. The pause is this frame's share of the runtime's own total. |
 | `no-processor-for-the-thread` | Nothing outside the engine accounts for it, and the thread was given less processor time than the budget: it was ready and something else on the PC held the processor. | Not what else held it. Another program, another thread of this one, or the operating system itself all read the same. |
-| `the-engines-own-work` | The frame thread was given more processor time than the budget: the engine's own work went over on its own, however long the frame also waited. | Not which part of the engine. The zones of a hitch capture say that. |
+| `the-engines-own-work` | The frame thread was given more processor time than the budget: the engine's own work went over on its own, however long the frame also waited. | Not which part of the engine, beyond the view `latestSlowestView` names. The zones of a hitch capture say the rest. |
 | `not-explained` | The frame went over and none of the causes above accounts for it. | Nothing at all, and that is the point: a platform that cannot say how much processor time the thread was given reads every late frame as this, rather than letting a run blame the engine for time it cannot see. |
 | `not-late` | Only ever `latestCause`, and only while no frame of the run has gone over the budget. | It is no cause of a late frame and is never one of the `causes` counts. |
 
@@ -83,11 +100,19 @@ A frame of a run that has drawn a while on a busy PC, with the counting armed at
     "collectionPauseMilliseconds": 0.0,
     "processorTimeMilliseconds": 1.12
   },
+  "slowestView": {
+    "view": "economicon.ui:screen",
+    "cpuTimeMilliseconds": 0.41
+  },
   "lateFrames": {
     "budgetMilliseconds": 14.5,
     "total": 3,
     "latestFrame": 1807,
     "latestCause": "waiting-for-the-screen",
+    "latestSlowestView": {
+      "view": "economicon.ui:screen",
+      "cpuTimeMilliseconds": 0.38
+    },
     "causes": {
       "the-engines-own-work": 0,
       "waiting-for-the-screen": 2,
@@ -101,4 +126,5 @@ A frame of a run that has drawn a while on a busy PC, with the counting armed at
 
 The frame shown is not itself late: it waited 5.81 ms for the window's next image, which is a frame keeping
 the screen's pace, and its own work came to a little over a millisecond. Three frames of the run before it
-were late, and the latest of them, frame 1807, was a frame the screen held back.
+were late, and the latest of them, frame 1807, was a frame the screen held back - in which the interface's
+own view drew longest, at 0.38 ms, which is not why that frame was late.

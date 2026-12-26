@@ -104,8 +104,17 @@ public sealed class SampleSceneControlTests
 
         var late = frame.GetProperty("lateFrames");
         var went = frame.GetProperty("whereTheFrameWent");
+        var slowest = frame.GetProperty("slowestView");
         Assert.Multiple(() =>
         {
+            Assert.That(
+                slowest.GetProperty("view").GetString(),
+                Is.EqualTo(SceneView),
+                "the view the frame's drawing went longest into, named as the game named it");
+            Assert.That(
+                slowest.GetProperty("cpuTimeMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "with what that view's own drawing cost the frame");
             Assert.That(
                 late.GetProperty("budgetMilliseconds").GetDouble(),
                 Is.GreaterThan(0),

@@ -61,7 +61,7 @@
         "A frame with the per-view zones on allocates 0 bytes, with an allocation test, and progress.md records what a view's zone costs a frame."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
