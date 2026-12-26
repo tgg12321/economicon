@@ -1492,3 +1492,10 @@ The first full check after the merge was red on three tests, none of them in thi
   prepared it has completed. The test waits for the task.
 
 With frames held 300 ms and the task held 500 ms, both fail as they were and pass now.
+
+**The second full check** was red on twelve tests while the PC had 1.7 GB of memory free. Eleven sat behind two builds that
+`Economicon.Quality.Tests` starts and that were stopped at their six-minute limit; run again on their own, all 14 tests
+of those fixtures passed. Every drawing test passed. The twelfth,
+`NextFrame_WithACrashGuardItsMarkerAndItsRing_CostsAFrameNothingMeasurable`, looked for the crash marker in the moment
+`RunMarkerFile` says there may be none, while it is replaced; it now waits up to ten seconds for one and is red when no
+marker is written. After that change to one test the fast check ran here, and the pull request runs everything online.
