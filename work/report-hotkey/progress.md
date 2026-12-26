@@ -864,3 +864,114 @@ to CI.
 - The copy of the world this game hands over carries no content fingerprint in the save's own head, as
   `econ run --save` does. Same follow-up T7 left: the worlds here are built from modules with no packs, and
   T9 is where the sample wires it.
+
+## 2026-12-26 — T9: the whole flow in the visible sample and on all three systems
+
+**What changed.** The sample the owner runs now carries the report surface itself, not as a development tool:
+`TheMomentsOfTheSample` composes `MomentRequests`, `NoteBox` and `MomentReporting` over the host with its own
+glyph supply and text drawer, and the engine's moments pack joins the sample's load order in every build. A
+new line option, `--report-a-moment <note>`, drives the whole flow with no hand on the keyboard: the pack's
+own key is pressed, the note typed, the submit control clicked, and the run waits for the bundle before it
+writes its JSON, which now names the folder the report went to (`momentReport`). Both variants do it, base
+and modded. `TheFactsOfThisRun` holds the facts a report wants about the run, moved out of the crash guard
+so both surfaces read the same ones. The sample's screen defs moved out of the tools-only build
+(`ToolsDefsModule` → `ScreenDefsModule`, pack id `sample.scene:tools` → `sample.scene:screens`), because a
+release build without the tools still has to load the note box's screen.
+
+The sample's copy of the world now carries the run's content fingerprint into the save's own head, which is
+the follow-up T7 and T8 left for the sample. A reader who brings the wrong packs is refused by the save and
+not only by the manifest beside it.
+
+A starting-thread case joined `Economicon.Host.Tests`, the one entry point that runs a `GameHost` on the
+process's own main thread on all three systems (`.github/ci-machines.ps1`, `ci.yml:104`):
+`AMomentReported_ByAHostedGame_IsReadBackThroughEconWithTheCellsItDrewAndTheWorldItCopied` presses the pack's
+key over a hosted world, submits a note, decodes the bundle's PNG and compares its first pixel with the
+warmth the floor module published for the tick the manifest names, restores the save into a fresh world and
+checks the tick it stands at, then reads the bundle back with `econ report list --json` and
+`econ report read <id> --json` in process.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 358.2s (build 203.6s, fast tests 142.0s, guard 12.6s).
+- `dotnet run --project tests/Economicon.Host.Tests -c Release`: exit 0. That is how CI runs these cases, so
+  the new one is proved through the program and not only under the test runner.
+- `dotnet test tests/SampleScene.Control.Tests --filter SampleSceneMomentTests`: 5 passed. They cover both
+  variants' bundles, the picture decoding to 640x360 with more than one colour, the save restoring into the
+  sample's own world at the tick the manifest names and holding its eight figures, the save's head naming the
+  seven packs the manifest names in load order, and the recent log holding the line the run wrote when it
+  opened its packs.
+- `dotnet test tests/SampleScene.Run.Tests --filter SampleSceneArgumentsTests`: 50 passed (the new option and
+  its two refusals: it needs `--reports`, and it is not taken with `--open-the-tools`).
+- `dotnet test tests/SampleScene.Run.WithoutTheTools.Tests`: 3 passed, which is the release build of the
+  sample, without the tools, loading the note box's screen.
+- `../tradegame-game`, `$env:EngineRoot` pointed at this worktree, `pwsh -NoProfile -File scripts/check.ps1
+  -Full`: GREEN in 61.0s (build 40.4s, tests 20.1s, guard 0.4s). `git status --porcelain` there was empty
+  before and after, on `main`; no file in that repo was changed.
+
+**Looked at, not only tested.** Ran the sample by hand, both variants, and read the bundle back with the
+built `econ`. The commands, exactly as run from the repository root:
+
+```
+dotnet run --project samples/SampleScene.Run -c Release -- --capture tmp/t9/hand/base/scene.png \
+  --seed 1 --tick 5 --size 640x360 --variant base --reports tmp/t9/hand/base/reports \
+  --report-a-moment "the figures stood in a row and the ground went dark"
+dotnet run --project samples/SampleScene.Run -c Release -- --capture tmp/t9/hand/modded/scene.png \
+  --seed 1 --tick 5 --size 640x360 --variant modded --reports tmp/t9/hand/modded/reports \
+  --report-a-moment "the modded figures stood in a row"
+econ report list --reports tmp/t9/hand/base/reports --json
+econ report read moment-20261226-005020-87b8dc --reports tmp/t9/hand/base/reports --json
+econ run scenarios/diag-load.json --load <the save the read named> --runs tmp/t9/hand/runs --snapshot --json
+```
+
+The base run loaded seven packs and the modded one ten, `economicon.moments` among them in both, and each
+left exactly one bundle. The list gave `"total":1` with the note, `pictureTick` 5 and `saveTick` 6; the read
+gave the manifest whole - note word for word, `picture` 2363 bytes at frame 7 with view `sample:scene` at
+shown tick 5, `save` 790 bytes at tick 6 with `ticksAfterThePicture` 1, the engine build, the fingerprint
+`0x4228EE5C79A5AAFB` and the machine with its GPU - and `artifacts` naming all three files with their paths.
+
+The last command is the restore, and it refuses, which is the right answer and is recorded here because the
+summary has to carry it: `The save is not of this world's modules: 'sample:scene' 1.0.0 is in the save and
+not in this world; 'diag:load' 1.0.0 is in this world and not in the save.` A game's own save names the
+game's own modules, and the engine CLI builds only the engine's, so the state behind a game's moment is
+restored by a program that carries that game's modules - which is what the control test does, and what the
+format document describes for a reader who has not brought what the state was made of. The CLI chain in
+`docs/formats/moment-report-file.md` is proved against an engine-module save in T7 and is unchanged.
+
+The binding is ordinary data and is read as data: `packs/economicon.moments/defs/keys.json` binds
+`economicon.moments:report-a-moment` to keyboard `F12`, and a mod moves it by patching that def, which is
+T8's `testmods` proof.
+
+**The artifact.** `work/report-hotkey/sample-report/` keeps the base run's whole bundle, the sample's own
+capture of the same run beside it, and a README of what is in each. Looked at both pictures: the bundle's
+picture is the window as it stood before the box - two columns of the scene's eight figures in the top left
+of a dark 640 by 360 window with the tick `5` in the bottom left corner, and no box - and the run's own
+capture is the same run a few frames later, the box over the scene with the note in its field, `SUBMIT` and
+`CANCEL` under it and the line saying where the report went. That difference is the feature: the picture
+kept is the moment, not the box that asked about it. The restored state stands at tick 6 with the scene's
+eight figures in it. The log's thirteen lines carry the run's own, with the home folder written `<home>`.
+
+**Notes for review this task added, each with its reason.**
+- `samples/SampleScene.Run/SampleScene.Run.csproj:30-31`, the two `<Compile Remove>` lines for
+  `ToolsDefs.cs` and `ToolsDefsModule.cs` dropped: those two files became `ScreenDefs.cs` and
+  `ScreenDefsModule.cs` and are now compiled in every build, because the note box's screen defs are no longer
+  the development tools' alone. The release build without the tools has its own test project, which passes.
+
+**Decisions.**
+- Chose `Economicon.Host.Tests` over `Economicon.Cli.Rendering.Tests` for the three-system case: its `Main`
+  calls each case on the process's own main thread, while the other lends the main thread only to serves and
+  runs its cases on a worker, and a `GameHost` on macOS must be made on the starting thread.
+- The box and the development tools both want the host's one input step, so the sample sets an explicit
+  policy in `TheInterfaceOverTheScene`: the report step always runs, an open box is the whole interface, and
+  otherwise the tools win if they took anything. A comment there says so.
+- The save's head cannot carry the manifest's fingerprint number. A fingerprint's number folds in the module
+  list, and a save's head holds the world's saved modules rather than the content load's, so the two numbers
+  differ by construction; the head carries the packs and the content hash, which is what a reader is refused
+  by. The test asserts the pack list, not the number.
+
+**Follow-ups noticed (not tasks).**
+- A `--report-a-moment` run's own `--capture` picture shows the box still standing with its last word, because
+  the run ends before the box's six seconds are up. Nothing is wrong with the bundle; a run that wanted a
+  clean capture of the scene afterwards would have to wait the box out.
+- `dotnet run --project src/Economicon.Cli -- report read ...` hung past five minutes once, straight after a
+  Release build of the sample, while the same command against the built `econ.dll` answered at once. Looks
+  like `dotnet run`'s build step waiting on the output it had just written, not the verb; worth a look if it
+  happens again.

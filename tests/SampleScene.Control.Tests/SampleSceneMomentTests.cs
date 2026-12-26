@@ -161,6 +161,11 @@ public sealed class SampleSceneMomentTests
             Assert.That(tick, Is.GreaterThanOrEqualTo(shown), "a copy is never older than the picture");
             Assert.That(restored.Tick, Is.EqualTo(tick), "the restored world stands at the copy's own tick");
             Assert.That(
+                restored.Entities.LiveCount,
+                Is.EqualTo(SampleSceneModule.DefaultFigures),
+                "and holds the scene's own figures, so what came back is the run's world and not an empty "
+                    + "one wound forward to its tick");
+            Assert.That(
                 loaded.Metadata.Content?.Packs.Select(pack => pack.Id + " " + pack.Version),
                 Is.EqualTo(manifest.RootElement.GetProperty("packs").EnumerateArray().Select(pack =>
                     pack.GetProperty("id").GetString() + " " + pack.GetProperty("version").GetString())),

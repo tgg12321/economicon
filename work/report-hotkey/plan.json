@@ -130,7 +130,7 @@
         "`../tradegame-game` builds and passes its full gate against this engine with no file there changed"
       ],
       "depends": ["T8"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
