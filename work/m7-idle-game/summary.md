@@ -186,8 +186,11 @@ nothing on this PC may show a window, so the live drag is untested here.
 
 - **The clipped button** was fixed after the review: the fourth button of four screens has a line of its own,
   and `ScreensFitTheirPanelsTests` finds any widget that runs over the edge of what holds it.
-- **Panels ignore `padding` and `background`.** A column or row takes both in its files and uses neither, so a
-  screen's text starts at the window's edge and the yard shows through it. This is the engine's to fix.
+- **Panels ignored `padding` and `background`.** Fixed by `work/panel-look`: a widget's own `padding` is
+  still read by nothing but a tooltip, and a column written with one is now refused at load by name; a
+  container's style can name a `backdrop`, which is painted under its children where a pack asks for it. The
+  four panel screens take their margin and that backdrop from a `panel` class of the pack's theme, so their
+  text no longer starts at the window's edge and the yard no longer shows through it.
 - The engine reports the pointer as having left only when the window loses the focus; the pointer *leaving*
   the window is not read from SDL, so a screen keeps its hover.
 - The development tools' own buttons act on clicks only; a player at the keyboard alone cannot press them.

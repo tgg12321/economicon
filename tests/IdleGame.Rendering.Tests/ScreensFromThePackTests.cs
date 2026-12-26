@@ -29,6 +29,12 @@ public class ScreensFromThePackTests
     /// </summary>
     private const string PanelWindow = "480x700";
 
+    /// <summary>
+    /// The margin the panel class of the pack's theme leaves on every side of a panel, in pixels (the
+    /// pack's themes.json). Nothing a panel holds may be drawn closer to its edge than this.
+    /// </summary>
+    private const int TheMarginOfAPanel = 8;
+
     /// <summary>One good, kind of workshop and upgrade of each the committed pack holds.</summary>
     private const int TheRowsOfThePack = 3;
 
@@ -201,11 +207,16 @@ public class ScreensFromThePackTests
             Assert.That(OpensOf(tree, "idle.screens:yard-to-market"), Is.EqualTo("idle.screens:market"));
             Assert.That(OpensOf(tree, "idle.screens:yard-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
 
-            // The workshops are drawn under it, which is the point of a screen with no panel.
+            // The workshops are drawn under it, which is the point of a screen with no panel: the column
+            // the buttons sit in carries no panel class, so nothing is painted over the yard.
             Assert.That(
                 json.RootElement.GetProperty("workshops").GetProperty("sprites").GetInt32(),
                 Is.Positive,
                 "the yard drew no workshops");
+            Assert.That(
+                PaintsABackdrop(WidgetOf(tree, "idle.screens:yard-buttons")),
+                Is.False,
+                "the yard's buttons paint over the workshops behind them");
         });
     }
 
@@ -267,6 +278,72 @@ public class ScreensFromThePackTests
                 "the price wording did not reach the screen");
             Assert.That(RowsOf(tree, "idle.screens:goods"), Is.EqualTo(TheRowsOfThePack));
             Assert.That(KindOf(tree, "idle.screens:price-chart"), Is.EqualTo("engine:line-chart"));
+        });
+    }
+
+    /// <summary>
+    /// A panel screen hides the yard behind it: the column the pack writes with the panel class is painted
+    /// in the backdrop that class names, which the tree reports so an agent can tell a panel apart from a
+    /// container that draws nothing of its own (work/panel-look/goal.md, <i>Done when</i>).
+    /// </summary>
+    [TestCase("idle.screens:workshops", "idle.screens:workshops-panel")]
+    [TestCase("idle.screens:market", "idle.screens:market-panel")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-panel")]
+    [TestCase("idle.screens:settings", "idle.screens:settings-panel")]
+    public void Run_OfAPanelScreen_PaintsOutTheYardBehindThePanel(string screen, string panel)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+        Assert.That(
+            PaintsABackdrop(WidgetOf(tree, panel)),
+            Is.True,
+            $"'{panel}' paints nothing of its own, so the yard shows through its text");
+    }
+
+    /// <summary>
+    /// Everything a panel holds is laid out inside the margin the panel class leaves on every side, so no
+    /// text, table or button of the game starts at the panel's own edge.
+    /// </summary>
+    [TestCase("idle.screens:workshops", "idle.screens:workshops-panel")]
+    [TestCase("idle.screens:market", "idle.screens:market-panel")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-panel")]
+    [TestCase("idle.screens:settings", "idle.screens:settings-panel")]
+    public void Run_OfAPanelScreen_KeepsWhatThePanelHoldsAMarginFromItsEdge(string screen, string panel)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets")
+            .EnumerateArray().ToArray();
+        var panelAt = Array.FindIndex(
+            widgets, widget => string.Equals(widget.GetProperty("id").GetString(), panel, StringComparison.Ordinal));
+        Assert.That(panelAt, Is.Not.Negative, $"the screen holds no widget called '{panel}'");
+
+        var held = widgets.Where(widget => widget.GetProperty("parent").GetInt32() == panelAt).ToArray();
+        var onTheEdge = held
+            .Where(widget => !AMarginInside(widgets[panelAt], widget))
+            .Select(widget => widget.GetProperty("id").GetString());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.Not.Empty, "the panel holds nothing");
+            Assert.That(onTheEdge, Is.Empty, "the widgets the panel's margin does not keep off its edge");
         });
     }
 
@@ -444,6 +521,28 @@ public class ScreensFromThePackTests
 
     private static int RowsOf(JsonElement tree, string id) =>
         WidgetOf(tree, id).GetProperty("rows").GetProperty("total").GetInt32();
+
+    // Whether the tree says this container paints its own box, which is what a theme asking for a backdrop
+    // shows up as; a container that paints nothing leaves the field out altogether.
+    private static bool PaintsABackdrop(JsonElement widget) =>
+        widget.GetProperty("state").TryGetProperty("backdrop", out var backdrop) && backdrop.GetBoolean();
+
+    // Whether a widget sits at least the panel's margin inside every edge of the panel that holds it.
+    private static bool AMarginInside(JsonElement panel, JsonElement held)
+    {
+        var box = panel.GetProperty("bounds");
+        var inner = held.GetProperty("bounds");
+        var left = box.GetProperty("x").GetInt32();
+        var top = box.GetProperty("y").GetInt32();
+        var heldLeft = inner.GetProperty("x").GetInt32();
+        var heldTop = inner.GetProperty("y").GetInt32();
+        return heldLeft >= left + TheMarginOfAPanel
+            && heldTop >= top + TheMarginOfAPanel
+            && heldLeft + inner.GetProperty("width").GetInt32()
+                <= left + box.GetProperty("width").GetInt32() - TheMarginOfAPanel
+            && heldTop + inner.GetProperty("height").GetInt32()
+                <= top + box.GetProperty("height").GetInt32() - TheMarginOfAPanel;
+    }
 
     private static JsonElement WidgetOf(JsonElement tree, string id)
     {

@@ -41,7 +41,7 @@
   // The workshops screen: what the player owns, what the next one of each kind costs, and the purchase.
   { "type": "engine:screen", "id": "idle.screens:workshops", "view": "idle.screens:game" },
   { "type": "engine:widget", "id": "idle.screens:workshops-panel",
-    "screen": "idle.screens:workshops", "kind": "engine:column",
+    "screen": "idle.screens:workshops", "kind": "engine:column", "styleClass": "panel",
     "width": { "pixels": 420 }, "height": { "pixels": 620 } },
   { "type": "engine:widget", "id": "idle.screens:workshops-heading",
     "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
@@ -92,7 +92,7 @@
   // time, and the two orders a player gives a market.
   { "type": "engine:screen", "id": "idle.screens:market", "view": "idle.screens:game" },
   { "type": "engine:widget", "id": "idle.screens:market-panel",
-    "screen": "idle.screens:market", "kind": "engine:column",
+    "screen": "idle.screens:market", "kind": "engine:column", "styleClass": "panel",
     "width": { "pixels": 420 }, "height": { "pixels": 620 } },
   { "type": "engine:widget", "id": "idle.screens:market-heading",
     "screen": "idle.screens:market", "kind": "engine:text", "holder": "idle.screens:market-panel",
@@ -141,7 +141,7 @@
   // The upgrades screen: what each upgrade costs, whether it is bought, and starting the run over.
   { "type": "engine:screen", "id": "idle.screens:upgrades", "view": "idle.screens:game" },
   { "type": "engine:widget", "id": "idle.screens:upgrades-panel",
-    "screen": "idle.screens:upgrades", "kind": "engine:column",
+    "screen": "idle.screens:upgrades", "kind": "engine:column", "styleClass": "panel",
     "width": { "pixels": 420 }, "height": { "pixels": 620 } },
   { "type": "engine:widget", "id": "idle.screens:upgrades-heading",
     "screen": "idle.screens:upgrades", "kind": "engine:text", "holder": "idle.screens:upgrades-panel",
@@ -210,7 +210,7 @@
   // walks the keys the load bound rather than naming one of them here.
   { "type": "engine:screen", "id": "idle.screens:settings", "view": "idle.screens:game" },
   { "type": "engine:widget", "id": "idle.screens:settings-panel",
-    "screen": "idle.screens:settings", "kind": "engine:column",
+    "screen": "idle.screens:settings", "kind": "engine:column", "styleClass": "panel",
     "width": { "pixels": 420 }, "height": { "pixels": 620 } },
   { "type": "engine:widget", "id": "idle.screens:settings-heading",
     "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
