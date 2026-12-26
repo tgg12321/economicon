@@ -313,3 +313,22 @@ bindings does the connection get?
 costs nothing a run of this sample can reach, because this sample has no settings screen and no player file.
 **To change it later:** build the host before `WhatThePacksSay` and pass `host.Bindings` to it, which is two
 lines and a reordering; nothing in the engine and no pack changes.
+
+## A13 (T15, 2026-12-25): A run can be pointed at any folder of packs, not only the sample's own
+**Question:** A pack beside the program is the only content a run could load, and the tests that had to put a
+third-party pack in front of the screen had no way to do it but write files into the sample's own folders.
+Should the program take a folder of packs on its command line?
+**Options:**
+- *A `--content <folder>` option* (chosen). One case in the option reader, and it replaces a parameter only
+  tests passed, so a run from the command line and a run from a test now find their packs the same way. It is
+  also the only way a pack that is nobody's business but its author's reaches this screen without being
+  written into the sample's own folders.
+- *Leave it, and have each test copy the whole program beside its packs*. Nothing new on the command line, but
+  every such test copies some sixty megabytes of binaries to change one file, and a person who wants to see
+  their own pack drawn still has to put it inside the sample's folders.
+- *An environment variable*. The same reach with nothing added to the usage line, but content that moves
+  without anything on the command line saying so is exactly what makes a run hard to reproduce.
+**Chosen:** the option. A sample whose whole point is that a pack can change the screen should be able to be
+shown a pack, and the usage line says so where anyone can read it.
+**To change it later:** one case in the option reader, one line in the usage text, one property of the
+arguments, and the one test that names the option.

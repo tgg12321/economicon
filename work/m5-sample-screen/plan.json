@@ -225,7 +225,7 @@
         "The warmed frame still allocates 0 bytes at reduced size with the base screen, shown by the existing allocation test."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

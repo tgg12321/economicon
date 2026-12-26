@@ -1,3 +1,3 @@
-**Now:** Fixed 1 of the 3 problems the final review found; the long check passed
-**Health:** slowed
-**Updated:** 2026-12-26T01:08:00Z
+**Now:** A mod can add chart lines to the sample screen; one review fix left
+**Health:** on-track
+**Updated:** 2026-12-26T02:03:00Z

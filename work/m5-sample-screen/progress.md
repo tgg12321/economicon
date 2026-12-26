@@ -2182,3 +2182,81 @@ What I looked at besides the tests: the real report the sample writes, read stra
 - The two red CI runs on this branch are `workflow_dispatch` runs of the stale commit `af7740f4`, which
   predates `03cfdcbd` committing the modded reference pictures: `screen-linux-x64-modded.provenance.json` did
   not exist at that commit. Nothing to fix on HEAD; a dispatch of the current head would be green.
+
+## 2026-12-25 - T15 done: a mod's chart lines are drawn, and what will not fit is said plainly
+
+Adversary finding 2. `SampleScreenRun.TheDrawList` sized the draw list's polyline and line-point room from
+`ChartSeriesOnTheScreen = 2`, the base layout's own series count, while every other count there is sized for
+what a mod may add. Reproduced before anything was changed, with one def file in a mod pack beside the
+program: a third series on `samplescreen:spread` gave `System.ArgumentException: The draw list has room for
+... 2 more lines ... and this chart needs ... 3`, printed as an unhandled stack trace with no picture.
+
+**The room now comes off the opened screen.** `TheChartsOf(view)` walks the tree for widgets of kind
+`engine:line-chart` and sums `LineChartWidget.SeriesCount`; the polylines, the line points and the axis labels
+and plot quads are all sized from the charts and series that walk found. Line charts are the only widget kind
+in the engine that writes a polyline at all (`LineChartWidget.Drawing.cs:100` is the one `AddPolyline`), so a
+chart is the only thing that can need that room.
+
+**Three cases, each over a folder of packs of its own**
+(`tests/Economicon.Quality.Tests/SampleScreenModChartTests.cs`, slow; each copies the packs beside the program
+and writes one more def file into the mod pack, so the pack under test is built exactly as the shipped one is):
+- a third series patched onto the base chart: exit 0, picture written, **360 line segments** at tick 120, which
+  is 120 a series for three series;
+- a second chart the mod declares beside the first, with the table narrowed so both are on screen: exit 0,
+  picture written, **480 segments** for four series;
+- the boundary: a mod that patches the table's row height down to 8 pixels, which is below the sample's own
+  `TableRowHeight` and so lays out far more rows than it counted room for. The run says `The sample screen
+  could not draw the packs it loaded: The draw list has room for 290 more quads, 215 more glyph runs and 7304
+  more glyphs, and this table needs 559, 448 and 14231.`, exits nonzero, writes no picture and leaves no stack
+  trace.
+
+**The guard goes red without the fix.** With `TheChartsOf` replaced by `(Charts: 1, Series: 2)` again, both
+chart cases fail (`Expected: 0 But was: 1`, each with the engine's shortage in the output) and the boundary
+case still passes: 2 failed, 1 passed. With the fix in place: 3 passed.
+
+**Two things the boundary case needed besides the catch.** `Program.Run` now catches `ArgumentException` at
+the top of the program, as it already catches the other four kinds, and names the shortage as the sample's own
+failure. That alone was not enough: the frame that threw had submitted nothing it had handed the renderer, so
+an atlas page of glyphs was still on its way to the GPU, and `Texture.Dispose` refuses to release a page under
+pixels in flight - the run reported *that* instead of the shortage. Draining frames does not settle it (tried
+2 and 16 frames of the background alone, with and without waking the glyph thread; `UploadsStopped` is set
+only by `Renderer.Dispose` and is internal, so nothing but the renderer can make that release safe). So a
+screen whose frame failed is told (`DrawnScreen.AFrameFailed`) and leaves its pages to the renderer, which
+stops those uploads as it shuts down. `Run` was split (`WhatItDrew`) to stay inside the method-length rule.
+
+### Decision: how a test puts a third-party pack in front of the program (T15, 2026-12-25)
+**Options:** (a) a `--content <folder>` option on the sample, which replaces the `content` parameter only
+tests passed - one case in the option reader, one usage line, and the run from a command line and the run from
+a test then find their packs the same way; (b) copy the whole program beside the packs for each case - nothing
+new on the command line, but about 60 MB of binaries copied to change one file, three times over; (c) write
+the def file into the mod pack beside the test binaries - no copy at all, but it mutates build output that
+nineteen other fixtures in the same assembly read in parallel, and a crashed test leaves that pack poisoned.
+**Sources:** measured in this session - `du -sh` on the program's output folder (38 MB) and on the test
+assembly's (58 MB) against 307 KB for the packs alone; `quality/TestAssemblyInfo.cs:4` for the parallel
+fixture scope that rules (c) out.
+**Chosen:** (a), recorded for the owner as A13. A sample whose point is that a pack changes the screen should
+be able to be shown a pack, and the usage line says so where anyone can read it.
+
+**Evidence.** Fast gate **GREEN in 159.8s**. The whole slow quality suite over this screen:
+`dotnet test tests/Economicon.Quality.Tests -c Release --filter "TestCategory=Slow&FullyQualifiedName~SampleScreen"`
+-> **96 passed, 0 failed, 2 m** (93 before, plus the three new cases), so every committed reference picture
+still matches to the byte: sizing the list differently changes nothing that is drawn. The warmed frame still
+allocates 0 bytes at reduced size with the base screen (`SampleScreenFrameAllocationTests`, in the fast gate).
+
+What I looked at besides the tests: the report each of the three runs wrote, off its own stdout - the loaded
+pack list (`["economicon.ui","samplescreen","samplescreen.mod"]`), `widgets` 18 for the third series and 19
+for the second chart, and `lineSegmentsDrawn` 360 and 480 - and the error stream of the boundary run, which is
+the one line above and nothing else.
+
+**Notes for review this change adds:** none. No test was removed, renamed, skipped or loosened, no analyzer
+setting, package version, CI step or golden file was touched. The one test rewritten is
+`Run_WithNoPackBesideIt_NamesTheContentAndWritesNoPicture`, now
+`Run_WithNoPackInTheContentFolderItWasGiven_NamesTheContentAndWritesNoPicture`: the same behaviour asked for
+through the new option instead of through the parameter it replaced.
+
+**Follow-ups noticed** (not tasks; nothing this goal built reaches them):
+- The counts in `TheDrawList` for the table's cells and the list's rows are still sized for one table and one
+  list: a mod that puts a second table or a third list where it is really drawn would reach the shortage
+  message rather than a picture. Every arrangement tried here (four extra tables, six extra lists, in the
+  visible tab) was clipped off the edge of the screen and drew nothing, so nothing in the repo reaches it.
+- `SampleScreenPicture_CapturedWithItsFirstFrameFarBehind...` is the next task (T16) and is untouched here.
