@@ -14,13 +14,23 @@ namespace IdleGame.Soak;
 /// <param name="LastSeed">The last seed of the range, played after every seed before it.</param>
 /// <param name="Ticks">How many ticks of the game each seed is played for.</param>
 /// <param name="Bots">The bots each seed is played with, in the order the line named them.</param>
+/// <param name="Reports">
+/// The folder the soak writes what it found into, or null to write the report onto the output it was started
+/// from. A nightly job names one so it has a folder to upload whether the soak passed or failed.
+/// </param>
 internal sealed record SoakArguments(
-    ulong FirstSeed, ulong LastSeed, long Ticks, ImmutableArray<string> Bots)
+    ulong FirstSeed, ulong LastSeed, long Ticks, ImmutableArray<string> Bots, string? Reports)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Soak [--seeds <first>[-<last>]] [--ticks <whole number>]"
-        + " [--bots <greedy|random>[,<greedy|random>]]";
+        + " [--bots <greedy|random>[,<greedy|random>]] [--reports <folder>]";
+
+    /// <summary>
+    /// What the report is called in the folder a soak was given. One name, so the step that prints the
+    /// report and the job that uploads it find the same file whatever seeds the shard played.
+    /// </summary>
+    public const string ReportFile = "report.json";
 
     /// <summary>
     /// The first of the sixteen seeds the nightly soak plays, which is what a line naming no range asks for
@@ -57,7 +67,7 @@ internal sealed record SoakArguments(
     public static SoakArguments? Parse(ReadOnlySpan<string> args, out string error)
     {
         var arguments = new SoakArguments(
-            FirstSeedOfTheNightly, LastSeedOfTheNightly, TicksOfTheNightly, [.. SoakBots.All]);
+            FirstSeedOfTheNightly, LastSeedOfTheNightly, TicksOfTheNightly, [.. SoakBots.All], Reports: null);
         while (args.Length > 0)
         {
             if (args.Length < 2)
@@ -88,6 +98,7 @@ internal sealed record SoakArguments(
         "--seeds" => ReadTheSeeds(option, value, ref arguments),
         "--ticks" => ReadTheTicks(option, value, ref arguments),
         "--bots" => ReadTheBots(option, value, ref arguments),
+        "--reports" => ReadTheReportsFolder(option, value, ref arguments),
         _ => $"The option '{option}' is not one a soak takes.",
     };
 
@@ -155,6 +166,19 @@ internal sealed record SoakArguments(
         }
 
         arguments = arguments with { Bots = [.. named] };
+        return null;
+    }
+
+    // The folder the soak writes into. A name of nothing but spaces is refused rather than taken for the
+    // working folder: a job that wrote its report there would upload an empty folder and still be green.
+    private static string? ReadTheReportsFolder(string option, string value, ref SoakArguments arguments)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return $"{option} needs a folder to write into. Got: '{value}'.";
+        }
+
+        arguments = arguments with { Reports = value };
         return null;
     }
 

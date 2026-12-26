@@ -47,7 +47,7 @@ internal static class Program
             var built = modules ?? [new IdleModule()];
             var report = SoakRun.Play(
                 arguments, GameContent.Of(built), built, row => Said(row, error));
-            output.WriteLine(report.ToJson());
+            Report(report, arguments.Reports, output);
             return report.Broke == 0 ? ExitCode.Ok : ExitCode.CheckFailed;
         }
         catch (InvalidOperationException refused)
@@ -67,6 +67,21 @@ internal static class Program
             error.WriteLine($"The soak could not read the game's content: {unreadable.Message}");
             return ExitCode.CheckFailed;
         }
+    }
+
+    // Where the report goes: into the folder a job named, or onto the output a developer started the soak
+    // from. The folder is made rather than required, so a job needs no step of its own to make it, and a
+    // seed that broke a rule leaves its failure bundle beside the report in that same folder.
+    private static void Report(SoakReport report, string? folder, TextWriter output)
+    {
+        if (folder is null)
+        {
+            output.WriteLine(report.ToJson());
+            return;
+        }
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SoakArguments.ReportFile), report.ToJson());
     }
 
     // What a job's log is told as each seed finishes: nothing for a seed that played clean, and the seed,
