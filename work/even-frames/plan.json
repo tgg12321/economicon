@@ -101,7 +101,7 @@
         "progress.md says plainly which late frames remain and what outside the engine each is put down to."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

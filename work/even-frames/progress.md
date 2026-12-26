@@ -693,3 +693,166 @@ The owner is away and approved measuring now. Other agents on this PC are paused
 3. Do all the measured runs in one go, scripted. The window closes after 40 minutes, or when you delete
    `tmp/quiet-wanted`; `tmp/quiet-granted` is removed when it closes. A run that was under way then does not count.
 4. Delete `tmp/quiet-wanted` as soon as the last run ends, before you write anything up. Put the screen's mode back.
+
+## 2026-12-26, T7: the settled window measured on the quiet PC, every late frame put down to a cause
+
+**The machine and the conditions.** Windows 11 Pro 26300, 32 logical cores, NVIDIA GeForce RTX 3090, SDL
+backend `direct3d12` (the default, nothing set in `SDL_GPU_DRIVER`), Release, the sample's **visible** window
+at 2560x1440, seed 1, tick 120, two frames in flight, budget 14.5 ms. Two quiet windows were granted by the
+orchestrator (14:29 and 15:36 UTC) with the PC at 13 % and 14 % and other agents paused; the owner's screen
+was set to 144 Hz for the runs and put back to his own 85 Hz afterwards (assumption A2). Nothing of the
+owner's was closed and no other session was stopped. **25 measured runs**, every one exit 0.
+
+**Every late frame of 316,131 settled frames, and of 18,957 opening frames, under its cause.** A *settled*
+stretch is one in which nothing at all is asked of the run: the counters are read once at its start and once
+at its end, 85 seconds apart, and nothing touches the run in between. An *opening* is every frame from the
+window appearing to that first reading.
+
+| | runs | frames | late | the engine's own work | waiting for the screen | a collection | no processor | not explained | longest on the card |
+|---|------|--------|------|------|------|------|------|------|------|
+| **settled**, the build a game ships, 144 Hz | 9 | 113,215 | **0** | 0 | 0 | 0 | 0 | 0 | 7.25 - 7.81 ms |
+| **settled**, development build, 144 Hz | 13 | 180,023 | **0** | 0 | 0 | 0 | 0 | 0 | 7.09 - 7.67 ms |
+| **settled**, development build, 85 Hz | 3 | 22,893 | **0** | 0 | 0 | 0 | 0 | 0 | 12.00 - 12.72 ms |
+| **opening**, the build a game ships, 144 Hz | 9 | 7,569 | 9 | **0** | 4 | 0 | 5 | 0 | 27.10 - 27.86 ms |
+| **opening**, development build, 144 Hz | 13 | 9,956 | 22 | 13 | 0 | 0 | 9 | 0 | 18.24 - 18.60 ms |
+| **opening**, development build, 85 Hz | 3 | 1,432 | 9 | 3 | 3 | 0 | 3 | 0 | 12.00 - 12.49 ms |
+
+The share, then: **once settled, no cause has any share at all** - not one frame of 316,131 went over 14.5 ms,
+on either build, at either refresh. **At opening**, on the build a game ships, 9 late frames in 7,569 split
+**44 % waiting for the screen and 56 % no processor for the thread**, and none is the engine's; on the
+development build, 22 in 9,956 split **59 % the engine's own work and 41 % no processor**, and every one of
+the 13 engine frames is frame 1 of its run, which is the runtime compiling the frame path (assumption A4,
+proved there by alternating twelve runs of the two builds). A collection by the runtime caused **0** late
+frames in any run, opening or settled, and nothing at all read as *not explained*.
+
+**The settled run the goal asks for, one run at a time.** `longest on the card` is the longest GPU completion
+interval over exactly the stretch (`world:tick`, which answers the longest since it was last asked and forgets
+it); `framesUntimed` was 0 in every run, so no interval was missed. One skipped refresh of a 144 Hz screen
+reads as 13.89 ms there and of an 85 Hz screen as 23.5 ms.
+
+| run | build | screen | settled frames | late | longest on the card | timed | opening frames | opening late | PC busy |
+|-----|-------|--------|----------------|------|---------------------|-------|----------------|--------------|---------|
+| c-jit-1 | development | 144 Hz | 12,374 | 0 | 7.51 ms | 12,250 | 825 | 2 (engine 1, no processor 1) | 6.3 -> 13.0 % |
+| c-jit-2 | development | 144 Hz | 12,443 | 0 | 7.59 ms | 12,248 | 763 | 1 (engine 1) | 7.8 -> 10.5 % |
+| c-jit-3 | development | 144 Hz | 12,451 | 0 | 7.51 ms | 12,248 | 761 | 1 (engine 1) | 2.9 -> 15.4 % |
+| c-shipped-1 | ships | 144 Hz | 12,928 | 0 | 7.50 ms | 12,676 | 854 | 1 (no processor 1) | 4.2 -> 11.2 % |
+| c-shipped-2 | ships | 144 Hz | 12,952 | 0 | 7.25 ms | 12,674 | 846 | 1 (the screen 1) | 5.3 -> 8.5 % |
+| c-shipped-3 | ships | 144 Hz | 12,887 | 0 | 7.81 ms | 12,674 | 838 | 1 (the screen 1) | 9.5 -> 6.6 % |
+| b-jit-1 | development | 85 Hz | 7,614 | 0 | 12.72 ms | 7,480 | 516 | 4 (engine 1, no processor 3) | 7.9 -> 10.4 % |
+| b-jit-2 | development | 85 Hz | 7,637 | 0 | 12.23 ms | 7,470 | 458 | 2 (engine 1, the screen 1) | 6.1 -> 6.1 % |
+| b-jit-3 | development | 85 Hz | 7,642 | 0 | 12.26 ms | 7,481 | 458 | 3 (engine 1, the screen 2) | 4.1 -> 11.0 % |
+
+Every one of the six 144 Hz runs is over the 10,000 frames the goal asks for, with **no frame over 14.5 ms at
+all** and the longest completion interval at 7.25 to 7.81 ms: **not one skipped refresh in 12,248 to 12,676
+frames**. The three 85 Hz runs are the stricter test of a *single* skipped refresh, which breaks the budget
+there where at 144 Hz it does not: the longest interval is 12.00 to 12.72 ms against the 11.76 ms a frame has
+at 85 Hz, so those runs skipped none either. The remaining sixteen runs (settled-1..6, shipped-1..6, asked-1,
+asked-2, pictured-1, driven-1) were taken the same way and are in the totals above; the card was not read on
+the first twelve, which is why the per-run table shows the nine that carry both readings.
+
+**The documented run of `m4-control-screenshots` T10, repeated on the same build.** The same line, the same
+build (`dotnet` with the Release `SampleScene.Run.dll`), shown window, `-SettleSeconds 5`, 144 Hz: **10 runs
+tonight, 5 base and 5 modded**, every one 19 requests answered, exit 0, nothing on the error stream, and every
+base run's two held pictures fingerprinting `21a70e6f...` of 18,735 bytes and every modded run's
+`d65cb70d...` of 18,704 bytes - the same bytes as the committed Windows references and as T9's three-system
+run.
+
+| | the 19 runs (2026-12-24) | the 10 runs tonight |
+|---|---|---|
+| longest frame during a capture | 13.87 - 400.55 ms | **6.93 - 10.49 ms** |
+| longest frame over the stretch to the tick asked for | 15.10 - 397.69 ms | **14.58 - 16.29 ms** |
+| runs holding every capture to 14.5 ms | 7 of 19 | **10 of 10** |
+| PC busy | 10 - 87 % | 13 - 14 % at the grant |
+
+**What changed since those 19 runs.** Three things, and the engine is the smallest of them.
+
+- *The display was asleep.* T5 measured a window Windows is not showing: presents throttle to about four a
+  second (frame intervals of 250.6 to 265.1 ms over seven runs, every frame put down to waiting for the
+  screen), and waking the display took the same binary from 3.96 to 144.28 frames a second. The 19 runs were
+  taken on a PC that had taken no input for a long stretch. That regime is the whole top of their range.
+- *The PC was busy.* Fifty-two `dotnet` processes of other agents' worktrees held it at 30 - 90 % for most of
+  that session. Tonight the orchestrator paused them and the PC sat at 13 - 14 %.
+- *The engine changed, in T1 to T6 of this goal.* The frame's waits are timed apart (T1), each late frame is
+  judged and counted under a cause (T2, T3), the slowest view is named (T4), the order the frame waits, draws
+  and hands over in is pinned by a test rather than changed (T5, which found nothing to fix), and the
+  renderer's own texel is carried to the GPU as the renderer is made rather than over later frames (T6). Only
+  T6 touches what a frame does, and it is about the first picture, not the pace.
+
+**Which late frames remain, and what outside the engine each is put down to.** Two, and both are the
+window's opening; a settled window has none.
+
+- **The frame the runtime compiles on (development build only).** Frame 1 of every development-build run, 45.3
+  to 47.8 ms, put down to the engine's own work by its own judgement because the frame thread really did burn
+  that processor time. It is the runtime compiling the frame path, not work the engine can do earlier: the
+  build a game ships puts **0** frames down to the engine's own work in 9 runs out of 9 tonight and 6 out of 6
+  in T6. Recorded as A4.
+- **The scene's own art reaching the GPU (both builds).** The longest completion interval of an opening is
+  18.24 to 18.60 ms on the development build and 27.10 to 27.86 ms on the build a game ships, in the first
+  second. It is worse on the build that ships because that build reaches its first frame sooner, before the
+  loading thread has decoded the scene's art (`firstPicture.spritesSkipped` is 8 there and 0 on the
+  development build), so the uploads land on its first frames. That is the game's own content going up the
+  upload thread at `RendererSettings.UploadBytesPerFrame` a frame, which is the design's own policy (section
+  4.2) and what T6 left alone deliberately. The frame thread never waits for it, which is why the frame's own
+  judgement puts those openings down to *waiting for the screen* or *no processor*, never to the engine.
+
+The one remaining number over the limit in the repeated documented runs - 14.58 to 16.29 ms over "frames up
+to the tick asked for" - **is that opening and not a settled frame**: that reading starts when the run starts,
+not when the client's first request lands, so it covers the window's first second however long the client
+settles first. The same window, read over a stretch that begins after it, has nothing over 14.5 ms in 12,248
+to 12,676 frames.
+
+**The asking is not what makes a frame late.** Three controls, each a settled stretch of the same window with
+the client doing in the middle of it what the documented run does:
+
+| what was asked during the stretch | frames | late | longest on the card |
+|-----------------------------------|--------|------|---------------------|
+| nothing (the measurement above) | 12,248 - 12,676 | 0 | 7.25 - 7.81 ms |
+| 19 state answers, as many requests as the documented run makes | 18,603 - 19,059 | 0 | 7.37 - 7.53 ms |
+| 8 pictures of the 2560x1440 window | 12,395 | 0 | 7.67 ms |
+| the pause, ten steps and a run to a later tick | 17,537 | 0 | 7.45 and 7.09 ms |
+
+Nothing a client asks for pushed a frame of a settled window over 14.5 ms, which is what
+`m4-control-screenshots` T10 set out to establish and could not on a loaded PC with a sleeping display.
+
+**A miss recorded as a miss.** The first three runs of the second quiet window (b-jit-1 to b-jit-3) were meant
+to be at 144 Hz and were taken at 85 Hz: the display had gone to sleep since the first window, and a mode set
+while it is asleep does not stick - Windows restores the owner's own 85 Hz when it wakes. They are kept and
+reported as 85 Hz runs rather than dropped, and the display is now woken before the mode is set, with the mode
+read back after each stretch (`screenAfter` in each run's `measured.json`).
+
+**How it was measured.** `tmp/t7/settled.ps1` (scratch, not committed) starts the sample with `--control` and
+`--window`, waits for it to serve, settles 5 s, reads `host:frame` and `world:tick`, sleeps 85 s touching
+nothing, reads both again and stops the run; `tmp/t7/screen.ps1` reads and sets the refresh rate through
+`ChangeDisplaySettings`, `tmp/t7/wake.ps1` wakes the display with a zero-distance mouse move (the pointer does
+not move and nothing is clicked) and holds `ES_DISPLAY_REQUIRED`. Each run leaves a `measured.json` with both
+readings, both loads, both streams and the mode before and after.
+
+**What was looked at, not only the numbers.** The 25 settled runs and the 10 documented runs were all read
+through the control API: `host:frame` for `lateFrames.causes`, `whereTheFrameWent` and `firstPicture`, and
+`world:tick` for the longest completion interval. The modded run's held picture was opened: the scene's
+figures in crimson and pink, the rebound key's magenta mark top right, the tick `121` bottom left - the mod's
+contribution and the base's both visible - and it fingerprints the committed reference exactly.
+
+**Evidence.** The runs above, and `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 61.3s** before the
+measurements and **GREEN in 32.4s** after (1 of 40 test projects, build 19.9s, fast tests 7.3s, guard scan
+5.2s, the 3 s fast-test limit judged on a PC 9 % busy). No source file, test or setting was changed by this
+task.
+
+**Notes for review this change added.** None. This task changes no source, no test and no setting; the three
+`check.ps1` lists (a test removed or renamed, and the host's and the renderer's declared API changed) are
+T1's, T2's and T6's, explained in their entries.
+
+**Decisions.** None needing a record: the refresh rate is A2's, the opening's remaining frame is A4's, and
+every other choice here (read both the frame's own wall clock and the completion interval, measure both
+builds, run the controls) is measurement method with no trade-off to weigh.
+
+**Follow-ups noticed, not tasks.**
+- **A window Windows is not showing still reads as "waiting for the screen".** Named in T5 and unchanged: a
+  reader cannot tell a window pacing with the display from one that is not being shown and is throttled to
+  four frames a second. It is what made this goal's premise look like an engine fault for 19 runs, and it
+  would be another cause or another reading beside the existing ones.
+- **The build a game ships shows none of the scene in its first picture.** `firstPicture.spritesSkipped` is 8
+  in every shipped run, and the first second's longest completion interval is 27 ms because of it. T6 noted
+  it; tonight's numbers put a figure on what it costs the opening.
+- **The renderer still burns a core waiting for the GPU** (T5's follow-up, unchanged).
+- `IdleGame.Run` still arms no counting (T3, T4, T6).
