@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Globalization;
@@ -13,6 +13,13 @@ public readonly partial struct Fixed64
     private const string PaddedToTenPlaces = "D10";
 
     private const int DecimalPlaces = 10;
+
+    /// <summary>
+    /// The number of places that means every place the value has: the ten below, which is the fewest that
+    /// gives each of the 2⁶⁴ values its own text. Pass it where a caller carries "as many places as it takes"
+    /// alongside a count of places, such as a table column or a text's placeholder a pack wrote no places on.
+    /// </summary>
+    public const int EveryPlace = -1;
 
     /// <summary>
     /// The characters the longest text takes: a sign, the ten digits of the lowest whole number, the point
@@ -98,6 +105,84 @@ public readonly partial struct Fixed64
     /// </summary>
     public static explicit operator float(Fixed64 value) => value.Raw / (float)RawOne;
 
+    /// <summary>
+    /// Writes the value to <paramref name="decimalPlaces"/> decimal places without allocating, rounded to the
+    /// nearest and an exact half to the even place, never cut: 1.9041704354 to two places is <c>1.90</c> and
+    /// 0.9999999998 is <c>1.00</c>. Zero places writes no decimal point at all, and
+    /// <see cref="EveryPlace"/> writes the whole text <see cref="TryFormat(Span{char}, out int)"/> does. A
+    /// value that rounds to zero is written without a sign, so a price reads <c>0.00</c> and never
+    /// <c>-0.00</c>; the value itself is untouched, as this is display only.
+    /// </summary>
+    /// <param name="destination">The characters the text is written to.</param>
+    /// <param name="charsWritten">How many characters it took, 0 when it did not fit.</param>
+    /// <param name="decimalPlaces">
+    /// How many places to show, 0 to 10, or <see cref="EveryPlace"/> for every place the value has.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="decimalPlaces"/> is neither <see cref="EveryPlace"/> nor 0 to 10.
+    /// </exception>
+    public bool TryFormat(Span<char> destination, out int charsWritten, int decimalPlaces)
+    {
+        if (decimalPlaces == EveryPlace)
+        {
+            return TryFormat(destination, out charsWritten);
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(decimalPlaces);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimalPlaces, DecimalPlaces);
+
+        charsWritten = 0;
+
+        // Written into a buffer of its own first, so a destination too short for the whole text is left
+        // untouched rather than half filled.
+        Span<char> text = stackalloc char[LongestText];
+        var at = WrittenRounded(text, decimalPlaces);
+        if (destination.Length < at)
+        {
+            return false;
+        }
+
+        text[..at].CopyTo(destination);
+        charsWritten = at;
+        return true;
+    }
+
+    // The value rounded to that many places, written into a buffer long enough for every value, and how
+    // many characters it took.
+    private int WrittenRounded(Span<char> text, int decimalPlaces)
+    {
+        // Unchecked: the lowest value's magnitude is 2⁶³, which no long holds and every ulong does.
+        var magnitude = Raw < 0 ? unchecked((ulong)-Raw) : (ulong)Raw;
+        var fiveToThePlaces = PowerOfFive(decimalPlaces);
+        var whole = magnitude >> 32;
+        var places = PlacesOf(whole, magnitude & uint.MaxValue, decimalPlaces, fiveToThePlaces);
+
+        // Rounding up at this few places can carry out of the fraction: 0.99 to one place is 1.0. One at
+        // most, because the places are the fraction's own and a fraction is under one.
+        if (places == fiveToThePlaces << decimalPlaces)
+        {
+            places = 0;
+            whole++;
+        }
+
+        var at = 0;
+        if (Raw < 0 && (whole != 0 || places != 0))
+        {
+            text[at++] = '-';
+        }
+
+        _ = whole.TryFormat(text[at..], out var wholeDigits, default, CultureInfo.InvariantCulture);
+        at += wholeDigits;
+        if (decimalPlaces == 0)
+        {
+            return at;
+        }
+
+        text[at++] = '.';
+        WriteThePlaces(places, text.Slice(at, decimalPlaces));
+        return at + decimalPlaces;
+    }
+
     // The fraction's first ten decimal places, nearest, an exact half to the even place. A fraction is under
     // one, and ten places of one is 10¹⁰, so the largest this gives is 9,999,999,998: rounding up can never
     // carry into the whole number, which is why ToString above adds the two parts without checking.
@@ -109,5 +194,49 @@ public readonly partial struct Fixed64
         const ulong Half = 1UL << (ShiftFromTenthPowerOfFive - 1);
 
         return rest > Half || (rest == Half && (places & 1) == 1) ? places + 1 : places;
+    }
+
+    // The fraction's first <paramref name="decimalPlaces"/> places, nearest, an exact half to the even
+    // place, worked out in one step rather than by rounding the ten places above again: rounding twice
+    // would send 0.0449 to 0.05 by way of 0.045, which is the wrong neighbour. The digits are the fraction
+    // times 10^p over 2³², and 10^p/2³² is 5^p/2^(32-p), which a ulong holds all the way: a fraction is
+    // under 2³² and 2³²·5¹⁰ is a two-hundredth of ulong.MaxValue.
+    private static ulong PlacesOf(ulong whole, ulong fraction, int decimalPlaces, ulong fiveToThePlaces)
+    {
+        var shift = 32 - decimalPlaces;
+        var scaled = fraction * fiveToThePlaces;
+        var places = scaled >> shift;
+        var rest = scaled & ((1UL << shift) - 1);
+        var half = 1UL << (shift - 1);
+
+        // A tie goes to the even last digit of the number as shown, which at no places at all is the whole
+        // number's own last digit and not a fraction digit there is none of: 1.5 shows as 2 and 2.5 as 2.
+        var lastDigitIsOdd = ((decimalPlaces == 0 ? whole : places) & 1) == 1;
+        return rest > half || (rest == half && lastDigitIsOdd) ? places + 1 : places;
+    }
+
+    // Worked out rather than read from a table: ten multiplications at most, and a static array of them
+    // would be mutable state a simulation assembly may not hold (.claude/rules/determinism.md).
+    private static ulong PowerOfFive(int exponent)
+    {
+        var power = 1UL;
+        for (var step = 0; step < exponent; step++)
+        {
+            power *= 5;
+        }
+
+        return power;
+    }
+
+    // The places as exactly that many digits, so one that rounded to nothing is still written: 1.90 keeps
+    // its second place. Written digit by digit, because a count of places is no compile-time format string
+    // and asking for one would mean a string per call.
+    private static void WriteThePlaces(ulong places, Span<char> into)
+    {
+        for (var at = into.Length - 1; at >= 0; at--)
+        {
+            into[at] = (char)('0' + (int)(places % 10));
+            places /= 10;
+        }
     }
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Numerics;
@@ -85,6 +85,101 @@ public class Fixed64DisplayTests
 
         Assert.That(fitted, Is.True);
         Assert.That(text[..written].ToString(), Is.EqualTo(expected));
+    }
+
+    private static IEnumerable<TestCaseData> ValuesAtFewerPlaces()
+    {
+        // A price of the idle game's own market, as the market screen showed it before this: ten places of
+        // 1.9041704354 read as money is 1.90, and the places below the second are rounded into it.
+        yield return new TestCaseData(0x1_E777_B6B2L, 2, "1.90");
+        yield return new TestCaseData(0x1_E777_B6B2L, 4, "1.9042");
+        yield return new TestCaseData(0x1_E777_B6B2L, 0, "2");
+
+        // Ten places asked for is the whole text, trailing zeros and all, which is what the overload without
+        // places writes: the two must never drift apart.
+        yield return new TestCaseData(0x1_E777_B6B2L, DecimalPlaces, "1.9041704354");
+
+        // Zero places of a whole value keeps no point at all, and a value under a half comes out as zero.
+        yield return new TestCaseData(RawOne, 0, "1");
+        yield return new TestCaseData(RawOne / 4, 0, "0");
+
+        // Rounding up carries into the whole number: 0.9999999998 to two places is one, and the largest
+        // value of all rounds to the whole number above every value this type can hold.
+        yield return new TestCaseData(RawOne - 1, 2, "1.00");
+        yield return new TestCaseData(long.MaxValue, 2, "2147483648.00");
+        yield return new TestCaseData(long.MinValue, 2, "-2147483648.00");
+
+        // A negative that rounds to zero is written without its sign: a price shown as money reads "0.00",
+        // never "-0.00", and the value it came from is untouched.
+        yield return new TestCaseData(-1L, 2, "0.00");
+        yield return new TestCaseData(-(RawOne / 4), 0, "0");
+    }
+
+    private static IEnumerable<TestCaseData> ExactHalvesAtFewerPlaces()
+    {
+        // A tie is representable only where the fraction is an eighth, a quarter or a half of the place
+        // above: 0.125 at two places, 0.25 at one, 0.5 and 1.5 at none. Each goes to the even digit, as
+        // every rounded Fixed64 result does.
+        yield return new TestCaseData(RawOne / 8, 2, "0.12");
+        yield return new TestCaseData(3 * (RawOne / 8), 2, "0.38");
+        yield return new TestCaseData(-(RawOne / 8), 2, "-0.12");
+        yield return new TestCaseData(RawOne / 4, 1, "0.2");
+        yield return new TestCaseData(3 * (RawOne / 4), 1, "0.8");
+        yield return new TestCaseData(RawOne / 2, 0, "0");
+        yield return new TestCaseData(RawOne + (RawOne / 2), 0, "2");
+        yield return new TestCaseData(-(RawOne + (RawOne / 2)), 0, "-2");
+    }
+
+    [TestCaseSource(nameof(ValuesAtFewerPlaces))]
+    [TestCaseSource(nameof(ExactHalvesAtFewerPlaces))]
+    public void TryFormat_AValueAtFewerPlaces_RoundsToThatManyRatherThanCuttingThem(
+        long raw, int places, string expected)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+
+        var fitted = Fixed64.FromRaw(raw).TryFormat(text, out var written, places);
+
+        Assert.That(fitted, Is.True);
+        Assert.That(text[..written].ToString(), Is.EqualTo(expected));
+    }
+
+    [TestCaseSource(nameof(Values))]
+    [TestCaseSource(nameof(ExactHalves))]
+    public void TryFormat_AValueAtEveryPlace_WritesTheSameTextAsTheOverloadWithoutPlaces(
+        long raw, string expected)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+
+        var fitted = Fixed64.FromRaw(raw).TryFormat(text, out var written, Fixed64.EveryPlace);
+
+        Assert.That(fitted, Is.True);
+        Assert.That(text[..written].ToString(), Is.EqualTo(expected));
+    }
+
+    [TestCase(-2)]
+    [TestCase(DecimalPlaces + 1)]
+    public void TryFormat_AtMorePlacesThanTheTypeHolds_Throws(int places)
+    {
+        Assert.That(
+            () =>
+            {
+                Span<char> text = stackalloc char[Fixed64.LongestText];
+                _ = Fixed64.One.TryFormat(text, out _, places);
+            },
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void TryFormat_AtFewerPlacesIntoABufferOneShortOfThem_WritesNothingAndAnswersFalse()
+    {
+        Span<char> text = stackalloc char[3];
+        text.Fill('#');
+
+        var fitted = Fixed64.One.TryFormat(text, out var written, 2);
+
+        Assert.That(fitted, Is.False);
+        Assert.That(written, Is.Zero);
+        Assert.That(text.ToString(), Is.EqualTo("###"));
     }
 
     [Test]

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Testing;
 using NUnit.Framework;
@@ -67,6 +67,31 @@ public class Fixed64AllocationTests
 
         Assert.That(allocated, Is.Zero);
         Assert.That(_charactersWritten, Is.EqualTo(Fixed64.FromRaw(LastRun).ToString().Length));
+    }
+
+    // A price column rounds every visible cell to its places every frame, so the rounded writing has to
+    // allocate nothing either: a format string or a table of powers would be a string or an array per call.
+    [Test]
+    public void TryFormat_AtFewerPlacesAfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, FormatStepsToTwoPlaces);
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(_charactersWritten, Is.EqualTo(TwoPlacesOf(LastRun).Length));
+    }
+
+    private static string TwoPlacesOf(long raw)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+        _ = Fixed64.FromRaw(raw).TryFormat(text, out var written, 2);
+        return text[..written].ToString();
+    }
+
+    private void FormatStepsToTwoPlaces(int number)
+    {
+        Span<char> text = stackalloc char[Fixed64.LongestText];
+        _ = Fixed64.FromRaw(-number).TryFormat(text, out _, 2);
+        _ = Fixed64.FromRaw(number).TryFormat(text, out _charactersWritten, 2);
     }
 
     private void FormatStepsIntoABuffer(int number)
