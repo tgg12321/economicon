@@ -82,13 +82,14 @@ internal sealed class PackFolder : IDisposable
     /// <summary>
     /// A folder pack of this name carrying <paramref name="code"/> as the one assembly its manifest names,
     /// which is what a pack with a mod in it looks like: the bytes are written here as any other file would
-    /// be, so nothing of the test's own build decides how the loader reaches them.
+    /// be, so nothing of the test's own build decides how the loader reaches them. <paramref name="files"/>
+    /// are the pack's own files beside the code, for a pack whose defs are of a type that code brings.
     /// </summary>
-    public string PackCarrying(string folderName, byte[] code)
+    public string PackCarrying(string folderName, byte[] code, params (string Path, string Text)[] files)
     {
         ArgumentNullException.ThrowIfNull(code);
 
-        Write($"{folderName}/pack.json", Manifest(folderName, carriesCode: true));
+        Pack(folderName, Manifest(folderName, carriesCode: true), files);
         WriteBytes($"{folderName}/{CodePath}", code);
         return PathOf(folderName);
     }

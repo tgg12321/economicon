@@ -19,11 +19,27 @@ public class NewGameCommandTests
     private static readonly string[] TheStartersFiles =
     [
         "Directory.Build.props",
+        "Directory.Build.targets",
         "Directory.Packages.props",
         "Game.slnx",
         "README.md",
+        "src/Game.Run/Game.Run.csproj",
+        "src/Game.Run/GameJson.cs",
+        "src/Game.Run/GameReport.cs",
+        "src/Game.Run/GameWorld.cs",
+        "src/Game.Run/Program.cs",
+        "src/Game.Run/ThingHeld.cs",
         "src/Game/Game.csproj",
-        "src/Game/Program.cs",
+        "src/Game/GameDefs.cs",
+        "src/Game/GameModule.cs",
+        "src/Game/GamePack.cs",
+        "src/Game/ThingDef.cs",
+        "src/Game/pack/defs/things.json",
+        "src/Game/pack/pack.json",
+        "tests/Directory.Build.props",
+        "tests/Game.Tests/GainingSystemTests.cs",
+        "tests/Game.Tests/Game.Tests.csproj",
+        "tests/Game.Tests/GameUnderTest.cs",
     ];
 
     // What the two refusal tests leave behind: the file or the marker the test itself put there, and

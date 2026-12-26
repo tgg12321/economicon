@@ -1,0 +1,94 @@
+using System.Collections.Immutable;
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Game.Run;
+
+/// <summary>
+/// One world of this game with everything a host hands it: the game's own pack loaded, a seed, a log, the
+/// metrics and the job scheduler its systems split work with. This is the whole of what a host does - a
+/// windowed game and a headless run build the same world from the same pieces.
+/// </summary>
+public sealed class GameWorld : IDisposable
+{
+    private readonly JsonLinesLog _log;
+    private readonly MetricSampler _metrics;
+    private readonly JobScheduler _jobs;
+
+    /// <summary>Builds a world of this game's module over this game's content.</summary>
+    /// <exception cref="InvalidOperationException">The game's own pack has a fault, named with its file and line.</exception>
+    public GameWorld(Stream logTo, ulong seed)
+    {
+        IModule[] modules = [new GameModule()];
+        var content = Loaded(modules);
+        Defs = content.Database
+            ?? throw new InvalidOperationException(
+                "This game's content did not load:" + Environment.NewLine
+                + string.Join(Environment.NewLine, content.Errors.Select(fault => "  " + fault)));
+        _log = new JsonLinesLog(logTo, world: 1, LogLevel.Information);
+        _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
+        _jobs = new JobScheduler(threadCount: 1);
+        World = new WorldBuilder(modules)
+        {
+            Seed = new WorldSeed(seed),
+            Time = TimeProvider.System,
+            Log = _log,
+            Metrics = _metrics,
+            Profiler = new Profiler(TimeProvider.System, capacity: 8),
+            Jobs = _jobs,
+            Defs = Defs,
+            Rules = content.Rules,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 256,
+            TimedTickCapacity = 8,
+        }.Build();
+    }
+
+    /// <summary>The world itself: its stores, its systems and the tick it is on.</summary>
+    public World World { get; }
+
+    /// <summary>The defs the game's content came to, which name the rows of its stores.</summary>
+    public DefDatabase Defs { get; }
+
+    /// <summary>Advances the world by <paramref name="ticks"/> ticks.</summary>
+    public void Advance(int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            World.Advance();
+        }
+    }
+
+    /// <summary>How many of each thing the world holds now, in the order the content declares them.</summary>
+    public ImmutableArray<ThingHeld> Holdings()
+    {
+        var stock = (TableStore)World.GetStore(GameModule.Stock);
+        var counts = stock.Read<long>(GameModule.StockCount);
+        var things = Defs.AllOf<ThingDef>();
+        var held = ImmutableArray.CreateBuilder<ThingHeld>(things.Length);
+        for (var row = 0; row < things.Length; row++)
+        {
+            held.Add(new ThingHeld(things[row].Id.ToString(), things[row].Def.Label, counts[row]));
+        }
+
+        return held.DrainToImmutable();
+    }
+
+    public void Dispose()
+    {
+        _jobs.Dispose();
+        _metrics.Dispose();
+        _log.Dispose();
+    }
+
+    // The game's content: its own pack, loaded against the def types its modules bring. A mod's pack is
+    // loaded by this very call, after the game's own, which is why nothing here knows about mods.
+    private static ContentLoad Loaded(IModule[] modules)
+    {
+        using var packs = PackSet.Open([GamePack.Folder]);
+        return ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+    }
+}

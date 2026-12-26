@@ -23,11 +23,27 @@ internal static class GameStarter
     public static ImmutableArray<StarterFile> Files { get; } =
     [
         new("Directory.Build.props.template", "Directory.Build.props"),
+        new("Directory.Build.targets.template", "Directory.Build.targets"),
         new("Directory.Packages.props.template", "Directory.Packages.props"),
         new("Game.slnx.template", "Game.slnx"),
         new("README.md.template", "README.md"),
+        new("Game.Run.csproj.template", "src/Game.Run/Game.Run.csproj"),
+        new("GameJson.cs.template", "src/Game.Run/GameJson.cs"),
+        new("GameReport.cs.template", "src/Game.Run/GameReport.cs"),
+        new("GameWorld.cs.template", "src/Game.Run/GameWorld.cs"),
+        new("Program.cs.template", "src/Game.Run/Program.cs"),
+        new("ThingHeld.cs.template", "src/Game.Run/ThingHeld.cs"),
         new("Game.csproj.template", "src/Game/Game.csproj"),
-        new("Program.cs.template", "src/Game/Program.cs"),
+        new("GameDefs.cs.template", "src/Game/GameDefs.cs"),
+        new("GameModule.cs.template", "src/Game/GameModule.cs"),
+        new("GamePack.cs.template", "src/Game/GamePack.cs"),
+        new("ThingDef.cs.template", "src/Game/ThingDef.cs"),
+        new("things.json.template", "src/Game/pack/defs/things.json"),
+        new("pack.json.template", "src/Game/pack/pack.json"),
+        new("tests.Directory.Build.props.template", "tests/Directory.Build.props"),
+        new("GainingSystemTests.cs.template", "tests/Game.Tests/GainingSystemTests.cs"),
+        new("Game.Tests.csproj.template", "tests/Game.Tests/Game.Tests.csproj"),
+        new("GameUnderTest.cs.template", "tests/Game.Tests/GameUnderTest.cs"),
     ];
 
     /// <summary>

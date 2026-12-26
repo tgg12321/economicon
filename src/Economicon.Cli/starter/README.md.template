@@ -19,10 +19,18 @@ pass `-p:EngineRoot=<path>/` (the trailing slash matters).
 
 ```
 dotnet build Game.slnx
-dotnet run --project src/Game
+dotnet test Game.slnx
+dotnet run --project src/Game.Run
 ```
 
-It prints the engine it found and exits. That is the whole game so far.
+The run plays ten ticks and prints one line of JSON saying what the world came to:
+
+```json
+{"ticks":10,"holds":[{"id":"game:first-thing","label":"first thing","count":10}]}
+```
+
+`--ticks <n>` plays another number of them. There is no window yet: everything the game does can be read
+without one, which is how you and an agent check it.
 
 ## What is here
 
@@ -30,11 +38,36 @@ It prints the engine it found and exits. That is the whole game so far.
 |------|------------|
 | `Game.slnx` | The solution, holding this game's projects and none of the engine's. |
 | `Directory.Build.props` | Finds the engine and imports its shared build and quality settings. |
+| `Directory.Build.targets` | Puts the game's own code inside its pack, so any tool can read the pack. |
 | `Directory.Packages.props` | Takes the engine's package versions. |
-| `src/Game/Game.csproj` | The game, referencing the engine by path. |
-| `src/Game/Program.cs` | Where the game starts. |
+| `src/Game` | The simulation: everything the world is made of. |
+| `src/Game/GameModule.cs` | The game's one module: the store it keeps and the system that runs each tick. |
+| `src/Game/ThingDef.cs` | The one kind of content the game has, and the fields a def of it holds. |
+| `src/Game/pack` | The game's own content pack, loaded exactly as a mod is. |
+| `src/Game.Run` | The program: it loads the content, builds the world, plays it and prints what happened. |
+| `tests/Game.Tests` | The tests, which play the same world the program does. |
+
+## How the pieces fit
+
+The pack's `defs/things.json` declares one thing with a number on it. `GamePack` says what fields such a def
+has. `GameModule` keeps one row of a store per thing the content declares, and one system that adds each
+thing's number to its row every tick. Nothing in the code names a thing or holds a number of its own, so
+adding a second thing to the pack gives the world a second row and needs no change in C#.
+
+That is the whole shape of a game on this engine: **content in the pack, mechanisms in the module, hosting in
+the run program.** Everything you add follows it.
+
+## Why there are two projects
+
+`src/Game` is a simulation assembly: the engine's settings hold it to giving the same result on every
+machine, so it may not read a clock, use floating-point numbers in state or print anything. `src/Game.Run` is
+the host, where all of that is allowed. Put a new rule in `src/Game`; put anything that talks to the outside
+in `src/Game.Run`.
 
 ## Renaming it
 
-The starter calls everything `Game`. To make it yours, rename `Game.slnx`, the `src/Game` folder and
-`Game.csproj`, and change `RootNamespace`, `AssemblyName` and the `namespace` in `Program.cs` to match.
+The starter calls everything `Game`. To make it yours, rename `Game.slnx`, the `src/Game`, `src/Game.Run` and
+`tests/Game.Tests` folders and their project files, and change `RootNamespace`, `AssemblyName` and the
+`namespace` in each `.cs` file to match. The pack's own ID, `game`, is in `src/Game/pack/pack.json` and at the
+front of every ID the pack and the code use (`game:thing`, `game:first-thing`, `game:stock`): change them
+together, before anyone has a save.

@@ -1,5 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Game/Game.csproj" />
+    <Project Path="src/Game.Run/Game.Run.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Game.Tests/Game.Tests.csproj" />
   </Folder>
 </Solution>

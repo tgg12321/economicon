@@ -1,0 +1,11 @@
+using System.Text.Json.Serialization;
+
+namespace Game.Run;
+
+/// <summary>
+/// The report's own metadata, written by the compiler so the run prints its line without reflection: the
+/// build a game ships as has no reflection to serialize with.
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(GameReport))]
+internal sealed partial class GameJson : JsonSerializerContext;

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Game.Run</RootNamespace>
+    <AssemblyName>game-run</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The game's simulation, and with it the engine assemblies it references. This project is the host:
+         it reads the clock, loads the content, builds the world and writes what happened. -->
+    <ProjectReference Include="../Game/Game.csproj" />
+  </ItemGroup>
+</Project>

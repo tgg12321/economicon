@@ -31,7 +31,8 @@ internal static partial class ContentCommand
         TextWriter error,
         DefTypeRegistry? defTypes = null,
         RuleValueCatalogue? values = null,
-        IReadOnlyList<FingerprintedModule>? modules = null)
+        IReadOnlyList<FingerprintedModule>? modules = null,
+        ModuleCatalog? catalog = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
         {
@@ -42,12 +43,12 @@ internal static partial class ContentCommand
         // schema of every def type this run knows and reads nothing.
         return asked.Verb == ContentVerb.Schema
             ? WriteSchemas(asked, output, error, defTypes)
-            : ReadPacks(asked, options, output, error, defTypes, values, modules ?? []);
+            : ReadPacks(asked, options, output, error, defTypes, values, modules ?? [], catalog);
     }
 
     private static int ReadPacks(
         ContentOptions asked, string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes,
-        RuleValueCatalogue? values, IReadOnlyList<FingerprintedModule> modules)
+        RuleValueCatalogue? values, IReadOnlyList<FingerprintedModule> modules, ModuleCatalog? catalog)
     {
         PackSet packs;
         try
@@ -72,20 +73,22 @@ internal static partial class ContentCommand
 
         using (packs)
         {
-            var load = TheDefsOf(asked, packs, defTypes, values);
-
-            var code = TheCodeOf(asked, packs, load);
-
-            if (ReasonItCouldNotWrite(asked, packs, load, defTypes, out var wrote) is { } why)
+            // The modules the packs themselves carry, read before their defs are: a def type reaches a load
+            // through a module, so a pack set that brings its own code is read against the def types that
+            // code registers (ContentCommand.Modules.cs).
+            var theirs = TheirOwnCode(asked, packs, catalog);
+            var readAgainst = theirs.DefTypes ?? defTypes;
+            var load = TheDefsOf(asked, packs, readAgainst, theirs.Values ?? values);
+            var code = TheCodeOf(asked, packs, load, theirs.Loaded);
+            if (ReasonItCouldNotWrite(asked, packs, load, readAgainst, out var wrote) is { } why)
             {
                 return AnEngineError(error, why);
             }
 
-            return Reported(
-                asked,
-                Report(asked, packs, load, code, defTypes ?? ModuleDefTypes.Of(), wrote, modules),
-                output,
-                error);
+            var report = Report(
+                asked, packs, load, code, readAgainst ?? ModuleDefTypes.Of(), wrote,
+                theirs.Modules ?? modules);
+            return Reported(asked, report, output, error);
         }
     }
 
@@ -125,18 +128,26 @@ internal static partial class ContentCommand
     }
 
     /// <summary>
-    /// The code the set's packs carry, loaded, or null for a verb that asks about none of it. These are the
-    /// two verbs that load a pack's code and the only place this tool does. A set with a fault has no load
-    /// order, so there is nothing to load the code of either. validate loads it for the fingerprint alone,
-    /// and so only where one is taken: the number it prints has to be the number a run over these packs
-    /// takes, and that covers the bytes every assembly was loaded from (progress.md, T6).
+    /// The code the set's packs carry as this verb answers with it, or null for a verb that answers with
+    /// none of it. The assemblies were read already, for the modules they declare
+    /// (<see cref="TheirOwnCode"/>); these are the two verbs that put that load in their answer. A set with
+    /// a fault has no load order, so there is nothing to answer with either. validate answers with it for
+    /// the fingerprint alone, and so only where one is taken: the number it prints has to be the number a
+    /// run over these packs takes, and that covers the bytes every assembly was loaded from
+    /// (progress.md, T6).
     /// </summary>
-    private static LoadedCode? TheCodeOf(ContentOptions asked, PackSet packs, ContentLoad? load) => asked.Verb switch
+    private static LoadedCode? TheCodeOf(
+        ContentOptions asked, PackSet packs, ContentLoad? load, LoadedCode? carried)
     {
-        ContentVerb.Code when packs.Ok => LoadedCode.Of(packs),
-        ContentVerb.Validate when load is { Ok: true } => LoadedCode.Of(packs),
-        _ => null,
-    };
+        var answeredWith = asked.Verb switch
+        {
+            ContentVerb.Code => packs.Ok,
+            ContentVerb.Validate => load is { Ok: true },
+            _ => false,
+        };
+
+        return answeredWith ? carried ?? LoadedCode.Of(packs) : null;
+    }
 
     /// <summary>Writes what the run found, as JSON or as text, and says how the run ended.</summary>
     private static int Reported(

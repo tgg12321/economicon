@@ -1,0 +1,8 @@
+using System.Collections.Immutable;
+
+namespace Game.Run;
+
+/// <summary>What one run of the game did, as the line it prints: the ticks it played and what it holds.</summary>
+/// <param name="Ticks">How many ticks the run advanced the world.</param>
+/// <param name="Holds">How many of each thing the world holds at the end, by the thing's content ID.</param>
+public sealed record GameReport(long Ticks, ImmutableArray<ThingHeld> Holds);

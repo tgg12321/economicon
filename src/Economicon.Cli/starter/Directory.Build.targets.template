@@ -1,0 +1,11 @@
+<Project>
+  <!-- Wherever the game's pack travels, the assembly the pack says it carries travels inside it. The pack
+       declares the game's simulation assembly (src/Game/pack/pack.json) because a def type reaches a load
+       through a module and nowhere else: with the code in the pack, any tool handed the folder - `econ
+       content validate`, `econ content def`, `econ run` - loads the module and knows what fields the pack's
+       defs have. Every project that the pack is copied beside needs the file, which is why this is here and
+       not in one project. -->
+  <Target Name="TheGamesPackCarriesItsCode" AfterTargets="Build" Condition="Exists('$(OutDir)pack')">
+    <Copy SourceFiles="$(OutDir)game.dll" DestinationFolder="$(OutDir)pack/code" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

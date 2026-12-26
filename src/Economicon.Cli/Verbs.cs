@@ -86,7 +86,7 @@ internal static partial class Verbs
             ],
             (options, host) => ContentCommand.Run(
                 options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-                host.Catalog.IdsWithVersions)),
+                host.Catalog.IdsWithVersions, host.Catalog)),
         new(
             "help",
             "Lists every verb this binary has with its options and exit codes, and the file formats it reads "

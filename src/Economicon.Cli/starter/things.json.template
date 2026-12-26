@@ -1,0 +1,10 @@
+// The things this world holds. Every number a player or a modder could want to change lives here, not in the
+// code: the system reads this file's numbers and never holds one of its own.
+[
+  {
+    "type": "game:thing",
+    "id": "game:first-thing",
+    "label": "first thing",
+    "gainedPerTick": 1
+  }
+]

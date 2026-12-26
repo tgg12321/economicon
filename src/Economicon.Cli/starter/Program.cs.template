@@ -1,18 +1,72 @@
-using Economicon.Core;
+using System.Globalization;
+using System.Text.Json;
 
-namespace Game;
+namespace Game.Run;
 
-/// <summary>Where the game starts. The guide's first step grows this into a world of your own.</summary>
-public static class Program
+/// <summary>
+/// Where the game starts. With no window to open yet it plays a number of ticks and prints what the world
+/// came to as one line of JSON, so what the simulation did can be read with nothing on screen.
+///
+/// <code>
+/// dotnet run --project src/Game.Run -- --ticks 100
+/// </code>
+///
+/// Exit codes: 0 it played, 1 the game's own content has a fault, 2 the command line was wrong.
+/// </summary>
+internal static class Program
 {
-    public static int Main()
+    /// <summary>How many ticks a run plays when the command line names no number.</summary>
+    private const int TicksByDefault = 10;
+
+    /// <summary>
+    /// The world's random root. One number here is one game: the same seed and the same content play the
+    /// same run on every machine.
+    /// </summary>
+    private const ulong Seed = 1;
+
+    public static int Main(string[] args)
     {
-        Console.WriteLine(TheEngineItRunsOn);
+        using var logTo = Console.OpenStandardError();
+        return Run(args, Console.Out, Console.Error, logTo);
+    }
+
+    /// <summary>Plays one command line, writing to the given streams, and returns the code it exits with.</summary>
+    internal static int Run(string[] args, TextWriter output, TextWriter error, Stream logTo)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+
+        if (TicksAsked(args) is not { } ticks)
+        {
+            error.WriteLine("Usage: game-run [--ticks <n>]. A tick count is a whole number above nothing.");
+            return 2;
+        }
+
+        // The top of the program, where content nobody could load becomes a message and a code rather than a
+        // stack trace. A fault names the pack, the file and the line it is on.
+        GameReport played;
+        try
+        {
+            using var game = new GameWorld(logTo, Seed);
+            game.Advance(ticks);
+            played = new GameReport(game.World.Tick, game.Holdings());
+        }
+        catch (InvalidOperationException faulted)
+        {
+            error.WriteLine(faulted.Message);
+            return 1;
+        }
+
+        output.WriteLine(JsonSerializer.Serialize(played, GameJson.Default.GameReport));
         return 0;
     }
 
-    // The engine says its own name and the version of the contract it keeps with a game, so a run that
-    // starts at all has proved the game found the engine beside it.
-    private static string TheEngineItRunsOn =>
-        FormattableString.Invariant($"A game on {EngineInfo.Name}, engine contract v{EngineInfo.ContractVersion}");
+    // The ticks the command line asks for, or null where it asks for something this program does not take.
+    private static int? TicksAsked(string[] args) => args switch
+    {
+        [] => TicksByDefault,
+        ["--ticks", var count] when int.TryParse(count, CultureInfo.InvariantCulture, out var ticks) && ticks > 0 => ticks,
+        _ => null,
+    };
 }

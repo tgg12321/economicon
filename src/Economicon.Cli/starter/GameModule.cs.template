@@ -1,0 +1,74 @@
+using System.Collections.Immutable;
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+
+// What a host or a tool handed this game's pack makes its module out of. The engine reads this line and
+// nothing else: without it the pack carries an assembly that adds nothing to a run, and loading it is
+// refused. Every module this assembly brings belongs in the list.
+[assembly: DeclaredModules(typeof(Game.GameModule))]
+
+namespace Game;
+
+/// <summary>
+/// This game's one module: everything the game adds to a world, registered through the same public API a mod
+/// uses. It keeps one store - how many of each thing the world holds - and one system, which gains what each
+/// thing's def says every tick.
+/// </summary>
+public sealed class GameModule : IModule
+{
+    /// <summary>The store of how many of each thing the world holds, one row per thing the content declares.</summary>
+    public static readonly NamespacedId Stock = new("game:stock");
+
+    /// <summary>The system that gains each thing what its def says, once a tick.</summary>
+    public static readonly NamespacedId Gaining = new("game:gaining");
+
+    /// <summary>The one column of <see cref="Stock"/>: how many of the thing the world holds.</summary>
+    public const int StockCount = 0;
+
+    /// <summary>This module's stable identity. A world may hold one module of each ID.</summary>
+    public NamespacedId Id { get; } = new("game:game");
+
+    /// <summary>The module's own version, which a save and a replay record beside its ID.</summary>
+    public ModuleVersion Version { get; } = new(1, 0, 0);
+
+    /// <summary>The modules this one needs before it. The starter needs none.</summary>
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <summary>Declares the module's stores and systems in the world being built.</summary>
+    public void Register(ModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        // The rows of the store are the things the content declares, in slot order: content decides how many
+        // there are, so adding a thing to the pack - or a mod adding one - gives the store another row and
+        // changes no line here.
+        var things = builder.Defs.AllOf<ThingDef>();
+        var stock = builder.AddTableStore(Stock, things.Length, typeof(long));
+        builder.AddSystem(
+            new SystemDeclaration(Gaining, SystemPhase.Update, new GainingSystem(stock, things))
+            {
+                Writes = [Stock],
+            });
+    }
+
+    /// <summary>Declares the def types this game's packs are read against.</summary>
+    public void RegisterDefTypes(DefTypeRegistry defTypes) => GamePack.Register(defTypes);
+
+    // The one system: every thing gains what its def says, every tick. It writes a column it holds from
+    // registration and allocates nothing, which is what a system that runs every tick has to do.
+    private sealed class GainingSystem(TableStore stock, ImmutableArray<(NamespacedId Id, ThingDef Def)> things)
+        : ISystem
+    {
+        public void Run(in SystemContext context)
+        {
+            var counts = stock.Write<long>(StockCount);
+            for (var row = 0; row < counts.Length; row++)
+            {
+                // Checked: a count that overflowed would wrap into a negative stock and the run would carry
+                // on as if nothing happened, which no simulation may do.
+                counts[row] = checked(counts[row] + things[row].Def.GainedPerTick);
+            }
+        }
+    }
+}
