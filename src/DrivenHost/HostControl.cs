@@ -20,6 +20,11 @@ namespace Economicon.DrivenHost;
 /// </summary>
 internal static class HostControl
 {
+    // The names of the methods above whose answer is the host's own counters and nothing else: the tick, the
+    // frames drawn and what they cost, and the report of the frame last submitted. Read by
+    // TheMethodsAFrameAnswers, which is what a console inside a frame is given.
+    private static readonly string[] AnsweredInsideAFrame = ["world:tick", "host:frame"];
+
     /// <summary>
     /// Opens the serve a host was asked for and starts accepting clients, or gives null where the command
     /// line named no run folder.
@@ -110,6 +115,29 @@ internal static class HostControl
                 result.WriteEndObject();
             }),
         ];
+    }
+
+    /// <summary>
+    /// Which of <see cref="MethodsFor"/>'s methods may be run from inside a frame of the run, which is where
+    /// a console drawn over the running screen runs its lines: the ones answered out of the host's own
+    /// counters. Every other method either reads a store, which the simulation thread owns and answers at a
+    /// tick boundary, or waits for a frame of its own, which cannot be drawn from inside one.
+    /// </summary>
+    /// <param name="methods">What the run serves its clients, as <see cref="MethodsFor"/> answered it.</param>
+    public static IReadOnlyList<(string Name, ControlMethod Method)> TheMethodsAFrameAnswers(
+        IReadOnlyList<(string Name, ControlMethod Method)> methods)
+    {
+        ArgumentNullException.ThrowIfNull(methods);
+        var answered = new List<(string Name, ControlMethod Method)>(AnsweredInsideAFrame.Length);
+        for (var i = 0; i < methods.Count; i++)
+        {
+            if (Array.IndexOf(AnsweredInsideAFrame, methods[i].Name) >= 0)
+            {
+                answered.Add(methods[i]);
+            }
+        }
+
+        return answered;
     }
 
     // The frame the host last submitted, passes and all, so an agent reads what a profiler screen shows of
