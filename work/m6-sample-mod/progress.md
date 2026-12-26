@@ -971,3 +971,54 @@ draws whole frames, where before it only laid the tree out.
 - A capture writes its provenance to `<picture>.json`, which is also the obvious name for a redirect of the
   run's own output; a run whose stdout was redirected there reports "could not write" and exits 1. Harmless
   once known, puzzling the first time.
+
+## 2026-12-26 - Finish: Adversary round 2
+**Verdict: SHIP.** Round 2 was confirmation only, on `25b52371` (the fix itself is `32557af3`), against round
+1's one blocking finding. No findings. `scripts/check.ps1 -Full` is green here (build 83.0s, all tests 937.8s,
+guard scan 6.0s, **GREEN in 1,026.8s**); the full check ran again because the goal changed what the graphics
+card draws and T10 changed the program that draws it. The adversary's own fast check in its worktree was green
+in 166.0s, and the slow screen tests of what the fix touches were 35 passed, 0 failed.
+
+**What it confirmed, point by point.**
+- The fix is really pinned: with the sizing reverted in its own worktree (signature kept, `view.Open(asked)`
+  restored), `Screen_StartedOnTheModsScreen_DrawsTheSamplesOwnAfterTheWayBack` is the one failure of
+  `SampleCodeModScreenTests` (4 passed, 1 failed), with round 1's own message - "The draw list has room for 53
+  more quads, 33 more glyph runs, 3105 more glyphs, 0 more lines and 0 more line points, and this chart needs
+  10, 9, 288, 2 and 4", thrown from `LineChartWidget.ThrowIfTheListHasNoRoom` through `ScreenView.Draw`.
+  Restoring the file makes it 5 passed. The test also asserts the chart drew points and that
+  `samplescreen:entries` and `samplescreen:spread` are in the tree, so it cannot pass on an empty frame.
+- Round 1's own probe, re-run on the fixed branch: a served run with `--control`, `--screen sample.code:tally`
+  and both mod packs answered `ui:click --widget sample.code:tally-back` with `"refusal":"none"`, listed the
+  sample's own 17 widgets on the `ui:tree` after it, answered `world:tick` after that, and stopped with exit 0
+  and an empty error stream.
+- The paths that already worked still work: three round trips `sample.code:tally` <-> `samplescreen:main` over
+  the control API, every click refusing nothing; five `--capture` runs (base, modded on
+  `samplescreen.mod:notes`, modded on `samplescreen:main`, both packs on each of the two screens) all exit 0.
+- The allocation test is not vacuous: injecting `GC.KeepAlive(new byte[64])` into `ScreenView.Draw` turns
+  `Frame_OfTheModsScreenWithBothPacksLoaded_AllocatesNothing` red at 704 bytes; restored, it is 0 again.
+- The approach is sound: `ScreenView.Open` has two call sites and the program has no pack hot-reload, so the
+  load's screens are the whole set a run's frames can write; `LineChartWidget.SeriesCount` is declared by the
+  def, so counting before any publication arrives cannot undercount; the frame path is byte-for-byte as it was.
+- The three `codemod` reference pictures still match after the fix, so a bigger list changed no pixel.
+
+**Note from round 2, not fixed and not a task.** The new "a screen of the load that cannot be opened fails the
+run at startup" branch has no test of its own. It is reachable only through a screen whose view model does not
+match the bindings `ScreenView.BindingsFor` hands it, which would have failed on the press that opened it
+anyway - a timing change, not a new failure - but it does mean a modder's broken screen now stops a run that
+never visits it. Follow-up, nothing a *Done when* item reaches.
+
+**CI, read rather than waited for.** The one finished run on this branch, the dispatched 51906762663 at
+revision c4525912, is red, and every red job of it is accounted for: the gate jobs (`quality`, `check`,
+`check-part`) failed on the three test reasons this branch has since fixed, which is why `compare-trails` then
+failed its three engine-wide steps on missing artifacts ("Expected 5 trail files, 3 arrived") rather than on
+any disagreement - every file that did arrive was the same bytes. The `sample-mod` jobs failed only at
+*Compare the mod's screen with its reference*, which is the step that had no reference until that very run
+drew it; the pictures are committed now. **This goal's own comparison was green in that run**: *The sample
+mod's trail is the same bytes* and *What the idle game printed with both mods is the same bytes* both passed
+across the three systems, which is more than round 1 credited. What is still unproved in CI is the screen
+comparison, on all three, and the engine-wide trail steps with the fixed tests - the pull request's own run
+covers Windows and Linux, a nightly covers the Mac.
+
+**Still on disk for the owner:** round 1's scratch folder `C:\Users\Trenton\AppData\Local\Temp\econ-adv`
+(about 288 MB, a feed-built copy of the mod and its captures). No session may write outside the repository, so
+neither review round could remove it. The round 2 worktree removed itself.
