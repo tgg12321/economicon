@@ -32,8 +32,9 @@ namespace Economicon.Persistence;
 /// </para>
 /// <para>
 /// A playback that cannot reach the tick asked for answers with a <see cref="ReplayScrubStop"/> rather than
-/// throwing: a checkpoint hash it did not reach, a recording made on something this build is not, or a
-/// recorded content reload. A caller that asked for a jump between two frames is not there to catch anything
+/// throwing: a tick past the end of the recording, a checkpoint hash it did not reach, a recording made on
+/// something this build is not, or a recorded content reload. A caller that asked for a jump between two
+/// frames is not there to catch anything
 /// (work/m5-replay-scrubber/goal.md, <i>Done when</i>). Anything else the thread throws is a
 /// <see cref="Failure"/>, which <see cref="WaitUntilItStands"/> rethrows.
 /// </para>
@@ -162,7 +163,9 @@ public sealed partial class ReplayScrub : IDisposable
 
     /// <summary>
     /// What the scrub's own thread threw, or null. A jump fails on that thread and not on the one that asked
-    /// for it, so without this a caller would never hear of a recording it could not play.
+    /// for it, so without this a caller would never hear of a recording it could not play. It stands until
+    /// the next order is carried, which clears it unless that one failed too: a failure that outlived the
+    /// jump it came from would be rethrown over a playback standing correctly somewhere else for ever.
     /// </summary>
     public Exception? Failure => Volatile.Read(ref _failure);
 
@@ -180,7 +183,9 @@ public sealed partial class ReplayScrub : IDisposable
     /// <summary>
     /// Moves the playback to <paramref name="tick"/> of the recording open, forward from where it stands or
     /// backward by rebuilding the world from the recording, and abandons any jump in progress. Returns
-    /// without waiting for the re-simulation.
+    /// without waiting for the re-simulation. A tick past <see cref="LastTick"/> is not refused here, because
+    /// the recording may still be being opened and its last tick unknown: the playback plays as far as the
+    /// recording goes and answers with a <see cref="Stop"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tick"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">No recording is open.</exception>

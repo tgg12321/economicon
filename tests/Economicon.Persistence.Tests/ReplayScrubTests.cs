@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Globalization;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -42,6 +43,10 @@ internal sealed class ReplayScrubTests
     // How long a jump is given to get that far on a PC other agents are working on, before the test says it
     // never started. Generous: it is a deadline against a hang, not a budget.
     private const long SecondsToReachIt = 30;
+
+    // A checkpoint far enough past the tick the first jump landed on that a playback publishing a trail
+    // from another recording's checkpoints would be reading past the end of that list.
+    private const long ACheckpointWellPastTheFirstJump = 900;
 
     // A second recording, for opening one while a jump of the first runs: another length, so that standing
     // before its first tick cannot be mistaken for standing in the one open before it.
@@ -282,6 +287,115 @@ internal sealed class ReplayScrubTests
                 Is.GreaterThan(1),
                 "the tick it had reached was read more than once, without waiting, and had moved on");
             Assert.That(watched.Elapsed, Is.GreaterThan(TimeSpan.Zero));
+        });
+    }
+
+    /// <summary>
+    /// A tick the recording does not hold is answered rather than thrown on the scrub's own thread: the
+    /// playback plays as far as the recording goes and says that is where it ends. A caller that asked for
+    /// the jump between two frames is not there to catch anything, and a game drives the playback from its
+    /// own interface and not only through the panel, which refuses such a tick itself
+    /// (work/m5-replay-scrubber/plan.json, T9).
+    /// </summary>
+    [Test]
+    public void JumpTo_ATickTheRecordingDoesNotHold_StandsAtItsLastTickAndSaysTheRecordingEndsThere()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = TheScrubOf(host, _recorded);
+        scrub.WaitUntilItStands();
+
+        scrub.JumpTo(RecordedTicks);
+        scrub.WaitUntilItStands();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scrub.Failure, Is.Null, "nothing faulted the scrub's own thread");
+            Assert.That(scrub.Tick, Is.EqualTo(RecordedTicks - 1), "it played as far as the recording goes");
+            Assert.That(scrub.Stop?.Tick, Is.EqualTo(RecordedTicks - 1), "and the stop is at that tick");
+            Assert.That(
+                scrub.Stop?.Reason,
+                Does.Contain(RecordedTicks.ToString(CultureInfo.InvariantCulture))
+                    .And.Contain((RecordedTicks - 1).ToString(CultureInfo.InvariantCulture)),
+                "the stop names the tick asked for and the last one the recording holds");
+        });
+    }
+
+    /// <summary>
+    /// And a jump after one the recording could not answer lands, with the recording's own hash where it
+    /// lands: nothing of the stop or of a failure before it stands over the playback afterwards.
+    /// </summary>
+    [Test]
+    public void JumpTo_AfterATickTheRecordingDoesNotHold_LandsWithTheRecordingsHashThere()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = TheScrubOf(host, _recorded);
+        scrub.JumpTo(RecordedTicks);
+        scrub.WaitUntilItStands();
+
+        scrub.JumpTo(BetweenTwoCheckpoints);
+        scrub.WaitUntilItStands();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scrub.Failure, Is.Null, "no older failure stands over a jump that landed");
+            Assert.That(scrub.Tick, Is.EqualTo(BetweenTwoCheckpoints));
+            Assert.That(scrub.CheckpointTheTrailEndsAt, Is.EqualTo(TheCheckpointBefore));
+            Assert.That(scrub.HashThere, Is.EqualTo(HashAt(TheCheckpointBefore)));
+        });
+    }
+
+    /// <summary>
+    /// A failure of the scrub's own thread does not latch: the order carried after it clears it, so a
+    /// caller waiting for a playback that stands correctly somewhere else is not handed the failure of a
+    /// jump that is long over (work/m5-replay-scrubber/plan.json, T9).
+    /// </summary>
+    [Test]
+    public void WaitUntilItStands_AfterAnOrderCarriedOverAFailedOne_DoesNotRethrowTheOlderFailure()
+    {
+        using var host = new SnapshotHost();
+        var builds = 0;
+        using var scrub = new ReplayScrub(recording =>
+            Interlocked.Increment(ref builds) == 1
+                ? throw new InvalidOperationException("this world could not be built")
+                : ReplayedRun.Of(recording, CoreLoadRuns.TheLoadAndTheDemo, TheServicesOf(host)));
+        scrub.Open(_recorded);
+        Assert.That(scrub.WaitUntilItStands, Throws.InvalidOperationException, "the build that failed");
+
+        scrub.Open(_recorded);
+        scrub.WaitUntilItStands();
+
+        Assert.That(scrub.Failure, Is.Null, "the order carried after it cleared the failure");
+    }
+
+    /// <summary>
+    /// A recording whose world could not be built leaves the playback in the recording it had, whatever the
+    /// build failed with and not only a recording this build cannot play at all: the hash trail a playback
+    /// publishes is read off the recording open, so a trail of a recording whose world was never built
+    /// would be of the wrong checkpoints (work/m5-replay-scrubber/plan.json, T9).
+    /// </summary>
+    [Test]
+    public void JumpTo_AfterARecordingWhoseWorldCouldNotBeBuilt_GoesOnInTheRecordingItHad()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = new ReplayScrub(recording =>
+            ReferenceEquals(recording, _recordedShorter)
+                ? throw new InvalidOperationException("this world could not be built")
+                : ReplayedRun.Of(recording, CoreLoadRuns.TheLoadAndTheDemo, TheServicesOf(host)));
+        scrub.Open(_recorded);
+        scrub.JumpTo(BetweenTwoCheckpoints);
+        scrub.WaitUntilItStands();
+        scrub.Open(_recordedShorter);
+        Assert.That(scrub.WaitUntilItStands, Throws.InvalidOperationException, "the build that failed");
+
+        scrub.JumpTo(ACheckpointWellPastTheFirstJump);
+        scrub.WaitUntilItStands();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scrub.LastTick, Is.EqualTo(RecordedTicks - 1), "the recording it had is still open");
+            Assert.That(scrub.Tick, Is.EqualTo(ACheckpointWellPastTheFirstJump));
+            Assert.That(scrub.CheckpointTheTrailEndsAt, Is.EqualTo(ACheckpointWellPastTheFirstJump));
+            Assert.That(scrub.HashThere, Is.EqualTo(HashAt(ACheckpointWellPastTheFirstJump)));
         });
     }
 

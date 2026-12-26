@@ -32,11 +32,15 @@ public sealed partial class ReplayScrub
         {
             try
             {
+                // The order being carried drops what the order before it failed with: a failure left
+                // standing is rethrown by WaitUntilItStands for ever, over a playback standing correctly
+                // wherever a later jump took it (work/m5-replay-scrubber/progress.md, T9).
+                TheFailure(failure: null);
                 Carry(opening, tick, order);
             }
             catch (Exception failed)
             {
-                Failed(failed);
+                TheFailure(failed);
             }
 
             Carried(order);
@@ -60,7 +64,7 @@ public sealed partial class ReplayScrub
         }
     }
 
-    private void Failed(Exception failed) => Volatile.Write(ref _failure, failed);
+    private void TheFailure(Exception? failure) => Volatile.Write(ref _failure, failure);
 
     private void TheStop(ReplayScrubStop? stop) => Volatile.Write(ref _stop, stop);
 
@@ -104,20 +108,29 @@ public sealed partial class ReplayScrub
     private bool OpenTheRecording(Replay opening)
     {
         var had = _recording;
+        var opened = false;
         _recording = opening;
         try
         {
             Rebuild();
+            opened = true;
             return true;
         }
         catch (ReplayRecordedElsewhereException refused)
         {
-            _recording = had;
             TheStop(ReplayScrubStop.Of(refused));
             return false;
         }
         finally
         {
+            // The recording it had comes back whatever the build failed with and not only on a refusal: the
+            // hash trail is published from the recording open, so one of a recording whose world was never
+            // built would be read off the wrong checkpoints (work/m5-replay-scrubber/progress.md, T9).
+            if (!opened)
+            {
+                _recording = had;
+            }
+
             // Whether it opened or was refused, it is not waiting to be opened any more: a refusal the
             // caller has been told of is not retried on the next jump.
             Opened(opening);
@@ -150,9 +163,15 @@ public sealed partial class ReplayScrub
     {
         var run = _run!;
 
+        // A tick past the end of the recording is played as far as the recording goes and answered with a
+        // stop, rather than left to the reader to fault the thread with: the caller asked for it between two
+        // frames (ReplayScrubStop.PastTheEnd).
+        var lastTick = run.Ticks - 1;
+        var upTo = long.Min(tick, lastTick);
+
         // The order counter is read without the gate: a newer order noticed one tick late is one tick of work
         // wasted and nothing else.
-        while (run.World.Tick <= tick
+        while (run.World.Tick <= upTo
             && run.FirstDifference is null
             && Volatile.Read(ref _ordered) == order
             && !_stopped)
@@ -163,7 +182,13 @@ public sealed partial class ReplayScrub
             }
         }
 
-        TheStop(run.FirstDifference is { } difference ? ReplayScrubStop.Of(difference) : null);
+        if (run.FirstDifference is { } difference)
+        {
+            TheStop(ReplayScrubStop.Of(difference));
+            return;
+        }
+
+        TheStop(tick > lastTick ? ReplayScrubStop.PastTheEnd(tick, lastTick) : null);
     }
 
     // One tick of the recording, under the gate the world is touched under so that a host reading the world

@@ -5,16 +5,17 @@ using System.Globalization;
 namespace Economicon.Persistence;
 
 /// <summary>
-/// Why a scrubbed playback stopped short of the tick it was asked for: a checkpoint hash it did not reach, a
-/// recording made on something this build is not, or a recorded content reload it cannot follow. A scrub
-/// answers its caller with this (<see cref="ReplayScrub.Stop"/>) rather than throwing, because the caller
-/// asked for the jump between two frames and is not there to catch anything.
+/// Why a scrubbed playback stopped short of the tick it was asked for: a tick past the end of the recording,
+/// a checkpoint hash it did not reach, a recording made on something this build is not, or a recorded content
+/// reload it cannot follow. A scrub answers its caller with this (<see cref="ReplayScrub.Stop"/>) rather than
+/// throwing, because the caller asked for the jump between two frames and is not there to catch anything.
 /// </summary>
 /// <remarks>
-/// Exactly one of <see cref="Difference"/>, <see cref="Refusal"/> and <see cref="Reload"/> is set. A caller
-/// that only shows the stop reads <see cref="Reason"/> and <see cref="Tick"/> and never asks which it was;
-/// one that reports the parts - which side to change, both fingerprints - reads the one it finds, which
-/// carries them already, so a tool reports a stop without reading English.
+/// At most one of <see cref="Difference"/>, <see cref="Refusal"/> and <see cref="Reload"/> is set, and none
+/// of them is for a jump past the end of the recording, which has nothing to carry beyond the two ticks the
+/// stop itself names. A caller that only shows the stop reads <see cref="Reason"/> and <see cref="Tick"/> and
+/// never asks which it was; one that reports the parts - which side to change, both fingerprints - reads the
+/// one it finds, which carries them already, so a tool reports a stop without reading English.
 /// </remarks>
 public sealed class ReplayScrubStop
 {
@@ -42,6 +43,22 @@ public sealed class ReplayScrubStop
     /// The recorded content reload the playback cannot follow, or null when something else stopped it.
     /// </summary>
     public ReplayStoppedAtAReloadException? Reload { get; init; }
+
+    /// <summary>
+    /// The stop of a jump to a tick past the end of the recording, which played as far as the recording goes
+    /// and stands at its last tick. The playback answers such a jump rather than faulting its own thread
+    /// with it: a game drives the playback from its own interface too, and not only through a panel that
+    /// refuses the tick itself (work/m5-replay-scrubber/progress.md, T9).
+    /// </summary>
+    internal static ReplayScrubStop PastTheEnd(long asked, long lastTick) =>
+        new()
+        {
+            Tick = lastTick,
+            Reason = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The recording holds ticks 0 to {lastTick}, so it has no tick {asked}. The playback stands "
+                + $"at tick {lastTick}, which is as far as the recording goes."),
+        };
 
     /// <summary>The stop of a playback that reached a state the recording does not hold.</summary>
     internal static ReplayScrubStop Of(ReplayDifference difference) =>
