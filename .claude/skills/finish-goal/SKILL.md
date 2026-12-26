@@ -7,7 +7,8 @@ argument-hint: <goal-folder-name>
 # Finish a goal
 
 1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1` is
-   green on `goal/$ARGUMENTS`. The full check runs on CI, on the pull request step 6 opens. Run
+   green on `goal/$ARGUMENTS`. Run it in the foreground with the longest timeout, never in the background
+   beside a sleep. The full check runs on CI, on the pull request step 6 opens. Run
    `scripts/check.ps1 -Full` here too only when the goal changed what the graphics card draws (workflow doc,
    *Review once per goal*).
 2. Rewrite `status.md` first (workflow doc, *Write for the owner*; e.g. `**Now:** In final review before it
