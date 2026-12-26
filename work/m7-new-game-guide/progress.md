@@ -737,3 +737,96 @@ meet: the thing most likely to break a game's rules is content, including conten
   3m49s on this PC; if the slow tier gets tight, the earliest `dotnet test` blocks are the cheapest to drop.
 - `docs/guide/` still has no index page, and page 8 ends by pointing at a map of the engine that does not
   exist yet. T8 writes both.
+
+## 2026-12-26 - T7: moving a game from one engine version to a later one
+
+A reference page of the guide and a slow test that really does the move.
+
+- **`docs/guide/updating-the-engine.md`** (no number: it is not a step in building a first game, and the guide
+  test follows the numbered pages only). It says where the version is - the checkout beside the game decides
+  what you build, `engine-version.txt` decides what your CI builds, and leaving one of the two behind is the
+  mistake the page exists to stop - then the three steps of a move, how to try an engine before moving to it
+  (the nightly run against the engine's newest, and a run by hand against one commit), what an engine's shared
+  settings can do to a game that did not change (a new rule, a moved package version, a package that went
+  away, a newer SDK) with what to do about each, what an update does not touch (content, saves, the pin), and
+  how to go back. Linked from page 1 where it first names the pin file, from the end of page 8, and from the
+  starter's own `README.md` and `CLAUDE.md`.
+- **`EngineUpdateTests`**: a game created beside a git repository of this engine, built and tested against the
+  commit it was created beside, then moved to a later commit and built and tested again.
+
+**The starter was red before this task, and is fixed here.** The created game's own tests failed on content
+load - `screens.json:29: field-the-widget-kind-has-not: A widget of kind 'engine:column' reads no 'padding'`.
+`engine:column` reads none of a widget's own fields (`WidgetType.FieldsItReads` is `None` for it), so the
+12-pixel inset the starter's panel was written with had never done anything, and main's new rule (26bb6cab,
+"report a field a widget's kind reads none of", merged into this branch at 3df6b8e5) now reports it. The
+padding moved to where the engine reads it, the panel's style in `look.json`, which is where every pack the
+engine ships puts it (`packs/economicon.devtools/defs/theme.json:14`). Page 5's change to the panel's height
+lost a trailing comma with it. The starter is on this branch only, so main was never red.
+
+**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~EngineUpdateTests"` 1
+passed in 1m16s; `~Guide` 27 passed in 2m47s; `~NewGame` 1 passed in 49s. Fast check GREEN in 154.2s, no notes
+for review.
+
+**Looked at:** read the created game's drawn screen out of `NewGameBuildsTests` as JSON. The panel now sits at
+x=12, y=12 inside the root column and its three children at x=24, so the inset the starter always meant is
+real; 24 glyphs reached the graphics card and the click on `game:things` was taken. Before the fix the whole
+screen could not load at all.
+
+### Decision: how an engine update is tested (T7, 2026-12-26)
+
+**Question:** the test has to build a created game against one engine version and against a later one. Where
+do two engine versions come from, and how does the test know the second build really used the later one?
+
+**Options:**
+- *Two commits of one engine repository, the game's pin moved between them (chosen).* A copy of this engine as
+  a git repository of its own; a game created beside it, which pins that commit; build and test; then a commit
+  to the engine's shared settings, the game's pin moved to it, build and test again. This is the shape a
+  reader's move has: the game's build props find the engine by walking up for a folder named `economicon`
+  (`src/Economicon.Cli/starter/Directory.Build.props.template`) and the pin is written from
+  `git rev-parse HEAD` of exactly that checkout (`src/Economicon.Cli/EnginePin.cs:68`), so one repository
+  moving forward is one engine moving forward, and `engine-version.txt` - the file the game's CI reads - is in
+  the test.
+- *Two engine folders at two versions, with the game's `EngineRoot` switched between them.* Works
+  (`-p:EngineRoot=<path>/` is what the starter's README documents for a checkout elsewhere), but it is not how
+  a reader moves: the walk-up name is fixed, and nothing in such a test would read the pin at all, so the one
+  file an update really turns on would be untested.
+- *A real earlier commit of this engine as the older version.* Rejected: `econ` is built from the current
+  checkout and writes today's starter, which may legitimately not compile against an older engine, so the test
+  would go red for reasons that are not an update failing.
+
+**Sources:** the two starter files and `EnginePin.cs` above, `src/Economicon.Cli/starter/check.yml.template`
+(what CI does with the pin: the pinned commit on a push, `main` nightly, an input by hand), and the experiment
+- the test itself, which runs in 1m16s on this PC and was red before the starter fix, at exactly the created
+game's own tests.
+
+**Chosen:** two commits of one repository. The later commit sets `<Version>1.1.0</Version>` in the engine's
+`quality/Economicon.props`, which is a change to the shared settings every game on this engine imports and the
+half of an update a game cannot see in its own files. The test reads the assembly version out of both
+`Economicon.Core.dll` and the game's own `game.dll` in the game's output: 1.0.0.0 against the first engine and
+1.1.0.0 against the later one. A move that quietly went on building the old engine fails it, which no exit
+code of a green build would have shown.
+
+### Other choices
+
+- The page is not numbered, so the guide test does not follow it. Its commands are git calls against the
+  engine checkout beside the game, which is the one thing that harness cannot do: the walk's engine is a copy
+  with no history, and `GuideWalk` runs programs with no shell, so neither `git -C ../economicon pull` nor
+  `rev-parse HEAD > engine-version.txt` could be a `run` block. The page is held to reality by
+  `EngineUpdateTests` instead, which does the move for real, and the eight-step walk keeps its shape and its
+  minutes.
+- The test compares the line the game printed before the move with the line after, so an update that changed
+  what the game does would fail it too.
+- The game is built and tested in Debug, which is what a reader gets by typing no configuration.
+  `NewGameBuildsTests` already runs a created game's whole Release gate.
+
+### Notes for review this change adds
+
+- None. No setting, golden file, analyzer or test of anything existing was touched. The starter's
+  `screens.json` and `look.json` templates changed because the starter was red, and `5-on-the-screen.md`'s
+  change block follows that file.
+
+### Follow-ups
+
+- Nothing holds the starter's content to the engine's widget-field rules between TDD steps: the break this
+  task found was visible only in the slow tier. `econ content validate` reads a pack's defs, so a fast test
+  could validate the starter's own pack as written, without building a game at all. Worth a task of its own.

@@ -99,7 +99,7 @@
         "A slow test builds and tests a created game against one engine version, moves its pin to a later one, and builds and tests it again, green both times."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -7,7 +7,9 @@ it simulates, who plays it and what the pillars of its design are. An agent read
 engine repo as its own goal, never patched in here.
 
 **Engine version:** `engine-version.txt` holds the engine commit this game is checked against. Moving to a
-newer engine is a commit to that file, run the gate, fix what broke.
+newer engine is a commit to that file, run the gate, fix what broke. The whole of it, including what to do
+when the engine's shared settings changed under this game, is in
+`../economicon/docs/guide/updating-the-engine.md`.
 
 ## Commands
 

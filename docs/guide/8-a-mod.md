@@ -245,3 +245,7 @@ the test is how you know your game still works while an agent changes it.
 
 The engine itself has a map of its own: one page listing each part, what it is for, and which `econ` command
 shows it.
+
+And when the engine has moved on and you want what it gained, [Updating the engine](updating-the-engine.md)
+says where the version your game is checked against is written, how to move it, and what to do when the move
+turns your game red.

@@ -70,7 +70,8 @@ git commit -m "a game on the Economicon engine"
 game. `engine-version.txt` holds the engine commit it checks out: it was written with the commit of the
 engine beside this folder when the game was created, or `main` where there was none to read. Make sure that
 commit is pushed to the engine's own repository, or CI cannot reach it. Moving to a newer engine is a change
-to that one file - run the gate, fix what broke, commit.
+to that one file - run the gate, fix what broke, commit. The engine's own
+`docs/guide/updating-the-engine.md` goes through it step by step.
 
 Read `LICENSE-NOTE.md` before you give the game to anybody: the engine is published under a licence that asks
 something of a game built on it.

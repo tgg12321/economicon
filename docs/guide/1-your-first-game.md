@@ -107,7 +107,8 @@ the engine's gate - it forwards to it - so your game is checked exactly the way 
 a check the engine gains, your game gains too.
 
 `-Full` runs it in Release with the slow tests as well. That is what `.github/workflows/check.yml` runs on
-every push, against the engine commit `engine-version.txt` names.
+every push, against the engine commit `engine-version.txt` names. When you want a newer engine than that one,
+[Updating the engine](updating-the-engine.md) is the page for it.
 
 ## What you have
 
