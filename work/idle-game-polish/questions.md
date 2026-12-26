@@ -33,3 +33,5 @@ no change to this branch, and merging a pull request is the owner's in any case.
 exception would outlive the reason for it. Delete the file on this branch: never - it is the owner's goal
 statement, and the guard is right to refuse it.
 **Answer:** _(owner)_
+**No longer blocking (2026-12-26):** `main` now carries the panel work (origin/main at 9d6901d8), so the scan
+base holds that goal statement and the guard scan is green with no change to this branch. Nothing to answer.

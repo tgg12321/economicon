@@ -135,3 +135,10 @@ check was green and only the full check would have caught it.
 Follow-up for whoever touches the engine's layout: nothing stops a caller handing `LayOut` logical units, and
 at 100 per cent the mistake is invisible. A second kind of test - the engine's own, over a tree laid out at a
 scale - would catch it in the engine rather than in one game.
+
+## 2026-12-26 - Green
+`main` moved while T1 was being built (origin/main at 9d6901d8) and now carries the panel work, so the guard
+scan's base holds `work/panel-look/goal.md` and the one violation this branch could not clear is gone. The
+fast check is green: build, fast tests and guard scan. Q1 needed no answer in the end. The notes the scan
+lists (the declared public API of several projects, one golden file, the build settings) all came with the
+same merge and have their reasons in panel-look's own progress.md; nothing in this goal has touched them.
