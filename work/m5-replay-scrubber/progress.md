@@ -424,10 +424,18 @@ count is the last checkpoint's tick plus one (`src/Economicon.Persistence/Replay
 knowledge of how a playback counts its ticks and does not belong in every game's program.
 
 **Evidence:** `GREEN in 237.4s` (build 5.5s, fast tests 220.6s, guard scan 11.2s) on the PC with other
-programs using 71 % of it, and `GREEN in 261.1s` on the run before it. The run between the last two fixes came
-back `RED in 407.8s` with its guard scan green and its failing step's own lines lost to how I captured the
-output; it did not come back. What was re-run since: the whole fast gate twice, green, and the eleven
-end-to-end tests six times over, green each time. Twenty-nine new tests:
+programs using 71 % of it, green on the run before it, and green again at the end. Two runs in between came
+back red, both while other programs held 79 % or more of the PC, and both on tests that wait a fixed number
+of frames for the simulation thread to answer:
+`EveryToolOpenAllocationTests.AFrameWithEveryToolOpen_AfterItIsWarm_AllocatesNothingOnEitherThreadOfTheFrame`
+("the plots kept asking the run over those frames ... But was: 0") and
+`WorldUnderTheTools.FramesUntilTheRunHasAnswered` under
+`AClickOnTheInspector_WithAQueryStillInFlight_WaitsForTheChannelRatherThanBeingTurnedAway` ("the run answered
+nothing in a thousand frames"). Neither touches the scrubber, and both are the starvation this goal already
+recorded once under T3 (`AskingAndReadingAStateQueryEveryFrameAllocatesNothingOnTheFrameThread`, same
+sentence). They are listed again as a follow-up below. What was re-run: the whole fast gate, green, after
+making a panel with nothing to scrub do nothing at all on a frame, and the eleven end-to-end tests six times
+over, green each time. Twenty-nine new tests:
 
 - the panel's own sentences, refusals and clearing, driven by widget ID over a stand-in for a game's three
   calls: `tests/Economicon.DevTools.Tests/ScrubberPanelTests.cs`, seventeen tests;
@@ -521,3 +529,8 @@ Follow-ups noticed, not tasks of this goal:
   gap, and the tests that retype those reach into the tree (`Editable.Show`) instead of driving by ID. A
   `ui:clear`, or a `replace` on `ui:type`, would close it for every panel at once.
 - **A slider widget kind for the engine's interface** (A5), which this panel would use for its tick.
+- **Three tests of the tools wait a fixed number of frames for the simulation thread** and fail on a PC where
+  other programs hold most of the cores: the two named above and T3's own. They spin frames with no yield, so
+  the thread that answers can miss the whole window. Nothing of the tools or the scrub is wrong when they
+  fail, and loosening them is the owner's call, so they are a follow-up and not a task here: the fix is for
+  those three to wait on the answer rather than on a frame count.

@@ -50,6 +50,14 @@ internal sealed class ReplayScrubber
     internal ReplayScrubber(ReplayScrubbing? scrubbing)
     {
         _scrubbing = scrubbing;
+        if (scrubbing is null)
+        {
+            // Written once: nothing can move this line, and a program that scrubs nothing must pay nothing
+            // for the panel on any frame of its own.
+            _stateLength = Copied(NothingToScrub, _state);
+            return;
+        }
+
         this.ReadWhereItStands();
     }
 
@@ -181,7 +189,8 @@ internal sealed class ReplayScrubber
     {
         if (_scrubbing is not { } scrubbing)
         {
-            _stateLength = Copied(NothingToScrub, _state);
+            // A program that hands in no scrubbing has a panel nothing can move: its line was written at
+            // setup and a frame here does nothing at all.
             return;
         }
 
