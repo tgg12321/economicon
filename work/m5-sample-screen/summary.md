@@ -146,6 +146,9 @@ recorded in questions.md.
 - `--variant` takes only `base` and `modded`; a third-party pack now reaches the program through `--content`.
 - At a player scale of 1.25 the right-hand chart is clipped to a sliver (segments fall 219 -> 149 -> 2 at
   scales 105/110/125, so it is plot width, not lost history).
+- Two of the engine's audio memory assertions go red when other sessions load this PC and pass on their
+  own moments later (`Render_ToTheEndOfATrackOfAWholeMinute...` and `Ready_OverATrackFarLongerThanItsRing...`).
+  Main's tests over main's audio code, untouched here; worth a look in the engine.
 - The fast gate's 3 s test limit is judged only when this PC is quiet; a quiet run could be red where busy runs
   are green. Worth finding which fast test sits nearest 3 s.
 - One `check.ps1` run during T16 came back red with no capture of the failing test and could not be

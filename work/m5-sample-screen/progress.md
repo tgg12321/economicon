@@ -2360,3 +2360,12 @@ confirmed above. No run has been started since, because a push to a goal branch 
 and a failure there comes back as a task.
 
 **Notes for review this change adds:** none; this session changed no code.
+
+**After the hand-over, one busy-PC red and its re-run.** The stop gate's own fast check came back `RED in
+384.7s` on `Economicon.Audio.Tests.MixerMusicTests.Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAnd
+HoldsOnlyItsBuffers` (`held - aShortTrackHeld` 473,296 bytes against a limit of 262,144), with other programs
+using 76% of this PC. Nothing was uncommitted and nothing was changed: the test passed **on its own in 2 s**
+and the fast gate came back **GREEN in 201.8s** immediately after, on the same commit the full gate was green
+on. It is main's test over main's audio code, untouched by this goal, and it is the second audio memory
+assertion to flake on a loaded PC (round 1 saw `Ready_OverATrackFarLongerThanItsRing...` do the same at 71%).
+Recorded as a follow-up for the engine, not a task here.
