@@ -27,7 +27,7 @@ internal sealed partial class ThreadProcessorTime
     private readonly nint _thread;
     private readonly bool _answers;
 
-    private ulong _cyclesRead;
+    private ulong _cyclesAtTheStart;
 
     internal ThreadProcessorTime()
     {
@@ -37,14 +37,27 @@ internal sealed partial class ThreadProcessorTime
         }
 
         _thread = GetCurrentThread();
-        _answers = QueryThreadCycleTime(_thread, out _cyclesRead);
+        _answers = QueryThreadCycleTime(_thread, out _cyclesAtTheStart);
     }
 
     /// <summary>
-    /// Processor time the calling thread was given since the last read, or null where the platform cannot
-    /// say. Two platform calls and no bytes on the heap, so a frame may ask every time.
+    /// Marks the start of the span to measure. Taken where the frame's own clock starts, so the processor
+    /// time answers for exactly the span the frame's wall clock does and not for what the caller did between
+    /// two frames.
     /// </summary>
-    internal TimeSpan? SinceTheLastRead()
+    internal void StartOfTheFrame()
+    {
+        if (_answers && OperatingSystem.IsWindows())
+        {
+            QueryThreadCycleTime(_thread, out _cyclesAtTheStart);
+        }
+    }
+
+    /// <summary>
+    /// Processor time the calling thread was given since <see cref="StartOfTheFrame"/>, or null where the
+    /// platform cannot say. Platform calls and no bytes on the heap, so a frame may ask every time.
+    /// </summary>
+    internal TimeSpan? SinceTheStartOfTheFrame()
     {
         if (!_answers || !OperatingSystem.IsWindows())
         {
@@ -57,9 +70,6 @@ internal sealed partial class ThreadProcessorTime
             return null;
         }
 
-        var sinceTheLastRead = cycles - _cyclesRead;
-        _cyclesRead = cycles;
-
         // Both totals count from the thread's first instruction, so their ratio is the rate this thread
         // burns cycles at while it is running - no vendor constant to guess, and it follows a processor that
         // changes speed. The kernel and user times are in the same 100 ns units as TimeSpan's own ticks.
@@ -70,7 +80,9 @@ internal sealed partial class ThreadProcessorTime
         }
 
         var cyclesATick = cycles / (ulong)runningTicks;
-        return cyclesATick == 0 ? null : TimeSpan.FromTicks((long)(sinceTheLastRead / cyclesATick));
+        return cyclesATick == 0
+            ? null
+            : TimeSpan.FromTicks((long)((cycles - _cyclesAtTheStart) / cyclesATick));
     }
 
     [SupportedOSPlatform("windows")]

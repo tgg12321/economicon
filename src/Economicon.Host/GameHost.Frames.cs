@@ -60,6 +60,8 @@ public sealed partial class GameHost
             PutAnyPlayerSettingChangeIntoForce();
             ForgetTheLastFrame();
             _pumpStart = Stopwatch.GetTimestamp();
+            _pausedAtTheStart = GC.GetTotalPauseDuration();
+            _processorTime.StartOfTheFrame();
             PumpTheInterface();
         }
 
@@ -117,20 +119,17 @@ public sealed partial class GameHost
     }
 
     // Both the runtime's collection pause and the thread's processor time count from the start of the run, so
-    // this frame's share of each is the step since the frame before it: read on every frame, whether or not a
-    // capture is armed, because the report names the cause of a late frame either way (goal.md, A late frame
-    // says why). Nothing here allocates.
-    private void ReadWhereTheFrameWent(FrameReport report)
-    {
-        var paused = GC.GetTotalPauseDuration();
+    // this frame's share of each is the step since the frame's own clock started, which is why both are
+    // marked beside _pumpStart above and not between frames. Read on every frame, whether or not a capture is
+    // armed, because the report names the cause of a late frame either way (goal.md, A late frame says why).
+    // Nothing here allocates.
+    private void ReadWhereTheFrameWent(FrameReport report) =>
         Report.WhereTheFrameWent = new FrameNumbers(
             Stopwatch.GetElapsedTime(_pumpStart),
             report.WaitedForAFrameInFlight,
             report.WaitedForTheWindowsNextImage,
-            paused - _pausedBefore,
-            _processorTime.SinceTheLastRead());
-        _pausedBefore = paused;
-    }
+            GC.GetTotalPauseDuration() - _pausedAtTheStart,
+            _processorTime.SinceTheStartOfTheFrame());
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.
     private FrameReport SubmitThePicture()
@@ -226,7 +225,7 @@ public sealed partial class GameHost
 
     private long _pumpStart;
     private long _frameShown = -1;
-    private TimeSpan _pausedBefore;
+    private TimeSpan _pausedAtTheStart;
 
     /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
     public void WaitForFrame()

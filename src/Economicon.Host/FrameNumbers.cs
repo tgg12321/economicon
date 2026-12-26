@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Economicon.Host;
@@ -40,6 +41,10 @@ public readonly record struct FrameNumbers(
     /// engine's own work last: each step takes one span out and asks whether the frame would have met the
     /// budget without it, so the engine is blamed only for time nothing outside it accounts for.
     /// </summary>
+    // Inlined because a frame inside the budget must cost no more than the one comparison the hitch capture
+    // already made: left to the JIT, the call alone put it at 1.80 ns a frame against that comparison's
+    // 0.69 ns, and inlined it comes in at 0.44 to 0.50 ns (progress.md, T2).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public LateFrameCause WhyItWasLate(TimeSpan budget)
     {
         // A frame inside the budget is the whole judgement in one comparison, which is what the hitch
