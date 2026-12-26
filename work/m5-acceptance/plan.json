@@ -21,7 +21,7 @@
         "progress.md lists every gap the record found and which task of this goal closes it, beside the merge commit on `main` of each other M5 child and the wall-clock time of the fast and full checks before this goal's work."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

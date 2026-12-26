@@ -45,3 +45,123 @@ tools and adding the CI step is more than one session.
   leaves the repository. Recorded fully in T1's first acceptance criterion.
 - The nightly runner baselines for the new UI rows need a dispatch only the owner can run; logged as
   assumption A1 in questions.md rather than parked, since it weakens no check and loosens no budget.
+
+## 2026-12-26 - T1: the milestone's acceptance record, read by a test
+
+`work/m5-acceptance/acceptance.md` opens the record with a row for each of the eleven *Done when* items of
+`work/m5-game-ui-tools/goal.md`, each naming the test classes, CI jobs and repository files that prove it or
+the gap that does not, and the task of this goal that answers it. Under it, *Mods* and *Visibility* account for
+all fifteen M5 children one row each: how that child's mod reaches a run with the tests it is accepted on, and
+the `econ` command its JSON surface is read through with the tests of that surface. Every verdict reads `open`:
+T1 fills the rows in, the task beside each row answers it, and T7 answers whatever is left.
+
+`tests/Economicon.Quality.Tests/M5AcceptanceRecordTests.cs` reads the record (16 tests). It fails when an epic
+item has no row or the rows fall out of the epic's order, when a row names a test class, CI job or repository
+file that has left the repository, when a row rests a `met` verdict on a gap, when a row points at a task this
+goal does not have, when a child is missing from *Mods* or *Visibility* or falls out of the epic's Breakdown
+order, when a child's mod reaches a run some other way than as a pack or through the public module API, when a
+child is read through a command `econ` does not have or one that asks for no JSON, and when either table names
+a test the repository no longer declares or the full check does not run.
+
+The record-agnostic half of `AcceptanceRecordTests` moved to `AcceptanceProofs`, which both records now read
+the repository through (test class and test method declarations, the workflows' jobs, the binary's verbs, a
+goal's planned tasks, whether the full check runs a test). Both classes take it by `using static`, so no call
+site changed. One fix came with the move: the lookup now reads every file of a partial class
+(`Name.cs` and `Name.<part>.cs`), not only `Name.cs`. Without it the record could not name a test of
+`GameHostTests`, whose 32 files declare it, and `DeclaresTheTest` would have called a test that exists missing.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 211.8s** (build 3.5s, tests (fast) 202.8s,
+guard scan 5.5s). `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~AcceptanceRecord"`:
+42 passed, 0 failed (26 of M3's, 16 of M5's). The new tests were held to going red: with four breakages planted
+at once in the record - the last item's row deleted, `test:InfoCommandTests` renamed to a class that is not
+there, item 2 called `met` over its two gaps, and `m5-charts` cut from *Mods* - the class failed exactly four
+tests and passed the other twelve, one failure per breakage.
+
+**Looked at, not only tested.** `dotnet run --project src/Economicon.Cli -- info --json` prints
+`Economicon.Core`, `Economicon.Sim`, `Economicon.Platform`, `Economicon.UI`, `Economicon.Host`,
+`Economicon.Audio` and `econ`, each with its tier and whether it is presentation, and names neither
+`Economicon.DevTools` nor any declared public API file. That is the item 10 gap below, read off the binary
+rather than off a test.
+
+### Decision: how the evidence table is produced (T1, 2026-12-26)
+**Options:**
+- *A record file in the goal folder that a test reads* (what `work/m3-acceptance/acceptance.md` and
+  `tests/Economicon.Quality.Tests/AcceptanceRecordTests.cs` already do for M3). The table is the record; the
+  summary quotes it. A proof that leaves the repository turns the test red, so the record cannot quietly go
+  stale, and a gap is a first-class cell rather than a missing sentence. Costs a parser for the file's tables.
+- *A prose table in summary.md alone.* Nothing to build. Nothing holds it either: a row naming a test class
+  that was later renamed reads as evidence forever, and nothing can tell an item nobody accounted for from an
+  item that passed. The epic's own item asks for "a table in the summary", which this record feeds.
+- *A table generated from the tests themselves* (attributes or a naming convention mapping tests to items).
+  No hand-written names to go stale. But the mapping would have to live in the tests of thirteen projects, an
+  epic item that nothing proves yet could have no row at all, and the three proofs that are not tests (CI
+  jobs, scripts, another repository's run) have nowhere to go.
+
+**Sources:** `work/m3-acceptance/acceptance.md` and `tests/Economicon.Quality.Tests/AcceptanceRecordTests.cs`
+in this repository, read this session: the mechanism has already carried one milestone's acceptance, including
+the two kinds of proof that are not tests.
+
+**Chosen:** the record file read by a test. It is the only one of the three that goes red when a proof leaves
+the repository, it holds gaps and non-test proofs, and the repo has accepted a milestone this way before.
+
+**To change it later:** deleting the record and its test class, and writing the table into summary.md by hand.
+Nothing else reads the record, so the cost is the table itself, not the goal's work.
+
+### The gaps the record found, and the task that closes each
+
+| Item | The gap | Closed by |
+|------|---------|-----------|
+| 1 | No test runs an `econ` verb that neither draws nor reads a layout and shows that neither `Economicon.UI` nor `Economicon.DevTools` was loaded. `SdlStaysUnloadedTests` proves only that SDL stays out, and asserts that `econ content validate` does load `Economicon.UI`. | T7 |
+| 2 | The presentation suite holds no `ui-frame-load` scene at all; `PresentationSuite.FrameLoad.cs` is M4's combined `frame-load`. | T2, with its place in the suites and the nightly rows in T3 |
+| 2 | The frame times, the hitch count and the first baseline are held for a quiet window on the owner's PC. | T8 (blocked from the start) |
+| 6 | No one run drives the sample screen and every developer tool by widget ID through the control API. `.github/sample-screen-control.ps1` drives the screen's five inputs; no run reaches the tools. | T4, with the three-system CI step in T5 |
+| 7 | No one run drives every tool of the epic's list by widget ID. Each tool has tests of its own in `tests/Economicon.DevTools.Tests`; nothing drives the seven together. | T5 |
+| 9 | No one run proves `TestMod.Presentation`'s six pieces working together; each piece has a test of its own. | T6 |
+| 10 | `econ info --json` names no developer tools assembly and no declared public API file. | T3 |
+| 11 | No run of `tradegame-game` against this milestone's `main` has been read. | T7 |
+
+### Where the other M5 children reached `main`
+
+Each child's own last commit (`docs: finish <child>`, which adds its `summary.md`) and the commit on `main`'s
+first-parent history that first carried it. `main` takes a goal's branch through a pull request rather than a
+merge commit of its own, so several children arrived on one commit.
+
+| Child | Its last commit | First on `main` at |
+|-------|-----------------|--------------------|
+| `m5-table-spike` | `81ae28f6` 2026-12-22 | `81ae28f6` |
+| `m5-layout-tree` | `e2b8e536` 2026-12-22 | `905a7827` |
+| `m5-widgets` | `edbba1ff` 2026-12-23 | `aa30be6c` |
+| `m5-data-binding` | `69cbe8a6` 2026-12-23 | `74c5a96f` |
+| `m5-keyboard-text-entry` | `7b8f06f3` 2026-12-23 | `c1f9368c` |
+| `m5-charts` | `304b5763` 2026-12-23 | `304b5763` |
+| `m5-themes-text` | `cbef1941` 2026-12-24 | `383fdd29` |
+| `m5-ui-control` | `f880c45e` 2026-12-24 | `f880c45e` |
+| `m5-layout-files` | `94538383` 2026-12-24 | `043d1575` |
+| `m5-devtools-console` | `42767eea` 2026-12-25 | `e0d4fa0f` |
+| `m5-inspector-profiler` | `fde4cf8a` 2026-12-25 | `3df6b8e5` |
+| `m5-mod-dev-mode` | `b34bb52a` 2026-12-25 | `3df6b8e5` |
+| `m5-sample-screen` | `6eadfa56` 2026-12-25 | `3df6b8e5` |
+| `m5-replay-scrubber` | `675ad410` 2026-12-26 | `eb705202` |
+
+### The checks before this goal's work, on this PC
+
+At `68a79145`, the branch tip holding nothing but the plan:
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Whole`: **GREEN in 200.3s** (build 62.1s, tests (fast) 133.5s,
+  guard scan 4.7s). The 3 s fast-test limit went unjudged: other programs used 64 % of this PC.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: build 106.4s, tests (all) 841.6s, guard scan 7.0s,
+  **955.1s in all**, red over two tests. One was this session's own doing: `PublicApiTests` builds the
+  repository again inside the run, and it picked up the two new test files mid-run, before their two analyzer
+  errors (CA1826 and MA0006) were fixed. The other is below. T7 takes the clean full-check time after the
+  goal's work, as its own acceptance asks.
+
+### Follow-ups (not tasks)
+
+- `ClicksWhileThePlotsPollTests.AClickOnTheProfiler_WithAQueryStillInFlight_WaitsForTheChannelRatherThanBeingTurnedAway`
+  failed in the full run above ("the run answered nothing in a thousand frames", with the query still waiting)
+  and passes in 2 s on its own, seven of seven, so it is load-sensitive rather than broken. It is a fast-tier
+  test of `m5-inspector-profiler`, not of this goal, and nothing this goal builds reaches it. If it reddens
+  this goal's pull request on CI it becomes a task then, because the epic's first item asks for CI green.
+- The record's *Visibility* table names no total-and-paging test for the `econ bench --json` rows: that report
+  prints one object per scene and pages nothing. The epic's Visibility item asks only for the fields, so this
+  is not a gap; it is why those rows carry one kind of test where the control API rows carry three.
