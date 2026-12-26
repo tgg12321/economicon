@@ -44,4 +44,27 @@ public class ScenarioPassProcessTests
                 .And.Contain("Unknown scenario 'engine:no-such-scenario-6f2a1c'")
                 .And.Contain("bench engine --json --only engine:no-such-scenario-6f2a1c"));
     }
+
+    /// <summary>
+    /// A child that does not come back is stopped at the limit its pass was given and is one failed scenario
+    /// saying so, rather than a pass waiting for good or an exception out of the middle of the suite
+    /// (goal.md, <c>Done when</c>, item 3). The limit here is a millisecond, which no runtime starts in, so
+    /// what is read is that the pass gives up loudly and says which command line it gave up on.
+    /// </summary>
+    [Test]
+    public void Report_AChildThatOutstaysItsLimit_IsOneFailedScenarioSayingItWasStopped()
+    {
+        var pass = new ScenarioPass(TheBuild, "engine", "engine:core-load", TimeSpan.FromMilliseconds(1));
+
+        var report = pass.Report();
+
+        Assert.That(report.Scenario, Is.EqualTo("engine:core-load"));
+        Assert.That(report.Passes, Is.False);
+        Assert.That(report.Failures, Has.Count.EqualTo(1));
+        Assert.That(
+            report.Failures[0],
+            Does.Contain("did not finish within")
+                .And.Contain("was stopped")
+                .And.Contain("bench engine --json --only engine:core-load"));
+    }
 }

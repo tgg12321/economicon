@@ -119,6 +119,25 @@ public class ScenarioPassTests
         Assert.That(ItFailedSaying(read), Does.Contain("2 scenarios"));
     }
 
+    /// <summary>
+    /// A child that cannot be started at all - no program of that name on this machine - is one failed
+    /// scenario like a child that started and measured nothing, and not an exception out of the middle of the
+    /// suite: the scenarios after it still have to run (goal.md, <c>Done when</c>, item 3).
+    /// </summary>
+    [Test]
+    public void Report_AChildWhoseProgramIsOnNoMachine_IsOneFailedScenarioSayingSo()
+    {
+        var pass = new ScenarioPass(
+            new EconLaunch("econ-that-is-on-no-machine-9d3f20", []), Suite, Scenario, TimeSpan.FromMinutes(1));
+
+        var read = pass.Report();
+
+        Assert.That(
+            ItFailedSaying(read),
+            Does.Contain("econ-that-is-on-no-machine-9d3f20' could not be started")
+                .And.Contain($"bench {Suite} --json --only {Scenario}"));
+    }
+
     // The one failure a child that measured nothing leaves, which carries the whole of why: the scenario
     // itself is named apart from it, and its verdict is failed.
     private static string ItFailedSaying(ScenarioReport read)

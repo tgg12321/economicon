@@ -24,9 +24,29 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
 {
     /// <summary>
     /// Measures the scenario in a child and answers the report the child printed for it, or one failed
-    /// scenario when what the child printed is not that scenario's report.
+    /// scenario when the child could not be started, did not come back, or printed something that is not
+    /// that scenario's report. Nothing a child does ends the suite: the scenarios after it still run
+    /// (goal.md, <c>Done when</c>, item 3).
     /// </summary>
-    public ScenarioReport Report() => ReportIn(Child.Run(Timeout));
+    public ScenarioReport Report()
+    {
+        try
+        {
+            return ReportIn(Child.Run(Timeout));
+        }
+        catch (TimeoutException stuck)
+        {
+            // Already stopped, with everything it started (ChildProcess.Run), and the message names the
+            // limit and the command line.
+            return OneFailedScenario(stuck.Message);
+        }
+        catch (InvalidOperationException cannotStart)
+        {
+            // No program of that name on this machine, or no folder to run it in: the one thing a child can
+            // fail at before it is a process at all (ChildProcess.Started).
+            return OneFailedScenario(cannotStart.Message);
+        }
+    }
 
     /// <summary>
     /// What a finished child left behind, read as the report of the one scenario it was asked for. Separate
@@ -40,14 +60,14 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
         // as measuring, a child that died among them (design section 9).
         if (printed.ExitCode is not (ExitCode.Ok or ExitCode.ScenarioFailed))
         {
-            return OneFailedScenario($"it exited {printed.ExitCode}", printed);
+            return ItMeasuredNothing($"it exited {printed.ExitCode}", printed);
         }
 
         // The report is the whole of standard output under --json, so the output is read as one object and
         // not searched for one: anything else there means this is not a report of this engine's econ.
         if (printed.StandardOutput.AsSpan().IsWhiteSpace())
         {
-            return OneFailedScenario("it printed no report on standard output", printed);
+            return ItMeasuredNothing("it printed no report on standard output", printed);
         }
 
         BenchReport? report;
@@ -57,7 +77,7 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
         }
         catch (JsonException notAReport)
         {
-            return OneFailedScenario($"what it printed is not a report: {notAReport.Message}", printed);
+            return ItMeasuredNothing($"what it printed is not a report: {notAReport.Message}", printed);
         }
 
         // A deserializer is not a validator: an object of some other shape, and the JSON null, both come back
@@ -66,12 +86,12 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
         // still to hand.
         if (report?.Scenarios is not [{ } only])
         {
-            return OneFailedScenario($"it reported {TheScenariosOf(report)}", printed);
+            return ItMeasuredNothing($"it reported {TheScenariosOf(report)}", printed);
         }
 
         return string.Equals(only.Scenario, Scenario, StringComparison.Ordinal)
             ? only
-            : OneFailedScenario($"it reported '{only.Scenario}'", printed);
+            : ItMeasuredNothing($"it reported '{only.Scenario}'", printed);
     }
 
     // How many scenarios a report that does not hold the one scenario asked for holds, said the way the
@@ -79,13 +99,16 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
     private static string TheScenariosOf(BenchReport? report) =>
         report?.Scenarios is { Count: var count } ? $"{count} scenarios" : "no scenarios";
 
+    // A child that ran and measured nothing: what it printed on both streams is carried into its one
+    // failure beside the command line, because nothing else of that child is left for a reader to look at.
+    private ScenarioReport ItMeasuredNothing(string why, Printed printed) =>
+        OneFailedScenario($"{why}. Command: {Child.CommandLine}. It printed on {printed.OnBothStreams}.");
+
     /// <summary>
-    /// A child that measured nothing is one failed scenario and not the end of the pass: the rest of the
+    /// A child that left no report is one failed scenario and not the end of the pass: the rest of the
     /// suite still runs, and the exit code says a scenario failed (goal.md, <c>Done when</c>, item 3).
-    /// Everything the child printed is carried into the one failure the report has for it, because nothing
-    /// else of that child is left for a reader to look at.
     /// </summary>
-    private ScenarioReport OneFailedScenario(string why, Printed printed) =>
+    private ScenarioReport OneFailedScenario(string why) =>
         new(
             Scenario,
             Passes: false,
@@ -96,11 +119,7 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
             AllocatedBytes: 0,
             BytesAllowed: 0,
             Baseline: null,
-            Failures:
-            [
-                $"measured in a process of its own, which measured nothing: {why}. "
-                + $"Command: {Child.CommandLine}. It printed on {printed.OnBothStreams}.",
-            ],
+            Failures: [$"measured in a process of its own, which measured nothing: {why}"],
             AgainstTheBaseline: [],
             Recorded: null,
             Produced: null,
