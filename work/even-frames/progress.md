@@ -682,3 +682,14 @@ compiling the frame path, and the build a game ships has none of it).
   close it.
 - **A warm-up view left in a test.** `GameHostTests.Orders.cs` still opens a view and draws until a sprite
   lands before it starts, which now takes one frame instead of several. Harmless, no longer needed.
+
+## Orchestrator note (2026-12-26): the quiet window for T7 is open
+
+The owner is away and approved measuring now. Other agents on this PC are paused only while you measure, so:
+
+1. Prepare everything first: build in Release, write the scripts for every run, try each one briefly.
+2. Then create the empty file `tmp/quiet-wanted` in this worktree and wait for `tmp/quiet-granted` to appear (poll it
+   from a script; it can take 20 minutes). It holds the processor load at the moment it was granted.
+3. Do all the measured runs in one go, scripted. The window closes after 40 minutes, or when you delete
+   `tmp/quiet-wanted`; `tmp/quiet-granted` is removed when it closes. A run that was under way then does not count.
+4. Delete `tmp/quiet-wanted` as soon as the last run ends, before you write anything up. Put the screen's mode back.

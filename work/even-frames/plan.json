@@ -102,7 +102,7 @@
       ],
       "depends": ["T6"],
       "passes": false,
-      "blocked_by": "Waits on the quiet window the orchestrator arranges: the settled runs need a visible window on the owner's PC with no input for 10 minutes and no other agent building."
+      "blocked_by": null
     }
   ]
 }
