@@ -1139,3 +1139,42 @@ field is null where there is nothing to measure - the picture drew no publicatio
 have their reasons above.
 
 **Follow-ups noticed:** none new.
+
+## 2026-12-26 - T13: the sample's content test knows the moments pack
+
+**What changed.** `SampleSceneContentTests` named only the two packs the development tools add after the
+scene's own, so both
+`SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesThe{Base,Modded}Scene` counted one
+pack short of what the sample now loads. `ThePacksTheToolsAdd` became `ThePacksTheEngineAddsLast`, which
+names all three engine packs in load order - `economicon.moments`, `economicon.devtools`, `economicon.ui` -
+so the count follows from the list and the tail assertion holds the order of the three rather than of two.
+
+**One-line reason for the test change (acceptance 3):** the sample now loads `economicon.moments` in every
+build (`SampleSceneRun.LoadOrderFor`), so the test that says which packs the sample is made of has to name it.
+
+**The reason the tail assertion states.** The three come after the scene's own packs and after the data packs
+a modded run puts over them, so each has the last word on its own screens and keys; the modded variant
+loading three more packs and still ending in these three is what says so. The comment first claimed a mod's
+pack could move the report's key by loading later - the run disproved it (the mod's packs load before
+`economicon.moments`), so the comment now states only what the order shows.
+
+**Evidence.**
+- Red first: `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~SampleSceneProgram_StartedOutsideTheCheckout"`
+  failed both cases on "this variant loaded a different number of packs than it is made of", expected 6 but
+  was 7 and expected 9 but was 10 - the full gate's failure exactly. Green afterwards, 2 of 2.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 195.8s.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 1,241.2s** (build 99.4s, tests (all) 1,121.7s,
+  guard scan 20.0s) - acceptance 1. This was the gate T13 was raised for; it is the first green full gate on
+  the branch.
+
+**What I looked at.** Ran the built sample itself for both variants (`--capture ... --seed 3 --tick 2 --size
+320x192 --variant {base,modded}`) and read the pack list out of the report it prints: base loads
+`economicon.audio, sample.sound, sample, sample.scene, economicon.moments, economicon.devtools,
+economicon.ui` (7), modded the same with `sample.mod, sample.scene.mod, sample.sound.mod` between the scene's
+own and the engine's three (10). That is the list the test now names, and it is what sent me back to the
+comment.
+
+**Notes for review added by this change:** none. The ten lines the check prints are earlier tasks' and have
+their reasons above; the full gate added nothing to them.
+
+**Follow-ups noticed:** none new. T10 (the timing pass) stays open for the quiet window on the owner's PC.

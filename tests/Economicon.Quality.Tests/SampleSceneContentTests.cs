@@ -33,12 +33,13 @@ public class SampleSceneContentTests
         ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
     // The engine's own packs the sample loads after everything else, in load order: the pack holding the note
-    // box a moment report is written in, then the development tools' screens and theme, then the interface
-    // pack whose bindings those screens are navigated with. The moment report's pack is in every build, and
-    // this test project builds the sample as a development build, so every variant carries all three. They
-    // come last so that what they say about their own screens is not patched by anything the scene loaded -
-    // and the moment report's key is a binding def of its pack, so a later pack of the scene's or a mod's
-    // would be the thing moving that key, never these.
+    // box a moment report is written in and the binding its key is asked for on, then the development tools'
+    // screens and theme, then the interface pack whose bindings those screens are navigated with. The moment
+    // report's pack is in every build, release or not, and this test project builds the sample as a
+    // development build, so every variant carries all three. They come after the scene's own packs and after
+    // the data packs a modded run puts over them, so that what each says about its own screens and keys is
+    // the last word on them: that is what the modded variant loading three more packs and still ending in
+    // these three says.
     private static readonly string[] ThePacksTheEngineAddsLast =
         ["economicon.moments", "economicon.devtools", "economicon.ui"];
 

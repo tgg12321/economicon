@@ -183,7 +183,7 @@
         "progress.md gives the one-line reason for the test change (the sample now loads `economicon.moments`)"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

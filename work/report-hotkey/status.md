@@ -1,3 +1,3 @@
-**Now:** The world copy now stays with the report it was taken for; one test fix left
+**Now:** Every step is built and the whole check is green; only the quiet-PC timing pass is left
 **Health:** on-track
-**Updated:** 2026-12-26T03:02:00Z
+**Updated:** 2026-12-26T03:57:27Z
