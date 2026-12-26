@@ -844,3 +844,83 @@ for this task: the eighteen pictures above, each read, and the trees quoted besi
   field renamed in the engine would leave the page telling an author to write something the load refuses.
 - The engine's own example settings screen (`samples/SampleScene.Presentation/SettingsScreen.cs`) still shows
   its scale as characters and never opens its field at the size in force. Carried from T6.
+
+## 2026-12-26 - T9: a cell's text is cut at its own column's edge, and the tree says which cells are cut
+
+**What changed.**
+- `TableWidget` keeps the clip its layout was given and writes its cells' glyph runs column by column, each
+  column under that clip cut down to the column's own width. A value wider than its column is therefore cut
+  at the column's right edge instead of being drawn over the column beside it. The table puts the clip back
+  as it found it when it is done, so a caller that writes two widgets itself is not left cut down to the last
+  column.
+- `WidgetRows` now carries the cells the last layout laid out, and answers `CellsWereLaidOutAt` and
+  `CellHoldsItsWholeText` from them: a cell holds its whole text where its text came out no wider than its
+  rectangle. A list answers through the same path, because a list is a table of one column.
+- A copy of the screen carries that per cell. `ScreenCopy.RowsAreTheOnesDrawn` says whether the rows it holds
+  are the ones the last layout drew, and `CellHoldsItsWholeText` answers for each of their cells; the JSON
+  tree carries `"cellsFit": [...]` beside each row's `"cells"`, or null for a page of rows asked for past the
+  ones on show, which nothing laid out and so nothing measured.
+- The game's upgrade table gives its name column 174 units instead of 150, the other two columns unchanged,
+  which is the whole 404 the panel's margin leaves. `bigger batches` needed between 151 and 160, measured by
+  running the test at both; the column takes the rest so a longer name, a mod's included, has the room the
+  panel can spare.
+- `docs/formats/screen-styles.md` says a cell is cut at its column's edge, that nothing shrinks or shortens a
+  value, and has a new *Looking at it without a window* under the table section for `cellsFit`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 93.0s (and at each commit before it).
+
+- `TableCellClipTests` (new, 4 tests): a cell wider than its column is drawn under a clip of that column
+  alone; each column's cells carry that column's own clip; a table of three columns moves the clip three
+  times and not once per cell; a table in a container narrower than itself has its column cut to what the
+  container shows. Every one of them fails without the clip.
+- `RowsInTheTreeTests.Take_ATableWhoseCellIsWiderThanItsColumn_SaysThatCellDoesNotHoldItsWholeText` and
+  `Take_APageOfRowsPastTheVisibleOnes_SaysNothingOfWhetherTheirCellsFit`.
+- `TablesHoldTheirCellsTests` (new, 15 cases): the workshops, market and upgrades tables at 50, 100, 200 and
+  300 per cent, and all three screens with the data mod's own goods, workshops and upgrades in them. Before
+  the column was widened the five upgrades cases failed with
+  `idle.screens:upgrades-table row 2 column 0: 'bigger batches'`, which is what the task asked for.
+
+**What I looked at.** The upgrades screen through the CLI, not only the tests.
+
+- `IdleGame.Run --ticks 2 --screen idle.screens:upgrades`: the table reads 404 units wide and every row
+  reports `[true, true, true]`.
+- A served run (`--control`), paused and pictured: `bigger batches` sits wholly inside its column, clear of
+  the `200` under *Costs*, where T8's picture had it running into them.
+- A throwaway mod in `tmp/t9` patching the name column to 60 units, run the same way: the picture shows
+  `better prices` cut to `Bette` at the column's edge with `1200` drawn whole beside it, and `ui:tree` reports
+  `[false, true, true]` for all three rows. That is the clip and the report seen together, through the patch
+  path a mod uses. Nothing under `tmp/` is committed.
+
+**Decision: how a table clips its cells (T9, 2026-12-26).**
+**Options:** *A clip per cell, written in the row-then-column order the table already used*: one clip change
+per cell, and a renderer starts a batch wherever the clip moves (`UiDrawer.DrawGlyphRuns`, `SpriteQueue`), so
+a table of 50 rows by 4 columns would cost 200 batches a frame. *A clip per column, with the runs grouped by
+column*: one clip change per column whatever the rows, at the cost of reordering the runs. *Cutting the text
+at layout time instead of clipping*: no clip at all, but a value would lose a whole glyph where the column
+cuts through one, and `LaidOutCell.TextWidth` is already documented as the value's whole width for whoever
+draws it to clip.
+**Sources:** the repo's own code read this session - `UiDrawer.DrawGlyphRuns` starts a renderer clip whenever
+an entry's clip index differs from the last one, and `UiDrawList.ClipTo` keeps one entry per distinct
+rectangle; `CellText.NeverWraps` and `LaidOutCell.TextWidth` already say the table leaves a value whole and
+expects the drawer to clip. No measurement was run: the count of clip changes is exact from the code.
+**Chosen:** a clip per column with the runs grouped by column. It is bounded by the columns a layout file
+writes rather than by the rows a source holds, which is what the frame budget needs, and it keeps the value
+whole so the renderer cuts at the pixel rather than the character.
+
+**Notes for review this task added.**
+- `WriteDrawList_ATableAtTheTopOfItsRows_WritesOneGlyphRunPerCellInRowThenColumnOrder` was renamed to
+  `...InColumnThenRowOrder`: the task changes that order, and the test holds the new one.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetRows` takes the laid-out cells and answers
+  `CellsWereLaidOutAt` and `CellHoldsItsWholeText`; `ScreenCopy` answers `RowsAreTheOnesDrawn` and
+  `CellHoldsItsWholeText`. A reader of the screen cannot measure text itself, so this has to be engine API.
+- `tests/Economicon.UI.Tests/ScreenCopyRowsJson.verified.txt`: the golden gained `"cellsFit"` on each row,
+  which is the intended change.
+
+**Follow-ups.**
+- A header wider than its column wraps and the extra lines are drawn below the header strip, over the first
+  row (seen in the narrowed picture above: `Upgrade` became `Upgra` over `de`). The game's own headers fit,
+  so nothing this goal reaches shows it; a header strip that clipped its own height would fix it.
+- `ListWidget` answers `CellHoldsItsWholeText` through the table it wraps, but nothing in this game uses a
+  list, so only the table's path is exercised by a screen.
+- A cell is cut mid-glyph with no mark that anything was cut; a pack author sees it in `cellsFit` but a
+  player sees only a short word. An ellipsis would be a game-design choice, not this goal's.

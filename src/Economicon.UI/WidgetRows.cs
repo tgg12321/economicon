@@ -83,7 +83,10 @@ public readonly ref struct WidgetRows
     /// </summary>
     /// <param name="place">A place in <see cref="Order"/>, counted from its first row.</param>
     public bool CellsWereLaidOutAt(int place) =>
-        _cells.Length > 0 && place >= FirstLaidOut && place < FirstLaidOut + LaidOut;
+        place >= FirstLaidOut
+        && place < FirstLaidOut + LaidOut
+        && Source is { } source
+        && (place - FirstLaidOut + 1) * source.ColumnCount <= _cells.Length;
 
     /// <summary>
     /// Whether the cell drawn at this place and column is drawn with its whole text inside its own column. A

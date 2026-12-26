@@ -1474,14 +1474,14 @@ Economicon.UI.WidgetLayout.WidgetLayout() -> void
 Economicon.UI.WidgetLayout.Width.get -> int
 Economicon.UI.WidgetLayout.Width.init -> void
 Economicon.UI.WidgetRows
+Economicon.UI.WidgetRows.CellHoldsItsWholeText(int place, int column) -> bool
+Economicon.UI.WidgetRows.CellsWereLaidOutAt(int place) -> bool
 Economicon.UI.WidgetRows.FirstLaidOut.get -> int
 Economicon.UI.WidgetRows.LaidOut.get -> int
 Economicon.UI.WidgetRows.Order.get -> System.ReadOnlySpan<int>
 Economicon.UI.WidgetRows.PlacesOf(int column) -> int
 Economicon.UI.WidgetRows.Source.get -> Economicon.UI.RowSource?
 Economicon.UI.WidgetRows.WidgetRows() -> void
-Economicon.UI.WidgetRows.CellHoldsItsWholeText(int place, int column) -> bool
-Economicon.UI.WidgetRows.CellsWereLaidOutAt(int place) -> bool
 Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<Economicon.UI.LaidOutCell> cells = default(System.ReadOnlySpan<Economicon.UI.LaidOutCell>)) -> void
 Economicon.UI.WidgetTree
 Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? styleClass = null, string? id = null) -> int

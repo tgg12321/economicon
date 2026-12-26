@@ -6,7 +6,7 @@ What a pack writes to make a screen readable, section by section:
 |---------|----------------|
 | [Where a container's look comes from](#where-a-containers-look-comes-from), [A panel](#a-panel) | The margin that keeps a panel's text off its edge and the backdrop that paints the world out behind it. |
 | [A field the widget's kind reads none of](#a-field-the-widgets-kind-reads-none-of) | What the load says when a widget is written with a field its kind never reads. |
-| [A table's columns, and a column of text](#a-tables-columns-and-a-column-of-text) | Naming a row with the words content gives it, so a mod's goods are named like the game's own. |
+| [A table's columns, and a column of text](#a-tables-columns-and-a-column-of-text) | Naming a row with the words content gives it, so a mod's goods are named like the game's own, and sizing the column to hold the name. |
 | [How many decimal places a price shows](#how-many-decimal-places-a-price-shows) | Reading a fixed-point number as money, in a column and in a wording. |
 | [A widget on the screen only while a reading says so](#a-widget-on-the-screen-only-while-a-reading-says-so) | Putting a line, a button or a whole container on the screen only while it applies. |
 | [Wording an action a key answers to](#wording-an-action-a-key-answers-to) | Showing a key's action in words rather than as an ID a player cannot read. |
@@ -196,12 +196,27 @@ rows[at] = new GoodRow { Name = CellWords.Of(good.Label), Stock = good.Stock };
 ```
 
 `CellWords.Of` cuts a name longer than `CellWords.CharactersPerCell` to that many characters, which is as many
-as a cell holds. That is a bound on the characters, not on the pixels: **a cell's text is drawn at the
-column's left edge and runs on past the column's width**, over the column beside it, where the words are wider
-than the `width` the layout gives them. Size the column to the longest name the content can give it. Two rows
+as a cell holds. That is a bound on the characters, not on the pixels: **a cell's text is drawn from the
+column's left edge and is cut off at the column's right edge** where the words are wider than the `width` the
+layout gives them. Nothing of the cell is drawn over the column beside it, and nothing in the engine shrinks a
+value or shortens it with an ellipsis: the player reads as much of the name as the column holds and no more.
+Size the column to the longest name the content can give it, a mod's content included. Two rows
 whose words differ compare as changed, so a row that was renamed between two publications shows its new name
 on the next frame. A field of any other type is refused by the build (`ECON0133`), naming the row, the field,
 its type and what to write instead.
+
+### Looking at it without a window
+
+Every row in the tree an agent reads carries `"cellsFit"` beside its `"cells"`: one truth per column, false
+where that cell's value is wider than its column and is drawn cut off. A pack author sizing a column reads
+that field rather than a picture, and so does a test over a whole screen. It is null for a page of rows asked
+for past the ones on show (`fromRow`), because those rows were never laid out and so nothing measured their
+text.
+
+```json
+// What one row of a table reads as, where the name is too wide for its column
+{ "row": 2, "cells": ["bigger batches", "200", "0"], "cellsFit": [false, true, true] }
+```
 
 ## How many decimal places a price shows
 
