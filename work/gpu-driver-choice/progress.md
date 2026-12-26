@@ -493,3 +493,88 @@ each given its reason in those entries.
 code but not the offered drivers, which only the successful answer carries; `econ settings list --json` names
 them with no device at all, so nothing is unreachable, but one answer carrying both would save an agent a
 second command.
+
+## 2026-12-26: T7, the whole path a player's choice takes, and the game repo green
+
+The sample game now reaches the setting the engine declares: `PlayerChoices` declares the graphics driver
+over its own registry beside the window mode, the interface scale and the window size, and `IdleGameRun`
+hands `PlayerChoices.GpuDriver` to its `GameHost` as the chosen driver. The drivers are handed to
+`PlayerChoices` by the program (`GameHost.GpuDrivers`) rather than read inside it, as questions.md A4 settled
+for the declaration itself. Nothing else about the game changed: a player who chose no driver gets exactly
+the start they got before.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 992.6s` (build 84.2s, all tests
+903.2s, guard scan 5.2s) in this worktree. The game repo, unchanged and on `main`, built against this
+worktree: with the `EngineRoot` environment variable set to this worktree's folder, this worktree's
+`scripts/check.ps1 -Full` was run from `../tradegame-game` and gave `GREEN in 13.4s` (build 8.1s, all tests
+5.1s, guard scan 0.1s). Its `src/Game/obj/project.assets.json` names
+`economicon--gpu-driver-choice/src/Economicon.Core/Economicon.Core.csproj`, so it really did build against
+this branch, and `git status` in that repo is still clean.
+
+New tests, three in `tests/IdleGame.Rendering.Tests/TheGraphicsDriverAPlayerChoseTests.cs`, each over a
+player folder of its own holding a settings file that names a driver and a command line that names none:
+
+- `AStartOverASettingsFileNamingADriverThisSystemOffers_ComesUpOnThatDriver` follows the chain to the device
+  for the driver SDL itself tries first, which is the one a machine that can draw at all comes up on. It
+  catches a run that reads the saved choice and then opens its device without it, and a chosen driver that
+  keeps the game from starting.
+- `AStartOverASettingsFileNamingADriver_AsksSdlForItBeforeThePlatformsOwnOrder` names the last driver the
+  system offers, which the platform's own order does not put first, so it catches the choice being dropped on
+  a machine whose default already is the first driver - which is this PC. Seen red by mutation (handing
+  `IdleGameRun`'s host no chosen driver fails it, `AskedFor` direct3d12 against vulkan) while the other two
+  stayed green, which is why it is there. What the device ends up on is left to the machine: a system may
+  name a driver it cannot create a device on, and that fallback is T2's and T6's ground.
+- `AStartOverASettingsFileNamingADriverThisSystemDoesNotOffer_StillComesUpAndSaysOnWhat` catches a saved
+  choice from another machine keeping the game from starting, and a run that writes the player's unreadable
+  file away without keeping it aside.
+
+Two in `tests/IdleGame.Presentation.Tests/PlayerChoicesTests.cs` over two driver names no SDL build has, so a
+declaration that read this machine's drivers instead of the ones handed to it could not pass:
+`GpuDriver_OfAFreshRegistry_IsNoDriverAtAll` and
+`GpuDriver_AfterASecondRegistryReadsWhatTheFirstChose_IsTheDriverTheFirstLeft`.
+
+**What I looked at besides the tests.** The game itself, built in Release and run for 12 ticks three times
+over three player folders, each time reading `gpuBackend` out of the report it writes with `--report`:
+
+- no settings file at all: `"gpuBackend":"direct3d12"`, the platform's own first driver
+- a file holding `{"economicon:gpu-driver": "vulkan"}`: `"gpuBackend":"vulkan"`, and the report's render row
+  `{"backend":"vulkan","device":"NVIDIA GeForce RTX 3090"}` - the choice reached the device from the file and
+  from nowhere else, since the line named no driver
+- a file holding `"metal"`, which this machine does not offer: the run still came up, on
+  `"gpuBackend":"direct3d12"`, the file was left holding `metal` and a `settings.json.unreadable` copy sat
+  beside it, so the player's own choice is kept for the machine that can honour it
+- `econ settings list --json` over that same folder: `"chosenOption":"automatic"` with
+  `"options":["automatic","direct3d12","vulkan"]`, which is how an agent sees that the saved `metal` did not
+  take
+
+**One thing the walk established.** A saved choice naming a driver this system does not offer never reaches
+SDL at all: the registry refuses a value that is no option, so the run comes down the platform's own order
+with nothing tried twice. The fallback the host does over a chosen driver therefore serves the other case -
+a driver this system offers but cannot create a device on, which is what a driver update or a removed GPU
+leaves behind - and that case is covered by `GpuStartTests` and by `econ info --gpu --driver`.
+
+**One test change with a reason.** The test that holds the whole declared list,
+`PlayerChoices_OverAFreshRegistry_DeclareTheWindowSizeTheModeAndTheScaleAndNoDisplay`, is renamed to
+`...DeclareTheWindowSizeTheModeTheScaleAndTheDriverAndNoDisplay` and now expects the fourth ID: the task
+changes exactly that behaviour.
+
+**Notes for review.** `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: two lines, the constructor's
+new parameter and the `GpuDriver` read, which is how the game hands the choice to its host. The renamed test
+above is the second note. The two engine public API notes the check still lists are T4's and T5's, each given
+its reason in those entries.
+
+**The full check was red once before it was green.** The first run failed on
+`Economicon.Moments.Tests.MomentReportingTests.Cancel_TheRequestThePressBegan_PublishesNothingAndLetsAnotherPressThrough`
+inside the nested gate the public API quality test runs: `Directory.Exists` of the cancelled report's folder
+was still true. Nothing in this goal touches moment reports; the test passed on its own in Release
+(`--filter FullyQualifiedName~Cancel_TheRequestThePressBegan`, 1 passed) and the whole full check passed on
+the next run. `MomentReport.Remove` (src/Economicon.Reports/MomentReport.cs:202-218) deliberately swallows
+`IOException` and leaves a folder somebody is holding where it is, while the test asserts the folder is gone
+whatever happened, so the assertion is unreliable on a loaded Windows PC, which a gate nested inside a gate
+is. Left as a follow-up rather than touched: it is another goal's test, and loosening it is not this goal's
+to do.
+
+**Follow-ups noticed.** The unreliable moment-report assertion above. The sample game writes its log to
+`Stream.Null`, so the one line the host writes about the driver it came up on cannot be read off a run of
+that game; its report's `gpuBackend` and render row are what an agent reads instead, which is why the looking
+above went through the report.

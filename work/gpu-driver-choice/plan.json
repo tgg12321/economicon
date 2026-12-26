@@ -109,7 +109,7 @@
         "progress.md records what was looked at through the CLI and the log for each of those runs, not only that the tests pass."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The game repo takes the engine from $(EngineRoot), default ../economicon/ (tradegame-game/Directory.Build.props:5), so the check there runs with EngineRoot pointed at this worktree. src/Economicon.RenderSmoke/HostSmoke.WindowSettings.cs:23 is the existing example of a settings-driven run on the public host path. The goal changes what the graphics card draws, so the full check also runs locally at finish (docs/agents/workflow.md)."
     }

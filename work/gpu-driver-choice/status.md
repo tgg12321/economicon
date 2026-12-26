@@ -1,3 +1,3 @@
-**Now:** The driver asked for, the one used and any fallback now print as text and data; 6 of 7 steps done
+**Now:** All 7 steps done; the full check is green here and in the game repo
 **Health:** on-track
-**Updated:** 2026-12-26T21:05:51Z
+**Updated:** 2026-12-26T22:03:24Z
