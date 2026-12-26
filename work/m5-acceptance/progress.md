@@ -561,3 +561,107 @@ one tick the step added.
   ask the run for state over the control API once a developer has a page or a chart up. It is why this run
   reads the tunable before opening them. A second slot, or a query that waits its turn rather than being
   refused, would let an agent read state beside a developer's own panels.
+
+## 2026-12-26, T6: The mod's six pieces in one run
+
+One test now holds every piece of `testmods/TestMod.Presentation` at once, in a game composed the way a
+game's own program composes one, with both of its screens read and driven by widget ID and nothing of it
+needing a window: `ModsPiecesInOneRunTests.TheModsPieces_InOneRun_WorkTogetherAndAreDrivenByWidgetId`, over
+the fixture `ModsPiecesInOneRun`.
+
+- **The run.** A host over the mod's own world (`FloorModule` and `StockroomModule`), held at tick 0 before
+  anything subscribes, the mod's view model subscribed to the publication its simulation side registers, its
+  screen opened out of its own pack and styled by its own theme, then three ticks stepped so the floor has
+  published. The engine's development tools open over that same run with the mod's panel in them. One set of
+  control methods serves both trees, answering whichever screen is on top, as a developer's run does.
+- **What the one run proves that the per-piece tests do not.** Each piece had a test of its own over a rig of
+  its own: the view model over a bare world (`WarmthTableTests`), the widget kind over a bare tree
+  (`WarmthBarTests`), the kind named by ID from the pack with no view model registered at all
+  (`ModWidgetLayoutTests`), the panel over a host of counted ticks (`ModInTheToolsTests`), a style class over
+  a theme a test wrote on the spot (`WarmthBarTests`), and the drawn scene with no game near it
+  (`TestModPresentationBenchTests`). None of them loaded the mod's two packs in one load order beside the
+  tools' own, none bound the pack's own screen to the registered view model, and none reached two screens
+  through one control surface. Building it found exactly that: the mod's screen pack named no view model and
+  its pack carried no theme at all, so two of the six pieces had nothing in the repository to work *together*
+  with.
+- **What the pack gained.** `testpack-mod-screens` now names the view model the mod registers
+  (`testmod:floor-view`), binds a label to the tick that view model was filled from and a table to its rows,
+  one row a floor cell, and carries `defs/theme.json`: a theme of the mod's own, one style for the mod's own
+  widget kind and one class (`stove`) over it, which the bar on the screen names.
+- **The piece that is in the test but not in the same game.** The drawn scene is measured by `econ bench`,
+  which owns a window, a GPU device and a world of its own, and SDL allows one application a process, so it
+  is run after the game above has closed rather than beside it. It is the same test and the same process; it
+  is not the same host. Nothing else of the six is outside the one game.
+
+### Decision: how the one run proves the mod's drawn scene without claiming a speed (T6, 2026-12-26)
+
+**Options:** *judge the row against a baseline*, which is what `econ bench` does for a scene it has history
+for. A baseline is the median of five recorded runs and each run is a new process
+(`BaselineRecording.RunsOfABaseline`), so a test would have to spend six passes of 10,752 frames at 2560x1440
+to make one, and CI draws in software, where a pass is far slower than the second it takes here. *Read the
+report without one*, which is what this test does: the row carries the mod's own scene name, the budget the
+mod declares, the identity its baseline would be stored under, zero allocated bytes and what its frames drew,
+and the one line the report holds against it is that this machine has recorded no baseline — the line every
+engine scene gets on a fresh machine, and the thing T8 records on the owner's own quiet PC.
+
+**Sources:** `src/Economicon.Cli/ScenarioJudgement.Baselines.cs` (`WhyThereIsNoBaseline`: a missing baseline
+is a failure whatever the times), `src/Economicon.Cli/BaselineRecording.cs` (five runs make a baseline),
+`src/Economicon.Cli/BenchCommand.cs` (`OnlyTheBaselineIsMissing` is what `--record` stores on). Measured
+here: one pass of the mod's scene on this PC takes about a second with the clock standing still; the record
+path wrote nothing after one pass, as the five-run rule says it would not.
+
+**Chosen:** read the report without a baseline, and assert that the only line against the row is the missing
+one. It costs one pass instead of six, it claims nothing about the speed of a test machine (the pass reads a
+clock that stands still, as the engine's own drawn scenes are measured here), and the owner's own numbers
+stay the only ones anything is judged on.
+
+### Notes for review, and why
+
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt : changed (the declared public API)` adds
+  `FloorScreens.Readings`: the one run reads the mod's view model to know which published tick its screen is
+  showing, and a game's own program holds that view model the same way. Nothing was removed.
+- The four `.github/` lines and `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt` are T2's, T3's,
+  T4's and T5's notes, carried along unchanged.
+- `ModWidgetLayoutTests` was changed, not weakened: its four screen-opening cases now pass the bindings of
+  the mod's own view model and its load attaches the theme library's stage, because the pack they read now
+  declares a screen over that view model and a theme beside it. Every assertion they made still stands.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 343.5s** (build 41.7s, tests (fast) 296.0s, guard
+  scan 5.8s; the 3 s fast-test limit went unjudged, other programs used 46 % of this PC).
+- `dotnet test tests/TestMod.Presentation.Tests`: 68 passed, 0 failed in 5 s, the new end-to-end case among
+  them. Red first, four ways: the fixture's screen would not open at all while the pack named no view model;
+  the floor published nothing until the run was held before the subscribe; the bench row was unknown until
+  the suite was handed a host; and with `"styleClass": "stove"` taken off the bar the run fills it in
+  `#3a4e6c`, the style under the class, and never in the class's own `#e04b2b` — which is the two style-class
+  assertions failing and nothing else.
+- `dotnet test tests/Economicon.Quality.Tests --filter "EngineSourcesNameNoModTests|M5AcceptanceRecordTests|TestPackNamesTests"`:
+  29 passed, 0 failed.
+- `dotnet test tests/Economicon.Cli.Tests --filter "ContentValidateLayoutPackTests|ServedScreenTests|TestModPresentationBenchTests"`:
+  24 passed, 0 failed - the mod's packs still stop `econ content validate` at the def type the mod's own
+  assembly declares, which is what a verb that runs no game can read of them.
+- What was looked at, not only the tests. The run's own control answers, printed by the test:
+
+      {"id":"testmod.floor:taken-at","kind":"engine:text","text":"3", ...}
+      {"id":"testmod.floor:cells","kind":"engine:table", ...,"state":{"rowCount":40}}
+      {"id":"testmod.floor:bar","kind":"testmod:warmth-bar", ...,"state":{"warmth":0,"warmest":20}}
+
+  the label showing the tick the mod's view model was filled from, a row for every cell of the store the
+  mod's module publishes, and the bar of the mod's own kind full at the warmth its own def type carries. The
+  frame's draw list came out in `#2c2c2c`, `#202020`, `#3a3a3a` and `#e04b2b`: the track the mod's own style
+  gave its kind and the fill its style class gives it, and no `#3a4e6c`. The bench row reported
+  `testmod:floor-frame on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors measured
+  under direct3d12, 2560x1440, 2 frames in flight, host clock over the whole tick`, 10,240 measured frames,
+  each drawing all 40 cells of the mod's floor, and 0 allocated bytes.
+- Row 9 of `acceptance.md` is now `met`: its gap is closed and the new test is named in the row and in the
+  *Mods* table's `m5-acceptance` line.
+
+### Follow-ups (not tasks)
+
+- The one run is of the slow tier, because `econ bench` draws 10,752 frames in it. The five pieces in the
+  game itself need no device of their own and would hold in the fast tier; splitting the run would cost the
+  "one run" the item is written as.
+- `AClockThatStandsStill` was lifted out of `GameOnTheModsFloor`, where it was a private nested class, so
+  both fixtures of this project share one. `Economicon.Cli.Tests` has its own `StandingClock`, which no test
+  project outside the CLI's own can reach.

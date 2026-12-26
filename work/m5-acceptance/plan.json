@@ -90,7 +90,7 @@
         "progress.md records what the end-to-end test adds over the mod's existing per-piece tests, and names any piece it could not reach in one run with the reason."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
