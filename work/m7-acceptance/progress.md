@@ -42,3 +42,85 @@ those two, and T8 also carries the `tradegame-game` gate. Without them the plan 
 - `econ bench idle` has one scenario, `idle:game-load`, and one baseline on the owner's PC in
   `benchmarks/baselines.jsonl`. There is no catch-up scenario, which is why the epic left its budget to be set
   here from a measurement (T7).
+
+## 2026-12-26 - T1: the epic's list answered, with the gaps named
+
+`work/m7-acceptance/acceptance.md` holds a row for each of the seven *Done when* items of
+`work/m7-sample-game/goal.md`, each with the evidence and what running it gave today, or `open` over the task
+of this plan that closes it. Three items are answered by runs made here; four are open (T2, T5, T8, T9).
+
+`M7AcceptanceRecordTests` (8 tests) reads the table. Its teeth were checked by planting each failure the task
+asks for and seeing it red, then reverting: `verb:content` changed to `verb:contents` reddens
+`Record_NamesOnlyVerbsThisEconHas` ("econ has: audio, bench, bisect, call, ..."), a test method renamed to one
+no project declares reddens `Record_NamesOnlyTestMethodsATestProjectDeclares`,
+`file:benchmarks/no-such-file.jsonl` reddens `Record_NamesOnlyPathsInTheRepository`, and dropping row 7
+reddens `Record_HoldsARowForEveryItemTheEpicIsAcceptedOn`.
+
+### What was run, and what it printed
+
+Every item the record calls answered was run in this session, not read off a sibling's summary.
+
+- **The release build's artifacts.** `dotnet msbuild quality/Economicon.Pack.targets
+  -p:EconomiconPackProject=samples/IdleGame.Run/IdleGame.Run.csproj -p:EconomiconPackSystem=win-x64` packed
+  265 files / 90,601,276 bytes with `release.json`, `README.txt`, `licences/` and the game's packs under
+  `samples/`. The folder was copied to a temp folder of its own and started by
+  `.github/release-start.ps1` with the SDK off the child process's path, as CI does: "The win-x64 build of
+  version 1.0.0 is 86.4 MB in 265 files. It took 2.39 seconds from being started to the frame it drew, on
+  direct3d12." Then `.github/idle-control.ps1` played that unpacked build by widget ID: the played run bought
+  its workshop at tick 710 and reached tick 1412, the carried-on run reached 2650, and carried on to tick 2649
+  it hashes `07843314976a426f` - the same hash as the same game played live to 2649. Exit 0 from both scripts.
+- **The data mod and the C# mod.** `dotnet test tests/Economicon.Quality.Tests --filter
+  "FullyQualifiedName~IdleGameModPackTests|FullyQualifiedName~IdleGameModsNamedByNoGameOrEngineFileTests|FullyQualifiedName~IdleGameCodeModProjectTests"`
+  - 57 passed, 1 s. `--filter "FullyQualifiedName~IdleGameCodeModBuildTests"` - 27 passed, 28 s.
+- **The public-API probe.** `--filter "FullyQualifiedName~GamePublicApiTests"` - 15 passed, 40 s.
+- **The engine map, which is what item 3 has today.** `--filter "FullyQualifiedName~EngineMapTests"` -
+  7 passed.
+- **The three-system CI run on `main`.** `gh run view 51995982905` (`0f17839c`, push): `check`,
+  `check-part`, `idle-mods`, `sample-mod`, `release` and `compare-trails` green on windows-latest,
+  ubuntu-latest and ubuntu-24.04-arm, with `native-aot`, `packages`, `full-size-acceptance`, `multi-peer` and
+  `release-numbers` green too. macOS joins only a scheduled or hand-started run
+  (`.github/ci-machines.ps1`): in the scheduled run of the same day, 51961034370, the Mac's `check`,
+  `idle-mods`, `multi-peer` and `release` jobs were all green.
+
+### The gaps, against the task that closes each
+
+- **No readme for the sample at all** (epic item 3, **T2**). `samples/IdleGame` has no `README.md`, so the
+  table the item asks for is not there. `docs/guide/parts-of-the-engine.md` carries the per-assembly table and
+  `EngineMapTests` holds it to the projects of `src` in both directions, but nothing checks that the game
+  *references* the assembly a row says it uses, so a row that went stale would stay quiet. Both halves are
+  T2's, as its own entry in plan.json says.
+- **The soak is a sixteenth of the size** (epic item 4, **T4** and **T5**). `BotSoakTests` plays 100,000 ticks
+  over four seeds a bot in the slow tier; the epic asks for 1,000,000 over sixteen. T4 writes the soak with the
+  short version, T5 splits the sixteen seeds across nightly jobs.
+- **The performance targets are untouched** (epic item 5, **T9**), held by the owner's pause of 2026-12-22.
+  Nothing here ran a timing or wrote a baseline.
+- **Item 1 cannot close from inside the goal** (**T8**): five of the six children are on `main` and this one is
+  not, so the merge itself is the last thing it waits on.
+
+Nothing found breaks an epic item in a way no task of this plan already covers, so no task was added.
+
+Chose a record of M7's own beside M3's over extending `work/m3-acceptance/acceptance.md`: the two answer
+different epics and M3's is a merged milestone's accepted evidence, which this goal has no business rewriting.
+The proof-kind grammar follows M3's, with `test:` naming a method rather than a class (the task asks for
+methods) and `verb:` added for the CLI verbs a proof goes through.
+
+Chose to move the lookups the two records share into `AcceptanceRecord` rather than write a second copy:
+backticked cells, the *Done when* block, the test-source search, the workflow jobs, a goal's planned tasks and
+the verbs econ prints. `AcceptanceRecordTests` and `EngineMapTests` dropped their copies. Two changes of
+behaviour come with it, both narrower risks than the duplication: the test-source search now reads every file
+of a partial class, not only the file of the class's own name (a fixture is often a part or a nested class),
+and the M3 record's verb check asks the built econ for its verbs instead of parsing `src/Economicon.Cli/Verbs*.cs`,
+which is the same question asked of the thing itself. `AcceptanceRecordTests` (26) and `EngineMapTests` (7)
+are green over both.
+
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 47.5s (8 of 40 test projects), no notes for review.
+
+### Follow-ups
+
+- `compare-trails` went red in the scheduled run 51961034370 because the hosted queue cancelled the Mac's
+  `sample-mod` job and the comparison waited for a trail that never arrived. A queue cancellation is not a
+  failure (`docs/agents/workflow.md`), and the push run of the same day compared cleanly, so this is a
+  follow-up rather than a task: the comparing job could say which machine's trail is missing instead of
+  failing on a digest mismatch.
+- `AcceptanceRecordTests` still holds its own `TheFullCheckRuns` and `OnlyTheFullCheckRuns`, which the M7
+  record has no column for. If T8 gives the record a gate column, they move to `AcceptanceRecord` too.

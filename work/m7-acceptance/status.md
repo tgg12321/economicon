@@ -1,3 +1,3 @@
-**Now:** Planned in 9 steps; starting with the list of what is proved and what is still open
+**Now:** Listed what is proved and what is still open; 1 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T20:13:03Z
+**Updated:** 2026-12-26T20:36:00Z
