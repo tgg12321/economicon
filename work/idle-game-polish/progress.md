@@ -1135,3 +1135,21 @@ columns T3 moved; it is the change this task is.
 a terminating error in the script exits `pwsh` without stopping the runs it started, so the orphan holds the
 output pipe and the gate spends its whole patience. With the columns right the script no longer fails there,
 but a `try/finally` stopping every run it opened would make any later failure of it a fast one.
+
+## 2026-12-26 - The marks ten files gained, taken off before round 2
+
+`.editorconfig:5` asks for `charset = utf-8`, not `utf-8-bom`, and ten files this branch touched had gained a
+byte-order mark along the way (`docs/formats/screen-styles.md`, `samples/IdleGame.Presentation/GameScreens.cs`,
+`src/Economicon.UI/BoundValues.SaidTexts.cs`, `src/Economicon.UI/TextLibrary.cs`,
+`tests/Economicon.Quality.Tests/CommittedPackTests.cs`, `tests/Economicon.UI.Tests/ReportedStateTests.cs`,
+`RoundedColumnTests.cs`, `SaidTextTests.cs`, `Wordings.cs`,
+`tests/IdleGame.Rendering.Tests/SettingsScreenFromThePackTests.cs`). The adversary raised five of them as a
+follow-up in round 1; the mark is off all ten now, which is the minute-long kind of note the finish skill fixes
+in the session rather than carrying to the owner. Nothing else in those files changed.
+
+The fourteen files that still carry a mark carry one on `main` as well, so they are not this branch's doing and
+are left alone. `.github/idle-control.ps1` is among them: T11's edit took its mark off and the entry after it put
+it back, so the script's encoding now matches `main` again.
+
+`pwsh -NoProfile -File scripts/check.ps1` after the change: **GREEN in 184.6s** (build 87.8s, 28 of 40 test
+projects, tests (fast) 90.6s, guard scan 6.2s).

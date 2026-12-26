@@ -1,3 +1,3 @@
-**Now:** The automatic checks play the game through again; every step of the goal is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T17:01:00Z
+**Updated:** 2026-12-26T18:05:00Z

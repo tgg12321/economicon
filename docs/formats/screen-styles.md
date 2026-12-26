@@ -1,4 +1,4 @@
-﻿# A screen that reads plainly: what a pack writes for its look and its words
+# A screen that reads plainly: what a pack writes for its look and its words
 
 What a pack writes to make a screen readable, section by section:
 
