@@ -165,6 +165,9 @@ Because the pin and whatever code the move needed are one commit, that revert is
 
 ## How this page is kept true
 
+The commands on this page are not run by the numbered pages' walk: they name your own commits and folders,
+so read them as the shape of what to type rather than as lines to paste. What the page claims, though, is held.
+
 A test in the engine creates a game, builds it and runs its tests against one engine commit, makes a later
 commit that changes the engine's shared settings, moves the game's pin to it, and builds and runs the game's
 tests again. It is green against both, and it reads the version out of the engine assembly the game was built

@@ -4,9 +4,10 @@ One command writes a whole game on this engine: a world that ticks, content in f
 check of its own. This page takes you from an empty folder to that game running, in about five minutes. The
 pages after it add a kind of content, a store and a system, and a command, one small step at a time.
 
-Every command and code box on these pages is run by a test on every push, so nothing here can quietly stop
-working; the few boxes marked as an aside only show you what to expect. If a step does not do what it says,
-that is a bug in the engine, not in you.
+Every command and code box on the eight numbered pages is run by a test on every push, so nothing there can
+quietly stop working; the few boxes marked as an aside only show you what to expect. The side pages this
+guide links to are held by tests of their own, which each page names; their commands are not part of that
+walk. If a step does not do what it says, that is a bug in the engine, not in you.
 
 ## What you need
 
