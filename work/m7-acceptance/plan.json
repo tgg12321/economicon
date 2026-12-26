@@ -34,7 +34,7 @@
         "A probe proves both teeth: dropping a row and dropping one project reference each turn the test red, with the two messages in progress.md."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

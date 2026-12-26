@@ -124,3 +124,90 @@ are green over both.
   failing on a digest mismatch.
 - `AcceptanceRecordTests` still holds its own `TheFullCheckRuns` and `OnlyTheFullCheckRuns`, which the M7
   record has no column for. If T8 gives the record a gate column, they move to `AcceptanceRecord` too.
+
+## 2026-12-26 - T2: the game's own table of the engine, with teeth
+
+`samples/IdleGame/README.md` is new: what the idle game is, the three projects and four packs it is, how to
+play it, and a table with one row per public engine assembly - the part, the subsystem of design section 3 it
+belongs to, and the file of the game that uses it or the reason it does not. Nineteen rows, eight subsystems;
+eleven parts are used by a named file and eight carry a reason.
+
+`IdleGamePartsTests` (9 tests, 78 ms) and the helper `IdleGameParts` read it. The engine's own map keeps its
+table as A2 decided, so `EngineMapTests` is untouched: the page is the reader's map of the engine, the readme
+is the game's account of itself, and each is held to the projects of `src` by its own test.
+
+What the tests hold:
+
+- a row for every project of `src` declaring `PublicAPI.Shipped.txt`, and no row for anything else
+  (`TheTable_AgainstTheEnginesProjects_HoldsARowForEveryPublicAssembly`, `...NamesNoAssemblyTheEngineNoLongerHas`);
+- every subsystem of the architecture named, and no row listed under a name the architecture has not got
+  (`TheTable_NamesEverySubsystemOfTheArchitecture`, `EveryRow_IsListedUnderASubsystemOfTheArchitecture`);
+- a part no project of the game reaches excused with a reason and no file
+  (`EveryPartNoProjectOfTheGameReaches_IsARowWithAReasonAndNoFile`);
+- every file the table names on disk, in a project of the game, naming the part it is listed against with a
+  `using`, and that project's own reference closure reaching that part (`EveryFileTheTableNames_IsAFileOfTheGameOnDisk`,
+  `..._NamesThePartItIsListedAgainst`, `EveryPartTheTableSaysTheGameUses_IsReachedByTheProjectOfTheFileItNames`).
+
+The last of those is the tooth T1 found missing: until now nothing checked that the game *references* the
+assembly a row says it uses, so a row could go stale quietly.
+
+### The probe, both teeth
+
+Each was planted, run and reverted; the repository is clean of both.
+
+- **A row dropped.** Removing the `Economicon.Persistence` row reddens
+  `TheTable_AgainstTheEnginesProjects_HoldsARowForEveryPublicAssembly`: "samples/IdleGame/README.md holds no
+  row for these, which declare a public API in src, so the game neither uses them nor says why it does not.
+  Expected: <empty> But was: < "Economicon.Persistence" >". `TheTable_NamesEverySubsystemOfTheArchitecture`
+  goes red with it, since that row is the whole Persistence subsystem.
+- **A project reference dropped.** Removing `Economicon.Mods` from `samples/IdleGame.Run/IdleGame.Run.csproj`
+  reddens `EveryPartTheTableSaysTheGameUses_IsReachedByTheProjectOfTheFileItNames`: "samples/IdleGame/README.md
+  says the game uses a part in these files, whose project references nothing that reaches it. Expected:
+  <empty> But was: < "samples/IdleGame.Run/GameContent.cs (Economicon.Mods)" >", and
+  `EveryPartNoProjectOfTheGameReaches_IsARowWithAReasonAndNoFile` with it. Run with `dotnet test
+  tests/Economicon.Quality.Tests --no-build --filter "FullyQualifiedName~IdleGameParts"`: the tests read
+  project files from disk, so the probe does not need the sample to compile, which it no longer would.
+- A third, for the subsystem column: `Foundation` written as `Basis` on the `Economicon.Core` row reddens
+  `EveryRow_IsListedUnderASubsystemOfTheArchitecture` with "Economicon.Core (Basis)".
+
+### What was looked at, not only the tests
+
+`dotnet run --project samples/IdleGame.Run -- --ticks 300` played the game headless and printed the readme's
+own claims back: packs `economicon.ui`, `idle`, `idle.keys`, `idle.look`, `idle.screens` loaded from
+`samples/IdleGame/pack` and the three interface packs, 3 workshops and 3 upgrades at tick 300, the workshops
+screen drawn with 13 widgets over direct3d12, and four empty save slots behind an autosave every 60 seconds.
+The flags the readme documents (`--window`, `--control`) are the program's own
+(`samples/IdleGame.Run/IdleGameArguments.cs`).
+
+### Decisions
+
+Chose a per-row file over a per-row assembly list: the row names the file and the test derives everything from
+it (it exists, it has a `using` of the part, its project reaches the part), so there is one place to keep
+right rather than two that can disagree.
+
+Chose the project's whole reference closure over its direct references for "reaches": the game compiles
+against `Economicon.Persistence` through `Economicon.Session`, and a direct-reference rule would have called
+the honest `SavedGames.cs` row a lie. A reference nothing uses counts as reaching, which is what
+`ProjectReferences.ReachedFrom` already means elsewhere in these tests.
+
+**The table names files of the game and nothing of its mods**, though the task's wording allows mod files.
+`IdleGameModsNamedByNoGameOrEngineFileTests` forbids any file in the game's own folders from naming either
+mod, and the readme is such a file; the first draft named the code mod in two rows and reddened that test, as
+it should have. Nothing is lost: every part the mods reach (`Economicon.Core`, `Economicon.Content`,
+`Economicon.Sim`, `Economicon.Mods`, `Economicon.UI`) is a part the game reaches too, so the table still
+accounts for all nineteen. The mod kit hop the first draft needed (a mod reaches the engine through the
+`Economicon.ModSdk` package, not project references) came out with it rather than sitting unexercised.
+
+Where the architecture's diagram does not name a part, the row places it by what it is: `Economicon.Host`,
+`Economicon.Moments` under Presentation (the rules that keep presentation apart already treat both as
+presentation assemblies), `Economicon.Mods` and `Economicon.HotReload` under Content (packs and hot reload are
+that row's words), `Economicon.Authority` under Simulation runtime, `Economicon.FloatMath` and
+`Economicon.Reports` under Foundation (deterministic maths and diagnostics are that row's words).
+
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 75.4s (19 of 40 test projects), no notes for review.
+
+### Follow-ups
+
+- The readme is linked from nowhere: the guide's map page and the repository's readme both describe the
+  engine, not the sample. A link from `docs/guide/parts-of-the-engine.md` to the game's own table would give
+  a reader the other side of the same ground; the readme already links the page.
