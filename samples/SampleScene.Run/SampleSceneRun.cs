@@ -9,6 +9,7 @@ using Economicon.Host;
 using Economicon.DrivenHost;
 using Economicon.Moments;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Reports;
@@ -57,6 +58,9 @@ internal static class SampleSceneRun
     /// tick that said more than this would push the start of the run out of it.
     /// </summary>
     private const int LogLinesPerTick = 64;
+
+    // How many ticks of its own systems' times a world of this program keeps, which the profiler view reads.
+    private const int TheProfilersTicks = 8;
 
     // What the run's own logger calls itself in a line, beside the engine's own categories.
     private const string RunCategory = "sample:run";
@@ -719,28 +723,8 @@ internal static class SampleSceneRun
         TheMomentsOfTheSample? moments,
         Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt)
     {
-        // Both modules of the sample's own packs: the scene's figures, and the base pack's own store, whose
-        // rows the defs this world was built on belong to. The base pack's module has to be here - a world
-        // holding a def whose rule names a value no module of it bound is refused when it is built, and the
-        // data mod writes such a rule over the base pack's things (WorldRules.RefuseAValueNoModuleBound).
-        var world = new WorldBuilder([new SampleModule(), new SampleSceneModule()])
-        {
-            // The content the run's packs hold, read once for the world and the look alike: a world built
-            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
-            // the content in use (.claude/rules/moddability.md).
-            Defs = content.Defs,
-            Rules = content.Rules,
-            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
-            Seed = new WorldSeed((ulong)seed),
-            Time = TimeProvider.System,
-            Log = log,
-            Metrics = metrics,
-            Jobs = jobs,
-            Profiler = new Profiler(TimeProvider.System, 8),
-            ChunkSize = 16,
-            MaximumLiveEntityIds = SampleSceneModule.DefaultFigures,
-            TimedTickCapacity = 1,
-        }.Build();
+        var world = TheWorldOfTheScene(
+            content, seed, log, metrics, jobs, new Profiler(TimeProvider.System, TheProfilersTicks)).Build();
         view.Open(host, world);
 
         var session = TheSessionOver(world);
@@ -770,11 +754,84 @@ internal static class SampleSceneRun
                 WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
-    // The session the run's one player plays through: a loopback of one peer, because a sample run is one
-    // machine, with the command types every order of this run arrives as. The engine's own reload command
-    // is in the list of every run, mode or no mode: a session that relayed it in one build and not the
-    // other would not replay the other's commands.
-    private static PlaySession TheSessionOver(World world) =>
+    /// <summary>
+    /// The world of the sample's scene, built as every run of this program builds it: both modules of its
+    /// own packs - the scene's figures, and the base pack's own store, whose rows the defs this world was
+    /// built on belong to - over the content the run loaded, on the seed the line named. The base pack's
+    /// module has to be there: a world holding a def whose rule names a value no module of it bound is
+    /// refused when it is built, and the data mod writes such a rule over the base pack's things
+    /// (WorldRules.RefuseAValueNoModuleBound).
+    /// </summary>
+    /// <remarks>
+    /// The builder and not the world, because what a run records of itself is what its world was built from
+    /// (<c>ReplayWorldInputs.Of</c>), and a playback of that recording builds its world from exactly those
+    /// numbers. One place for them, so a recording of this program always plays back in the world this
+    /// program plays (<see cref="TheRecordingTheSampleScrubs"/>).
+    /// </remarks>
+    internal static WorldBuilder TheWorldOfTheScene(
+        SceneContent content,
+        int seed,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        JobScheduler jobs,
+        Profiler profiler) =>
+        new(TheModulesOfItsWorld())
+        {
+            // The content the run's packs hold, read once for the world and the look alike: a world built
+            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
+            // the content in use (.claude/rules/moddability.md).
+            Defs = content.Defs,
+            Rules = content.Rules,
+            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
+            Seed = new WorldSeed((ulong)seed),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Jobs = jobs,
+            Profiler = profiler,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = SampleSceneModule.DefaultFigures,
+            TimedTickCapacity = 1,
+        };
+
+    /// <summary>
+    /// The modules a world of this program is built with, fresh every time it is asked for: a module holds
+    /// the state of the one world it registered into, so two worlds never share a pair of them.
+    /// </summary>
+    internal static IModule[] TheModulesOfItsWorld() => [new SampleModule(), new SampleSceneModule()];
+
+    /// <summary>
+    /// What a playback answers for each module its recording names: one of this program's own under that id,
+    /// and nothing for an id this program has no module for, which is what refuses a recording made
+    /// elsewhere (<c>ReplayedRun.Of</c>).
+    /// </summary>
+    internal static IModule? TheModuleNamed(NamespacedId id) =>
+        TheModulesOfItsWorld().FirstOrDefault(module => module.Id == id);
+
+    /// <summary>
+    /// The command types every order of a run of this program arrives as, which a session carries and a
+    /// recording's command log names. The engine's own reload command is in the list of every run, mode or
+    /// no mode: a session that relayed it in one build and not the other would not replay the other's
+    /// commands.
+    /// </summary>
+    internal static NamespacedId[] TheCommandTypesOfItsWorld =>
+    [
+        SampleSceneModule.Recolour,
+        new NamespacedId(Tunables.CommandType),
+        new NamespacedId(ContentReloads.CommandType),
+    ];
+
+    /// <summary>
+    /// The session the run's one player plays through: a loopback of one peer, because a sample run is one
+    /// machine. <paramref name="commandLog"/> is where every command of every turn is recorded, or null for
+    /// a run that records nothing, and <paramref name="commandPayloadByteLimit"/> is how many payload bytes
+    /// one of its commands carries - a recording run hands in its world's own, which is what the log it
+    /// writes into takes, so a command over the log's limit cannot be refused in the middle of a run.
+    /// </summary>
+    internal static PlaySession TheSessionOver(
+        World world,
+        CommandLogWriter? commandLog = null,
+        int commandPayloadByteLimit = PlaySessionBuilder.DefaultCommandPayloadByteLimit) =>
         new PlaySessionBuilder(
             world,
             new LoopbackNetwork(
@@ -784,12 +841,9 @@ internal static class SampleSceneRun
         {
             SlotCount = 1,
             TurnDelay = 1,
-            CommandTypes =
-            [
-                SampleSceneModule.Recolour,
-                new NamespacedId(Tunables.CommandType),
-                new NamespacedId(ContentReloads.CommandType),
-            ],
+            CommandTypes = TheCommandTypesOfItsWorld,
+            CommandLog = commandLog,
+            CommandPayloadByteLimit = commandPayloadByteLimit,
         }.Build();
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
