@@ -42,7 +42,7 @@ public sealed partial class PresentationSuite
             Produced = () => load?.Produced ?? "no pass",
             Counts = () => load!.Counts(),
             LastTickJson = () => load?.Report() ?? "null",
-            Faults = () => load!.Faults(),
+            Faults = () => load?.Faults() ?? [],
             MeasuredUnder = () => load!.MeasuredUnder,
 
             // The screen loads its packs and rasterizes its glyphs on threads of its own while it draws, so

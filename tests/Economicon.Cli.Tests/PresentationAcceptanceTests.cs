@@ -21,7 +21,8 @@ public class PresentationAcceptanceTests
     /// <summary>
     /// The whole drawn inventory the epic covers, in the order one acceptance pass runs it: the heaviest
     /// world first, then the two scenes the engine's rendering suite declares, then the presentation suite's
-    /// own, and the composed frame last (work/m4-frame-bench/progress.md, T5).
+    /// own, the composed scene frame, the interface's own load shapes and the composed interface frame last
+    /// (work/m4-frame-bench/progress.md, T5; work/m5-acceptance/progress.md, T3).
     /// </summary>
     private static readonly string[] TheDrawnInventory =
     [
@@ -33,6 +34,14 @@ public class PresentationAcceptanceTests
         "presentation-acceptance:text-load",
         "presentation-acceptance:text-load-refill",
         "presentation-acceptance:frame-load",
+        "presentation-acceptance:layout-load-frame",
+        "presentation-acceptance:drawn-table-load",
+        "presentation-acceptance:widgets-load",
+        "presentation-acceptance:typing-load",
+        "presentation-acceptance:theme-switch",
+        "presentation-acceptance:chart-load",
+        "presentation-acceptance:bind-load",
+        "presentation-acceptance:ui-frame-load",
     ];
 
     // The stand-in for a mod's drawn scene below, and the row the acceptance measures it under: its own pack

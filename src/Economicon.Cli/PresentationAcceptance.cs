@@ -70,8 +70,13 @@ public sealed class PresentationAcceptance(
 
     // The drawn inventory, in the order one pass runs it: the heaviest world first, because the heaviest
     // simulation runs beside every row after it; then the two scenes the engine's rendering suite declares,
-    // then the presentation suite's own load shapes, and the composed frame last, which draws all of them at
-    // once (progress.md, T5).
+    // then the presentation suite's own load shapes, and the composed frame after them, which draws all of
+    // them at once (progress.md, T5). Then the interface's own drawn shapes and, last, the composed
+    // interface frame, which draws a whole game screen at once (work/m5-acceptance/progress.md, T3).
+    //
+    // Of the rows that have both a frame and a tick - layout and binding - the frame is the one here: the
+    // acceptance is about what a game's frame costs, and the tick rows keep their own commands and budgets
+    // under their own suite.
     private static readonly string[] TheDrawnInventory =
     [
         PresentationSuite.HeaviestWorldName,
@@ -82,6 +87,14 @@ public sealed class PresentationAcceptance(
         PresentationSuite.TextLoadName,
         PresentationSuite.TextLoadRefillName,
         PresentationSuite.FrameLoadName,
+        PresentationSuite.LayoutLoadFrameName,
+        PresentationSuite.TableLoadName,
+        PresentationSuite.WidgetsLoadName,
+        PresentationSuite.TypingLoadName,
+        PresentationSuite.ThemeSwitchName,
+        PresentationSuite.ChartLoadName,
+        PresentationSuite.BindLoadName,
+        PresentationSuite.UiFrameLoadName,
     ];
 
     private readonly BenchmarkScenario[] _fromTheCaller = [.. drawnScenesFromTheCaller ?? []];
