@@ -1,0 +1,8 @@
+<Project>
+  <!-- The engine's shared settings add package references without versions, so this game takes the engine's
+       versions. EngineRoot is set by Directory.Build.props, which MSBuild reads before this file. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <Import Project="$(EngineRoot)quality/Packages.props" />
+</Project>

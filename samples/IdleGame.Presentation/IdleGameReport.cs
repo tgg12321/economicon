@@ -66,6 +66,13 @@ public sealed record IdleGameReport(
     TimeAwayShown Away)
 {
     /// <summary>
+    /// Every mod installed beside the program the run would not load, each a sentence naming where it was
+    /// found and what was wrong with it. Empty for a run with no mods folder beside it, which is every build
+    /// as it is downloaded; a mod that is here is one the player installed and the game is playing without.
+    /// </summary>
+    public IReadOnlyList<string> RefusedMods { get; init; } = [];
+
+    /// <summary>
     /// Whether the run played the game it was asked for: it drew at least one frame and its world reached the
     /// tick the line asked for, so a run whose simulation never started, or that gave up waiting for it,
     /// cannot be read as a game that happened to do nothing.
@@ -84,6 +91,13 @@ public sealed record IdleGameReport(
             foreach (var pack in this.Packs)
             {
                 json.WriteStringValue(pack);
+            }
+
+            json.WriteEndArray();
+            json.WriteStartArray("refusedMods");
+            foreach (var refused in this.RefusedMods)
+            {
+                json.WriteStringValue(refused);
             }
 
             json.WriteEndArray();

@@ -1,0 +1,157 @@
+{
+  "goal": "m6-sample-mod",
+  "outcomes": [
+    "`samples/SampleCodeMod` builds from the SDK package only, outside the engine's solution, and comes out as a pack folder.",
+    "Loaded beside the sample base pack through the mod loader, it adds a store, a system that writes it, and a def type with defs of its own; `econ inspect` shows the store changing and `econ content` shows the defs.",
+    "A data-only pack patches one of its defs, so a mod can be modded.",
+    "No file under `src/` and none in `samples/SampleBasePack` names it (test).",
+    "The run gives the same state hash at 1, 2, 8 and 32 threads, on all three systems in CI, and when replayed; a save made with it loads; two in-process peers with it stay equal.",
+    "A tick with the mod allocates 0 bytes after warm-up.",
+    "A tier A variant is refused at a two-peer session start and runs alone; a variant with a banned call fails its own build.",
+    "`docs/modding/code-mods.md` goes from an empty folder to a running mod; a test runs its commands. It says plainly that mod code is not sandboxed.",
+    "**Screen.** The mod adds a screen that shows its store, opened from the sample screen; its widgets are in the UI tree and a screenshot matches its reference on all three systems. [waits: `m5-layout-files`, `m5-sample-screen`]"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build the sample mod from the SDK package into a pack folder, driven by the guide's first steps",
+      "acceptance": [
+        "A decision record in progress.md: how a committed mod project outside the solution is built and where the tests and CI read its pack folder from, at least two options compared against this repository's constraints, with the sources or the measurements they were judged on",
+        "`samples/SampleCodeMod` is in no solution or solution filter and names no engine project, repository path or repository-only setting; a test proves it",
+        "A test builds it from the packed SDK feed alone and the built `pack/` holds its manifest, its assembly under `code/` and its content files",
+        "`econ content validate` accepts the built pack folder",
+        "`docs/modding/code-mods.md` takes a modder from an empty folder to that built pack folder and says plainly that mod code is not sandboxed; a test runs the commands of those steps"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Add the mod's store and the system that writes it, and show it changing",
+      "acceptance": [
+        "The mod's module declares itself in its assembly and adds a table store of its own and a system that writes that store every tick",
+        "A run that loads the mod beside the sample base pack through the mod loader builds the world and ticks it",
+        "`econ inspect` on that run shows the store's own values changing from tick to tick",
+        "A warmed tick of that run allocates 0 bytes, with the number and the machine recorded in progress.md"
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Add the mod's def type and its defs, and read them into the store",
+      "acceptance": [
+        "The mod declares a def type of its own and ships defs of that type in its pack, in the synthetic style of the sample base pack",
+        "The system reads those defs when the world is built, so each row starts from its own def and no tick asks the database anything",
+        "`econ content` shows the mod's def type and its defs with the pack they came from"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Let a data-only pack patch one of the mod's defs, and keep the mod unnamed by the engine",
+      "acceptance": [
+        "A data-only sample pack patches one of the mod's own defs, and a run loading pack, mod and patch together shows the patched value in the mod's store",
+        "No file under `src/` and no file of `samples/SampleBasePack` names the sample code mod, in a test that also proves the same search finds what it is pointed at"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Prove one state hash over thread counts, a replay and a save",
+      "acceptance": [
+        "A scenario file runs the sample base pack and the sample code mod together",
+        "That run gives the same state hash at 1, 2, 8 and 32 worker threads",
+        "Recording and replaying that run gives the same state hash",
+        "A save made with the mod loaded loads back and the run carries on from it"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Prove two peers stay equal and run the mod's scenario on all three systems in CI",
+      "acceptance": [
+        "Two in-process peers of that scenario, each with the mod's code loaded, stay equal",
+        "CI builds the sample mod and runs its scenario on Windows, Linux and macOS, comparing the state hash and the content fingerprint across the three",
+        "The CI and workflow files the step needed are listed in progress.md with a one-line reason"
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Refuse a tier A variant to two peers and fail a banned call's own build",
+      "acceptance": [
+        "A tier A variant of the mod is refused at the start of a two-peer session, naming the mod's own system, and the same world runs alone",
+        "A variant of the mod that calls a banned API fails its own build with the engine's own error, built from the SDK package only"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Finish the guide from an empty folder to a running, modded mod",
+      "acceptance": [
+        "`docs/modding/code-mods.md` runs from an empty folder through the built pack, a run that loads it, its store and its defs shown, and a data-only pack over it",
+        "A test runs every command the guide gives, in the order it gives them, in a folder of its own",
+        "Every gap in the public API the guide had to work around is a follow-up line in progress.md, or the smallest public member that closes it, with its declared API file updated and the reason in progress.md"
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Add the mod's screen, opened from the sample screen",
+      "acceptance": [
+        "The mod adds a screen that shows its own store, opened from the sample screen",
+        "The screen's widgets are in the UI tree a test reads",
+        "A screenshot of the screen matches its committed reference on Windows, Linux and macOS"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true
+    },
+    {
+      "id": "T10",
+      "title": "Size the sample screen's draw list for every screen of the load, not the one it opened on",
+      "acceptance": [
+        "A run of `SampleScreen.Run` started on the mod's own screen (`--screen sample.code:tally` with both mod packs, the codemod capture's own arguments) survives a click of `sample.code:tally-back`: the sample screen's widgets are in the UI tree afterwards and the run is still served",
+        "A test opens a run on `sample.code:tally`, clicks `sample.code:tally-back` and reads the tree back; it fails when the fix is reverted, naming the draw list",
+        "`SampleScreenRun.TheDrawList` sizes the frame's draw list from what any screen of the load can write, or re-sizes it when a screen opens; the existing paths (opening on the default screen, `sample.code:to-tally`, `samplescreen.mod:notes`) keep working",
+        "Per-frame allocation with the mod's screen loaded is measured, not only reasoned about: an allocation test covers a warmed frame of a run with both mod packs, with the number and the machine in progress.md"
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

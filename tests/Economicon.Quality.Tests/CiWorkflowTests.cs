@@ -18,8 +18,9 @@ public class CiWorkflowTests
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";
 
-    // The code pack's comparison waits for one file per machine and none from the native build, which
-    // refuses a pack that carries code: that count comes from the same script.
+    // The comparisons only a build that loads mod code takes part in - the code pack's fingerprint and the
+    // sample mod's trail - wait for one file per machine and none from the native build, which refuses a
+    // pack that carries code: that count comes from the same script.
     private const string CodeTrailsOfTheRun = "${{ needs.machines.outputs.codetrails }}";
 
     // What each machine of the run uploads the idle game's both-mods trail as, and the file it holds: one
@@ -348,6 +349,42 @@ public class CiWorkflowTests
         });
     }
 
+    // The sample C# mod is the one pack of this repository a machine builds for itself, so it is the one
+    // whose build has to work on each of them: the job copies the committed sample out of the checkout,
+    // restores it from the packages the pack job made, builds it there and plays its scenario. A job that
+    // lost a system, or stopped reading the packed packages and compiled against the checkout instead, would
+    // leave a mod that does not build on that system - or does not build from the package at all - with
+    // every other job green (goal.md, *Done when*, "the same state hash ... on all three systems in CI").
+    [Test]
+    public void CheckWorkflow_BuildsTheSampleModFromThePackedPackagesOnEverySystem()
+    {
+        var job = JobNamed("sample-mod");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Does.Contain("needs: [machines, packages]"));
+            Assert.That(job, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
+            Assert.That(job, Does.Contain("sample-mod-trail.ps1"));
+            Assert.That(job, Does.Contain("name: samplemod-${{ matrix.trail }}"));
+        });
+    }
+
+    // The same hole the sample and code-pack lines have: a trail file that never had its lines written
+    // compares equal to every other such file, so the comparison has to be told both names. The count is one
+    // file per machine of the run and none from the native build, which loads no mod code at all.
+    [Test]
+    public void CheckWorkflow_HoldsTheSampleModsComparisonToItsLinesOnEveryMachine()
+    {
+        var step = StepNamed("The sample mod's trail is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
+            Assert.That(step, Does.Contain($"-Required \"{SampleModTrailLines.Required}\""));
+            Assert.That(JobNamed("compare-trails"), Does.Contain("sample-mod"));
+        });
+    }
+
     // On Windows and Linux x64 the check job leaves the quality tests to this one. A job that went missing, or lost
     // a system, would take half the gate away from that system with every remaining job green.
     [Test]
@@ -385,6 +422,32 @@ public class CiWorkflowTests
         Assert.That(
             string.Join(' ', triggers).Trim(),
             Is.EqualTo("push: branches: [main] pull_request: schedule: - cron: '40 7 * * *' workflow_dispatch:"));
+    }
+
+    // A job reads another's output through a name the producing job has to declare, and an undeclared one is
+    // not an error anywhere: the reader is handed an empty string, so a matrix built from one runs no job at
+    // all and a count taken from one is a step called with no value. Every name read of the machines job must
+    // be a name it declares.
+    [Test]
+    public void CheckWorkflow_ReadsNoOutputOfTheMachinesJobThatItDoesNotDeclare()
+    {
+        const string reading = "needs.machines.outputs.";
+        var declared = JobNamed("machines");
+        var read = CiWorkflow.Lines()
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .SelectMany(line => line.Text.Split(reading).Skip(1))
+            .Select(text => new string([.. text.TakeWhile(char.IsLetterOrDigit)]))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.That(read, Is.Not.Empty, "the workflow reads what machines chose");
+        Assert.Multiple(() =>
+        {
+            foreach (var name in read)
+            {
+                Assert.That(declared, Does.Contain($"{name}: ${{{{ steps.choose.outputs.{name} }}}}"));
+            }
+        });
     }
 
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's

@@ -1,0 +1,35 @@
+using System.Text.Json;
+
+namespace Game.Run;
+
+/// <summary>
+/// What the run drew, as an agent reads it: which screen was on view, the picture it was written to, and the
+/// whole widget tree in the engine's own shape, so a click by widget ID can be aimed and a test can look for
+/// a widget without anyone opening a window (the visibility rule).
+/// </summary>
+/// <param name="Screen">The <c>pack:name</c> of the screen that was drawn.</param>
+/// <param name="Picture">The file the frame was written to.</param>
+/// <param name="WidthInPixels">How wide that picture is.</param>
+/// <param name="HeightInPixels">How tall it is.</param>
+/// <param name="Frame">Which drawn frame the picture holds.</param>
+/// <param name="Widgets">How many widgets the screen holds, the root among them.</param>
+/// <param name="GlyphsDrawn">How many glyphs of its text the drawn frame put on the picture.</param>
+/// <param name="Focused">The ID of the widget the keyboard belongs to, or null when none does.</param>
+/// <param name="Clicked">The widget a click was aimed at, or null where the run clicked nothing.</param>
+/// <param name="ClickRefused">
+/// Why the screen refused that click, or <c>None</c> where it took it. A click by widget ID is aimed at the
+/// tree the engine laid out, so a widget nothing shows refuses it exactly as it would a player's pointer.
+/// </param>
+/// <param name="Tree">The screen itself: every widget with its ID, what it says and where it was laid out.</param>
+public sealed record ScreenShown(
+    string Screen,
+    string Picture,
+    int WidthInPixels,
+    int HeightInPixels,
+    long Frame,
+    int Widgets,
+    int GlyphsDrawn,
+    string? Focused,
+    string? Clicked,
+    string? ClickRefused,
+    JsonElement Tree);

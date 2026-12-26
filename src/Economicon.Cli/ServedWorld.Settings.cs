@@ -36,7 +36,7 @@ internal sealed partial class ServedWorld
     private void SetASetting(in ControlRequest request, Utf8JsonWriter result)
     {
         var setting = TheSettingAskedFor(request);
-        var value = ControlArguments.Text(request, ServedMethods.SettingValueToSet);
+        var value = ControlArguments.Text(request, ServedArguments.SettingValueToSet);
         if (!WhatWasDeclared.TrySet(_playerSettings, setting, value, out _, out var refusal))
         {
             throw new InvalidOperationException(refusal);
@@ -69,7 +69,7 @@ internal sealed partial class ServedWorld
     // external data, so an ID that is no ID at all is refused before anything is looked up.
     private DeclaredSetting TheSettingAskedFor(in ControlRequest request)
     {
-        var named = ControlArguments.Text(request, ServedMethods.SettingToWorkOn);
+        var named = ControlArguments.Text(request, ServedArguments.SettingToWorkOn);
         if (NamespacedId.ReasonItIsNotAnId(named) is string malformed)
         {
             throw new InvalidOperationException($"'{named}' is not the name of a setting: {malformed}");

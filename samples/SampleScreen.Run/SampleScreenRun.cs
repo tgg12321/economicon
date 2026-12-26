@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Diagnostics;
 using System.Text;
@@ -117,16 +118,17 @@ internal static class SampleScreenRun
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        using var packs = OpenPacks(arguments.Modded, content);
-        var (keys, screens, themes, screenId) = WhatThePacksSay(packs, arguments);
+        using var packs = OpenPacks(arguments.Modded, content, arguments.Mods);
+
+        var (code, keys, screens, themes, defs, screenId) = WhatThePacksSay(packs, arguments, log);
         var (fonts, font, glyphs) = TheTextOf(packs, log);
         using var host = TheHost(log, arguments);
-        var view = TheViewOf(screens, themes, screenId, fonts, font, host);
-        var list = TheDrawList(view, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
+        var view = TheViewOf(screens, themes, screenId, fonts, font, host, code);
+        var list = TheDrawList(view, screens, screenId, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
         // frames below end.
-        using var screen = new DrawnScreen(view, list, glyphs, font, arguments.Scale);
+        using var screen = new DrawnScreen(view, list, glyphs, font, arguments.Scale, code);
 
         // And after the screen, so the thread that rasterizes for it stops before the drawer it rasterizes
         // into. A frame wakes it and never waits for it: a frame costs what it draws, never what a glyph
@@ -138,7 +140,8 @@ internal static class SampleScreenRun
         using var served = arguments.Control is null ? null : new ServedScreen(view);
 
         var clock = TheClockFor(arguments);
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs, clock), clock);
+        host.StartSimulation(
+            1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs, clock, code, defs), clock);
 
         // After the simulation has started, which is what gives the host a command map at all: the one action
         // the screen's button gives, carrying the one step a click orders.
@@ -188,17 +191,21 @@ internal static class SampleScreenRun
         }
     }
 
-    // Everything the packs say that the run is composed from, all read before the host: the keys, the screens
-    // and the look, and which screen the line asked for. Before the host because a name no pack publishes is
-    // a mistake in the line, and a machine that can make no device would otherwise report rendering as what
-    // failed and hide it. The keys are read for a run with a window, which is the only run a person is at: a
-    // picture and a driven run answer no keyboard, so neither pays for reading the bindings.
-    private static (InputBindings? Keys, ScreenLibrary Screens, ThemeLibrary Themes, NamespacedId Screen)
-        WhatThePacksSay(PackSet packs, SampleScreenArguments arguments)
+    // Everything the packs say that the run is composed from, all read before the host: the code they carry,
+    // the keys, the screens and the look, and which screen the line asked for. Before the host because a name
+    // no pack publishes is a mistake in the line, and a machine that can make no device would otherwise
+    // report rendering as what failed and hide it. The keys are read for a run with a window, which is the
+    // only run a person is at: a picture and a driven run answer no keyboard, so neither pays for reading the
+    // bindings. The code comes first of all: a pack that carries it declares its own def types and view
+    // models, and the load below checks every layout file against them.
+    private static (PacksOwnCode Code, InputBindings? Keys, ScreenLibrary Screens, ThemeLibrary Themes,
+        DefDatabase Defs, NamespacedId Screen)
+        WhatThePacksSay(PackSet packs, SampleScreenArguments arguments, JsonLinesLog log)
     {
+        var code = PacksOwnCode.Of(packs, new TextLibrary(log.CreateLogger("engine:text")));
         var keys = arguments.Window ? new InputBindings() : null;
-        var (screens, themes) = TheScreensOf(packs, keys);
-        return (keys, screens, themes, TheScreenAsked(arguments, screens));
+        var (screens, themes, defs) = TheScreensOf(packs, keys, code);
+        return (code, keys, screens, themes, defs, TheScreenAsked(arguments, screens));
     }
 
     // The window's input on the screen, for the one kind of run a person is at, and nothing at all for a
@@ -253,7 +260,8 @@ internal static class SampleScreenRun
         NamespacedId screenId,
         FontLibrary fonts,
         int font,
-        GameHost host) =>
+        GameHost host,
+        PacksOwnCode code) =>
         new(screens,
             screenId,
             TheFaceOf(fonts, font),
@@ -262,14 +270,16 @@ internal static class SampleScreenRun
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
             themes.Resolve(ScreenTheme),
-            () => host.Commands.Submit(StepAction));
+            () => host.Commands.Submit(StepAction),
+            screen => code.BindingsFor(screens, screen));
 
-    // Room for everything one frame of this screen can write. A widget writes a run of text and up to
-    // MostQuadsAWidgetWrites quads of its own; a strip of tabs writes one more quad and one more run per
+    // Room for everything one frame of any screen of the load can write. A widget writes a run of text and up
+    // to MostQuadsAWidgetWrites quads of its own; a strip of tabs writes one more quad and one more run per
     // header; a list writes one more quad and one more run per row it lays out, which is never more rows than
     // the publication holds plus the part-row at each end. Counted at the most each can be rather than at what
     // the screen holds now, so a widget a mod adds (T8) needs no new number here.
-    private static UiDrawList TheDrawList(ScreenView view, int widthInPixels, int screenHeight)
+    internal static UiDrawList TheDrawList(
+        ScreenView view, ScreenLibrary screens, NamespacedId asked, int widthInPixels, int screenHeight)
     {
         var rows = SampleScreenModule.DefaultLines + 2;
 
@@ -283,23 +293,46 @@ internal static class SampleScreenRun
         // Each chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
         // own backing quad on top of those, and one polyline per series. A series is reduced to at most two
         // points for each pixel column of its plot, which is never wider than the whole picture.
-        var charts = TheChartsOf(view);
-        var chartLabels = charts.Charts * 2 * ChartAxis.LargestTickCount;
-        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns + chartLabels;
-        var quads = (view.Widgets * MostQuadsAWidgetWrites)
-            + MostHeadersAStripShows + rows + tableQuads + chartLabels + charts.Charts;
+        var most = TheMostAnyScreenOfTheLoadWrites(view, screens, asked);
+        var chartLabels = most.Charts * 2 * ChartAxis.LargestTickCount;
+        var slots = most.Widgets + MostHeadersAStripShows + rows + tableRuns + chartLabels;
+        var quads = (most.Widgets * MostQuadsAWidgetWrites)
+            + MostHeadersAStripShows + rows + tableQuads + chartLabels + most.Charts;
         return new UiDrawList(
             new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],
             new LaidOutGlyph[slots * MostCharactersAWidgetShows],
-            new DrawPolyline[charts.Series],
-            new Vector2[2 * charts.Series * widthInPixels]);
+            new DrawPolyline[most.Series],
+            new Vector2[2 * most.Series * widthInPixels]);
     }
 
-    // The line charts the opened screen holds and the series they draw between them, counted off the tree
+    // The most widgets, line charts and series any screen the load published holds, which is the room a frame
+    // can need: a button carries the screen it opens (WidgetDef.Opens), so the screen a run opens on is not
+    // the only screen its frames write into this list, and the first frame after such a press would overflow a
+    // list sized for the screen it left. Each screen is opened once here, before the first frame, and the one
+    // the line asked for last, so the run starts where it was asked to; a screen of the load that cannot be
+    // opened at all fails the run here, by the same message a press on its button would have given.
+    private static (int Widgets, int Charts, int Series) TheMostAnyScreenOfTheLoadWrites(
+        ScreenView view, ScreenLibrary screens, NamespacedId asked)
+    {
+        var most = (Widgets: 0, Charts: 0, Series: 0);
+        foreach (var screen in screens.Screens)
+        {
+            view.Open(screen.Id);
+            var charts = TheChartsOf(view);
+            most = (Math.Max(most.Widgets, view.Widgets),
+                Math.Max(most.Charts, charts.Charts),
+                Math.Max(most.Series, charts.Series));
+        }
+
+        view.Open(asked);
+        return most;
+    }
+
+    // The line charts the screen now open holds and the series they draw between them, counted off the tree
     // rather than taken from the one chart and two series the base layout writes. A pack may patch a chart
     // with another series or declare a chart of its own (T15), and the room its lines and its labels need is
-    // the room the screen that was opened asks for, as every other count above is.
+    // read off the tree, as every other count above is.
     private static (int Charts, int Series) TheChartsOf(ScreenView view)
     {
         var tree = view.Tree;
@@ -351,10 +384,17 @@ internal static class SampleScreenRun
 
     // The pack the run draws from, or a failure naming where it was looked for and what was wrong with it:
     // nothing else the run does makes sense without its content.
-    internal static PackSet OpenPacks(bool modded, string content)
+    internal static PackSet OpenPacks(bool modded, string content, ImmutableArray<string> mods = default)
     {
-        var roots = SampleScreenPacks.RootsFor(modded, content);
-        var packs = PackSet.Open(roots, playerOrder: SampleScreenPacks.LoadOrderFor(modded));
+        var roots = SampleScreenPacks.RootsFor(modded, content, mods);
+
+        // The player's order is the sample's own list of IDs, and a player order has to name every pack of
+        // the load exactly once: a run that was given mod folders therefore leaves it off and lets the load
+        // order itself by what each pack depends on. The sample knows no mod's ID and reads none out of a
+        // folder to write one.
+        var packs = mods.IsDefaultOrEmpty
+            ? PackSet.Open(roots, playerOrder: SampleScreenPacks.LoadOrderFor(modded))
+            : PackSet.Open(roots);
         if (packs.Ok)
         {
             return packs;
@@ -391,11 +431,21 @@ internal static class SampleScreenRun
     // the one load, so a style class a layout names is checked against the styles of the same packs. The keys
     // are read into <paramref name="keys"/> for a run that answers a keyboard, and left unread for one that
     // draws a picture and answers nothing.
-    internal static (ScreenLibrary Screens, ThemeLibrary Themes) TheScreensOf(
-        PackSet packs, InputBindings? keys = null)
+    internal static (ScreenLibrary Screens, ThemeLibrary Themes, DefDatabase Defs) TheScreensOf(
+        PackSet packs, InputBindings? keys = null, PacksOwnCode? code = null)
     {
-        IModule[] modules = [new ScreenDefsModule()];
-        var screens = new ScreenLibrary(new WidgetTypes(), ScreenView.ViewModels());
+        // The sample's own def types and whatever a loaded pack brought of its own, in one list: a pack that
+        // carries code declares the kinds of content it brings through the same call the sample's do, so its
+        // own defs are read and checked here rather than reported as being of an unknown kind.
+        IModule[] modules = [new ScreenDefsModule(), .. code?.Modules ?? []];
+
+        // And its view models beside the sample's: a screen's view and every binding of its widgets is
+        // checked against these when the layout loads, so a binding a mod's view model has not is a fault of
+        // that pack and not a widget that opens showing nothing.
+        var views = ScreenView.ViewModels();
+        code?.Register(views);
+
+        var screens = new ScreenLibrary(new WidgetTypes(), views);
         var themes = new ThemeLibrary();
         var defTypes = ModuleDefTypes.Of(modules);
         var values = ModuleRuleValues.Of(modules);
@@ -409,7 +459,7 @@ internal static class SampleScreenRun
                 + string.Join("; ", load.Errors.Select(error => error.Message)));
         }
 
-        return (screens, themes);
+        return (screens, themes, load.Database!);
     }
 
     // The screen the line asked for, refused here with the screens the packs do publish rather than left to
@@ -471,10 +521,16 @@ internal static class SampleScreenRun
         JsonLinesLog log,
         MetricSampler metrics,
         JobScheduler jobs,
-        CaptureClock? clock)
+        CaptureClock? clock,
+        PacksOwnCode code,
+        DefDatabase defs)
     {
-        var world = new WorldBuilder([new SampleScreenModule()])
+        var world = new WorldBuilder([new SampleScreenModule(), .. code.Modules])
         {
+            // The defs the load bound, so a module of a pack fills its own stores from its own content. The
+            // sample's own module reads none of them.
+            Defs = defs,
+
             // One seed: nothing the sample's lines do is drawn from the world's randomness, so a run of the
             // same line reads the same values whatever seed it was given.
             Seed = new WorldSeed(1),
@@ -489,6 +545,11 @@ internal static class SampleScreenRun
         }.Build();
 
         OpenTheScreensPublications(host, view, screen, world);
+
+        // And a pack's own screens to a pack's own publications, on this thread and for the same reason: a
+        // screen of a pack reads the buffers the simulation handed it and never the world itself.
+        code.Subscribe(world);
+
         var network = new LoopbackNetwork(
             1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
         var session = new PlaySessionBuilder(world, network.PeerAt(0))

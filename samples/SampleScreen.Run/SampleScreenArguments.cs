@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Globalization;
 using Economicon.UI;
 using SampleScreen.Presentation;
@@ -59,7 +60,7 @@ internal sealed record SampleScreenArguments(
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
         + " [--player-scale <percentage>] [--variant base|modded] [--content <folder of packs>]"
-        + " [--late-first-frame <milliseconds>]";
+        + " [--mod <pack folder>]... [--late-first-frame <milliseconds>]";
 
     /// <summary>
     /// What a display of this picture's size reports its own scale as, as an exact ratio. A ratio and not a
@@ -70,6 +71,13 @@ internal sealed record SampleScreenArguments(
 
     /// <summary>What the player asked the interface to be scaled by, as a percentage of its own size.</summary>
     public int PlayerScalePercent { get; init; } = NoPlayerScaling;
+
+    /// <summary>
+    /// The pack folders the line named with <c>--mod</c>, in the order it named them, which load after the
+    /// sample's own packs. A mod reaches this screen by being named here: the sample knows no mod's folder,
+    /// ID or code, so a mod that brings a screen of its own is loaded exactly as a player's own would be.
+    /// </summary>
+    public ImmutableArray<string> Mods { get; init; } = [];
 
     /// <summary>
     /// How long the run holds before it draws its first frame, which is how a machine that draws fast is run
@@ -218,6 +226,9 @@ internal sealed record SampleScreenArguments(
                 return null;
             case "--content":
                 arguments = arguments with { Content = value };
+                return null;
+            case "--mod":
+                arguments = arguments with { Mods = arguments.Mods.Add(value) };
                 return null;
             case "--screen" when NamesAPackAndAName(value):
                 arguments = arguments with { Screen = value };

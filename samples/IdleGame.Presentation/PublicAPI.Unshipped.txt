@@ -114,6 +114,8 @@ IdleGame.Presentation.IdleGameReport.Packs.init -> void
 IdleGame.Presentation.IdleGameReport.Played.get -> bool
 IdleGame.Presentation.IdleGameReport.Readings.get -> IdleGame.Presentation.ReadingsShown!
 IdleGame.Presentation.IdleGameReport.Readings.init -> void
+IdleGame.Presentation.IdleGameReport.RefusedMods.get -> System.Collections.Generic.IReadOnlyList<string!>!
+IdleGame.Presentation.IdleGameReport.RefusedMods.init -> void
 IdleGame.Presentation.IdleGameReport.RequestedTicks.get -> long
 IdleGame.Presentation.IdleGameReport.RequestedTicks.init -> void
 IdleGame.Presentation.IdleGameReport.Saves.get -> IdleGame.Presentation.SavesShown!

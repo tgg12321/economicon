@@ -555,6 +555,30 @@ public class EveryExitCodeTests
                 return TheBinary(["settings", "read", "--id", "economicon:no-such-setting", "--folder", folder.Path]);
             });
 
+        yield return Reaches("new-game", ExitCode.Ok, "a game folder that is not there yet", static () =>
+        {
+            using var folder = NewGameFolder.Create();
+            return TheBinary(["new-game", folder.Game, "--json"]);
+        });
+
+        yield return Reaches("new-game", ExitCode.UsageError, "a game folder that already holds files", static () =>
+        {
+            using var folder = NewGameFolder.Create();
+            Directory.CreateDirectory(folder.Game);
+            File.WriteAllText(Path.Combine(folder.Game, "notes.txt"), string.Empty);
+            return TheBinary(["new-game", folder.Game]);
+        });
+
+        // A game folder whose own folder is really a file: nothing about the command line is wrong and the
+        // folder holds nothing, so making it is what cannot be done.
+        yield return Reaches("new-game", ExitCode.EngineError, "a game folder that cannot be made", static () =>
+        {
+            using var folder = NewGameFolder.Create();
+            var inTheWay = folder.PathOf("in-the-way");
+            File.WriteAllText(inTheWay, string.Empty);
+            return TheBinary(["new-game", Path.Combine(inTheWay, "game")]);
+        });
+
         yield return Reaches("sweep", ExitCode.Ok, "a range of seeds every world of which holds", static () =>
         {
             using var runs = RunsFolder.Create();

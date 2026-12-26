@@ -108,7 +108,7 @@ internal sealed partial class ServedWorld
     private void RunTo(in ControlRequest request, Utf8JsonWriter result)
     {
         RefuseAfterAFailedTick();
-        var tick = ControlArguments.WholeNumber(request, ServedMethods.TickToRunTo);
+        var tick = ControlArguments.WholeNumber(request, ServedArguments.TickToRunTo);
         if (tick < _run.TicksRun)
         {
             throw new InvalidOperationException(FormattableString.Invariant(
@@ -130,9 +130,9 @@ internal sealed partial class ServedWorld
     // command rejected inside a tick is a no-op nobody is listening for.
     private void SetATunable(in ControlRequest request, Utf8JsonWriter result)
     {
-        var id = new NamespacedId(ControlArguments.Text(request, ServedMethods.TunableToSet));
-        var type = TheKindOfValue(ControlArguments.Text(request, ServedMethods.ValueTypeToSet));
-        var value = ControlArguments.WholeNumber(request, ServedMethods.ValueToSet);
+        var id = new NamespacedId(ControlArguments.Text(request, ServedArguments.TunableToSet));
+        var type = TheKindOfValue(ControlArguments.Text(request, ServedArguments.ValueTypeToSet));
+        var value = ControlArguments.WholeNumber(request, ServedArguments.ValueToSet);
         var tunable = WhatTheWorldRegistered.TheTunable(_run.World, id)
             ?? throw new InvalidOperationException(
                 $"'{id}' is no tunable of this world ({Tunables.NoSuchTunable}): it has "
@@ -162,14 +162,14 @@ internal sealed partial class ServedWorld
     // input, are refused here rather than queued for a tick that would drop them silently.
     private void SubmitACommand(in ControlRequest request, Utf8JsonWriter result)
     {
-        var type = new NamespacedId(ControlArguments.Text(request, ServedMethods.CommandToSubmit));
+        var type = new NamespacedId(ControlArguments.Text(request, ServedArguments.CommandToSubmit));
         if (type == new NamespacedId(ContentReloads.CommandType))
         {
             throw new InvalidOperationException(
                 $"'{type}' is a command only the host may submit after preparing a reload candidate.");
         }
 
-        var payload = ThePayloadBytes(ControlArguments.Text(request, ServedMethods.PayloadToSubmit));
+        var payload = ThePayloadBytes(ControlArguments.Text(request, ServedArguments.PayloadToSubmit));
         if (!WhatTheWorldRegistered.TheCommandType(_run.World, type))
         {
             throw new InvalidOperationException(
@@ -273,8 +273,8 @@ internal sealed partial class ServedWorld
     // scale goes in the answer rather than the file, because a picture is never read without it.
     private void FieldImage(in ControlRequest request, Utf8JsonWriter result)
     {
-        var store = new NamespacedId(ControlArguments.Text(request, ServedMethods.StoreToDraw));
-        var column = ControlArguments.WholeNumber(request, ServedMethods.ColumnToDraw);
+        var store = new NamespacedId(ControlArguments.Text(request, ServedArguments.StoreToDraw));
+        var column = ControlArguments.WholeNumber(request, ServedArguments.ColumnToDraw);
         if (column is < 0 or > int.MaxValue)
         {
             throw new InvalidOperationException(FormattableString.Invariant(

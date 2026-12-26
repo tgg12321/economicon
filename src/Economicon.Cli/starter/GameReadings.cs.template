@@ -1,0 +1,155 @@
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Sim;
+using Economicon.UI;
+
+namespace Game.Run;
+
+/// <summary>
+/// What the screen reads of the game. The simulation copies its store into a publication at the end of each
+/// tick and this reads that copy: nothing here ever touches live simulation state, which is what lets the
+/// frame draw while the world runs (design section 4.2).
+/// </summary>
+/// <remarks>
+/// The <c>[Bound]</c> values below are the names the pack's layout binds to
+/// (<c>src/Game/pack/defs/screens.json</c>), and the compiler writes the plumbing that lets a screen read
+/// them. Add a value here and a widget may show it; nothing else has to change.
+/// </remarks>
+[ViewModel]
+public sealed partial class GameReadings
+{
+    /// <summary>The tick a publication carries before the world has published one at all.</summary>
+    public const long NothingPublished = -1;
+
+    /// <summary>The row of the thing the screen's own line counts, which is the first the content declares.</summary>
+    private const int TheFirstThing = 0;
+
+    private readonly HoldingsReader _holdings;
+
+    // What the last publication held, one number per thing, kept so a run can report the numbers its screen
+    // really showed rather than reading the world's own store from the thread that draws.
+    private readonly long[] _heldPerThing;
+
+    // The tick the rows were last read at, so a frame fills the bound values once a tick: every frame after
+    // that draws the same numbers and reports nothing as moved.
+    private long _readAt = NothingPublished;
+
+    /// <summary>
+    /// Keeps <paramref name="bufferCount"/> buffers of the holdings publication, with room for
+    /// <paramref name="things"/> things.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer buffers than a hand-over needs, or fewer than one thing.
+    /// </exception>
+    public GameReadings(int bufferCount, int things)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(things, 1);
+        _holdings = new HoldingsReader(bufferCount, things);
+        _heldPerThing = new long[things];
+    }
+
+    /// <summary>How many of the first thing the world holds, which the screen says in words.</summary>
+    [Bound]
+    public partial long Held { get; set; }
+
+    /// <summary>Every thing the content declares, one row each: how many of it the world holds.</summary>
+    [Bound]
+    public partial RowsOf<ThingRow> Things { get; }
+
+    /// <summary>
+    /// How many of each thing the last publication held, in the order the content declares them. This is the
+    /// copy the screen is drawn from, so a run reports exactly the numbers a player saw.
+    /// </summary>
+    public ReadOnlySpan<long> HeldPerThing => _heldPerThing;
+
+    /// <summary>
+    /// The tick the values above were read at, or <see cref="NothingPublished"/> before the world published
+    /// once. A frame refreshes the screen's bindings only once a publication has been read.
+    /// </summary>
+    public long ShownTick { get; private set; } = NothingPublished;
+
+    /// <summary>
+    /// Opens the holdings publication as a view of <paramref name="host"/> and subscribes to it in
+    /// <paramref name="world"/>. The world is handed over only so the subscription can be made and dropped;
+    /// no frame reads it.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="ArgumentException">No module of the world registered the publication.</exception>
+    public void Open(GameHost host, World world)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(world);
+        host.OpenView(
+            GameModule.Holdings,
+            _holdings.Handover,
+            () => _holdings.Subscribe(world),
+            () => world.Unsubscribe(GameModule.Holdings),
+            this.TakeTheHoldings);
+    }
+
+    /// <summary>
+    /// Shows the holdings of the publication at <paramref name="tick"/> and answers how many bound values
+    /// moved. A tick already shown moves nothing.
+    /// </summary>
+    /// <param name="tick">The publication's tick, <see cref="NothingPublished"/> before the first.</param>
+    /// <param name="things">One row per thing the content declares.</param>
+    public int ShowTheHoldings(long tick, ReadOnlySpan<ThingRow> things)
+    {
+        if (tick == _readAt)
+        {
+            return 0;
+        }
+
+        _readAt = tick;
+        this.ShownTick = tick;
+        for (var row = 0; row < things.Length; row++)
+        {
+            _heldPerThing[row] = things[row].Held;
+        }
+
+        var moved = this.Held != things[TheFirstThing].Held ? 1 : 0;
+        this.Held = things[TheFirstThing].Held;
+        this.Things.Take(things);
+        return moved;
+    }
+
+    // This frame's own view of the publication, and what reading it cost: an agent reads both out of the
+    // host's frame report.
+    private void TakeTheHoldings(ViewFrame frame, ViewLease<ThingRow> lease) =>
+        frame.ReportBinding(
+            this.ShowTheHoldings(lease.Tick, lease.Rows), this.Things.RowsCompared, rowsRebuilt: 0);
+
+    // The reader's side of the publication: the column the simulation copied becomes the rows the screen
+    // shows, on the thread that copies them, at the tick boundary, so a frame converts nothing itself.
+    private sealed class HoldingsReader : IPublicationWriter<ThingRow>
+    {
+        private readonly Publication<ThingRow> _reader;
+
+        internal HoldingsReader(int bufferCount, int things)
+        {
+            this.Handover = new PublicationHandover<ThingRow>(bufferCount, things);
+            _reader = new Publication<ThingRow>(this.Handover, this);
+        }
+
+        internal PublicationHandover<ThingRow> Handover { get; }
+
+        internal void Subscribe(World world) => world.Subscribe(GameModule.Holdings, _reader);
+
+        public void Write(int column, ReadOnlySpan<long> values, Span<ThingRow> rows)
+        {
+            for (var row = 0; row < values.Length; row++)
+            {
+                rows[row].Held = values[row];
+            }
+        }
+
+        public void Write(int column, ReadOnlySpan<Fixed64> values, Span<ThingRow> rows) =>
+            throw new InvalidOperationException(
+                $"Column {column} of '{GameModule.Holdings}' was published as a fraction, and the screen "
+                + "reads it as a whole number.");
+
+        public void Write(ReadOnlySpan<EntityId> ids, Span<ThingRow> rows) =>
+            throw new InvalidOperationException(
+                $"'{GameModule.Holdings}' published entity ids, and the screen reads it as rows of numbers.");
+    }
+}

@@ -17,17 +17,35 @@ internal sealed class RepoCopy : IDisposable
 
     public string Root { get; }
 
-    public static Task<RepoCopy> CreateAsync() => CreateAsync(asARepository: true);
+    public static Task<RepoCopy> CreateAsync() => CreateAsync(asARepository: true, at: null);
+
+    /// <summary>
+    /// The copy as a repository in a folder of its own at <paramref name="folder"/>, which must not be there
+    /// yet: a game created by <c>econ new-game</c> finds the engine by walking up for a folder named
+    /// <c>economicon</c>. A real folder and not a link to one: NuGet follows a link where MSBuild does not, so
+    /// on Linux a project reached through one is restored under two names and does not build.
+    /// </summary>
+    public static Task<RepoCopy> CreateAtAsync(string folder) => CreateAsync(asARepository: true, at: folder);
 
     /// <summary>
     /// The same files with no repository around them, for a test that only builds the copy and never asks git
     /// or the gate about it. The history it would get is one the build never reads.
     /// </summary>
-    public static Task<RepoCopy> CreateFilesOnlyAsync() => CreateAsync(asARepository: false);
+    public static Task<RepoCopy> CreateFilesOnlyAsync() => CreateAsync(asARepository: false, at: null);
 
-    private static async Task<RepoCopy> CreateAsync(bool asARepository)
+    /// <summary>The files alone, in the folder a created game looks for (<see cref="CreateAtAsync"/>).</summary>
+    public static Task<RepoCopy> CreateFilesOnlyAtAsync(string folder) =>
+        CreateAsync(asARepository: false, at: folder);
+
+    private static async Task<RepoCopy> CreateAsync(bool asARepository, string? at)
     {
-        var copy = new RepoCopy(Path.Combine(TempFolder.Path, "economicon-quality-tests", Guid.NewGuid().ToString("N")));
+        var root = at ?? Path.Combine(TempFolder.Path, "economicon-quality-tests", Guid.NewGuid().ToString("N"));
+        if (Directory.Exists(root))
+        {
+            throw new InvalidOperationException($"'{root}' is already there, and a copy removes its folder.");
+        }
+
+        var copy = new RepoCopy(root);
         Directory.CreateDirectory(copy.Root);
         try
         {
@@ -86,7 +104,7 @@ internal sealed class RepoCopy : IDisposable
         File.WriteAllText(PathOf(file), content.Replace(text, replacement, StringComparison.Ordinal));
     }
 
-    // Root is only ever the absolute path CreateAsync made under a new name, so this deletes nothing else.
+    // Root is only ever the absolute path of a folder CreateAsync made and nothing was in before, so this deletes nothing else.
     public void Dispose()
     {
         // git writes its objects read-only, and on Windows a read-only file stops Directory.Delete.

@@ -73,9 +73,9 @@ public partial class ContentSchemaCommandTests
     public void ContentSchema_ADefTypesSchema_IsTheOneTheBuilderStatesWithTheFilesOwnNameInIt()
     {
         using var folder = SchemaFolder.Create();
-        var registry = Registered();
+        var modules = Registered();
 
-        Run(["content", "schema", folder.Written], registry);
+        Run(["content", "schema", folder.Written], modules);
 
         // Printed as it was written, so that what a modder's editor reads can be looked at without a window
         // (.claude/rules/visibility.md).
@@ -91,7 +91,8 @@ public partial class ContentSchemaCommandTests
             Assert.That(
                 Fields(Declaring(written.RootElement)),
                 Is.EqualTo(Fields(Declaring(JsonDocument.Parse(
-                    DefSchema.Of(registry, BasePack.ThingType).ToJsonString()).RootElement))));
+                    DefSchema.Of(ModuleDefTypes.Of(modules), BasePack.ThingType)
+                        .ToJsonString()).RootElement))));
         });
     }
 
@@ -123,9 +124,9 @@ public partial class ContentSchemaCommandTests
     public void ContentSchema_TwoDefTypeIdsANaiveMappingWouldMerge_GetTwoFiles()
     {
         using var folder = SchemaFolder.Create();
-        var registry = OneDefTypePerId("sample:x.y", "sample.x:y");
+        var modules = OneDefTypePerId("sample:x.y", "sample.x:y");
 
-        var run = Run(["content", "schema", folder.Written], registry);
+        var run = Run(["content", "schema", folder.Written], modules);
 
         Assert.Multiple(() =>
         {
@@ -359,32 +360,29 @@ public partial class ContentSchemaCommandTests
                 .Any(member => Operations.Contains(member.Name, StringComparer.Ordinal)));
 
     /// <summary>
-    /// A registry holding the sample base pack's two def types and the mod's one, each registered through
+    /// The modules bringing the sample base pack's two def types and the mod's one, each registered through
     /// the one public call every def type goes through, so the mod's kind of content is in the written
     /// schemas from its registration alone.
     /// </summary>
-    private static DefTypeRegistry Registered()
-    {
-        return ModuleDefTypes.Of(new SampleModule(), new WidgetModule());
-    }
+    private static IModule[] Registered() => [new SampleModule(), new WidgetModule()];
 
     /// <summary>
     /// One def type per ID, all of them the sample pack's record type: what a file is named by is the def
     /// type's ID, and the record behind it says nothing about the name.
     /// </summary>
-    private static DefTypeRegistry OneDefTypePerId(params string[] typeIds)
-    {
-        return ModuleDefTypes.Of(new DefTypesOnlyModule(registry =>
-        {
-            foreach (var typeId in typeIds)
+    private static IModule[] OneDefTypePerId(params string[] typeIds) =>
+        [
+            new DefTypesOnlyModule(registry =>
             {
-                registry.Add<ThingDef>(new NamespacedId(typeId), SampleDefs.Default);
-            }
-        }));
-    }
+                foreach (var typeId in typeIds)
+                {
+                    registry.Add<ThingDef>(new NamespacedId(typeId), SampleDefs.Default);
+                }
+            }),
+        ];
 
     private static (int ExitCode, string Output, string Error) Run(
-        string[] arguments, DefTypeRegistry? defTypes)
+        string[] arguments, IReadOnlyList<IModule>? defTypes)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();

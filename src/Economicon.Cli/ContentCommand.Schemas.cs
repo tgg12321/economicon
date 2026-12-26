@@ -19,12 +19,12 @@ internal static partial class ContentCommand
     /// kinds of content being left behind.
     /// </summary>
     private static int WriteSchemas(
-        ContentOptions asked, TextWriter output, TextWriter error, DefTypeRegistry? defTypes)
+        ContentOptions asked, TextWriter output, TextWriter error, DefTypeRegistry defTypes)
     {
         ImmutableArray<SchemaListed> schemas;
         try
         {
-            schemas = defTypes is null ? [] : SchemaFiles.Write(asked.Folder, defTypes);
+            schemas = SchemaFiles.Write(asked.Folder, defTypes);
         }
         catch (IOException cannotWrite)
         {

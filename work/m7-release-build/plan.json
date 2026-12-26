@@ -1,0 +1,208 @@
+{
+  "goal": "m7-release-build",
+  "outcomes": [
+    "**Three builds from CI**, each self-contained, with the native libraries, the base pack and the licences of everything inside; uploaded as CI artifacts, not published.",
+    "**Each one runs.** On each system CI unpacks the build in an empty folder on a machine step without the .NET SDK on its path, starts it, plays through the control API, saves, restarts and loads.",
+    "**Mods work in it:** the release build loads the data mod and the C# mod from a mods folder.",
+    "**Native build checked:** the NativeAOT build of the headless game gives the same hashes as the normal one.",
+    "**Reusable:** the packing step takes a game project and works on a second small project in a test, with nothing idle-game-specific in it.",
+    "No build contains a path, name or file from the machine that made it, and debug symbols are kept as a separate artifact.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Pack a game project into a self-contained Windows folder",
+      "acceptance": [
+        "progress.md holds a decision record: plain folder against single file against trimmed output, with the sizes each one measured here, the archive format and the folder layout, and the sources or experiments behind the choice",
+        "The packing step lives outside scripts/, takes a game project and a system as its only inputs, and names nothing of the idle game",
+        "Packing samples/IdleGame.Run for win-x64 leaves a folder holding the program, the .NET runtime it needs, the native libraries and the game's packs, and no native asset for a system the engine does not run on",
+        "The packed folder carries a JSON report an agent can read: the system packed for, the version, the file count and the total size",
+        "A test packs the game and fails, naming what is missing, when the program, the runtime, a native library or a pack is not in the folder"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Run the Windows build in CI from an empty folder with no SDK",
+      "acceptance": [
+        "A CI job packs the win-x64 build, unpacks the archive into an empty folder and runs it there on a step with no .NET SDK on its path, and the step fails loudly rather than silently when an SDK is reachable",
+        "The unpacked build is played over the control API by widget ID alone through .github/idle-control.ps1: a new game, a save, a restart and the save carried on",
+        "The control client those requests go through needs no SDK on that step either",
+        "The job uploads the build and what the driven run left as CI artifacts, and prints the build's size and the time from starting the program to its first frame",
+        "A test over the workflow asserts the pack, unpack, no-SDK and driven-play steps of that job"
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Keep the packing machine out of the build and split the symbols off",
+      "acceptance": [
+        "A test reads every file of a packed build and fails when any of them holds the checkout path, the user name or the machine name of the machine that packed it",
+        "No debug symbol file is in the run folder; the symbols of that same build are packed as an artifact of their own that names the build it belongs to",
+        "The build and quality settings this needs are changed as narrowly as possible, each with a one-line reason in progress.md",
+        "The CI job uploads the symbols as their own artifact beside the build"
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Put the licences of everything inside the build, and a readme",
+      "acceptance": [
+        "The packed build carries the engine's own licence and the licence text of every package and native library it ships, collected into one folder by the packing step",
+        "A test fails, naming the file, when the build ships an assembly or a native library that has no licence text with it",
+        "Packing a project that brings a dependency with no licence on record fails with a message naming that dependency, proved by a test",
+        "The build holds a readme saying how to start it and that an unsigned build warns the player on Windows and on macOS"
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Pack and prove the Linux and macOS builds",
+      "acceptance": [
+        "CI packs a Linux x64 and a macOS ARM64 build the same way, each self-contained with its licences, and uploads each with its own symbols artifact",
+        "Each of the two runs the same unpack-into-an-empty-folder, no-SDK, play-save-restart-load check the Windows build runs",
+        "One place in the run reports the size and the start time of all three builds",
+        "The CI time the three-system packing adds to a push is measured and recorded, and the packing runs where that cost says it should (every push, main only, or nightly), with the reason in progress.md",
+        "A test over the workflow asserts the three systems' packing jobs and the events each of them runs on"
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Load mods from a folder beside the release build",
+      "acceptance": [
+        "The release build reads packs from a mods folder beside the program, a data mod and a mod carrying code alike, in a stated order",
+        "A packed build with the idle data mod and the idle C# mod in that folder loads both, and the run's own report names them",
+        "A build with no mods folder, or with an empty one, plays exactly as it did before",
+        "A mod the build cannot load leaves a message naming it and does not take the game down, with a test",
+        "The CI check plays a packed build with both mods in place"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Check the native headless build against the normal one",
+      "acceptance": [
+        "CI publishes the headless game with NativeAOT, with no trim and no ahead-of-time warning, and plays an idle scenario with the native binary",
+        "The state hashes the native binary reports are compared in the same run with the regular build's for the same scenario, and a difference reddens the job",
+        "A scenario that restarts the game is covered as well as one straight run",
+        "A test over the workflow asserts those steps"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Pack a second project and close the shared-settings risk",
+      "acceptance": [
+        "A test packs a second, smaller game project with the same step and gets a folder that starts and runs with no SDK on the path",
+        "A test fails when the packing step, its settings or its helpers name anything of the idle game",
+        "docs/ records in a few lines how a game repo calls the packing step for its own program",
+        "tradegame-game's gate passes with the shared settings this goal changed, or progress.md records the evidence that it cannot be affected"
+      ],
+      "depends": [
+        "T1",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Let the packed-pack check follow the game instead of a frozen count",
+      "acceptance": [
+        "tests/Economicon.Quality.Tests/PackedGameTests.cs no longer asserts a fixed number of pack.json files: it asserts the packs the game actually opens are all in the packed folder, so a pack added to the idle game does not redden it",
+        "Each of the packs IdleGameRun opens beside the program is named by the assertion, the fifth one (economicon.ui, which arrived with the origin/main merge at 75a79a3b) included",
+        "A probe that drops one pack from the packed folder still fails the test, naming the missing pack",
+        "dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow is green on this PC, and progress.md records the run"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Scan for the packing machine only where a leak can be, not in every shipped byte",
+      "acceptance": [
+        "tests/Economicon.Quality.Tests/BuildMachineNames.cs no longer treats a bare login name as a needle over every byte of the build: a login name counts only where a leak really takes that form (beside a separator, or as the home-folder prefix), or only files the publish itself wrote are scanned",
+        "A probe that sets the login name to \"runner\" (what a GitHub-hosted Linux or macOS runner reports) leaves the check green over a real packed build, where today it reports two false hits in SDL3-CS.dll and System.Text.RegularExpressions.dll",
+        "The check still fails on both real leaks T3 found: the pdb path in an assembly debug directory and the source-link map, each with a test that fails when the fix is reverted",
+        "progress.md records why the needle changed shape and what it still catches"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Pack the second game for the system the test runs on",
+      "acceptance": [
+        "ASecondGameFromItsOwnRepo in tests/Economicon.Quality.Tests/PackedGameTests.cs packs for the system the test is running on (win-x64, linux-x64 or osx-arm64), with the program name and extension following, instead of always win-x64",
+        "The no-SDK start test runs that build, so its proof is real on the ubuntu-latest Quality job and the macOS nightly check, where a Windows program handed to exec dies with ENOEXEC today",
+        "WithoutAnSdk.OnThePath (tests/Economicon.Quality.Tests/WithoutAnSdk.cs) still leaves pwsh reachable when the folder holding dotnet also holds it, with a test",
+        "progress.md records the check run and replaces the T8 note that the second game is packed for Windows only"
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Blame the mod at fault, not every mod a fault names",
+      "acceptance": [
+        "samples/IdleGame.Run/IdleGameRun.cs no longer drops an installed mod merely because a fault lists its ID: a dependency fault (MissingDependency, DependencyVersionMismatch) blames the pack that declares the bad entry, not the pack it asked for",
+        "A test installs a mod asking for a second mod at a version the second is not at, and the second mod still loads: today it is dropped, absent from both packs and refusedMods (adversary round 3, probe Probe_AModAskingForAnotherAtAVersionItIsNotAt_KeepsTheInnocentOne)",
+        "Every installed mod the run drops is named in refusedMods with a reason of its own, so packs and refusedMods can never disagree about a mod the player installed, with a test",
+        "The faults that really are about several packs at once stay blamed as they are: a duplicate pack ID, a game version mismatch and a dependency cycle each keep the behaviour their existing test asserts",
+        "Each fix fails the test when it is reverted, and the fast check is green"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Test the refusal an agent and a player actually see",
+      "acceptance": [
+        "A fast test asserts the run report carries a non-empty refusedMods when a mod was refused, reading it through IdleGameReport.ToJson() as the control API and the CLI do, not only through the internal ContentError list",
+        "Emptying IdleGameRun.cs:509 (RefusedMods = []) reddens that test: today the whole fast check stays green with it emptied (adversary round 3, GREEN in 236.9s with the mutation in place)",
+        "A fast test asserts samples/IdleGame.Run/Program.cs writes the naming line for a refused mod to its error stream",
+        "PackedGameTests.ThePackedBuild_WithBothModsInstalled_RefusesNoneOfThem keeps asserting emptiness, but is no longer the only cover for the key: the new tests fail when the property stops being filled",
+        "The fast check is green"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

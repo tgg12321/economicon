@@ -153,7 +153,7 @@ public class ContentValidateFingerprintTests
     /// </summary>
     private static ContentFingerprint FingerprintOf(string source, bool overTheCodeItCarries = false)
     {
-        var defTypes = Registered();
+        var defTypes = ModuleDefTypes.Of(Registered());
         using var packs = PackSet.Open([source]);
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
         var code = overTheCodeItCarries ? LoadedCode.Of(packs).Fingerprinted : [];
@@ -205,9 +205,6 @@ public class ContentValidateFingerprintTests
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    private static DefTypeRegistry Registered()
-    {
-        var registry = ModuleDefTypes.Of(new SampleModule(), new EngineDefsModule());
-        return registry;
-    }
+    /// <summary>The modules whose def types and rule values the verb checks the packs against.</summary>
+    private static IModule[] Registered() => [new SampleModule(), new EngineDefsModule()];
 }

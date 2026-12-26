@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Game</RootNamespace>
+    <AssemblyName>game</AssemblyName>
+    <!-- This is a simulation assembly of the lockstep tier: its code must give the same result on every
+         machine, so the engine's shared settings ban wall-clock time, floating point in state, unordered
+         iteration and anything else a machine could answer differently. Everything the game simulates
+         belongs here; everything that draws, reads a clock or writes a file belongs in Game.Run. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine by path, from the checkout Directory.Build.props found. A reference the solution being
+         built does not hold is one MSBuild strips the configuration from, which is why the engine's own
+         settings - imported above - are what make a Release game compile against a Release engine. -->
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack travels beside the binaries, so the game and every engine tool reach its files wherever the
+         game was published and not only in this checkout. -->
+    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the screen's theme names, taken from the engine's own copy rather than duplicated here. A
+         font ID of `game:body` is read from `fonts/game/body.ttf` inside the pack, and the Apache-2.0 notice
+         travels with the bytes. Replace it with a font of your own and leave the file name as it is. -->
+    <Content Include="$(EngineRoot)src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest" Link="pack/fonts/game/body.ttf" />
+    <Content Include="$(EngineRoot)src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" Link="pack/fonts/game/body-LICENSE.txt" />
+  </ItemGroup>
+</Project>
