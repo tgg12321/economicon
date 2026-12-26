@@ -31,8 +31,10 @@
         "A run that selects exactly one scenario measures it in the process it was started in, so a child never starts a child of its own.",
         "A scenario handed in by code with no program of its own to start is measured in the process it was started in, and every existing bench test stays green without being weakened."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -43,7 +45,9 @@
         "A child measures one scene of `presentation-acceptance` without that suite's every-scene rule refusing it, while a run of the suite started with a short `--only` is still refused as it is today.",
         "What `econ bench --against` does about isolation is decided, recorded in progress.md and logged in questions.md as an assumption, including what it means against a base build older than this change; the existing comparison tests stay green."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -56,7 +60,9 @@
         "A pass measured in the process it was started in is stored and looked up under an identity of its own, so it is never read against, nor recorded over, a row measured in a child.",
         "No committed baseline row is rewritten by this task, and a row with no mark is what a pass measured in a child is read against."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -69,7 +75,9 @@
         "A scenario whose added-cost allowance names another reads the same difference across processes as within one.",
         "A scenario whose limit names a scenario that did not run in the pass reports no reading, as it does today."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -81,7 +89,9 @@
         "A child that does not come back is stopped at a time limit read off that one scenario, with everything it started, and is one failed scenario saying so (tested on Windows).",
         "A suite of three scenarios whose middle one dies reports three scenarios, two of them measured."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -93,7 +103,9 @@
         "A parent stopped part-way through a suite leaves no child of its own running, tested on Windows.",
         "Nothing econ did not start is ever stopped, shown by a test that leaves a process of its own running beside the run."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -105,7 +117,12 @@
         "Every scenario whose numbers no longer fit its stored baseline, slower or faster, is listed with both numbers in questions.md as one question for the owner, with a recommendation; no existing baseline is recorded again.",
         "benchmarks/README.md says how a row is measured now and what a row of the old way means, and the follow-up 38 line says what this goal settled and what is left."
       ],
-      "depends": ["T3", "T4", "T5", "T7"],
+      "depends": [
+        "T3",
+        "T4",
+        "T5",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": "Waiting for the quiet window on the owner's PC that the orchestrator arranges: the comparison has to be measured on an otherwise idle machine (goal.md, *How to work here*)."
     }

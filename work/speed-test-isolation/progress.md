@@ -131,3 +131,72 @@ this session touched the file (`git log 42176fd1..HEAD -- work/speed-test-isolat
 `main`, a line in `quality/approved-exceptions.txt`, or a force push, which is blocked outright. So there is
 nothing to revert and nothing an agent may do. status.md now says `stuck` rather than `slowed`, because the
 repo cannot be made green until Q1 is answered; T2 to T7 can still be built and committed meanwhile.
+
+## 2026-12-26 - T2 Measure a suite one scenario per child, in the suite's order
+
+`econ bench <suite>` now starts one child econ per scenario, one after another, and puts what each child
+reported where that scenario's own pass used to be:
+
+- `BenchCommand.Run` is handed how a child of this run is started (`EconLaunch?`), which it carries in
+  `BenchOptions.ChildLaunch`. `BenchSuites` hands in `EconLaunch.OfThisBuild()` for every suite econ itself
+  brings (`engine`, `engine-render`, `presentation`, `idle-game`), because a child of this build knows each of
+  their scenarios by name. The two callers whose scenarios no child could be asked for hand in none: a suite
+  handed in by code (`VerbHost.BenchScenarios`, how a mod's scenario takes part until the mod loader exists)
+  and, for now, `presentation-acceptance`.
+- `MeasureSuite` measures a scenario in a child when the run selected more than one: a run of exactly one is
+  the run a child itself is, so it measures where it was started and a child never starts a child of its own.
+  The child measures, judges, looks its baseline up and records it on the one path a single-scenario run is
+  already on; the parent reads its report back (`ScenarioPass`, T1), keeps the suite's order, and writes each
+  scenario's lines as its child comes back. `--json` still writes the text nowhere and prints one object at
+  the end.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build and fast tests green in 90.9 s (2,298 fast tests
+in `Economicon.Cli.Tests` alone); the guard scan is red on Q1 alone, which no session may fix. New tests:
+`BenchChildPerScenarioTests` (3 cases, fast) in `tests/Economicon.Cli.Tests` and
+`BenchChildPerScenarioProcessTests` (2 tests, slow, 0.55 s) in `tests/Economicon.Quality.Tests`.
+
+- The red step: with the condition that keeps a single selection in this process widened to every run, both
+  fast cases fail - a run of one scenario handed a launch no machine can start reaches for a child instead of
+  measuring.
+- The slow pair drives three scenarios of a suite no econ has through real children of the Debug build: each
+  child refuses the command line before it reads its host, which is the one answer a child of any
+  configuration gives, so what is read off it is that there was a child for each scenario, asked for that
+  scenario alone, in the suite's order. One test reads the text report (three lines, each child's command
+  line, `3 scenarios: 0 passed, 3 failed.`), the other the one object `--json` prints.
+
+**Looked at, not only tested.** The Release build, `econ bench engine --only engine:fixed-math --only
+engine:dmath`: both scenarios reported in the suite's order, medians 1,348,700 and 4,256,700 ns, against
+1,352,900 and 4,219,200 ns when each is asked for alone - 0.3 % and 0.9 % apart, which is the point of the
+goal. `--json` on the same pair printed one object of 2,676 characters and nothing on standard error.
+`econ bench engine --only engine:jobs-load-1-thread --only engine:jobs-load-8-threads` is the proof that the
+children are real: the 8-thread scenario says its median is limited to 50 % of the 1-thread scenario's,
+"which did not run before it in this pass", because it no longer runs in the same process. That is the gap T5
+closes, and it fails loudly rather than quietly reading as a limit that held.
+
+**Known gaps between here and the tasks that own them.** All three are the plan's own order, not discoveries:
+
+- A scenario whose limit or allowance names another scenario now fails with "did not run before it in this
+  pass" in a suite run (about twelve of the engine suite's, and one of the presentation suite's). T5 owns it.
+  Until it lands, `econ bench engine` reports those scenarios as failed, so the branch's own full check is
+  not green on a bench job; nothing merges before T5.
+- No option of the parent's command line reaches a child yet: `--record`, `--baselines`, `--pictures`,
+  `--hitch-over`, `--nightly`, `--frames-in-flight` and `--trace-fences`. A recording run of a suite now
+  measures and records nothing. T3 owns it.
+- A child that cannot be started, or that outstays its limit, still throws out of the verb rather than
+  becoming one failed scenario. T6 owns it, and `ScenarioPass.Report()` is where it lands.
+
+**Routine choices.** The launch is carried in `BenchOptions` rather than threaded through the four methods
+between the verb and the pass: it is what the run measures with, as the baseline file and the hitch line are,
+and the alternative adds a ninth parameter to a method that already has eight. `BenchSuites` gained
+`BenchTheBuildsOwn` because naming `EconLaunch.OfThisBuild()` at four branches pushed `Bench` one line over
+the length the analyzer allows. Each child is given the time limit of a pass of its one scenario
+(`PassTimeLimit.OfAPassOf`), which is the limit production already derives for a pass; what happens when it is
+reached is T6's.
+
+**`presentation-acceptance` is left measuring in the process it was started in.** A child is asked for one
+scenario with `--only`, and that suite refuses such a line: it is an acceptance run only while it measures the
+whole drawn inventory, which is checked before anything is measured. Measuring its scenes in children would
+have turned every acceptance run into a suite of refused children. T3's second item owns what a child of that
+suite is asked for instead, so the suite waits for it rather than being broken in between.
+
+**Follow-ups noticed.** None beyond the three gaps above, each of which already has its task.
