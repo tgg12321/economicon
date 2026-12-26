@@ -102,20 +102,27 @@ public partial class GameHostTests
         Assert.That(hitches.Captured, Is.Zero, "and no frame was a hitch");
     }
 
-    [TestCase(5, 0, 1, Description = "CPU work alone, over the budget")]
-    [TestCase(12, 9, 0, Description = "over only because it waited for the GPU")]
-    [TestCase(12, 1, 1, Description = "over on its own work even after the wait comes out")]
-    public void FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone(
-        int frameMilliseconds, int waitedMilliseconds, int captured)
+    [TestCase(5, 0, 0, 1, Description = "CPU work alone, over the budget")]
+    [TestCase(12, 9, 0, 0, Description = "over only because it waited for the GPU")]
+    [TestCase(12, 0, 9, 0, Description = "over only because it waited for the display")]
+    [TestCase(12, 5, 4, 0, Description = "over only because of the two waits together")]
+    [TestCase(12, 1, 1, 1, Description = "over on its own work even after both waits come out")]
+    public void FrameClosed_WithAFrameThatBlockedOnTheGpuOrTheDisplay_JudgesItsOwnWorkAlone(
+        int frameMilliseconds, int waitedForTheGpuMilliseconds, int waitedForTheDisplayMilliseconds, int captured)
     {
-        // The block at the start of a frame is GPU time inside the CPU frame (FrameReport), so a run a
-        // display or a driver paces must not read as slow CPU work: the sample's own paced run had 93 of its
-        // first 96 frames over a 13.9 ms budget before this came out (progress.md, T8).
+        // Both blocks are time the frame thread spent waiting on something outside the engine, inside the CPU
+        // frame (FrameReport), so a run a display or a driver paces must not read as slow CPU work: the
+        // sample's own paced run had 93 of its first 96 frames over a 13.9 ms budget before the wait for a
+        // frame in flight came out (progress.md, T8), and the wait for the window's next image is the same
+        // kind of time in the same frame (work/even-frames/progress.md, T1).
         var zones = new Profiler(TimeProvider.System, CapturedHitches.ZonesAHitch);
         var hitches = new CapturedHitches(zones, TimeSpan.FromMilliseconds(4));
 
         hitches.FrameClosed(
-            1, TimeSpan.FromMilliseconds(frameMilliseconds), TimeSpan.FromMilliseconds(waitedMilliseconds));
+            1,
+            TimeSpan.FromMilliseconds(frameMilliseconds),
+            TimeSpan.FromMilliseconds(waitedForTheGpuMilliseconds),
+            TimeSpan.FromMilliseconds(waitedForTheDisplayMilliseconds));
 
         Assert.That(hitches.Total, Is.EqualTo(captured));
     }

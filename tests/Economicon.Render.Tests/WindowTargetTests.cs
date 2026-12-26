@@ -27,6 +27,10 @@ public class WindowTargetTests
     // Frames enough that the swapchain cycles through every one of its images many times over.
     private const int FramesPresented = 100;
 
+    // What a test holds the window's next image back by: far longer than a refresh of any display here, so
+    // the wait a frame reports cannot be the display's own pacing mistaken for the block the test set.
+    private static readonly TimeSpan HeldBack = TimeSpan.FromMilliseconds(40);
+
     // Long enough for the slowest display server here to answer a resize (the owner's PC answers within the
     // call), short enough that a resize that never arrives fails the test instead of hanging the suite.
     private static readonly TimeSpan ResizeAnswer = TimeSpan.FromSeconds(5);
@@ -141,6 +145,42 @@ public class WindowTargetTests
         var bytes = Allocation.Measure(4, 16, _ => PresentSprites(renderer, target, 1));
 
         Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
+    public unsafe void WaitedForTheWindowsNextImage_WhenTheWindowHeldTheFrameBack_IsThatBlockAndNotTheFramesOwnWork()
+    {
+        // The wait for the window's next image sits inside the submission, so until it was timed on its own a
+        // frame the display paced read as slow engine work and nothing could be put down to a cause
+        // (work/even-frames/goal.md, "The causes are named with evidence"). The block is set here instead of
+        // being taken off a real vblank, so the test knows what the wait was without a quiet PC.
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = new WindowTarget(_app, window, (commands, handle, image, width, height) =>
+        {
+            // Spun rather than slept: sleeping is banned here, and the acquire has to be held on the frame's
+            // own thread, which is the thread this test runs on and so cannot signal itself.
+            var held = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(held) < HeldBack)
+            {
+            }
+
+            return SDL.SDL3.SDL_WaitAndAcquireGPUSwapchainTexture(commands, handle, image, width, height);
+        });
+        using var renderer = new Renderer(_app, Settings, _log);
+
+        var report = PresentSprites(renderer, target, frames: 1);
+
+        TestContext.Out.WriteLine(
+            $"waited {report.WaitedForTheWindowsNextImage.TotalMilliseconds:F3} ms for the window's next image, "
+                + $"CPU to submit {report.CpuTimeToSubmit.TotalMilliseconds:F3} ms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.WaitedForTheWindowsNextImage, Is.GreaterThanOrEqualTo(HeldBack));
+
+            // The wait happens inside the span the frame is submitted in, so it cannot be longer than it: a
+            // wait measured around the wrong call, or over the whole frame, would fail here.
+            Assert.That(report.WaitedForTheWindowsNextImage, Is.LessThanOrEqualTo(report.CpuTimeToSubmit));
+        });
     }
 
     [TestCase(true)]

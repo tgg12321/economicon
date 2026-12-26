@@ -111,7 +111,8 @@ public sealed partial class GameHost
         this.Hitches?.FrameClosed(
             report.SubmittedFrame,
             Stopwatch.GetElapsedTime(_pumpStart),
-            report.WaitedForAFrameInFlight);
+            report.WaitedForAFrameInFlight,
+            report.WaitedForTheWindowsNextImage);
     }
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.

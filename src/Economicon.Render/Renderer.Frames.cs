@@ -236,10 +236,11 @@ public sealed unsafe partial class Renderer
         // On the stack, so the frame's own numbers cost no allocation on the way to the report.
         Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
         int uploadedBytes;
+        TimeSpan waitedForTheWindow;
         try
         {
             uploadedBytes = Fill(commands, target, passes);
-            presentTo?.Present(commands);
+            waitedForTheWindow = presentTo?.Present(commands) ?? TimeSpan.Zero;
         }
         catch
         {
@@ -255,6 +256,7 @@ public sealed unsafe partial class Renderer
         _report.Fill(
             cpuTimeToSubmit,
             _waited,
+            waitedForTheWindow,
             target.Width,
             target.Height,
             _spritesSkipped,

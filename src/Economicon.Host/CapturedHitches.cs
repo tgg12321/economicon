@@ -86,22 +86,28 @@ public sealed class CapturedHitches
     /// </summary>
     /// <param name="frame">The submission the frame became.</param>
     /// <param name="cpuTime">What the whole host frame cost the thread that owns it.</param>
-    /// <param name="waited">
+    /// <param name="waitedForAFrameInFlight">
     /// How long of that the frame blocked at its start waiting for the oldest frame in flight to complete
     /// (<see cref="Render.FrameReport.WaitedForAFrameInFlight"/>). It is GPU time inside the CPU frame, so it
     /// is taken out before the frame is judged: a run the display or the driver paces must not read as slow
     /// CPU work, which is what the zones of a hitch are about.
     /// </param>
-    internal void FrameClosed(long frame, TimeSpan cpuTime, TimeSpan waited)
+    /// <param name="waitedForTheWindowsNextImage">
+    /// How long of that the frame blocked in its submission waiting for the window's next image
+    /// (<see cref="Render.FrameReport.WaitedForTheWindowsNextImage"/>). The display's pacing, taken out for
+    /// the same reason: a frame that only waited for a screen refresh is no hitch of the engine's.
+    /// </param>
+    internal void FrameClosed(
+        long frame, TimeSpan cpuTime, TimeSpan waitedForAFrameInFlight, TimeSpan waitedForTheWindowsNextImage)
     {
         var closed = _zones.ZonesClosedOn(0);
-        var worked = cpuTime - waited;
+        var worked = cpuTime - waitedForAFrameInFlight - waitedForTheWindowsNextImage;
         if (worked > this.Budget)
         {
             this.Total++;
             if (this.Captured < HitchesHeld)
             {
-                KeepTheHitch(frame, worked, waited, closed - _closedBefore);
+                KeepTheHitch(frame, worked, waitedForAFrameInFlight, closed - _closedBefore);
                 this.Captured++;
             }
         }

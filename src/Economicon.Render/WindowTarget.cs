@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -111,27 +112,35 @@ public sealed unsafe class WindowTarget : IDisposable
     }
 
     /// <summary>
-    /// Puts the frame just drawn on the window, which SDL shows when the command buffer is submitted. A
-    /// window with no image to give (one that is minimized, or that already has every frame in flight) is
-    /// not an error: that frame is simply not shown.
+    /// Puts the frame just drawn on the window, which SDL shows when the command buffer is submitted, and
+    /// answers how long the frame blocked waiting for the window to hand it that image. A window with no
+    /// image to give (one that is minimized, or that already has every frame in flight) is not an error:
+    /// that frame is simply not shown, and the wait for the answer still counts.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not reach the window's swapchain.</exception>
-    internal void Present(SDL_GPUCommandBuffer* commands)
+    internal TimeSpan Present(SDL_GPUCommandBuffer* commands)
     {
         SDL_GPUTexture* image;
         uint width;
         uint height;
-        if (!_acquire(commands, _window.ForTheGpu, &image, &width, &height))
+
+        // The acquire blocks until the display has an image free, which is the display's pacing and not the
+        // engine's work, so it is timed here and nowhere wider: everything else in the frame would be in the
+        // span as well (FrameReport.WaitedForTheWindowsNextImage, and the T1 decision record).
+        var blocked = Stopwatch.GetTimestamp();
+        var acquired = _acquire(commands, _window.ForTheGpu, &image, &width, &height);
+        var waited = Stopwatch.GetElapsedTime(blocked);
+        if (!acquired)
         {
             throw GpuCommands.Failure("wait for the window's next image");
         }
 
-        if (image is null)
+        if (image is not null)
         {
-            return;
+            Picture.BlitOnto(commands, image, (int)width, (int)height);
         }
 
-        Picture.BlitOnto(commands, image, (int)width, (int)height);
+        return waited;
     }
 
     private OffscreenTarget Picture

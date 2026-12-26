@@ -588,6 +588,25 @@ public class FrameReportTests
     }
 
     [Test]
+    public void WaitedForTheWindowsNextImage_OnAFrameDrawnIntoAPictureOfItsOwn_IsNoWaitAtAll()
+    {
+        // Only a window makes a frame wait on a display. A frame with no window must charge nothing for it,
+        // or every offscreen frame a run judges would read as having been held up by a screen it never had
+        // (work/even-frames/goal.md, "A late frame says why").
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+
+        renderer.BeginFrame(target, White, clears: 1);
+        var report = renderer.EndFrame();
+
+        Assert.That(report.WaitedForTheWindowsNextImage, Is.EqualTo(TimeSpan.Zero));
+    }
+
+    [Test]
     [Category("Slow")]
     public void WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_IsTheWaitTheCpuTimeToSubmitLeavesOut()
     {
@@ -646,6 +665,9 @@ public class FrameReportTests
             Assert.That(
                 root.GetProperty("waitedForAFrameInFlightMilliseconds").GetDouble(),
                 Is.EqualTo(report.WaitedForAFrameInFlight.TotalMilliseconds).Within(1e-9));
+            Assert.That(
+                root.GetProperty("waitedForTheWindowsNextImageMilliseconds").GetDouble(),
+                Is.EqualTo(report.WaitedForTheWindowsNextImage.TotalMilliseconds).Within(1e-9));
             var observation = root.GetProperty("fenceObservation");
             Assert.That(observation.GetProperty("frames").GetInt64(), Is.EqualTo(report.Observation.Frames));
             Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(),
@@ -704,8 +726,10 @@ public class FrameReportTests
     {
         using var renderer = new Renderer(_app, new RendererSettings(depth, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
         // The report is read every frame, so a frame that built its JSON, or a report object of its own,
-        // would be caught here: the JSON is written only where ToJson is called.
+        // would be caught here: the JSON is written only where ToJson is called. The frame's two waits are
+        // read as well, so timing them never costs a frame a boxed TimeSpan either.
         var drawn = 0;
+        var waited = TimeSpan.Zero;
         var allocated = Allocation.Measure(
             warmUpRuns: 4,
             measuredRuns: 16,
@@ -717,12 +741,14 @@ public class FrameReportTests
                     renderer.CompletedFrameTime(report.CompletedFrame);
                 }
                 drawn += report.SpritesDrawn + report.Passes[(int)RenderPass.Ui].DrawCalls + report.TargetWidth;
+                waited += report.WaitedForAFrameInFlight + report.WaitedForTheWindowsNextImage;
             });
 
         Assert.Multiple(() =>
         {
             Assert.That(allocated, Is.Zero);
             Assert.That(drawn, Is.Positive);
+            Assert.That(waited, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
         });
     }
 
