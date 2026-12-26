@@ -90,3 +90,48 @@ why nothing caught it.
 The one-line fix is to hand `LayOut` the pixels it asks for. Whether the engine should also refuse or stop
 needing that conversion is T1's to decide and record; `src/Economicon.Cli/LayoutLoad.cs:231` is the only other
 call that passes a scale, and it passes pixels, so no second screen is cut off the same way.
+
+## 2026-12-26 - T1: the enlarged interface is whole
+**Decision record.** The fault was the sample's, not the engine's. `GameScreens.Draw` turned the frame's
+pixels into logical units and handed them to `WidgetTree.LayOut`, whose two size parameters are pixels and
+which converts again, so the screen was laid out for the window divided by the scale twice. Measured on the
+running game, window 840 x 1240, workshops screen:
+
+| | Root, logical | Root, pixels | Panel, pixels | Every widget inside the window |
+|---|---|---|---|---|
+| At 200 per cent, before | 210 x 310 | 420 x 620 | 840 x 1240 | no |
+| At 200 per cent, after | 420 x 620 | 840 x 1240 | 840 x 1240 | yes |
+
+The draw list is started on the root's own rectangle, so everything past the root was neither drawn nor hit:
+that is the corner the recording showed. At 100 per cent the two conversions cancel exactly, which is why the
+game looked right and no test caught it.
+
+**The fix.** One line: `_tree.LayOut(width, height, scale)`, the pixels the frame reports. Considered and
+rejected: changing `LayOut` to take logical units, which would move the same conversion into every caller and
+break `src/Economicon.Cli/LayoutLoad.cs:231`, the only other caller that passes a scale and which passes
+pixels correctly; and adding a refusal to `LayOut` for sizes that look like logical units, which cannot be
+told apart from a small window. `UiScale.LogicalOf` already documents that it takes pixels, and the parameters
+are named `widthInPixels` and `heightInPixels`; the sample ignored both.
+
+**Tests** (`tests/IdleGame.Rendering.Tests/TheInterfaceAtEverySizeTests.cs`): the screen is laid out over the
+whole window at 50, 100, 200 and 300 per cent, started at each; the lowest button but one answers a click at
+each; and a size typed into the settings field of a running game lays the next frame out over the whole
+window, read back from the tree that game serves a client. Six of the nine fail when the fix is reverted and
+all nine pass with it. Each window is the panel's own 420 x 620 times the percentage, so every widget fits it:
+the goal asks for every widget *that fits the window*, and a panel written at a fixed size genuinely does not
+fit a smaller window at three times the size.
+
+**Looked at.** The tree of the running game at 200 per cent in a window of 840 x 1240: root 840 x 1240 pixels,
+the panel filling it, the heading 808 wide at 16 pixels in, and the lowest button at y 728 inside the window.
+
+**A second fault the same merge left, fixed here because the goal cannot be finished without it.** The sample
+code mod's screen (`samples/IdleGameCodeMod.Screens/screens/defs/screens.json`) wrote a `padding` on a plain
+`engine:column`, which panel-look's new check refuses, so the whole pack failed to load: every test that loads
+that mod was red, and the goal needs it for the yard (T5) and for its pictures (T8). The mod's panel now names
+the `panel` style class the game's own screens use, which carries the padding and the backdrop; its padding
+goes from 12 to the 8 that class sets, which T8 looks at. Those tests are `[Category("Slow")]`, so the fast
+check was green and only the full check would have caught it.
+
+Follow-up for whoever touches the engine's layout: nothing stops a caller handing `LayOut` logical units, and
+at 100 per cent the mistake is invisible. A second kind of test - the engine's own, over a tree laid out at a
+scale - would catch it in the engine rather than in one game.

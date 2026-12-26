@@ -22,7 +22,7 @@
         "Every other call of the same shape in src/ and samples/ is listed in progress.md as checked, so no second screen is cut off the same way"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -35,7 +35,9 @@
         "An allocation test over a screen whose table has a text column reports zero bytes a frame after warm-up",
         "docs/formats/screen-styles.md (or the def-file doc the field belongs in) says how a pack writes such a column"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "The three screens still fit their panels at 50, 100, 200 and 300 per cent",
         "The three screens are looked at through the CLI and what was seen is written in progress.md"
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -63,7 +67,9 @@
         "The simulation is untouched: an existing save, replay and hash test over a run with the rounding in place matches what it matched before",
         "Nothing allocates per frame while a rounded number is formatted, with an allocation test, and the pack-author doc says how to write the places"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -77,7 +83,9 @@
         "The yard screen and the buttons that open it come from a sample mod, so a base game with no mod loaded shows its four screens and no yard button, and the same game with that mod loaded opens the yard from the mod's own button",
         "The pack-author doc says how a pack writes the new field"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -91,7 +99,9 @@
         "The settings screen is looked at through the CLI, new and after a change, and what was seen is written in progress.md",
         "The pack-author doc says how a pack words an action"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -105,7 +115,10 @@
         "The screens whose look changed are looked at through the CLI and the pictures named in progress.md",
         "docs/formats/screen-styles.md lists the new style fields"
       ],
-      "depends": ["T1", "T5"],
+      "depends": [
+        "T1",
+        "T5"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -118,7 +131,13 @@
         "The pack-author documentation covers every field and style this goal added, read through once as a whole rather than field by field",
         "What was found but left out is listed in progress.md as follow-ups"
       ],
-      "depends": ["T3", "T4", "T5", "T6", "T7"],
+      "depends": [
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     }
