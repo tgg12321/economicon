@@ -21,14 +21,20 @@
          and the engine's interface pack, whose bindings are the keys their screens are navigated and their
          fields edited with. Both are in this program's load order (SampleSceneRun.ThePacksTheToolsAdd). -->
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- The engine's reload driver, which only a run in mod-development mode composes: a release build of
+         the program names no line of it, and a run with the mode off reaches no method body that does, so
+         neither loads the assembly (progress.md, T1, the decision record). Measured on the Release build,
+         which is the one the full gate and CI build and the one a game ships; the Debug build hid three
+         inlined bodies that loaded it anyway (progress.md, T9). -->
+    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
-    <!-- The four files that reach the tools, left out of a release build of the program with them. -->
+    <!-- The files that reach the tools, left out of a release build of the program with them. The def types
+         their packs are read with are every pack's (ScreenDefsModule), so both builds compile those. -->
     <Compile Remove="DevelopmentToolsOverTheScene.cs" />
+    <Compile Remove="PresentationReloadOverTheScene.cs" />
     <Compile Remove="SampleTunables.cs" />
-    <Compile Remove="ToolsDefs.cs" />
-    <Compile Remove="ToolsDefsModule.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
@@ -40,6 +46,9 @@
     <!-- And the tests that start a run asking for control and drive it with the client that ships: those
          need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+    <!-- And the tests that run this build with mod-development mode off, which need their own process to
+         show that nothing of the tools was ever loaded into it. -->
+    <InternalsVisibleTo Include="SampleScene.Run.WithTheModeOff.Tests" />
     <!-- And the tests that crash a real run of it on purpose and read the report it left: those start the
          program as the owner does and need the words it prints and the thread it was asked to fail on. -->
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
@@ -47,10 +56,22 @@
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
          into each of them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
+    <!-- The thread a sample program carries its glyphs to the GPU on, linked by both samples rather
+         than written twice: the file itself says why it is not an assembly. -->
+    <Compile Include="../Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+    <!-- And the wiring that serves a screen the host is showing, which this sample serves the development
+         tools' own through: their widget tree read as JSON and driven by widget ID. -->
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
@@ -64,6 +85,9 @@
     <!-- The crash guard a game installs, and the save a crashed run sends the player back to. -->
     <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <!-- The moment report a player collects with one key. Its own pack travels with the reference, under
+         packs/economicon.moments, and is in every build's load order (TheMomentsOfTheSample.ThePackItAdds). -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
     <!-- The engine's public audio API, for the sound, music and bus def types this program registers and the
          mixer it hands the host when its sound switch is on. -->
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />

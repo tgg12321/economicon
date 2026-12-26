@@ -1,0 +1,244 @@
+{
+  "goal": "m5-sample-screen",
+  "outcomes": [
+    "**The screen runs** windowed and offscreen from a program in `samples/`: tabs, a list, a 10,000-row table over published sim data, a line chart, buttons that submit sim commands, tooltips and a text field, with synthetic data.",
+    "**Only engine UI.** An architecture test shows the sample's presentation assembly calls no renderer API of its own.",
+    "**One layout at every size.** At 1920x1080 scale 1, 2560x1440 scale 4/3 and 3840x2160 scale 2 the tree is the same and bounds match within one pixel; a player scale of 1.25 reflows. Each case matches its reference image in CI on all three systems.",
+    "**A data mod restyles and extends it.** Data only: patched colours and font, one widget moved to another container, and a second screen opened from a button the mod adds. Screenshots match references and the tree shows the new widgets and bindings.",
+    "**Input on the next frame.** Injected clicks on a button and a table header, Tab, an arrow key and typed text each show in the first frame begun after them, running and paused, in CI on all three systems.",
+    "**The native build works.** The NativeAOT job publishes and starts the sample's program with trim warnings as errors.",
+    "A warmed frame allocates 0 bytes while the table scrolls, sorts and takes changed rows, shown at reduced size.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Start the sample screen's program on an empty screen from its own pack",
+      "acceptance": [
+        "A program under `samples/` opens the sample's base pack, opens its one screen by `pack:name` and writes one line of JSON naming the screen, the widgets it laid out, the publication tick it drew and what its frames cost; it exits 0 drawing offscreen and 0 behind a hidden window, and exits nonzero with its own message, and no picture, when the pack is missing, the screen name is unknown or rendering is unavailable on the machine.",
+        "The screen is layout-file data in the sample's own pack, not C#: `econ content validate` on the pack exits 0 and names the screen with its pack, file and line, and exits 1 naming the line when a name in the file is broken.",
+        "An architecture test holds the sample's presentation project to the engine's presentation rules and fails when its assembly calls a renderer API of its own: a test that adds a renderer call to that assembly's source turns it red, while the program that composes the host keeps its renderer reference.",
+        "The new projects are in `Economicon.slnx` and in every `.github/*.slnf`, a test over the solution and the filters proves it, and the fast check is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Put tabs, a heading and a list of published rows on the screen",
+      "acceptance": [
+        "The layout file gives the screen tabs with two tabs, a heading and a list bound to published rows; the tree read over the control API shows the tabs with their chosen tab, the heading's text, and the list with its rows, its row total and its selected row.",
+        "A click on the second tab by ID shows that tab chosen in the next tree and the first tab's widgets gone from it.",
+        "The list's rows come from a view model the sample's own tier L module publishes: after a publication whose values moved, the next tree shows the moved values, and the sample's presentation side holds no rows of its own.",
+        "`econ content validate` on the pack exits 0 and names every widget and binding the file added, with its file and line."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Add buttons that submit sim commands, tooltips and a text field",
+      "acceptance": [
+        "The layout file adds a toolbar whose first button is bound to a command the sample's module takes and whose second is turned off; a click by ID on the first shows the command's effect in a state query after the tick that applies it, and a click by ID on the second is refused naming that it is disabled.",
+        "A tooltip declared in the file opens when the pointer rests over the widget it belongs to, shows with its text in the first tree begun after the pointer moved, and is gone from the tree once the pointer leaves.",
+        "A text field declared in the file takes typed text by ID and reports its text, its caret and its selection in the next tree."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Show 10,000 published rows in a table that scrolls and sorts, allocating nothing",
+      "acceptance": [
+        "progress.md holds the decision on how the 10,000 synthetic rows are published to the screen (every row every publication, against changed rows only, against a row generation the view model reads on demand), judged on the bytes a warmed frame allocates and what the frame report says was laid out, with the measurements behind the choice.",
+        "The layout file declares a table of at least four columns bound to 10,000 published rows; the tree gives its visible rows, its row total of 10,000 and the next row to ask for, and the frame report shows a per-frame count of only the visible rows laid out and drawn.",
+        "Scrolling the table by ID moves its first visible row, and pressing a column header by ID sorts by that column and reverses the order on a second press, each shown in the next tree.",
+        "A warmed frame of the screen at reduced size allocates exactly 0 bytes on the frame thread while the table scrolls, sorts and takes a publication whose rows changed, measured with the engine's allocation helper, in a fast test."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Chart a published value as a line on the screen",
+      "acceptance": [
+        "The layout file declares a line chart bound to a published value; after a run of publications the tree shows the chart's series with one point per publication, never the same tick twice, and axis labels over the values it holds.",
+        "Pointing at the chart by ID shows a note of the exact values of the nearest point in the first tree begun after the pointer moved, and the warmed frame still allocates 0 bytes at reduced size with the chart on the screen."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Lay the screen out the same at three sizes and reflow it at a player scale of 1.25",
+      "acceptance": [
+        "A test lays the screen out at 1920x1080 with scale 1, 2560x1440 with scale 4/3 and 3840x2160 with scale 2 and shows the three trees hold the same widgets, in the same order, with the same IDs and the same parents.",
+        "Each widget's logical bounds at the three sizes match within one pixel, and the test turns red when one widget's size or padding in the layout file is moved by more than that.",
+        "At a player scale of 1.25 the tree reflows: the test names at least one widget whose logical bounds or line breaks differ from the unscaled layout, while the tree still holds the same widgets with the same IDs.",
+        "The program takes the size and the player scale on its command line and refuses a size or a scale it cannot draw with its own message and exit code, with a test for each refusal."
+      ],
+      "depends": [
+        "T3",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Capture and compare the screen against a reference per system for every size case in CI",
+      "acceptance": [
+        "progress.md records which size cases are rendered at full resolution in CI and why the rest are not, against measured capture times for the screen under software rendering, and records that the comparison and tolerance are the scene sample's exact-pixel ones and are not raised.",
+        "A capture of one named case at one recorded specification writes a picture, a frame report and both streams under a name carrying the system, the architecture and the case, and fails with its own reason and a nonzero exit on a resource failure, a timeout, unavailable rendering, a missing picture, an unreadable report or a screen that was not fully drawn.",
+        "A reference per system per case is committed with provenance beside it recording the system, the architecture, the GPU and backend that drew it, the source revision, the capture arguments and the sha256, and the comparison finds this machine's own reference itself, with no argument able to point it at another machine's.",
+        "CI runs every capture and its comparison on Windows x64, Linux x64 and macOS ARM64, uploading each picture, frame report, command output and comparison result including after a failure, and a test over the workflow proves each step is there and fails on the program's own exit code.",
+        "A deliberate move of one widget by a few pixels, with no reference and no tolerance touched, turns the comparison red on each of the three systems, shown by a recorded run."
+      ],
+      "depends": [
+        "T6",
+        "T11"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Restyle and extend the screen from a data-only mod",
+      "acceptance": [
+        "A mod pack beside the sample patches the screen's colours and its font, moves one widget to another container, and adds a button of its own that opens a second screen the mod declares; the mod carries data only and no code of any kind.",
+        "With the mod loaded, the tree shows the moved widget under its new container, the mod's own widgets with their bindings, and a click on the mod's button by ID shows its second screen open in the next tree with the widgets that screen declares.",
+        "The modded screen's picture matches a committed reference per system, captured and compared in CI beside the base cases, and a change to the mod's colours turns that comparison red while the base comparison stays green.",
+        "`econ content validate` on the pack and the mod together exits 0 and names each of the mod's changes against the mod's own file and line, while the mod on its own exits 1 on a missing dependency."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Answer five injected inputs in the first frame begun after each, running and paused",
+      "acceptance": [
+        "A click on a button, a click on a table header, Tab, an arrow key and typed text each show their effect in the first frame begun after them, read by the frame number the answer carries, with a test per input.",
+        "Each of the five holds with the run going and with the run paused at a tick, and the paused case shows the effect without the sim advancing a tick.",
+        "A probe that answers an input against the frame already in flight rather than the one after it turns these tests red.",
+        "CI drives the five over the control API on Windows x64, Linux x64 and macOS ARM64, keeping the client's output and the trees it read as artifacts, and a test over the workflow proves the steps are there."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Publish and start the sample screen's program as a native build",
+      "acceptance": [
+        "The program publishes with NativeAOT with trim and AOT warnings as errors, and the published binary starts, draws the screen offscreen and writes its report.",
+        "The published binary and the regular-runtime build write the same report for the same specification, compared as bytes over the fields that hold no measured time.",
+        "The NativeAOT job publishes and runs it with warnings as errors and no pipe after the command, and a test over the workflow proves those steps are there."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Draw the screen's text: carry its glyphs to the GPU on every frame the run draws",
+      "acceptance": [
+        "A capture of the sample screen holds the text its widgets say: a test over the written picture finds pixels of the foreground colour inside the heading, a button and a table cell, and turns red when the glyphs stop being carried.",
+        "The run rasterizes and uploads the glyphs its frames ask for, reporting none still pending and no page still waiting for the GPU in its own report, and says so rather than drawing a screen that is quietly missing its words.",
+        "A warmed frame still allocates no bytes with the glyph work in place, shown at reduced size by the existing allocation test."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Let a person use the shown sample screen with a real mouse and keyboard",
+      "acceptance": [
+        "With `--window --show`, the window's real mouse, wheel, keys and typed text reach the screen through the engine's own connection from a window's input to a widget screen (built by `m7-idle-game`), with no input code of the sample's own beyond setting it.",
+        "A test injects input as the system's events are, at pixel positions and by key, never by widget ID: it switches a tab, sorts and scrolls the table, submits a command with a button and types into the field. It goes red when the connection is not set.",
+        "The sample uses the one way the engine has for a button to open a screen after `m7-idle-game` is merged in; its own duplicate is gone.",
+        "No automated test shows or focuses a window on the owner's PC."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Give the chart every tick of a captured run, however slow the frames are",
+      "acceptance": [
+        "progress.md records the cause of run 51786546928's Mac failure: two of three captures at tick 120 drew the chart with 2 line segments where the first drew 240, because frames that fall behind the simulation miss publications.",
+        "A capture at a tick shows the chart with every point up to that tick on any machine, by how the run steps the simulation or how the history is kept, never by a longer wait. If a player's own game would lose chart points the same way, the fix is where games get it too, or progress.md says why it is not and names the follow-up.",
+        "A test makes the frames fall far behind on purpose and compares the picture's line segments and hash with an undisturbed run; it goes red without the fix.",
+        "No committed reference picture changes: all hold the full chart already (checked by the orchestrator, 2026-12-25)."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Hold the build comparison to the packs the sample's run now loads",
+      "acceptance": [
+        "`SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed` passes against the report the sample writes today: the case names the packs the run loads in the order it loads them (`economicon.ui` then `samplescreen`, A11), and the comparison still exits red when a published build reports another pack or another order.",
+        "The whole slow Quality suite over the sample screen is green: `dotnet test tests/Economicon.Quality.Tests -c Release --filter \"TestCategory=Slow&FullyQualifiedName~SampleScreen\"` reports no failures.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch on an otherwise quiet PC, and progress.md records the run."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Let a mod add a chart series or a second chart without crashing the sample",
+      "acceptance": [
+        "A data-only mod that patches `samplescreen:spread` with a third series, and one that declares a second line chart, each draw and write their picture with exit 0; the draw list's polyline and line-point room comes from what the opened screen holds, the way the other counts in `TheDrawList` already do, not from a constant of the base layout.",
+        "A test per case over a mod pack built like the shipped one (a third series, and a second chart) asserts the run exits 0 and writes its picture, and turns red when the room is sized from a fixed series count again.",
+        "Anything the draw list still cannot hold leaves the sample with a message of its own and a nonzero exit, never a stack trace: `Program.Run` reports the shortage the engine names, with a test for that failure.",
+        "The warmed frame still allocates 0 bytes at reduced size with the base screen, shown by the existing allocation test."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Make the late-frames guard red whenever the chart loses its history",
+      "acceptance": [
+        "`SampleScreenPicture_CapturedWithItsFirstFrameFarBehind_HoldsTheSameChartAsAnUndisturbedRun` pins the chart absolutely as well as against the undisturbed run: it names how many line segments a capture at its tick must hold (two per tick: 240 at tick 120), or the series' point count read from the tree, so two equally broken runs cannot pass together.",
+        "With the per-tick stepping loop in `SampleScreenRun.DrawUntilTheScreenShowsTheTickAsked` deleted, the test is red on every one of five consecutive runs, recorded in progress.md; with the loop in place it is green on five consecutive runs.",
+        "The other captures' tests still pass unchanged and no committed reference picture moves."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

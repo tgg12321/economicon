@@ -28,6 +28,9 @@ public sealed class ScreenBindings
     private readonly Action<ChartSeries, string>? _chartsFixedPoint;
     private readonly Action<BarChartWidget, string, int, Rgba?>? _chartsRows;
     private readonly Action<TextWidget, NamespacedId>? _says;
+    private readonly Func<long, int> _refresh;
+    private readonly Func<int> _reword;
+    private readonly Func<WidgetTree, int, bool> _clicked;
 
     private ScreenBindings(
         ViewModelType view,
@@ -38,7 +41,10 @@ public sealed class ScreenBindings
         Action<ChartSeries, string>? chartsWhole,
         Action<ChartSeries, string>? chartsFixedPoint,
         Action<BarChartWidget, string, int, Rgba?>? chartsRows,
-        Action<TextWidget, NamespacedId>? says)
+        Action<TextWidget, NamespacedId>? says,
+        Func<long, int> refresh,
+        Func<int> reword,
+        Func<WidgetTree, int, bool> clicked)
     {
         _view = view;
         _showsText = showsText;
@@ -49,10 +55,43 @@ public sealed class ScreenBindings
         _chartsFixedPoint = chartsFixedPoint;
         _chartsRows = chartsRows;
         _says = says;
+        _refresh = refresh;
+        _reword = reword;
+        _clicked = clicked;
     }
 
     /// <summary>The view model these bindings read, which is the one the screen's file names.</summary>
     public NamespacedId View => _view.Id;
+
+    /// <summary>
+    /// Writes into the widgets whose bound values have moved since the last refresh, and answers how many it
+    /// wrote. This is <see cref="BoundValues{TView}.Refresh"/> with the view model's type erased, which is
+    /// how a game refreshes a screen of a pack whose view model type it does not know: once a frame, before
+    /// it draws. Allocates nothing.
+    /// </summary>
+    /// <param name="tick">
+    /// The tick the values now held came from, which is what a bound chart records its points against.
+    /// </param>
+    public int Refresh(long tick) => _refresh(tick);
+
+    /// <summary>
+    /// Says every widget that names its text by ID again, in the language now in use, and answers how many
+    /// were reworded. <see cref="BoundValues{TView}.Reword"/> with the view model's type erased, called by a
+    /// game when the language or the look under this screen changed.
+    /// </summary>
+    public int Reword() => _reword();
+
+    /// <summary>
+    /// Gives the command bound to the widget a click landed on, and answers whether one was given.
+    /// <see cref="BoundValues{TView}.Clicked"/> with the view model's type erased, so a press on a pack's own
+    /// screen reaches that pack's command through the same call the game's own screens use. Allocates
+    /// nothing.
+    /// </summary>
+    /// <param name="tree">The tree the screen is open in.</param>
+    /// <param name="widget">
+    /// The widget the click landed on, or <see cref="WidgetTree.NoWidget"/> for a frame none landed in.
+    /// </param>
+    public bool Clicked(WidgetTree tree, int widget) => _clicked(tree, widget);
 
     /// <summary>
     /// The bindings of a screen written against view model <typeparamref name="TView"/>: the values
@@ -86,7 +125,10 @@ public sealed class ScreenBindings
             rows is null
                 ? null
                 : (chart, name, column, colour) => bound.Charts(chart, name, column, colour, rows),
-            texts is null ? null : (widget, text) => bound.Says(widget, texts, text));
+            texts is null ? null : (widget, text) => bound.Says(widget, texts, text),
+            bound.Refresh,
+            bound.Reword,
+            bound.Clicked);
     }
 
     internal void Shows(TextWidget widget, string name) =>

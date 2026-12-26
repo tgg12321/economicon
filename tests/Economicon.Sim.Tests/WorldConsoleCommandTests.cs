@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
@@ -89,5 +94,62 @@ public class WorldConsoleCommandTests
         var world = host.Build([new ConsoleModule()]);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => world.GetConsoleCommand(world.ConsoleCommandCount));
+    }
+
+    // The bug this catches: a registry that hands the host its own answer rather than the module's, so a mod
+    // registers a command the game answers for it.
+    [Test]
+    public void RunsOfAConsoleCommand_OfAModulesOwnCommand_AnswersWhatThatModuleSays()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new KeptRowsModule()]);
+
+        Assert.That(
+            TheAnswerOf(world, KeptRowsModule.HowMany, """{"row":1}"""),
+            Is.EqualTo(KeptRowsModule.InTheSecondRow.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    // A refused command leaves the world exactly as it stood: nothing it does reaches a store, so the state a
+    // save or a peer would compare is the state it was asked over.
+    [Test]
+    public void RunsOfAConsoleCommand_WithAnArgumentTheModuleRefuses_GivesItsReasonAndLeavesTheWorldAsItStood()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new KeptRowsModule()]);
+        var before = world.StateHashNow();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                () => TheAnswerOf(world, KeptRowsModule.HowMany, """{"row":2}"""),
+                Throws.InvalidOperationException.With.Message.Contains("2 is no row of the store"));
+            Assert.That(world.StateHashNow(), Is.EqualTo(before));
+        });
+    }
+
+    // The engine's one mutation path, as a mod meets it: a console command answers the world, and a write
+    // from one is refused by the same check that refuses any write outside a system's own run (design
+    // principle 5).
+    [Test]
+    public void RunsOfAConsoleCommand_ThatWritesAStore_IsRefusedBecauseNoSystemIsRunning()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new WritingConsoleModule()]);
+
+        Assert.That(
+            () => TheAnswerOf(world, WritingConsoleModule.Spend, "{}"),
+            Throws.TypeOf<StoreAccessException>().With.Message.Contains(WritingConsoleModule.Purse));
+    }
+
+    // What the world's one console command writes for this request, as a console and a control client get it.
+    private static string TheAnswerOf(World world, string name, string arguments)
+    {
+        var command = world.GetConsoleCommand(0);
+        Assert.That(command.Declares.Name, Is.EqualTo(name));
+        var answer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(answer);
+        command.Runs(new ControlRequest(name, default, Encoding.UTF8.GetBytes(arguments)), writer);
+        writer.Flush();
+        return Encoding.UTF8.GetString(answer.WrittenSpan);
     }
 }

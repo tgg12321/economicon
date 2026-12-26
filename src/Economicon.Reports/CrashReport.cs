@@ -134,7 +134,7 @@ internal sealed class CrashReport : IDisposable
     public void Dispose() => _manifest.Dispose();
 
     private string NewFolder() => Directory
-        .CreateDirectory(Path.Combine(_reportsFolder, ReportFolderName.Of(_time.GetUtcNow())))
+        .CreateDirectory(Path.Combine(_reportsFolder, ReportFolderName.Of(ReportKind.Crash, _time.GetUtcNow())))
         .FullName;
 
     private void WriteTheManifest(string folder, ReadOnlySpan<byte> manifest)

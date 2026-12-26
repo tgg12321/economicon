@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The simulation ticks this mod's systems, so every machine must reach the same result from them: tier
+         L. The mod kit reads this, stamps it on the assembly and turns the determinism bans on. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The one package a mod installs: it brings the engine to compile against, the rules the code is held
+         to, and the step that lays the pack out beside the build output. -->
+    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+  </ItemGroup>
+
+</Project>

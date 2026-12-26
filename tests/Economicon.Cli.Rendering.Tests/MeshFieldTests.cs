@@ -59,7 +59,10 @@ public class MeshFieldTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(replacement.IsCompletedSuccessfully, Is.True);
+            // The frame that carries the replacement can end before the thread that prepared it has said so.
+            Assert.That(
+                () => replacement.IsCompletedSuccessfully,
+                Is.True.After(30).Seconds.PollEvery(1).MilliSeconds);
             Assert.That(field.Pending, Is.False);
         });
 

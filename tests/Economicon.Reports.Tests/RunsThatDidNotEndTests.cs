@@ -262,7 +262,7 @@ public class RunsThatDidNotEndTests
     private string AMarkerOfARunThatIsGone(string? logFile, string? machine = null, string? report = null)
     {
         var marker = RunMarker.OfThisRun(
-            new CrashedRun(new CrashFacts
+            new CrashedRun(new RunFacts
             {
                 Game = "1.4.0",
                 Mods = [new VersionedId("till", "2.0.0")],

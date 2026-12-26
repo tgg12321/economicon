@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.ScreensThrow</RootNamespace>
+    <!-- No EconomiconSimTier: a presentation assembly is tier P and carries no tier stamp. This fixture
+         loads and declares cleanly and fails only where its screens are made. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The contract this fixture's screens implement, and the attribute that declares them. -->
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
+  </ItemGroup>
+</Project>

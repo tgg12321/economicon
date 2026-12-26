@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using Economicon.Core;
@@ -104,6 +104,12 @@ internal sealed partial class ScenarioRun
                 // wrong thing.
                 Defs = _world.Defs,
                 Rules = _world.Rules.Compiled,
+
+                // And the fingerprint of that content, which the playback is refused without: a replay means
+                // nothing on content it was not recorded on, and this one was recorded on the run's own. A
+                // bundle made without it is refused as recorded elsewhere, so a run over packs could not
+                // bundle the failure it had just reported (progress.md, T5).
+                Content = Fingerprint,
                 CheckInterval = 0,
             });
 

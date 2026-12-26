@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
+using Economicon.Testing;
 
 using NUnit.Framework;
 
@@ -207,6 +208,7 @@ public class SampleDataModReloadTests
         var inUse = TheContentOf(folder);
         return ReloadPreparation.Of(
             FoldersOf(folder),
+            [],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,

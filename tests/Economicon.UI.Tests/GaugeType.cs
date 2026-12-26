@@ -12,6 +12,13 @@ internal sealed class GaugeType() : WidgetType(Gauge)
 {
     internal static NamespacedId Gauge => new("testmod:gauge");
 
+    /// <summary>
+    /// The one field of a widget def this kind reads, declared through the member the engine's own kinds
+    /// declare theirs through, so a load reports a field written on a gauge that this does not name
+    /// (WidgetFieldsReadTests).
+    /// </summary>
+    protected internal override WidgetFields FieldsItReads => WidgetFields.Text;
+
     /// <summary>The registry a tree is built with, holding a mod's kind beside the engine's.</summary>
     internal static WidgetTypes RegisteredBesideTheEngines()
     {

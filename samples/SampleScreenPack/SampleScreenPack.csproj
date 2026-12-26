@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScreenPack</RootNamespace>
+    <!-- A content pack's def types are read into a simulation's state, so this assembly is held to the
+         determinism bans as any mod that brings def types is. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, the registry
+         def types are registered through, and the module they are declared in. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack ships beside the binaries, as a game's own content pack does, so whatever loads it finds it
+         next to itself. It keeps the path it has in the repository, so one relative path reaches it both in
+         a checkout and beside the binaries. -->
+    <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenPack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the screen's text is set in, on the path the font library derives from an ID, and its
+         licence beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather
+         than copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate.ttf" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate-LICENSE.txt" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate-README.md" />
+  </ItemGroup>
+</Project>

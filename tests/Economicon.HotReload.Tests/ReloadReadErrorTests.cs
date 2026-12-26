@@ -5,6 +5,7 @@ using System.IO.Compression;
 
 using Economicon.Content;
 using Economicon.Sim;
+using Economicon.Testing;
 
 using NUnit.Framework;
 
@@ -114,6 +115,7 @@ public class ReloadReadErrorTests
         IModule[] modules = [new SampleModule(), new EngineDefsModule()];
         return ReloadPreparation.Of(
             [source],
+            [],
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,

@@ -22,7 +22,7 @@ internal sealed class FrameHitches
 {
     /// <summary>
     /// The zones one frame may keep. The frame path closes four today - the pass's own frame and the host's
-    /// pump, views and submission (<see cref="Economicon.Host.FrameZones"/>) - and this leaves room for the
+    /// pump, views and submission (Economicon.Host.FrameZones) - and this leaves room for the
     /// zones a game's views open inside them. A frame of more loses its oldest, which the profiler's ring
     /// does for it, and says how many (<see cref="FrameHitchReport.OmittedZones"/>).
     /// </summary>

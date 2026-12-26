@@ -31,9 +31,10 @@ internal sealed class MixerMusicTests
     // another on the same machine and not to a number of bytes (MusicTrackTests).
     private const int MostBytesALongTrackAdds = MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
 
-    // The heap measured is the whole test program's, which now and then holds a few hundred kilobytes of its own
-    // more after one track than after the other. Each track is held to the least it held in any round: samples
-    // that are kept are there in every one of them.
+    // The heap measured is the whole test program's, and what it lets go of or takes for itself meanwhile falls on
+    // whichever track is being measured: the short one alone has read 361,496 bytes and 1,004,544. So the least the
+    // long track held in any round is judged against the most the short one did. Samples that are kept are 23 MB in
+    // every round of the long track.
     private const int MostRounds = 5;
 
     // What four more minutes of a looping track may add to that. Nothing is meant to: the ring and the
@@ -92,12 +93,12 @@ internal sealed class MixerMusicTests
     [Test]
     public void Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers()
     {
-        var (aLongTrackHeld, aShortTrackHeld) = (long.MaxValue, long.MaxValue);
+        var (aLongTrackHeld, aShortTrackHeld) = (long.MaxValue, long.MinValue);
         for (var round = 0;
             round < MostRounds && (round == 0 || aLongTrackHeld - aShortTrackHeld >= MostBytesALongTrackAdds);
             round++)
         {
-            aShortTrackHeld = Math.Min(aShortTrackHeld, HeldAfterAMinuteOfAShortTrack());
+            aShortTrackHeld = Math.Max(aShortTrackHeld, HeldAfterAMinuteOfAShortTrack());
             aLongTrackHeld = Math.Min(aLongTrackHeld, HeldAfterALongTrackPlayedToItsEnd());
         }
 

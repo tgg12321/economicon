@@ -23,16 +23,24 @@ public class GamePublicApiTests
     // What the compiler says about a name it can see in metadata but may not use.
     private const string Inaccessible = "CS0122";
 
+    // The tiers the simulation ticks, as a project file spells them. Tier P is presentation: the mod kit asks
+    // every mod to name its tier, so a mod's drawing half names one too (Economicon.ModSdk.targets, ECON0002),
+    // and it is no more a game's simulation side than a project with no tier at all.
+    private static readonly string[] TheTickedTiers = ["L", "A"];
+
     /// <summary>
     /// Every simulation project committed beside the engine under samples, by the folder its sources sit in: the
-    /// ones that name a tier. A sample's drawing side names none and is built from the simulation it draws as well
-    /// as from the engine, so it is no game on its own; no engine project names it among those that see internals,
-    /// which <see cref="TheEngine_LetsNoSampleSeeItsInternals"/> holds.
+    /// ones the sim ticks, which are the ones that name tier L or A. A sample's drawing side names tier P or no
+    /// tier at all and is built from the simulation it draws as well as from the engine, so it is no game on its
+    /// own; no engine project names it among those that see internals, which
+    /// <see cref="TheEngine_LetsNoSampleSeeItsInternals"/> holds.
     /// </summary>
     private static string[] TheGamesSourceFolders() =>
     [
         .. Directory.EnumerateFiles(Path.Combine(Worktree.Root, "samples"), "*.csproj", SearchOption.AllDirectories)
-            .Where(project => File.ReadAllText(project).Contains("<EconomiconSimTier>", StringComparison.Ordinal))
+            .Where(project => TheTickedTiers.Any(tier =>
+                File.ReadAllText(project).Contains(
+                    $"<EconomiconSimTier>{tier}</EconomiconSimTier>", StringComparison.Ordinal)))
             .Select(project => Path.GetDirectoryName(project)!)
             .Order(StringComparer.Ordinal),
     ];
@@ -200,6 +208,7 @@ public class GamePublicApiTests
     [
         .. TheEngineAssembliesAGameCompilesAgainst,
         "Economicon.Host", "Economicon.Render", "Economicon.Platform", "Economicon.Session", "Economicon.Net",
-        "Economicon.Persistence", "Economicon.Reports", "Economicon.UI", "IdleGame", "IdleGame.Presentation",
+        "Economicon.Persistence", "Economicon.Reports", "Economicon.UI", "Economicon.Mods", "IdleGame",
+        "IdleGame.Presentation",
     ];
 }

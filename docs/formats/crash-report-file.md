@@ -13,7 +13,9 @@ crash-20261224-101530-a1b2c3/
 
 The folder's name is the id a reader names the report by: `crash-`, the time it was written as
 `yyyyMMdd-HHmmss` in UTC, and six random hexadecimal digits, so two crashes in one second never share a
-folder. The names sort oldest first.
+folder. Reports are ordered by that stamp and not by the word in front of it, so a folder holding crash
+reports and moment reports alike reads newest first whichever kind each is
+(docs/formats/moment-report-file.md); the word only breaks a tie between two written in the same second.
 
 `econ report list` and `econ report read` read these folders; nothing is ever sent anywhere by itself.
 

@@ -53,6 +53,44 @@ public class BoundChartsTests
         Assert.That(_series.PointsHeld, Is.Zero, "a chart's history starts empty and is never back-filled");
     }
 
+    /// <summary>
+    /// The first publication is recorded whatever it carries, because a series holding no point has nothing
+    /// to compare against: a game whose first published value happens to be the zero its property started at
+    /// would otherwise lose that publication, and its chart would begin a publication late.
+    /// </summary>
+    [Test]
+    public void Refresh_TheFirstPublicationCarryingWhatThePropertyAlreadyHeld_AppendsItAllTheSame()
+    {
+        _bound.Charts(_series, "Warmth", _view.Whole);
+        _view.Warmth = 0;
+
+        var written = _bound.Refresh(tick: 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(1));
+            Assert.That(PointsOf(_series), Is.EqualTo(new[] { new ChartPoint(4, 0) }));
+        });
+    }
+
+    /// <summary>
+    /// And not before the world has published once: minus one is no tick, so a frame drawn before the first
+    /// publication leaves an empty history empty.
+    /// </summary>
+    [Test]
+    public void Refresh_BeforeTheWorldHasPublishedOnce_LeavesTheHistoryEmpty()
+    {
+        _bound.Charts(_series, "Warmth", _view.Whole);
+
+        var written = _bound.Refresh(tick: -1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.Zero);
+            Assert.That(_series.PointsHeld, Is.Zero);
+        });
+    }
+
     [Test]
     public void Refresh_APublicationInWhichTheBoundPropertyDidNotMove_AppendsNothing()
     {

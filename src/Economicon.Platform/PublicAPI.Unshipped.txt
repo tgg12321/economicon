@@ -546,3 +546,9 @@ Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = tru
 Economicon.Platform.SystemSoundDevice
 Economicon.Platform.SystemSoundDevice.SystemSoundDevice(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 static Economicon.Platform.SystemSoundDevice.Backend.get -> string?
+Economicon.Platform.ModDevelopmentMode
+Economicon.Platform.ModDevelopmentMode.IsOn.get -> bool
+Economicon.Platform.ModDevelopmentMode.ModDevelopmentMode(Economicon.Platform.PlayerSettings! settings) -> void
+Economicon.Platform.ModDevelopmentMode.TurnOn() -> Economicon.Platform.SettingEffect
+const Economicon.Platform.ModDevelopmentMode.LaunchOption = "--mod-development" -> string!
+static Economicon.Platform.ModDevelopmentMode.SettingId.get -> Economicon.Core.NamespacedId

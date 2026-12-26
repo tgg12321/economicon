@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Quality.Tests</RootNamespace>
+    <!-- IdleGameCodeModBuildTests counts the bytes a tick of the built mod's world allocates, which is exact
+         only where the host does not collect in the background (Economicon.Testing.Allocation). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The projects these tests build reference the Economicon.Core.dll this puts in the output folder. -->
@@ -19,11 +22,16 @@
          Reading its tier stamp and its static fields needs the assembly in the output folder; what it draws
          is tested in tests/TestMod.Presentation.Tests, which is where the GPU device is needed. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- IdleGameCodeModBuildTests measures what a tick of the built mod's world allocates. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <!-- The in-game development tools, read by the architecture rules that keep the game host and
          everything headless out of them (PresentationArchitectureTests). -->
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- The surface a game collects a moment report through, read by the same rules: they keep the game
+         host and everything headless out of it too (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
     <!-- Reading the mixer assembly's tier stamp and its static fields needs it in the output folder too. -->
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample game's presentation side and the program that runs it, held to the same rules. Reading
@@ -36,6 +44,12 @@
          compiles their sources against the engine assemblies this puts there. -->
     <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
     <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
+
+    <!-- The sample screen's two sides, for the same reasons: the architecture tests read their tier stamps,
+         static fields and declared API, and SampleScreenContentTests starts the program this puts there,
+         built in the same configuration. -->
+    <ProjectReference Include="../../samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
+    <ProjectReference Include="../../samples/SampleScreen.Run/SampleScreen.Run.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- CrashSmokeTests holds the marker of a real run the way the marker's own tests hold one. -->

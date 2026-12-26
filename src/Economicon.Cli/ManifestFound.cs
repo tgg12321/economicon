@@ -6,8 +6,8 @@ using Economicon.Reports;
 namespace Economicon.Cli;
 
 /// <summary>
-/// A crash report's manifest as a reader found it: the JSON of it, or why there is none and what a verb
-/// asked for that one report leaves behind for the shell.
+/// A report's manifest as a reader found it: the JSON of it, or why there is none and what a verb asked for
+/// that one report leaves behind for the shell.
 /// </summary>
 /// <param name="Manifest">The manifest, or null where none could be read.</param>
 /// <param name="Problem">Why there is none, and null where there is one.</param>
@@ -23,18 +23,25 @@ internal sealed record ManifestFound(JsonElement? Manifest, string? Problem, int
     /// <summary>The manifest of <paramref name="report"/>, or what stands in the way of reading it.</summary>
     public static ManifestFound Of(ReportOnDisk report)
     {
+        // A folder renamed by hand that holds no manifest of either kind: nothing says which report it was,
+        // which is the same answer as a manifest that is not there.
+        if (report.Manifest is not { } path || report.Kind is not { } kind)
+        {
+            return NoManifestAtAll(report);
+        }
+
         byte[] written;
         try
         {
-            written = File.ReadAllBytes(report.Manifest);
+            written = File.ReadAllBytes(path);
         }
         catch (FileNotFoundException)
         {
-            return NotThere(report);
+            return NotThere(report, path);
         }
         catch (DirectoryNotFoundException)
         {
-            return NotThere(report);
+            return NotThere(report, path);
         }
         catch (IOException cannotBeRead)
         {
@@ -45,19 +52,23 @@ internal sealed record ManifestFound(JsonElement? Manifest, string? Problem, int
             return new ManifestFound(null, cannotBeRead.Message, ExitCode.EngineError);
         }
 
-        return Parsed(report, written);
+        return Parsed(path, kind, written);
     }
 
-    private static ManifestFound NotThere(ReportOnDisk report) => new(
+    private static ManifestFound NotThere(ReportOnDisk report, string file) => new(
         null,
-        $"{report.Id} holds no {Path.GetFileName(report.Manifest)}: the run that wrote it did not finish "
-            + "the report",
+        $"{report.Id} holds no {Path.GetFileName(file)}: the run that wrote it did not finish the report",
+        ExitCode.Ok);
+
+    private static ManifestFound NoManifestAtAll(ReportOnDisk report) => new(
+        null,
+        $"{report.Id} holds no manifest of any report: whoever wrote it did not finish the report",
         ExitCode.Ok);
 
     // The shape is checked before anything is read out of it, as a start checks a marker's (RunMarker): a
     // reports folder may be shared with another build of the engine, and a manifest of a shape this one
     // does not know is not a report it may read.
-    private static ManifestFound Parsed(ReportOnDisk report, byte[] written)
+    private static ManifestFound Parsed(string file, ReportKind kind, byte[] written)
     {
         JsonDocument manifest;
         try
@@ -67,7 +78,7 @@ internal sealed record ManifestFound(JsonElement? Manifest, string? Problem, int
         catch (JsonException notJson)
         {
             return new ManifestFound(
-                null, $"{report.Manifest} is no crash report: {notJson.Message}", ExitCode.UsageError);
+                null, $"{file} is no report of this engine: {notJson.Message}", ExitCode.UsageError);
         }
 
         using (manifest)
@@ -76,15 +87,18 @@ internal sealed record ManifestFound(JsonElement? Manifest, string? Problem, int
                 || WhatTheManifestSays.Shape(manifest.RootElement) is not { } shape)
             {
                 return new ManifestFound(
-                    null, $"{report.Manifest} is no crash report: it says no format version", ExitCode.UsageError);
+                    null,
+                    $"{file} is no report of this engine: it says no format version",
+                    ExitCode.UsageError);
             }
 
-            if (shape != ReportOnDisk.FormatVersion)
+            var read = ReportOnDisk.FormatVersionOf(kind);
+            if (shape != read)
             {
                 return new ManifestFound(
                     null,
-                    $"{report.Manifest} is a crash report of shape {shape}; this build reads shape "
-                        + FormattableString.Invariant($"{ReportOnDisk.FormatVersion}"),
+                    $"{file} is a report of shape {shape}; this build reads shape "
+                        + FormattableString.Invariant($"{read}"),
                     ExitCode.UsageError);
             }
 

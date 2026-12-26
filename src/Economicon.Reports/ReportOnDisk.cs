@@ -19,28 +19,49 @@ namespace Economicon.Reports;
 /// When the report was written, from the stamp in its name, or none where the name is not one this engine
 /// gave: nothing else in a report says when it was written.
 /// </param>
-public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Written)
+/// <param name="Kind">
+/// What brought the report about, from the word its name starts with, or - for a folder renamed by hand -
+/// from whichever manifest the folder holds. None where the name is not one this engine gave and the folder
+/// holds no manifest either, which is a report whose run died before it could finish one.
+/// </param>
+public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Written, ReportKind? Kind)
 {
-    /// <summary>The manifest, which is there once a report was finished (<see cref="FormatVersion"/>).</summary>
-    public string Manifest => Path.Combine(Folder, CrashReport.FileName);
+    /// <summary>
+    /// The manifest this report's kind puts at the top of its folder, which is there once the report was
+    /// finished (<see cref="FormatVersionOf"/>), or none where nothing says which kind of report this is.
+    /// </summary>
+    public string? Manifest => Kind is { } kind ? Path.Combine(Folder, FileNameOf(kind)) : null;
 
     /// <summary>
-    /// The shape of manifest this build writes and reads. A reader checks a report's own against it and
-    /// leaves alone what another build wrote, as a start leaves alone a marker it cannot read.
+    /// The one word this engine calls a report of <paramref name="kind"/> by: what its folder's name starts
+    /// with, and what a manifest that names its own kind says. A reader outside the engine says which kind
+    /// of report it has in this word and no other.
     /// </summary>
-    public static int FormatVersion => CrashManifest.Format;
+    public static string WordFor(ReportKind kind) => ReportFolderName.WordFor(kind);
+
+    /// <summary>
+    /// The shape of manifest this build writes and reads for <paramref name="kind"/>. A reader checks a
+    /// report's own against it and leaves alone what another build wrote, as a start leaves alone a marker
+    /// it cannot read.
+    /// </summary>
+    public static int FormatVersionOf(ReportKind kind) =>
+        kind is ReportKind.Moment ? MomentManifest.Format : CrashManifest.Format;
 
     /// <summary>
     /// Every report in <paramref name="reportsFolder"/>, the newest first, or none at all where the folder
     /// is not there or cannot be read - a game that has never crashed has no reports folder. The order is
-    /// the order the names sort in, reversed, so it is the same on every machine and in every culture.
+    /// the stamp in each folder's name, newest first whichever kind of report it is, with the name itself
+    /// as the tie-break, so it is the same on every machine and in every culture.
     /// </summary>
     public static ImmutableArray<ReportOnDisk> In(string reportsFolder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
 
         var folders = Folders(reportsFolder);
-        Array.Sort(folders, static (left, right) => StringComparer.Ordinal.Compare(right, left));
+        Array.Sort(
+            folders,
+            static (left, right) => ReportFolderName.OldestFirst(
+                Path.GetFileName(right), Path.GetFileName(left)));
         var reports = ImmutableArray.CreateBuilder<ReportOnDisk>(folders.Length);
         foreach (var folder in folders)
         {
@@ -80,8 +101,27 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     {
         var full = WithoutTheSeparatorOnTheEnd(Path.GetFullPath(folder));
         var id = Path.GetFileName(full);
-        return new ReportOnDisk(id, full, ReportFolderName.WhenItWasWritten(id));
+        return new ReportOnDisk(
+            id, full, ReportFolderName.WhenItWasWritten(id), ReportFolderName.KindIn(id) ?? TheKindInside(full));
     }
+
+    /// <summary>
+    /// Which kind of report a folder named by hand holds, from the manifest in it: a report is written to be
+    /// carried off, and whoever carried it off may have called the folder anything at all. A folder holding
+    /// no manifest of either kind was never a finished report and says nothing about itself.
+    /// </summary>
+    private static ReportKind? TheKindInside(string folder)
+    {
+        if (File.Exists(Path.Combine(folder, CrashReport.FileName)))
+        {
+            return ReportKind.Crash;
+        }
+
+        return File.Exists(Path.Combine(folder, MomentReport.FileName)) ? ReportKind.Moment : null;
+    }
+
+    private static string FileNameOf(ReportKind kind) =>
+        kind is ReportKind.Moment ? MomentReport.FileName : CrashReport.FileName;
 
     // A folder name a shell completed ends in a separator, and the name of such a path is nothing at all.
     // Either separator: both are separators on Windows, and whoever names a report hands over the one they

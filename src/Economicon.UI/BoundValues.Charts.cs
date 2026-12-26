@@ -11,9 +11,11 @@ namespace Economicon.UI;
 /// </summary>
 /// <remarks>
 /// A chart follows the same version every other bound widget does, so a frame in which the property did not
-/// move records nothing: a history is what the screen really saw published, not one point a frame. Unlike a
-/// text or a check box, a chart is not filled when it binds - a chart's history is presentation state that
-/// starts empty and is only ever filled by the game, through <see cref="ChartSeries.Fill"/>.
+/// move records nothing: a history is what the screen really saw published, not one point a frame. The one
+/// exception is a series holding no point, whose first publication is recorded whatever it carries, because
+/// there is nothing yet for it to have moved against. Unlike a text or a check box, a chart is not filled
+/// when it binds - a chart's history is presentation state that starts empty and is only ever filled by the
+/// game, through <see cref="ChartSeries.Fill"/>.
 /// </remarks>
 public sealed partial class BoundValues<TView>
 {
@@ -24,7 +26,7 @@ public sealed partial class BoundValues<TView>
 
     /// <summary>
     /// Has <paramref name="series"/> record the whole-number property called <paramref name="name"/>, one
-    /// point for each publication in which it moved.
+    /// point for its first publication and one for each after it in which the property moved.
     /// </summary>
     /// <exception cref="ArgumentException">The view model has no whole-number property of that name.</exception>
     public void Charts(ChartSeries series, string name, BoundWhole whole)
@@ -40,7 +42,7 @@ public sealed partial class BoundValues<TView>
 
     /// <summary>
     /// Has <paramref name="series"/> record the fixed-point property called <paramref name="name"/>, one
-    /// point for each publication in which it moved. The point carries the number the value stands for, as
+    /// point for its first publication and one for each after it in which the property moved. The point carries the number the value stands for, as
     /// closely as a double can hold it.
     /// </summary>
     /// <exception cref="ArgumentException">The view model has no fixed-point property of that name.</exception>
@@ -109,12 +111,22 @@ public sealed partial class BoundValues<TView>
     /// </summary>
     private int AppendedPoints(long tick)
     {
+        // Minus one is the tick before the world has published once, and no tick a point can be put at.
+        if (tick < 0)
+        {
+            return 0;
+        }
+
         var appended = 0;
         for (var charted = 0; charted < _chartedCount; charted++)
         {
             ref var bound = ref _charted[charted];
             var version = _view.VersionOf(bound.Index);
-            if (version == bound.Version)
+
+            // A series holding no point has nothing to have moved against, so its first publication is
+            // recorded whatever it carries: a game publishing the zero its property started at would
+            // otherwise lose that publication and its chart would begin a publication late.
+            if (version == bound.Version && bound.Series.PointsHeld > 0)
             {
                 continue;
             }

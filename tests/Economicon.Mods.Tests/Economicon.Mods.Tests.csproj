@@ -26,6 +26,10 @@
     <ModInAPackFolder Include="../../testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
     <ModInAPackFolder Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- And a presentation assembly whose declaration names a type that cannot be the screens of a pack. -->
+    <ModInAPackFolder Include="../../testmods/TestMod.BadScreens/TestMod.BadScreens.csproj" />
+    <!-- And one whose screens load and declare cleanly and throw where they are made. -->
+    <ModInAPackFolder Include="../../testmods/TestMod.ScreensThrow/TestMod.ScreensThrow.csproj" />
     <!-- The three mods T6 adds: a mod other packs build on, the mod that names its types and declares
          it as a dependency, and a mod built against a private library its pack carries. -->
     <ModInAPackFolder Include="../../testmods/TestMod.Shelf/TestMod.Shelf.csproj" />

@@ -20,7 +20,13 @@ public class ShippedPackagesTests
 
     /// <summary>The engine assemblies a mod compiles against (design doc, section 12).</summary>
     private static readonly string[] EngineAssemblies =
-        ["Economicon.Content", "Economicon.Core", "Economicon.Sim"];
+    [
+        "Economicon.Content", "Economicon.Core", "Economicon.Sim",
+        // The presentation half, which a mod that brings screens of its own compiles against: the loader
+        // carries the contract for a pack's screens and the three below it carry the types that contract
+        // and a mod's own screens name (work/m7-idle-mods/progress.md, T8).
+        "Economicon.Audio", "Economicon.Mods", "Economicon.Platform", "Economicon.Render", "Economicon.UI",
+    ];
 
     private static readonly string[] Shipped = [.. EngineAssemblies, ModSdk];
 

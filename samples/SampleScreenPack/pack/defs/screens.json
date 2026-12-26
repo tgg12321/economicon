@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The sample screen itself, as layout data and not as code: the view model its widgets read, the screen, and
+// every widget of it under the widget that holds it. The screen is written in 1920 by 1080 logical units,
+// which every supported size is a whole scale of, so each widget carries the size it has at scale 1. A mod
+// patches a widget by its ID, adds one that names this holder, or moves one by changing the holder it names.
+[
+  // What the screen reads, as the pack itself says it: the one list of published lines. A running game
+  // registers the view model and that registration is what its screens are checked against; this is what
+  // lets `econ content validate` check the same bindings with no game behind it.
+  {
+    "type": "engine:view",
+    "id": "samplescreen:screen",
+    "shows": [
+      { "name": "Lines", "holds": "rows", "columns": { "count": 1 } },
+      { "name": "Entries", "holds": "rows", "columns": { "count": 4 } },
+      { "name": "Highest", "holds": "fixedPoint" },
+      { "name": "Lowest", "holds": "fixedPoint" }
+    ],
+    "gives": ["Step"]
+  },
+  {
+    "type": "engine:screen",
+    "id": "samplescreen:main",
+    "view": "samplescreen:screen"
+  },
+  // Everything the screen shows, in one column down the screen. It is written with no width of its own, so
+  // the screen's own root stretches it to whatever the screen is wide: a player who scales the interface up
+  // has fewer logical units across than the 1920 this file is written in, and the heading, the toolbar and
+  // the tabs follow the column rather than hanging off the right of the screen.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:body",
+    "screen": "samplescreen:main",
+    "kind": "engine:column",
+    "height": { "pixels": 1080 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:heading",
+    "screen": "samplescreen:main",
+    "kind": "engine:text",
+    "holder": "samplescreen:body",
+    "text": "Sample lines",
+    "height": { "pixels": 48 }
+  },
+  // The toolbar: the one button that orders the simulation about, a second the file turns off so a screen
+  // shows both states of a button, and a field to type in. The command is the view model's by name, so the
+  // layout says what the click gives and no C# of the screen's names a command type.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:toolbar",
+    "screen": "samplescreen:main",
+    "kind": "engine:row",
+    "holder": "samplescreen:body",
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:step",
+    "screen": "samplescreen:main",
+    "kind": "engine:button",
+    "holder": "samplescreen:toolbar",
+    "text": "Step the lines",
+    "command": "Step",
+    "width": { "pixels": 320 },
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:hold",
+    "screen": "samplescreen:main",
+    "kind": "engine:button",
+    "holder": "samplescreen:toolbar",
+    "text": "Hold the lines",
+    "turnedOff": { "truth": true },
+    "width": { "pixels": 320 },
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:note",
+    "screen": "samplescreen:main",
+    "kind": "engine:text-field",
+    "holder": "samplescreen:toolbar",
+    "width": { "pixels": 480 },
+    "height": { "pixels": 72 }
+  },
+  // The note about the step button. A tooltip sits beside the widget it belongs to rather than inside it, so
+  // it names no holder and the screen's own root holds it: it works its box out from that widget and from
+  // the screen, and the container the button sits in keeps no room for it.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:step-note",
+    "screen": "samplescreen:main",
+    "kind": "engine:tooltip",
+    "belongsTo": "samplescreen:step",
+    "text": "Orders every line one step on",
+    "widestLine": { "pixels": 480 },
+    "padding": { "left": 12, "top": 8, "right": 12, "bottom": 8 }
+  },
+  // The strip of tabs holds the content of each tab as one child, in header order: the first shows the
+  // published lines, the second a label, so choosing a tab visibly swaps what the screen shows.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:sheets",
+    "screen": "samplescreen:main",
+    "kind": "engine:tabs",
+    "holder": "samplescreen:body",
+    "headers": ["Lines", "Notes"],
+    "headerHeight": { "pixels": 64 },
+    "headerPadding": { "pixels": 24 },
+    "height": { "pixels": 960 }
+  },
+  // The first tab lays the list and the table side by side, so both are on show at once: a row and not a
+  // column, which is the only difference between this holder and the second tab's.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:lines-tab",
+    "screen": "samplescreen:main",
+    "kind": "engine:row",
+    "holder": "samplescreen:sheets",
+    "height": { "pixels": 896 }
+  },
+  // Every row the sample's simulation publishes, at a row height that fits all sixteen of them in the tab:
+  // the rows are the view model's and the list copies none of them.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:lines",
+    "screen": "samplescreen:main",
+    "kind": "engine:list",
+    "holder": "samplescreen:lines-tab",
+    "binding": "Lines",
+    "rowHeight": { "pixels": 56 },
+    "width": { "pixels": 440 },
+    "height": { "pixels": 896 }
+  },
+  // The ten thousand rows the simulation publishes, in four columns of equal width: the row's own number,
+  // the group it is in, its reading and that reading as a share. The table lays out and draws only the rows
+  // its own box shows, so the height here decides a frame's cost and the row count does not. A header per
+  // column, so each can be pressed to sort by it.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:entries",
+    "screen": "samplescreen:main",
+    "kind": "engine:table",
+    "holder": "samplescreen:lines-tab",
+    "binding": "Entries",
+    "rowHeight": { "pixels": 56 },
+    "width": { "pixels": 1040 },
+    "height": { "pixels": 896 },
+    "columns": [
+      { "header": "Number", "width": 260 },
+      { "header": "Group", "width": 260 },
+      { "header": "Reading", "width": 260 },
+      { "header": "Share", "width": 260 }
+    ]
+  },
+  // The spread of the lines' readings as it moves, one series each, beside the table in the same tab. Both
+  // series are bound by name to a value the simulation publishes every tick, so the chart's history is what
+  // the screen was really published and the chart invents nothing. The colours are written here; a series
+  // written with none is drawn in the colour the theme gives the chart, which T8's mod patches.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:spread",
+    "screen": "samplescreen:main",
+    "kind": "engine:line-chart",
+    "holder": "samplescreen:lines-tab",
+    "pointsHeld": { "points": 256 },
+    "width": { "pixels": 440 },
+    "height": { "pixels": 896 },
+    "series": [
+      { "binding": "Highest", "colour": "#50a0c8" },
+      { "binding": "Lowest", "colour": "#c88050" }
+    ]
+  },
+  // The chart's own note, which it fills with the exact readings under the pointer rather than with a line
+  // the file wrote: a tooltip about a chart is handed to that chart, and the chart writes what it says.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:spread-note",
+    "screen": "samplescreen:main",
+    "kind": "engine:tooltip",
+    "belongsTo": "samplescreen:spread",
+    "text": "",
+    "widestLine": { "pixels": 480 },
+    "padding": { "left": 12, "top": 8, "right": 12, "bottom": 8 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:notes-tab",
+    "screen": "samplescreen:main",
+    "kind": "engine:column",
+    "holder": "samplescreen:sheets",
+    "height": { "pixels": 896 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:notes",
+    "screen": "samplescreen:main",
+    "kind": "engine:text",
+    "holder": "samplescreen:notes-tab",
+    "text": "Nothing is noted yet",
+    "height": { "pixels": 120 }
+  }
+]

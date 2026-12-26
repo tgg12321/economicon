@@ -9,6 +9,14 @@ Economicon.Testing.AllocatedBytes.OnOtherThreads.init -> void
 Economicon.Testing.AllocatedBytes.OnTheCallingThread.get -> long
 Economicon.Testing.AllocatedBytes.OnTheCallingThread.init -> void
 Economicon.Testing.AllocatedBytes.Equals(Economicon.Testing.AllocatedBytes other) -> bool
+Economicon.Testing.WatchFolder
+Economicon.Testing.WatchFolder.CopyFrom(string! relativePath, string! sourceFolder) -> void
+Economicon.Testing.WatchFolder.Dispose() -> void
+Economicon.Testing.WatchFolder.Path.get -> string!
+Economicon.Testing.WatchFolder.PathOf(string! relativePath) -> string!
+Economicon.Testing.WatchFolder.SaveAtomically(string! relativePath, string! text) -> void
+Economicon.Testing.WatchFolder.Write(string! relativePath, string! text) -> void
+Economicon.Testing.WatchFolder.WriteFolder(string! relativePath) -> void
 override Economicon.Testing.AllocatedBytes.GetHashCode() -> int
 static Economicon.Testing.AllocatedBytes.operator !=(Economicon.Testing.AllocatedBytes left, Economicon.Testing.AllocatedBytes right) -> bool
 static Economicon.Testing.AllocatedBytes.operator ==(Economicon.Testing.AllocatedBytes left, Economicon.Testing.AllocatedBytes right) -> bool
@@ -30,3 +38,4 @@ Economicon.Testing.Rendezvous
 Economicon.Testing.Rendezvous.Arrive(int threadNumber) -> void
 Economicon.Testing.Rendezvous.Rendezvous(int threadCount) -> void
 Economicon.Testing.Rendezvous.Reset() -> void
+static Economicon.Testing.WatchFolder.Create() -> Economicon.Testing.WatchFolder!

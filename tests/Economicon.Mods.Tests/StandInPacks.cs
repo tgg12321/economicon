@@ -23,6 +23,12 @@ internal static class StandInPacks
 
     public const string Presentation = "TestMod.Presentation";
 
+    /// <summary>A presentation assembly whose declaration names a type that cannot be a pack's screens.</summary>
+    public const string BadScreens = "TestMod.BadScreens";
+
+    /// <summary>A presentation assembly whose screens throw where they are made.</summary>
+    public const string ScreensThatThrow = "TestMod.ScreensThrow";
+
     public const string Shelf = "TestMod.Shelf";
 
     public const string WideShelf = "TestMod.WideShelf";

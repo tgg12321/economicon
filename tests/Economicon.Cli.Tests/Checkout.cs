@@ -2,7 +2,7 @@
 
 namespace Economicon.Cli.Tests;
 
-/// <summary>The checkout these tests were built in, for the committed files a test reads.</summary>
+/// <summary>The checkout these tests were built in, for a test that has to read what was committed.</summary>
 internal static class Checkout
 {
     public static string Root { get; } = FindRoot();

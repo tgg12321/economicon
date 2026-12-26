@@ -153,7 +153,13 @@ internal static partial class HostSmoke
             TurnDelay = 1,
             CommandTypes = [CheckWorldModule.Load],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+        return new SessionPort(
+            session.TryAdvance,
+            session.Submit,
+            () => session.Tick,
+            world.StateHashNow,
+            writeState: (query, page, output) =>
+                WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
     private static int ServeUntilStopped(GameHost host, ControlServer control, DrivenTicks ticks)

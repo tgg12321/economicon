@@ -10,17 +10,24 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The sample's own sources, minus the three files that reach the tools, which is exactly what its
+    <!-- The sample's own sources, minus the files that reach the tools, which is exactly what its
          project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
          assembly has one of already. Linked rather than referenced: a project reference would bring the
          development build next door, and then the assembly this is about would be in the output. -->
     <Compile Include="../../samples/SampleScene.Run/*.cs"
-             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
+             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/PresentationReloadOverTheScene.cs;../../samples/SampleScene.Run/SampleTunables.cs"
              LinkBase="SampleScene.Run" />
+    <!-- The clock and the glyph thread both samples link rather than share as an assembly, which the
+         sample's own project links from the same place. -->
+    <Compile Include="../../samples/Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../../samples/Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -32,6 +39,7 @@
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
     <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />

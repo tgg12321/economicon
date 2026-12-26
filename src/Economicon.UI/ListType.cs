@@ -53,6 +53,8 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     // Always one: a list shows the one column its rows have, so rows of several are a table's.
     protected internal override int? ColumnsShown(WidgetDef written) => 1;
 
+    protected internal override WidgetFields FieldsItReads => WidgetFields.RowHeight;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         if (written.Written.Binding is null)

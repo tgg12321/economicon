@@ -17,9 +17,10 @@ namespace Economicon.Cli.Tests;
 /// A garbage collection that lands in a save puts bytes on the writing thread's count that are the runtime's
 /// and not the save's: the runtime makes a compressor's handle through a cache it holds weakly
 /// (<c>RuntimeTypeCache</c>), so a collection drops the cache and the next chunk makes it again, 224 bytes each
-/// time. The macOS machine once counted 7, 9 and 13 of them in a run's three saves. So no collection is let
-/// land while the saves are measured, but for one save deliberately collected through to show that the count
-/// sees what a collection adds.
+/// time. The macOS machine once counted 7, 9 and 13 of them in a run's three saves. So collections are held off
+/// while the saves are measured, but for one save deliberately collected through to show that the count sees
+/// what a collection adds; and where the runtime collects all the same, what each collection counted around a
+/// save can have added is taken off that save's count.
 /// </summary>
 // Apart from the fixtures that run in parallel: both runs read their own threads' byte counts.
 [NonParallelizable]
@@ -56,11 +57,24 @@ public class AutosaveLoadAllocationTests
     private const long RoomWithNoCollection = 64 * 1024 * 1024;
 
     /// <summary>
-    /// The runs a world's saves are measured over before the test gives up finding one no collection touched.
-    /// The runtime may collect in spite of being asked not to, which it did on a hosted Linux machine in run
-    /// after run, so each save is told apart by the collections counted around it.
+    /// The runs a world's saves are measured over before the test gives up finding one that can be judged, or
+    /// one whose deliberate collections landed while it was counted: on a busy machine the collecting thread may
+    /// get no processor until the save is over. A run takes about half a second and one is nearly always enough.
     /// </summary>
-    private const int MostRuns = 5;
+    private const int MostRuns = 40;
+
+    /// <summary>
+    /// What one collection adds to a save's count: the runtime's cached entry for the compressor, made again.
+    /// </summary>
+    private const long BytesACollectionAdds = 224;
+
+    /// <summary>
+    /// The most collections a save may have been through and still be judged. What they can hide between them is
+    /// 1,792 bytes, under a quarter of what a second object of the smallest size for every chunk of the larger world
+    /// would add. A hosted Linux machine collected during every save of forty runs (run 51904918498), so saves no
+    /// collection touched cannot be asked for.
+    /// </summary>
+    private const int MostCollectionsInAJudgedSave = 8;
 
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
@@ -91,8 +105,7 @@ public class AutosaveLoadAllocationTests
     // copy of a chunk's bytes, or a second object for every chunk, each of which passes the bound at the
     // larger world even though the smaller world's save stays under it. The smaller world's last save is
     // collected through on purpose, which proves the other half of the reading in the run itself: that save
-    // counts more bytes than the same save counts over a window no collection landed in, which is why
-    // collections are held off everywhere else.
+    // counts more bytes than its compressors, which is why collections are held off everywhere else.
     [Test]
     [Category("Slow")]
     public void Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks()
@@ -107,25 +120,28 @@ public class AutosaveLoadAllocationTests
                 Is.GreaterThan(4 * small.UncompressedBytes),
                 "the larger world's snapshot is more than four times the smaller's");
             Assert.That(
-                Lowest(small.Untouched),
+                Lowest(small.Judged),
                 Is.LessThanOrEqualTo(BoundFor(small.UncompressedBytes)),
                 Told(small.UncompressedBytes, small.Saves));
             Assert.That(
-                Lowest(large.Untouched),
+                Lowest(large.Judged),
                 Is.LessThanOrEqualTo(BoundFor(large.UncompressedBytes)),
                 Told(large.UncompressedBytes, large.Saves));
             Assert.That(
                 Highest(small.Saves),
-                Is.GreaterThan(Lowest(small.Untouched)),
-                "the save the smaller world collected through counts more bytes than the same save counts "
-                + "over a window no collection landed in, which is why collections are held off for the others. "
+                Is.GreaterThan(CompressorsOf(small.UncompressedBytes)),
+                "the save the smaller world collected through counts more bytes than its compressors take, "
+                + "which is why collections are held off for the others. "
                 + Told(small.UncompressedBytes, small.Saves));
         });
     }
 
     // A compressor for every chunk the save's bytes fill, and room for nothing else that grows with them.
     private static long BoundFor(long uncompressedBytes) =>
-        BytesASaveAllocatesBesides + (BytesAChunksCompressorAllocates * ChunksOf(uncompressedBytes));
+        BytesASaveAllocatesBesides + CompressorsOf(uncompressedBytes);
+
+    private static long CompressorsOf(long uncompressedBytes) =>
+        BytesAChunksCompressorAllocates * ChunksOf(uncompressedBytes);
 
     private static long ChunksOf(long uncompressedBytes) =>
         (uncompressedBytes + SaveChunkBytes - 1) / SaveChunkBytes;
@@ -165,25 +181,29 @@ public class AutosaveLoadAllocationTests
         return told.ToString();
     }
 
-    // What the writing thread counted for each measured save at a grid of that width and height, and for the
-    // ones of them no collection touched, over the first run that has one.
-    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) SavesOfAGridOf(
+    // What the writing thread counted for each measured save at a grid of that width and height, and the counts
+    // of the ones that can be judged, over the first run that has one and, where a save was collected through on
+    // purpose, that shows it.
+    private static (long UncompressedBytes, List<long> Saves, List<long> Judged) SavesOfAGridOf(
         int side,
         bool collectThroughTheLastSave)
     {
         for (var run = 0; run < MostRuns; run++)
         {
             var measured = MeasureSavesOfAGridOf(side, collectThroughTheLastSave);
-            if (measured.Untouched.Count > 0)
+            if (measured.Judged.Count > 0
+                && (!collectThroughTheLastSave || Highest(measured.Saves) > CompressorsOf(measured.UncompressedBytes)))
             {
                 return measured;
             }
         }
 
-        throw new AssertionException($"a collection touched every save of each of {MostRuns} runs");
+        throw new AssertionException(
+            $"none of {MostRuns} runs had a save with at most {MostCollectionsInAJudgedSave} collections"
+            + (collectThroughTheLastSave ? " and another that counted what its collections added" : string.Empty));
     }
 
-    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) MeasureSavesOfAGridOf(
+    private static (long UncompressedBytes, List<long> Saves, List<long> Judged) MeasureSavesOfAGridOf(
         int side,
         bool collectThroughTheLastSave)
     {
@@ -208,7 +228,7 @@ public class AutosaveLoadAllocationTests
         }
 
         var measured = new List<long>();
-        var untouched = new List<long>();
+        var judged = new List<long>();
         var uncompressed = 0L;
         foreach (var save in load.Saves())
         {
@@ -216,15 +236,16 @@ public class AutosaveLoadAllocationTests
             // whose first compressor makes again what the collection dropped.
             measured.Add(save.BackgroundAllocatedBytes);
             if (measured.Count < collectionsBy.Count
-                && collectionsBy[measured.Count] == collectionsBy[measured.Count - 1])
+                && collectionsBy[measured.Count] - collectionsBy[measured.Count - 1] is var collections
+                && collections <= MostCollectionsInAJudgedSave)
             {
-                untouched.Add(save.BackgroundAllocatedBytes);
+                judged.Add(save.BackgroundAllocatedBytes - (collections * BytesACollectionAdds));
             }
 
             uncompressed = save.UncompressedBytes;
         }
 
-        return (uncompressed, measured, untouched);
+        return (uncompressed, measured, judged);
     }
 
     // The writing thread catching up with what has been asked for, so the next save is never refused. A real

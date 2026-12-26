@@ -90,6 +90,13 @@ public sealed class DevelopmentTools
     public static NamespacedId OpenAction => new("economicon.devtools:open-the-tools");
 
     /// <summary>
+    /// When the frame being drawn is, on the clock the tools' own frames are timed by, which is what a hover
+    /// rests against. Whoever serves the tools to a client applies an injected click at this time, so an
+    /// agent's click lands on the same clock as a press of the real pointer.
+    /// </summary>
+    public long AtMilliseconds => _since.ElapsedMilliseconds;
+
+    /// <summary>
     /// What the tools take of one frame's input, which is what a host asks its interface for after the pump
     /// and before it resolves its bindings. A press of the open key is taken, so the game never acts on the
     /// press that opened or closed the tools, and while they are open every key and the pointer over one of
@@ -100,6 +107,10 @@ public sealed class DevelopmentTools
     {
         ArgumentNullException.ThrowIfNull(input);
         _keysTaken.Clear();
+
+        // Read each frame and never kept: the tools are another tree from the frame a layout their pack holds
+        // was read into again (ToolsScreen.Tree).
+        _screen.Screen = _tools.Tree;
         _screen.Showing = _tools.IsOpen;
         if (_tools.IsOpen)
         {

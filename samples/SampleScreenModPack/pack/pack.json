@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The sample screen's data mod: the proof that everything this screen shows can be reached by a pack with no
+// code of any kind in it (goal.md, "A data mod restyles and extends it"). It patches the colours of the
+// theme the base pack declares, puts a font of its own at the base pack's font path, moves one widget of the
+// screen to another container, and adds a button and a screen of its own.
+//
+// It depends on the pack it changes, so it loads after it whatever order the folders arrive in, and a run
+// without it is the base screen again.
+{
+  "id": "samplescreen.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["samplescreen"],
+  "carriesCode": false
+}

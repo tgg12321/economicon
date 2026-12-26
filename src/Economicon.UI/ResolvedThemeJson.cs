@@ -81,6 +81,7 @@ public static class ResolvedThemeJson
         Utf8JsonWriter writer, ResolvedTheme theme, int style, ResolvedStyle resolved)
     {
         WriteColour(writer, "background", resolved.Background, theme.SourceOf(style, StyleField.Background));
+        WriteColour(writer, "backdrop", resolved.Backdrop, theme.SourceOf(style, StyleField.Backdrop));
         WriteColour(writer, "surface", resolved.Surface, theme.SourceOf(style, StyleField.Surface));
         WriteColour(writer, "foreground", resolved.Foreground, theme.SourceOf(style, StyleField.Foreground));
         WriteColour(writer, "accent", resolved.Accent, theme.SourceOf(style, StyleField.Accent));

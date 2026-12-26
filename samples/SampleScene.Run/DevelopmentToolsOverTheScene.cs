@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
+using Economicon.HotReload;
+using Economicon.Platform;
+using Economicon.Samples;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -25,6 +30,13 @@ namespace SampleScene.Run;
 /// all that is left here is drawing: a text drawer and a glyph atlas of their own, separate from the scene's,
 /// because the console holds far more text than a tick's digits and an atlas is sized for what is written
 /// into it.
+/// <para>
+/// Every member below whose body names a type of the tools or of the reload driver is marked never to be
+/// inlined, the way <c>GameHost.Audio.cs</c> keeps SDL's device out of the frame of a host making no sound.
+/// A run with the mode off calls none of them, but the compiler of a release build inlined three of them
+/// into the bodies that decide whether to call them, and the assembly was loaded when those were compiled
+/// (work/m5-mod-dev-mode/progress.md, T9). Debug kept them as calls, so this showed only in release.
+/// </para>
 /// </remarks>
 internal sealed class DevelopmentToolsOverTheScene : IDisposable
 {
@@ -53,21 +65,40 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private const int AtlasPageSize = 1024;
     private const int AtlasPages = 2;
 
+    // How many of the run's reloads the driver holds at once, which is what a reader of the run can page
+    // through. A modder who edits all day reads the latest page and the count of the rest.
+    private const int MostReloadsHeld = 32;
+
+    /// <summary>The slot the host's own orders come from, which is the one player of a sample run.</summary>
+    private const int ThePlayersSlot = 0;
+
     // How much glyph coverage one pass of the loading thread may rasterize, in pixels. Larger than the
     // scene's, because a screen of text arrives at once where a tick is a handful of digits.
     private const int GlyphPixelsPerPass = 256 * 1024;
 
+    // A property and not a static field: a presentation assembly keeps no static state of its own, so
+    // that two runs in one process never share any (PresentationArchitectureTests).
+    private static NamespacedId TheReloadCommand => new(ContentReloads.CommandType);
+
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
     private readonly SampleTunables _tunables;
+    private readonly JsonLinesLog _log;
+    private readonly IReadOnlyList<string> _roots;
+    private readonly IModule[] _modules;
+    private readonly ImmutableArray<string> _loadOrder;
     private readonly DevelopmentTools _tools;
     private readonly GlyphSupply _glyphs;
     private readonly int _font;
     private readonly UiDrawList _list = new(
         new DrawQuad[MostQuads], new DrawGlyphRun[MostGlyphRuns], new LaidOutGlyph[MostGlyphs]);
 
+    private readonly PresentationReloadOverTheScene _saves;
+    private readonly ScreenReads _reads = new();
+
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+    private PackReloads? _reloads;
 
     private DevelopmentToolsOverTheScene(
         GameHost host,
@@ -75,14 +106,28 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         SampleTunables tunables,
         GlyphSupply glyphs,
         int font,
-        IFontFace face)
+        IFontFace face,
+        JsonLinesLog log,
+        IReadOnlyList<string> roots,
+        IModule[] modules,
+        ImmutableArray<string> loadOrder,
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TextLibrary texts,
+        FontLibrary fonts)
     {
         _host = host;
         _screen = screen;
         _tunables = tunables;
         _glyphs = glyphs;
         _font = font;
+        _log = log;
+        _roots = roots;
+        _modules = modules;
+        _loadOrder = loadOrder;
         _tools = new DevelopmentTools(screen, host, face, PixelSize);
+        _saves = PresentationReloadOverTheScene.Over(
+            screen, face, PixelSize, roots, loadOrder, modules, screens, themes, texts, fonts, glyphs, log);
     }
 
     /// <summary>
@@ -96,23 +141,51 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// assembly, and the engine's interface pack, whose bindings are the keys a screen is navigated and a
     /// field is edited with.
     /// </summary>
-    internal static ImmutableArray<string> ThePacksItAdds =>
-        [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "economicon.ui")];
+    internal static ImmutableArray<string> ThePacksItAdds
+    {
+        // Never inlined: this body names the tools' own screen, and a release build put it inside
+        // SampleSceneRun.ThePacksTheToolsAdd, which every run compiles whether the mode is on or off.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        get => [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "economicon.ui")];
+    }
 
     /// <summary>What those packs call themselves, which is how a load order names them.</summary>
     internal static ImmutableArray<string> ThePackIdsItAdds => ["economicon.devtools", "economicon.ui"];
-
-    /// <summary>
-    /// The def types those packs are read against, registered by whoever draws the screens exactly as the
-    /// scene's own look is (<see cref="SampleLookModule"/>): the tools bring a pack, not code that reads one.
-    /// </summary>
-    internal static IModule TheDefTypesItNeeds => new ToolsDefsModule();
 
     /// <summary>How many sprites one frame of the tools may put on the GPU, on top of the scene's own.</summary>
     internal static int MostSpritesAFrame => MostQuads + MostGlyphs;
 
     /// <summary>What the last frame drew of the tools, which is how a run reports them with no window open.</summary>
     internal ToolsDrawn Drawn { get; private set; }
+
+    /// <summary>
+    /// What the reloads of the run's pack folders came to, which is how a run reports them with no window
+    /// open: nothing at all before the world is built, there being no folder watched until then.
+    /// </summary>
+    internal ReloadsSeen Reloads => _reloads is { } reloads
+        ? new ReloadsSeen(reloads.Recorded, reloads.WhyTheWorldKeptItsContent, TheSavesReport(_saves.Reload))
+        : default;
+
+    /// <summary>
+    /// What the saves in those pack folders came to: how many were seen, how many reads they started, how
+    /// many reached the screen and what the last refused read reported. A run reports it, so an agent reads
+    /// a modder's edit arriving without a window being opened (.claude/rules/visibility.md).
+    /// </summary>
+    internal PresentationReload Saves => _saves.Reload;
+
+    /// <summary>
+    /// How a client of this run reads the tools' screen as a widget tree and drives it by widget ID, or
+    /// null while they are closed, there being no screen of theirs to read. The reads are of whatever tree
+    /// is on view at the frame they are served at, so a screen built again out of a saved layout is read as
+    /// it stands.
+    /// </summary>
+    internal ScreenReads? ReadsWhileTheToolsAreOpen => _screen.IsOpen ? _reads : null;
+
+    /// <summary>
+    /// When the frame being served is, on the clock the tools' own frames are timed by, so a click a client
+    /// asks for rests the hover where a real press of the pointer would.
+    /// </summary>
+    internal long AtMilliseconds => _tools.AtMilliseconds;
 
     /// <summary>
     /// What the tunables panel lists: every tunable of the run's own world with its type, range and value,
@@ -135,13 +208,21 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     /// <summary>
     /// Builds the tools over <paramref name="host"/> out of the screens and the theme the load published,
-    /// hands them to it as its interface step, and answers the composition the caller disposes and then
+    /// and answers the composition the caller disposes, hands to the host as its interface step and then
     /// draws with <see cref="DrawOverWhateverIsShowing"/>. The font is the one the sample's own packs ship,
     /// read again for the tools' own atlas.
     /// </summary>
     /// <exception cref="InvalidOperationException">The sample's packs hold no font to draw the tools in.</exception>
     internal static DevelopmentToolsOverTheScene Over(
-        GameHost host, PackSet packs, JsonLinesLog log, ScreenLibrary screens, ThemeLibrary themes)
+        GameHost host,
+        PackSet packs,
+        IReadOnlyList<string> roots,
+        IModule[] modules,
+        ImmutableArray<string> loadOrder,
+        JsonLinesLog log,
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TextLibrary texts)
     {
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleSceneRun.LargestFontBytes, log.CreateLogger("engine:text"));
@@ -151,7 +232,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             throw new InvalidOperationException($"The tools' font could not be found in the packs: {error}.");
         }
 
-        SceneLoadingThread.Once(() => fonts.Load());
+        GlyphWorkThread.Once(() => fonts.Load());
         if (!fonts.TryFace(registered.Font, out var face))
         {
             throw new InvalidOperationException("The tools' font was registered but never read.");
@@ -159,7 +240,8 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
         var tunables = new SampleTunables(() => host.Commands);
         var screen = new ToolsScreen(
-            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change);
+            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change,
+            new StateQueries(host));
         var tools = new DevelopmentToolsOverTheScene(
             host,
             screen,
@@ -170,17 +252,62 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
                 GlyphPixelsPerPass,
                 log.CreateLogger("engine:text")),
             registered.Font,
-            face);
-        host.InputStep = tools._tools.WhatTheToolsTook;
+            face,
+            log,
+            roots,
+            modules,
+            loadOrder,
+            screens,
+            themes,
+            texts,
+            fonts);
         return tools;
     }
 
     /// <summary>
-    /// Reads into the panel every tunable <paramref name="world"/>'s modules registered. Called where the
-    /// world is built, which is before the thread that advances it is started, so nothing here ever reads a
-    /// running world.
+    /// The one step a game's program takes into the tools while its world is built, which is before the
+    /// thread that advances it is started, so nothing here ever reads a running world: the panel reads every
+    /// tunable the world's modules registered, and the engine's reload driver goes over the pack folders
+    /// that world's content was read from. Answers the step the simulation thread runs after every tick
+    /// that closed, or null where there is no folder to watch.
     /// </summary>
-    internal void ReadTheTunablesOf(World world) => _tunables.ReadFrom(world);
+    /// <param name="world">The world just built, whose content a reload of those folders swaps.</param>
+    /// <param name="submit">
+    /// How an order reaches that world's session, which is the session's own <c>Submit</c>: the command
+    /// that puts a staged candidate in use is submitted from the thread that advances the world, between
+    /// two ticks, so the swap lands at the start of the next tick and never inside one.
+    /// </param>
+    internal Action<long>? WhileTheWorldIsBuilt(World world, SubmitOrder submit)
+    {
+        ArgumentNullException.ThrowIfNull(submit);
+        _tunables.ReadFrom(world);
+        _reloads = PackReloads.Over(world, _log, _roots, _modules, MostReloadsHeld, _loadOrder);
+        return _reloads is { } reloads ? _ => TheReloadOf(reloads, submit) : null;
+    }
+
+    /// <summary>
+    /// The one step a game in mod-development mode takes every frame: whatever a modder saved in its pack
+    /// folders is taken, the read it is waiting for started, and the screen a finished read built again put
+    /// on view, before the tools take the frame's own input and lay themselves out. The host runs it after
+    /// the pump and before the bindings resolve (<see cref="GameHost.InputStep"/>), which is the one point
+    /// of a frame on the thread that draws where the tools' tree may be swapped. The program hands the host
+    /// one interface step (<c>SampleSceneRun.TheInterfaceOverTheScene</c>), which is where this and the note
+    /// box's own step meet.
+    /// </summary>
+    /// <param name="input">The frame's input, which the tools answer as they always have.</param>
+    internal TakenInput WhatTheToolsTookOfTheFrame(InputState input)
+    {
+        _saves.TakeWhateverWasSaved();
+        return _tools.WhatTheToolsTook(input);
+    }
+
+    /// <summary>
+    /// Clicks one widget of the tools by ID and gives whatever command it was bound to, for a client driving
+    /// them over the control API. The tree a frame served is the tools' own, which they hold themselves, so
+    /// the click goes through their screen and not through the tree handed in.
+    /// </summary>
+    internal InputRefusal ClickAndGiveWhatIsBound(WidgetTree _, string widget, long atMilliseconds) =>
+        _screen.ClickAndGiveWhatIsBound(widget, atMilliseconds);
 
     /// <summary>
     /// Draws the tools over whatever <paramref name="host"/> is already showing. Called after the game's own
@@ -193,6 +320,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Registers the tools' view model, which the load that reads their pack checks every binding of their
     /// layout files against. Called before that load, as the tools ask.
     /// </summary>
+    /// <remarks>Never inlined, for the reason <see cref="ThePacksItAdds"/> is not: the caller is
+    /// <c>SampleSceneRun.TheInterfaceThisRunDraws</c>, which a run with the mode off compiles too.</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void RegisterTheViewModel(ViewModelTypes views) => ToolsScreen.RegisterTheViewModel(views);
 
     /// <summary>
@@ -206,7 +336,38 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Lets the atlas pages the tools' text drew from go. They are the host's renderer's textures, so this
     /// happens before the host that owns it is disposed.
     /// </summary>
-    public void Dispose() => _text?.Dispose();
+    /// <remarks>
+    /// Never inlined, for the reason <see cref="ThePacksItAdds"/> is not. A run with the mode off composes
+    /// no tools and so disposes none, but its <c>using</c> ends in this call all the same, and a release
+    /// build that inlined it read the reload driver's own field type and loaded that assembly.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void Dispose()
+    {
+        _reloads?.Dispose();
+        _saves.Dispose();
+        _reads.Dispose();
+        _text?.Dispose();
+    }
+
+    // What the saves came to on the presentation side, as the engine writes that report itself. Asked once,
+    // when the run is over and its report is written, so nothing of this is a frame's work.
+    private static string TheSavesReport(PresentationReload saves)
+    {
+        using var written = new MemoryStream();
+        PresentationReloadJson.Write(saves, written);
+        return Encoding.UTF8.GetString(written.ToArray());
+    }
+
+    // What an edit to one of the watched folders came to, asked once the tick that closed is behind it: a
+    // candidate the background read staged is put in use by a command of this tick.
+    private static void TheReloadOf(PackReloads reloads, SubmitOrder submit)
+    {
+        if (reloads.TickClosed(out var reload))
+        {
+            _ = submit(ThePlayersSlot, TheReloadCommand, reload);
+        }
+    }
 
     // The sample's own console: the one command its module registered, ordered through the same mapping the
     // key bound to it goes through, so a line typed into the tools and a press of that key reach the world
@@ -253,10 +414,19 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         // Told again every frame, so a set taken at a click shows in the listing on the next one. The
         // listing is one string the tunables hold, so telling the panel what it already says costs nothing.
         _screen.ListTheTunables(_tunables.Listing);
+
+        // And the same of why the world is still running on the content it had: one string the driver holds,
+        // written by the thread that advances the world, so a frame that shows what it already showed costs
+        // a read and a comparison and nothing else.
+        _ = _screen.ShowWhyTheWorldKeptItsContent(_reloads?.WhyTheWorldKeptItsContent);
         _ = _screen.Refresh(_host.Tick);
         _list.StartFrame(_screen.Tree.RectangleOf(WidgetTree.Root));
         _screen.Tree.WriteDrawList(_list);
         _drawer.Draw(_list, UiScale.One, _font);
         this.Drawn = new ToolsDrawn(_list.Quads.Length, _list.Glyphs.Length);
+
+        // Last of all, where the tree stands still for this frame: a client reading or driving the tools is
+        // answered the tree this frame drew, laid out and restyled, and never half of two of them.
+        _reads.ServeTheFrame(_screen.Tree, _host.Report.HostFrame);
     }
 }

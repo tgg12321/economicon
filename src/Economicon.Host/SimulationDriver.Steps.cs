@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Reports;
+
 namespace Economicon.Host;
 
 /// <summary>
@@ -13,6 +15,13 @@ internal sealed partial class SimulationDriver
     private const long NoAnswer = long.MinValue;
     private long _stepping;
     private long _stepped = NoAnswer;
+
+    // A copy of the world asked for at a boundary, for a moment report. The simulation thread does the
+    // copying, as it does the hashing, so nothing else reads stores a tick is changing; the copy waits here
+    // until the frame collects it, and _copyIsIn is what says it is there.
+    private CopyTheState? _copyAsked;
+    private StateOfTheMoment _copied;
+    private int _copyIsIn;
 
     // A state hash asked for at a boundary. The simulation thread reads the stores, so nothing else reads
     // them while a tick is changing them.
@@ -76,6 +85,57 @@ internal sealed partial class SimulationDriver
         hash = _hashState;
         Volatile.Write(ref _hashTick, NoAnswer);
         return true;
+    }
+
+    /// <summary>
+    /// Ask for a copy of the world as it stands at the next boundary, running no tick for it. One at a time:
+    /// the copy waits to be collected and a second would take its place.
+    /// </summary>
+    internal void QueueStateCopy(CopyTheState copy)
+    {
+        CheckFault();
+        if (_stopping)
+        {
+            throw new InvalidOperationException("Simulation is stopping.");
+        }
+
+        if (Volatile.Read(ref _copyIsIn) != 0
+            || Interlocked.CompareExchange(ref _copyAsked, copy, null) is not null)
+        {
+            throw new InvalidOperationException("Already copying the state. Collect the copy.");
+        }
+
+        _wake.Set();
+    }
+
+    internal bool TryReadStateCopy(out StateOfTheMoment copied)
+    {
+        CheckFault();
+        if (Interlocked.Exchange(ref _copyIsIn, 0) == 0)
+        {
+            copied = default;
+            return false;
+        }
+
+        copied = _copied;
+
+        // Nothing here holds a world the frame has taken: the copy is the caller's from now on, and the next
+        // request finds the slot empty.
+        _copied = default;
+        return true;
+    }
+
+    private void AnswerStateCopy()
+    {
+        if (Interlocked.Exchange(ref _copyAsked, null) is not { } copy)
+        {
+            return;
+        }
+
+        _copied = copy(Tick);
+
+        // Last, as every other answer is: it is what tells the frame the copy beside it is complete.
+        Volatile.Write(ref _copyIsIn, 1);
     }
 
     private void AnswerStateHash()

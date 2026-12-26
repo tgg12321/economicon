@@ -57,6 +57,11 @@
              Link="samples/SampleDataMod/pack/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="../SampleSceneModPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleSceneModPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The half of that mod which patches the engine's own development tools, which a run loads only in
+         mod-development mode. It ships beside the program for the same reason the others do: it is the pack
+         a modder edits while the sample runs, so it has to be in the folder a run reads its packs from. -->
+    <Content Include="../SampleToolsModPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleToolsModPack/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The engine's own audio pack, which holds the volume buses the scene's sounds name, where a game puts
          it in its load order: beside its own content, read off disk exactly as a mod's pack is. -->
     <Content Include="../../packs/economicon.audio/**/*" CopyToOutputDirectory="PreserveNewest"

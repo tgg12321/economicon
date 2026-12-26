@@ -15,10 +15,12 @@ public class TestPackNamesTests
 {
     private static readonly string[] WhatTheTestPacksAreCalled =
     [
+        "testmod.devtools",
         "testmod.floor",
         "testpack-base-game",
         "testpack-base-game-fonts",
         "testpack-bindings-base",
+        "testpack-devtools-mod-panel",
         "testpack-devtools-rebinding-mod",
         "testpack-devtools-restyle-mod",
         "testpack-devtools-unknown-kind-mod",
@@ -35,6 +37,7 @@ public class TestPackNamesTests
         "testpack-mod-with-a-range-that-fits",
         "testpack-mod-with-a-range-that-misses",
         "testpack-mod-with-no-range",
+        "testpack-moment-key-mod",
         "testpack-rebinding-mod",
         "testpack-rebuilt-code",
         "testpack-themes-base",
@@ -57,6 +60,7 @@ public class TestPackNamesTests
         "testpack.floor-mod",
         "testpack.fonts-base",
         "testpack.fonts-mod",
+        "testpack.momentkey",
         "testpack.rebind",
         "testpack.themes",
         "testpack.themes-mod",

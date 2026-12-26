@@ -1,0 +1,33 @@
+0 / under -1 as engine:column
+1 samplescreen:body under 0 as engine:column
+2 samplescreen:step-note under 0 as engine:tooltip
+3 samplescreen:spread-note under 0 as engine:tooltip
+4 samplescreen:heading under 1 as engine:text
+5 samplescreen:toolbar under 1 as engine:row
+6 samplescreen:sheets under 1 as engine:tabs
+7 samplescreen:step under 5 as engine:button
+8 samplescreen:hold under 5 as engine:button
+9 samplescreen:note under 5 as engine:text-field
+10 samplescreen:lines-tab under 6 as engine:row
+11 samplescreen:notes-tab under 6 as engine:column
+12 samplescreen:lines under 10 as engine:list
+13 samplescreen:entries under 10 as engine:table
+14 samplescreen:spread under 10 as engine:line-chart
+15 samplescreen:notes under 11 as engine:text
+/ 0,0 1920x1080
+samplescreen:body 0,0 1920x1080
+samplescreen:step-note 0,1080 1920x0
+samplescreen:spread-note 0,1080 1920x0
+samplescreen:heading 0,0 1920x48
+samplescreen:toolbar 0,48 1920x72
+samplescreen:sheets 0,120 1920x960
+samplescreen:step 0,48 320x72
+samplescreen:hold 320,48 320x72
+samplescreen:note 640,48 480x72
+samplescreen:lines-tab 0,184 1920x896
+samplescreen:notes-tab 0,0 0x0
+samplescreen:lines 0,184 440x896
+samplescreen:entries 440,184 1040x896
+samplescreen:spread 1480,184 440x896
+samplescreen:notes 0,0 0x0
+samplescreen:step-note open 0,120 380x33
