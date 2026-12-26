@@ -159,3 +159,71 @@ registers has to be able to say what it reads).
   right, but no test of the repo shows a mod reporting one beside the general check.
 - The comment above `TabsType.ReportWhatItCannotUse` describes `TakesPointer`, which is 50 lines below it.
   Pre-existing; left alone.
+
+## 2026-12-25 - T3: a margin and a backdrop on the idle game's four panels
+
+The pack's theme gained one style, `idle.screens:dusk-panel`: a `panel` class of `engine:column` that sets a
+`padding` of 8 pixels on every side and a `backdrop` of `#14141e`. The four panel columns
+(`workshops-panel`, `market-panel`, `upgrades-panel`, `settings-panel`) carry `"styleClass": "panel"`; the
+yard's own column of buttons does not, so the workshops still show through it. Nothing was written in code:
+both the margin and the backdrop reach the screens through the pack's own files, which is the path a mod
+patches them by. The `padding` those four columns used to be written with was already gone (T2).
+
+`Chose a class of the column style over a style of its own kind: a class falls back to the plain style of the
+kind field by field (ThemeLibrary.Resolve, RecordTheSlot), so the panel style says only what differs, and a
+column without the class is untouched.`
+
+`Chose 8 pixels over 12: the market panel's children come to 596 pixels of its 620, so a margin of 12 top and
+bottom would fit exactly with nothing to spare, and the screens must keep fitting at every size the tests
+cover.`
+
+`Chose #14141e for the backdrop, the colour this theme already names as a container's background, over a new
+one: the look is the owner's and this takes no new decision.`
+
+**Evidence:**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 154.3s`, one note for review (the same
+  `PublicAPI.Unshipped.txt` note T1 and T2 recorded; this task changed no code).
+- `dotnet test tests/IdleGame.Rendering.Tests --filter "~Run_OfAPanelScreen|~ScreensFitTheirPanels"`:
+  13 passed. Before the two data files changed, the 8 new cases were all red
+  (`'idle.screens:upgrades-panel' paints nothing of its own, so the yard shows through its text`).
+- Key tests: `Run_OfAPanelScreen_PaintsOutTheYardBehindThePanel` and
+  `Run_OfAPanelScreen_KeepsWhatThePanelHoldsAMarginFromItsEdge`, one case per panel screen; the margin test
+  reads every widget the panel holds out of the tree the run reports and fails any that comes within 8
+  pixels of an edge, which is what catches a panel grown past its box.
+  `Run_AskedForTheYard_ShowsTheDrawnWorldWithOnlyTheWayBackOverIt` now also asserts the yard's column paints
+  no backdrop, so the class cannot spread to the one screen that must stay see-through.
+  `ScreensFitTheirPanelsTests` holds unchanged at the size and the wording it covers (480x700, the pack's
+  own English table): all five screens pass.
+
+**Looked at, not only tested.** Four screens pictured before and after, through
+`IdleGame.Run --control <folder> --screen <id> --size 480x700` and
+`econ call world:screenshot --run <folder>` (`tmp/panel-look/before`, `tmp/panel-look/after`):
+
+- *Before.* Every screen's text began at x=0, hard against the window's edge, and the yard's three coloured
+  workshops were drawn over the first line of each heading: "WORKSHOPS", "MARKET", "UPGRADES" and "SETTINGS"
+  each had a red, a green and a yellow square sitting in the letters. Below the last button the window was
+  the bare dark of the yard.
+- *After.* Each panel is one solid dark box 420 by 620 with a clear edge where the yard begins, the headings
+  read whole with nothing behind them, and every line starts 8 pixels in from that edge. The market's price
+  chart and the three tables sit inside the same margin; the buttons stretch to 404 pixels instead of 420.
+  Nothing moved vertically far enough to leave its panel: the market's is the fullest and still ends well
+  above the bottom margin.
+- The yard screen is unchanged: no panel, the workshops drawn, the four buttons over them.
+
+`econ content validate samples/IdleGame/pack samples/IdleGameScreens` reads the new field back on each panel
+(`styleClass text panel at idle.screens defs/screens.json:213`) and ends `no faults`. The running game's own
+tree JSON carries `"state": {"backdrop": true}` on `idle.screens:workshops-panel`, whose first child's bounds
+are `{"x": 8, "y": 8, "width": 404, ...}`, so an agent can see both the backdrop and the margin without a
+window.
+
+The wrong follow-up line of `work/m7-idle-game/summary.md` now says what is really so: a widget's own
+`padding` is still read by nothing but a tooltip and a column written with one is refused by name, a
+container's style can name a backdrop, and the four panels take both from the theme.
+
+**Notes for review:** none of this task's own. The `PublicAPI.Unshipped.txt` note the check still prints is
+T1's and T2's, and has its reason in their entries.
+
+**Follow-ups noticed:**
+- Three button labels are wider than the 124-pixel buttons that hold them ("WORKSHOPS" on the settings and
+  upgrades screens, "ANOTHER KEY" wrapping to two lines). Pre-existing, visible in the before pictures too,
+  and about the wording and the button width rather than the panel; not this goal's.

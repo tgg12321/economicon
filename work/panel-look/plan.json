@@ -44,7 +44,7 @@
         "The wrong follow-up line of work/m7-idle-game/summary.md ('Panels ignore padding and background') says what is really so"
       ],
       "depends": ["T1", "T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
