@@ -92,8 +92,13 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly LoadedTools _loaded = null!;
 
     private WorldUnderTheTools(
-        bool answersQueries = true, bool plotting = false, int extraSystems = 0, params string[] mods)
+        bool answersQueries = true,
+        bool plotting = false,
+        int extraSystems = 0,
+        ScrubbingStandIn? scrubbing = null,
+        params string[] mods)
     {
+        this.Playback = scrubbing;
         _plotting = plotting;
         _extraSystems = extraSystems;
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
@@ -119,7 +124,8 @@ internal sealed class WorldUnderTheTools : IDisposable
                 new ConsoleOfKnownLines().Run,
                 new ListedTunables().Change,
                 this.Queries,
-                inTheBackground: work => work());
+                inTheBackground: work => work(),
+                scrubbing: scrubbing?.Scrubbing);
             this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
             this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
         }
@@ -159,6 +165,12 @@ internal sealed class WorldUnderTheTools : IDisposable
 
     /// <summary>The inspector's own way of asking the run, which a test reads the refusals off.</summary>
     internal StateQueries Queries { get; } = null!;
+
+    /// <summary>
+    /// The playback the tools' scrubber panel is open over, where a test gave them one: the test moves it
+    /// wherever it needs it, as a game's own playback moves under them.
+    /// </summary>
+    internal ScrubbingStandIn? Playback { get; }
 
     /// <summary>How many systems the world's modules brought, which a tick runs and times every one of.</summary>
     internal int SystemCount => _world.SystemCount;
@@ -210,6 +222,15 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     internal static WorldUnderTheTools StartedWithEveryToolToFill() =>
         new(plotting: true, extraSystems: SystemsOfTheProfiledWorld);
+
+    /// <summary>
+    /// The same over a world with a playback of a recording behind the scrubber panel, which a test moves
+    /// to another tick to see the other three tools follow it. The world itself stands where it is: what a
+    /// jump changes for the tools is that whatever they show of the world is of a tick it has left, and this
+    /// says so without a recording to play (work/m5-replay-scrubber/plan.json, T5).
+    /// </summary>
+    internal static WorldUnderTheTools StartedScrubbing(bool plotting = false, int extraSystems = 0) =>
+        new(plotting: plotting, extraSystems: extraSystems, scrubbing: new ScrubbingStandIn());
 
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
     internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);

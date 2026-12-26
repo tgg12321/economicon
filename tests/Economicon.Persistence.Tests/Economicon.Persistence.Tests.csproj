@@ -55,6 +55,10 @@
     <!-- The authority-tier mod whose decimal state these tests carry through a snapshot and a replay: a mod
          reaches decimal stores through the public module API alone (work/m2-tier-a-stores/goal.md). -->
     <ProjectReference Include="../../testmods/TestMod.Authority/TestMod.Authority.csproj" />
+    <!-- The stand-in mod itself, for the test that scrubs a recording of its own scenario from the tools and
+         finds the store, the series and the system it registers in them: the recording has to be made where
+         the recordings are (work/m5-replay-scrubber/goal.md, Moddability). -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
     <!-- The sample base pack, whose def types and files give these tests a world built over real content:
          what a snapshot's content section names (work/m3-save-pack-changes/goal.md, "What a save records"). -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
