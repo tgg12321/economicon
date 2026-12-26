@@ -159,6 +159,19 @@ Economicon.Persistence.ReplayRecordedElsewhereException.RecordedContent.init -> 
 Economicon.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
 Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
+Economicon.Persistence.ReplayScrub
+Economicon.Persistence.ReplayScrub.CheckpointTheTrailEndsAt.get -> long
+Economicon.Persistence.ReplayScrub.Difference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.ReplayScrub.Dispose() -> void
+Economicon.Persistence.ReplayScrub.Failure.get -> System.Exception?
+Economicon.Persistence.ReplayScrub.GoingTo.get -> long
+Economicon.Persistence.ReplayScrub.HashThere.get -> ulong
+Economicon.Persistence.ReplayScrub.JumpTo(long tick) -> void
+Economicon.Persistence.ReplayScrub.Jumping.get -> bool
+Economicon.Persistence.ReplayScrub.Open(Economicon.Persistence.Replay! replay) -> void
+Economicon.Persistence.ReplayScrub.ReplayScrub(System.Func<Economicon.Persistence.Replay!, Economicon.Persistence.ReplayedRun!>! playback) -> void
+Economicon.Persistence.ReplayScrub.Tick.get -> long
+Economicon.Persistence.ReplayScrub.WaitUntilItStands() -> void
 Economicon.Persistence.ReplayStoppedAtAReloadException
 Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.get -> string!
 Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.init -> void
@@ -393,6 +406,7 @@ const Economicon.Persistence.BundledFailure.FailedClaim = "claim" -> string!
 const Economicon.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
 const Economicon.Persistence.CommandLogWriter.Format = 1 -> int
 const Economicon.Persistence.FailureBundleWriter.Format = 1 -> int
+const Economicon.Persistence.ReplayScrub.BeforeTheFirstTick = -1 -> long
 const Economicon.Persistence.ReplayWriter.Format = 4 -> int
 const Economicon.Persistence.ReplayedRun.RejectionsKept = 64 -> int
 const Economicon.Persistence.SaveWriter.Format = 2 -> int
