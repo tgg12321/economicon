@@ -112,7 +112,22 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "Waiting for the quiet window on the owner's PC that the orchestrator arranges: the comparison has to be measured on an otherwise idle machine (goal.md, *How to work here*)."
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Measure the scenario that plays back another scenario's recording in a child of its own",
+      "acceptance": [
+        "engine:core-load-replay is measured in a suite run that gives every scenario a child of its own, and reports times, ticks played and checkpoints compared as it does in one process.",
+        "A run asked for that scenario alone measures it instead of failing, shown by a test that fails when the change is reverted.",
+        "Every slow test of the bench verb passes under the identity a pass measured beside the rest of its suite is stored under."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -376,11 +376,15 @@ public class TestModBenchTests
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, Workshop, new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds));
+            TestBench.Machine,
+            Workshop,
+            new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds),
+            TestBench.BesideTheRestOfItsSuite);
         baselines.Record(
             TestBench.Machine,
             Pricing,
-            new ScenarioBaseline(PricingTickNanoseconds, PricingTickNanoseconds, PricingTickNanoseconds));
+            new ScenarioBaseline(PricingTickNanoseconds, PricingTickNanoseconds, PricingTickNanoseconds),
+            TestBench.BesideTheRestOfItsSuite);
         var pricing = new PricingBenchmark();
         using var workshop = new WorkshopBenchmark();
 
