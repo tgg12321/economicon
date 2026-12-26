@@ -243,8 +243,8 @@ store and a system for what the world remembers and does, a command for anything
 what must always be true, a publication and a widget for what a player sees - and a test for each, because
 the test is how you know your game still works while an agent changes it.
 
-The engine itself has a map of its own: one page listing each part, what it is for, and which `econ` command
-shows it.
+The engine itself has a map of its own: [Parts of the engine](parts-of-the-engine.md) lists each part,
+what it is for, where the engine's own sample game uses it, and which `econ` command shows it.
 
 And when the engine has moved on and you want what it gained, [Updating the engine](updating-the-engine.md)
 says where the version your game is checked against is written, how to move it, and what to do when the move
