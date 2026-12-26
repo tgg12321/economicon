@@ -173,5 +173,11 @@
          which is where the scenario loads its content from. econ is not one of the headless projects the
          presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <!-- And the sample screen's own interface side, which the presentation suite's ui-frame-load scenario
+         composes the same way: the screen the acceptance measures is the screen the sample ships, laid out
+         from the same pack data through the same view, rather than a table and a chart rebuilt here
+         (work/m5-acceptance/progress.md, T2). The reference brings the sample screen's pack and its font
+         beside econ, which is where the scene loads its content from. -->
+    <ProjectReference Include="../../samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
   </ItemGroup>
 </Project>

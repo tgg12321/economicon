@@ -165,3 +165,90 @@ At `68a79145`, the branch tip holding nothing but the plan:
 - The record's *Visibility* table names no total-and-paging test for the `econ bench --json` rows: that report
   prints one object per scene and pages nothing. The epic's Visibility item asks only for the fields, so this
   is not a gap; it is why those rows carry one kind of test where the control API rows carry three.
+
+## 2026-12-26 - T2: the interface frame-load scene, and its frame proven functionally
+
+`econ`'s new `UiFrameLoad` scene composes the sample screen the way the epic's `ui-frame-load` shape gives it:
+the sample's own 10,000-row table bound to a running simulation's publications, scrolling by a row a frame and
+re-sorted once a second, a line chart taking a point a publication, the strip of tabs and the chart's note on
+screen and the developer tools closed. Three slow tests in
+`tests/Economicon.Cli.Rendering.Tests/UiFrameLoadTests.cs` run a 200-frame window of it after an 8-frame warm-up
+and prove the frame thread allocates exactly 0 bytes over it, that no frame lays out or draws more rows than
+the table's box shows plus two, and that one JSON object says what the screen held.
+
+- `src/Economicon.Cli/UiFrameLoad.cs`, `.Setup.cs`, `.Report.cs`: the scene. `Full()` builds it at 2560x1440,
+  `Start()` opens the sample's packs beside the binary, plays its world on a simulation thread, opens the
+  screen, warms the glyph atlas, rests the pointer on the chart until its note is open, sorts by every column
+  once so the sort's key arrays are grown off the measured path, and waits for the first publication of each
+  of the three views. `Frame()` then does one frame: drive the table, take the publication, draw, count.
+- The widgets are found by kind (`engine:table`, `engine:line-chart`, `engine:tabs`) and the note by whose
+  widget it belongs to, so no sample content ID is written into engine code and a pack that renames them still
+  works.
+- `BytesTheLoadingThreadsAllocated` reports the host's loading threads plus the glyph-upload thread beside the
+  frame figure, judged by no rule, as the acceptance asks. Over a 200-frame window it was ~1,461,840 bytes.
+
+### Decision: compose the sample screen rather than write a scene from scratch (T2, 2026-12-26)
+
+**Options:**
+
+- *Compose the sample screen.* `samples/SampleScreen.Presentation` already holds the whole shape the epic
+  names in one screen read out of a content pack: the 10,000-row table bound to published rows, the chart
+  taking a point a publication, the tabs, both tooltips, the developer tools behind a key. `M4`'s `FrameLoad`
+  set the precedent by composing `SampleScene.Presentation` from the CLI rather than rebuilding a scene, and
+  the project reference that does it also puts the sample's pack and font beside `econ`, which the scene needs
+  anyway.
+- *Assemble the pieces of `DrawnTableLoad`, `ChartLoad` and `BindLoad` into a new scene.* Those three scenes
+  each build their widget tree in C# over a synthetic row source. Put together they would be a fourth table,
+  chart and binding, none of which any game or mod loads, and the shape would then be proven over code written
+  for the proof rather than over the screen a pack declares.
+
+**Sources:** the scenes themselves (`src/Economicon.Cli/DrawnTableLoad.cs`, `ChartLoad.cs`, `BindLoad.cs`,
+`FrameLoad.cs`) and the sample (`samples/SampleScreen.Presentation/ScreenView.cs`,
+`samples/SampleScreen.Run/SampleScreenRun.cs`), read this session; the shape in
+`work/m5-game-ui-tools/goal.md`.
+
+**Chosen:** compose the sample. What the scene reuses: the sample's `ScreenView` (its tree, its bindings, its
+three publication views and its frame), its content pack, font, look and text size, and its draw-list sizing;
+the host, world, publication and frame shape of `BindLoad`; the frame-thread allocation measurement of
+`FrameLoad`. What it adds is only the load itself: the per-frame scroll, the once-a-second re-sort, the
+pointer resting on the chart, the counts and the report. The scene therefore measures the screen a pack
+declares, through the path a game's own interface takes, which is what the epic's item asks the load to stand
+for.
+
+### What moved into the presentation assembly, and why
+
+`SampleScreenRun` held the screen's pack-facing numbers and its draw-list sizing as private members of a
+program `econ` cannot reach: the screen ID a run opens, the text size, the font and look IDs, and the arithmetic
+that sizes one frame's quads, runs and glyphs off the tree. All of it describes the sample's screen rather than
+its window, so it moved to `SampleScreen.Presentation`: the four IDs and numbers onto `SampleScreenPacks`, and
+the sizing into a new `ScreenView.ADrawList` (`ScreenView.DrawList.cs`). `SampleScreenRun` now calls it and
+keeps nothing of its own, so there is one home for the numbers and the sample program and the scene cannot
+drift apart. Chose moving them over copying them into the CLI: a second copy would have to be found and changed
+whenever a pack adds a widget kind, which is exactly what the sizing is written to avoid.
+
+### Notes for review
+
+- `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt : changed (the declared public API)` - the seven
+  members above are new public surface of the sample's presentation assembly, which `econ` now references; the
+  file lists only those seven lines and nothing was removed or re-sorted.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 243.3s** (build 6.0s, tests (fast) 228.8s, guard scan
+  8.5s; the 3 s fast-test limit went unjudged, other programs used 35 % of this PC).
+- `dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~UiFrameLoadTests"`: 3 passed,
+  0 failed. The three are
+  `Frame_WhileTheScreenScrollsSortsAndTakesPublications_AllocatesNothingOnTheFrameThread`,
+  `Counts_OverAFunctionalWindowOfTheScene_LayOutNoMoreRowsThanTheTablesBoxShowsPlusTwo` and
+  `Report_AfterFramesOfTheScene_SaysWhatTheScreenShowedWithoutAWindow`. All three are `[Category("Slow")]`:
+  the scene opens packs, starts a simulation and draws hundreds of frames.
+- What was looked at, not only the tests: the scene's own JSON report, on this PC's RTX 3090 over direct3d12,
+  after 424 frames -
+  `{"backend":"direct3d12","screen":"samplescreen:main","widgets":16,"widthInPixels":2560,"heightInPixels":1440,`
+  `"requestedRate":40,"publicationTick":13,"linesTick":13,"chartTick":13,"tableRows":10000,"visibleRows":15,`
+  `"sortedColumn":2,"sortedDirection":"Ascending","scrollOffset":23688,"chartSeries":2,"chartPoints":24,`
+  `"tabs":2,"tabChosen":0,"noteOpen":true,"chartPointsDrawn":24,"developerToolsOpen":false,"frames":424,`
+  `"framesWithNewRows":424,"publicationsShown":9,"rowsLaidOut":15,"widgetsLaidOutAgain":2,`
+  `"glyphRunsRebuilt":59,"viewModelChangesApplied":10000,"sortsRun":3,...}`. Every part of the shape is in
+  there: 10,000 rows bound to tick 13's publication, 15 visible and 15 laid out, the chart holding a point a
+  publication, two tabs, the note open and the tools closed.

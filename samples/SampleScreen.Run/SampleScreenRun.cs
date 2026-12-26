@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using System.Numerics;
 using System.Diagnostics;
 using System.Text;
 using Economicon.Content;
@@ -39,7 +38,7 @@ internal static class SampleScreenRun
     public const int GlyphPixelsPerFrame = 4096;
 
     /// <summary>How tall the screen's text is laid out and drawn, in pixels.</summary>
-    public const int PixelSize = 16;
+    public const int PixelSize = SampleScreenPacks.PixelSize;
 
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
@@ -47,32 +46,8 @@ internal static class SampleScreenRun
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
-    // The most characters any one widget of the screen shows, which sizes the glyphs a frame may write. The
-    // same stride a table or a list keeps per cell, which is the widest of them.
-    private static int MostCharactersAWidgetShows => TableWidget.CharactersPerCell;
-
-    // The most headers one strip of tabs on the screen shows, each of which is a quad and a run of its own.
-    private const int MostHeadersAStripShows = 8;
-
-    // The most quads one widget of the screen writes: a text field writes its face, its selection, its caret
-    // and the box of what an input method is composing, which is the most any kind writes.
-    private const int MostQuadsAWidgetWrites = 4;
-
-    // The table's own shape as the layout file writes it: four columns, each with a header, and rows this
-    // tall.
-    private const int TableColumns = 4;
-
-    private const int TableRowHeight = 56;
-
     // The tick a capture's simulation is held on before its frames begin, which is the first one it runs.
     private const long FirstTick = 0;
-
-    // The most rows the table can lay out: as many as the whole screen holds at the table's row height, plus
-    // the part-row at each end. Counted against the screen and not against the table's own box, so a mod
-    // that makes the table taller (T8) needs no new number here, and against the screen's own logical height
-    // rather than the 1080 the layout file is written in, because a scale below 1 gives the picture more
-    // logical units than that and so more rows to lay out.
-    private static int MostTableRowsLaidOut(int screenHeight) => (screenHeight / TableRowHeight) + 2;
 
     /// <summary>
     /// The bound action a click on the screen's step button gives, which the host maps to the sample's one
@@ -91,7 +66,7 @@ internal static class SampleScreenRun
     public static string WindowTitle => "Economicon sample screen";
 
     /// <summary>The font the screen's text is set in, which the pack ships and a later pack may replace.</summary>
-    public static NamespacedId ScreenFont => new("samplescreen:syncopate");
+    public static NamespacedId ScreenFont => SampleScreenPacks.Font;
 
     /// <summary>
     /// Where the program's content sits: beside the program itself, never relative to the folder it was
@@ -273,84 +248,13 @@ internal static class SampleScreenRun
             () => host.Commands.Submit(StepAction),
             screen => code.BindingsFor(screens, screen));
 
-    // Room for everything one frame of any screen of the load can write. A widget writes a run of text and up
-    // to MostQuadsAWidgetWrites quads of its own; a strip of tabs writes one more quad and one more run per
-    // header; a list writes one more quad and one more run per row it lays out, which is never more rows than
-    // the publication holds plus the part-row at each end. Counted at the most each can be rather than at what
-    // the screen holds now, so a widget a mod adds (T8) needs no new number here.
+    // Room for everything one frame of any screen of the load can write, which the screen itself knows: the
+    // numbers come off its own widgets, so a widget a mod adds needs no number here (ScreenView.ADrawList).
     internal static UiDrawList TheDrawList(
         ScreenView view, ScreenLibrary screens, NamespacedId asked, int widthInPixels, int screenHeight)
     {
-        var rows = SampleScreenModule.DefaultLines + 2;
-
-        // The table writes a background quad and a box a cell, and a run of text a cell, with a header of
-        // each per column on top.
-        var tableRows = MostTableRowsLaidOut(screenHeight);
-        var cells = tableRows * TableColumns;
-        var tableQuads = cells + tableRows + TableColumns;
-        var tableRuns = cells + TableColumns;
-
-        // Each chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
-        // own backing quad on top of those, and one polyline per series. A series is reduced to at most two
-        // points for each pixel column of its plot, which is never wider than the whole picture.
-        var most = TheMostAnyScreenOfTheLoadWrites(view, screens, asked);
-        var chartLabels = most.Charts * 2 * ChartAxis.LargestTickCount;
-        var slots = most.Widgets + MostHeadersAStripShows + rows + tableRuns + chartLabels;
-        var quads = (most.Widgets * MostQuadsAWidgetWrites)
-            + MostHeadersAStripShows + rows + tableQuads + chartLabels + most.Charts;
-        return new UiDrawList(
-            new DrawQuad[quads + 1],
-            new DrawGlyphRun[slots],
-            new LaidOutGlyph[slots * MostCharactersAWidgetShows],
-            new DrawPolyline[most.Series],
-            new Vector2[2 * most.Series * widthInPixels]);
-    }
-
-    // The most widgets, line charts and series any screen the load published holds, which is the room a frame
-    // can need: a button carries the screen it opens (WidgetDef.Opens), so the screen a run opens on is not
-    // the only screen its frames write into this list, and the first frame after such a press would overflow a
-    // list sized for the screen it left. Each screen is opened once here, before the first frame, and the one
-    // the line asked for last, so the run starts where it was asked to; a screen of the load that cannot be
-    // opened at all fails the run here, by the same message a press on its button would have given.
-    private static (int Widgets, int Charts, int Series) TheMostAnyScreenOfTheLoadWrites(
-        ScreenView view, ScreenLibrary screens, NamespacedId asked)
-    {
-        var most = (Widgets: 0, Charts: 0, Series: 0);
-        foreach (var screen in screens.Screens)
-        {
-            view.Open(screen.Id);
-            var charts = TheChartsOf(view);
-            most = (Math.Max(most.Widgets, view.Widgets),
-                Math.Max(most.Charts, charts.Charts),
-                Math.Max(most.Series, charts.Series));
-        }
-
-        view.Open(asked);
-        return most;
-    }
-
-    // The line charts the screen now open holds and the series they draw between them, counted off the tree
-    // rather than taken from the one chart and two series the base layout writes. A pack may patch a chart
-    // with another series or declare a chart of its own (T15), and the room its lines and its labels need is
-    // read off the tree, as every other count above is.
-    private static (int Charts, int Series) TheChartsOf(ScreenView view)
-    {
-        var tree = view.Tree;
-        var lineChart = tree.KindFor(WidgetTree.LineChart);
-        var charts = 0;
-        var series = 0;
-        for (var widget = 0; widget < tree.Count; widget++)
-        {
-            if (tree.KindOf(widget) != lineChart)
-            {
-                continue;
-            }
-
-            charts++;
-            series += tree.StateOf<LineChartWidget>(widget).SeriesCount;
-        }
-
-        return (charts, series);
+        ArgumentNullException.ThrowIfNull(view);
+        return view.ADrawList(screens, asked, widthInPixels, screenHeight);
     }
 
     // Every quad, line and glyph the interface pass may put on the GPU in one frame. The screen is small and
@@ -424,7 +328,7 @@ internal static class SampleScreenRun
             focusable: arguments.Show);
 
     /// <summary>The look the sample's pack declares, which a later pack patches the colours of.</summary>
-    public static NamespacedId ScreenTheme => new("samplescreen:plain");
+    public static NamespacedId ScreenTheme => SampleScreenPacks.Theme;
 
     // Reads the screens, the look and the keys the packs declare, as any game reads its content: the defs are
     // bound and checked here, on the thread that opened the packs, before any frame. Every stage runs over

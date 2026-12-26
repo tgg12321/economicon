@@ -19,7 +19,7 @@ namespace SampleScreen.Presentation;
 /// gives that list to the renderer (goal.md, <i>Only engine UI</i>), so this assembly reaches no renderer at
 /// all and a game's own interface code need not either.
 /// </remarks>
-public sealed class ScreenView
+public sealed partial class ScreenView
 {
     private readonly SampleScreenView _view;
     private readonly BoundValues<SampleScreenView> _bound;
@@ -29,6 +29,9 @@ public sealed class ScreenView
     private readonly ResolvedTheme _theme;
     private readonly ScreenBindings _bindings;
     private readonly Func<NamespacedId, ScreenBindings?> _whatAPackBinds;
+
+    // How many lines the sample's publication holds, which is the most rows its list can lay out.
+    private readonly int _lines;
 
     /// <summary>
     /// Opens <paramref name="screen"/> out of <paramref name="screens"/> into a tree of its own and keeps
@@ -83,6 +86,7 @@ public sealed class ScreenView
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(theme);
         _whatAPackBinds = whatAPackBinds ?? NothingAPackBrought;
+        _lines = lines;
         _view = new SampleScreenView(bufferCount, lines, entries, stepTheLines);
         _bound = new BoundValues<SampleScreenView>(_view);
         _bindings = TheBindingsOf(_view, _bound);
@@ -128,6 +132,17 @@ public sealed class ScreenView
     /// is its own, so a run reports what the table shows beside what the list shows.
     /// </summary>
     public long? ShownEntryTick { get; private set; }
+
+    /// <summary>
+    /// The rows the last take of the table's publication compared against the ones the screen was already
+    /// showing, which is the work a frame does to find what moved.
+    /// </summary>
+    public int EntryRowsCompared => _view.Entries.RowsCompared;
+
+    /// <summary>
+    /// How many of those rows it then copied into the view model, which is what the table lays out again.
+    /// </summary>
+    public int EntryChangesApplied => _view.Entries.ChangesApplied;
 
     /// <summary>
     /// The tick whose spread of readings the chart's series last recorded, or null while none has arrived.

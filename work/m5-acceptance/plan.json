@@ -35,7 +35,7 @@
         "progress.md records what the scene reuses from the drawn table, chart and binding scenes over a scene written from scratch, and why."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
