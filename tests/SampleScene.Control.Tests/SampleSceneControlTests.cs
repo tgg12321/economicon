@@ -133,6 +133,37 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut()
+    {
+        // The engine's own one-off work is built before any frame is begun, and an agent with no window to
+        // look at reads from the run itself how the opening went, at any point of it: the picture the window
+        // showed first skipped no sprite and was waiting for no texture, and the one thing still on its way
+        // was the scene's own mesh, which is the game's content loading and not the engine's work
+        // (work/even-frames/goal.md, *Opening a window does not stutter from the engine's work*;
+        // docs/formats/late-frames.md). The run has drawn thousands of frames since, and still answers for
+        // that one.
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        _ = client.Call("world:step");
+        var first = Result(client.Call("host:frame")).GetProperty("firstPicture");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("frame").GetInt64(), Is.EqualTo(1), "the run's own first picture");
+            Assert.That(
+                first.GetProperty("spritesSkipped").GetInt32(),
+                Is.Zero,
+                "with every sprite it asked for drawn, the renderer's own texel included");
+            Assert.That(first.GetProperty("texturesStillToReachTheGpu").GetInt32(), Is.Zero);
+            Assert.That(
+                first.GetProperty("meshesStillToReachTheGpu").GetInt32(),
+                Is.EqualTo(1),
+                "and the scene's own mesh named as the one thing that had not arrived");
+        });
+    }
+
+    [Test]
     public void ControlledRun_DrivenByTheClientThatShips_StepsTheWorldAndPicturesBothWays()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);

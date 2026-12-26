@@ -15,8 +15,8 @@ profiler zones one slow frame was in, which says what that frame was doing, whil
 a whole run were late.
 
 Both reach a reader through the frame report: `HostFrameReport.LateFrames` and
-`HostFrameReport.WhereTheFrameWent` in code, and the `lateFrames`, `whereTheFrameWent` and `slowestView`
-objects of `HostFrameReport.ToJson()`, which is what the control API serves as `host:frame`. The frame's own numbers are
+`HostFrameReport.WhereTheFrameWent` in code, and the `lateFrames`, `whereTheFrameWent`, `slowestView` and
+`firstPicture` objects of `HostFrameReport.ToJson()`, which is what the control API serves as `host:frame`. The frame's own numbers are
 of that frame alone and are read again on the next pump; the counts are of the whole run. A reader that keeps
 a frame's numbers past the next pump copies both out with them.
 
@@ -52,6 +52,28 @@ build; this is not, so a run that ships still names the view.
 It says which view drew longest, nothing more. A frame where every view is quick still names one, and a
 frame late from waiting for the screen names the view that drew longest in it, which is not what made it
 late. Only a frame put down to `the-engines-own-work` is one the view it names is to blame for.
+
+## The first picture
+
+`firstPicture` is what the run's very first picture came out as, kept unchanged for the rest of the run, so a
+reader asking a long-running window how its opening went gets an answer. The engine's own one-off work - the
+pipelines, the buffers and the one texel every filled rectangle is drawn from - is built before any frame is
+begun, so a first picture that skipped a draw or left something on its way to the GPU is the game's own
+content still loading, and says which.
+
+| Field | What it is |
+|-------|------------|
+| `frame` | The submission that picture became, which is 1 for a host whose first frame drew it. |
+| `spritesSkipped` | Sprites it could not draw because their pictures had not reached the GPU. |
+| `texturesStillToReachTheGpu` | Textures whose pixels were still on their way when it was shown. |
+| `meshesStillToReachTheGpu` | Meshes whose vertices were still on their way when it was shown. |
+
+```json
+"firstPicture": { "frame": 1, "spritesSkipped": 0, "texturesStillToReachTheGpu": 0, "meshesStillToReachTheGpu": 0 }
+```
+
+All three counts at zero is a window whose first picture was whole: nothing of the engine's own was still
+being built when the game was first shown. It is `null` only before a run has submitted a picture at all.
 
 ## The late frames
 

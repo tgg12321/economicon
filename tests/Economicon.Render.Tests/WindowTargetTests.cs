@@ -285,13 +285,12 @@ public class WindowTargetTests
         try
         {
             renderer.BeginFrame(picture, ClearColour, clears: 1);
-            // Submit a real copy, then record the next one before waiting for any result. Two chunks, because
-            // this frame carries four bytes of this test's texture and four of the texel every renderer fills
-            // rectangles from, which is created with the renderer and reaches the GPU in its first frame
-            // (progress.md, T7). Waiting for one leaves the other still being staged on a slower machine.
-            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false, chunks: 2), Is.True);
+            // Submit a real copy, then record the next one before waiting for any result. One chunk: the four
+            // bytes of this test's texture are all a frame of this renderer has to carry, the texel it fills
+            // rectangles from having reached the GPU before any frame was begun (progress.md, T6).
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
             var prior = renderer.EndFrame();
-            Assert.That(prior.UploadedBytes, Is.EqualTo(8));
+            Assert.That(prior.UploadedBytes, Is.EqualTo(4));
             renderer.BeginFrame(target, ClearColour, clears: 1);
             retry = renderer.CreateTexture(1, 1, new byte[] { 200, 100, 50, 255 });
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
