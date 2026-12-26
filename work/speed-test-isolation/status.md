@@ -1,3 +1,3 @@
-**Now:** Speed tests that compare themselves to another now work apart; 6 of 8 steps done
+**Now:** A stopped speed run now leaves nothing running behind it; 7 of 8 steps done
 **Health:** stuck
-**Updated:** 2026-12-26T14:25:48Z
+**Updated:** 2026-12-26T15:34:07Z

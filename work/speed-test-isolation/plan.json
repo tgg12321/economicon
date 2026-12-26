@@ -94,7 +94,7 @@
         "Nothing econ did not start is ever stopped, shown by a test that leaves a process of its own running beside the run."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -461,3 +461,84 @@ fail under load.
 measured in a child of its own moved into `BenchCommand.Children.cs`: starting the child, what it is handed of
 the run it belongs to, and what the parent keeps of what it measured. `BenchCommand.cs` is 336 lines and
 nothing changed but the file a method sits in.
+
+## 2026-12-26 - T7 Leave no child behind when the parent is stopped
+
+**What changed.** `ChildrenEndWithThisProcess` puts econ in a job object of its own the first time it starts a
+child (`ChildProcess.Started`, before the child exists), with the one limit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+and no name, so the only handle to the job is econ's own. When econ ends for any reason - its own exit, Ctrl+C,
+the task manager, a crash - Windows closes that handle and ends every process in the job with it. A process
+started by a process in a job is in that job too and cannot leave it unless the job allows it, which this one
+does not, so every child and every child of a child is in it and nothing econ did not start ever is. Off
+Windows the call answers false and does nothing; a child there carries on measuring until its own pass ends.
+
+**Evidence.**
+- `ChildrenEndWithThisProcessTests` (new, 2 fast): the arrangement holds on Windows and nowhere else, and the
+  calls after the one that made it say the same. The whole fast tier is green with the test host itself in
+  such a job: 2318 passed, 0 failed.
+- `ChildrenEndWithTheParentTests.ARunStoppedWhileAChildMeasured_LeavesBehindOnlyWhatEconDidNotStart` (new,
+  slow): an optimised econ of this commit measures `engine:sweep-load` and `engine:core-load`, the first in a
+  child of its own; as soon as that child exists the parent alone is stopped - not its tree - and the child is
+  gone within a second. Beside the run the test holds a shell of its own, started by nothing of econ's, which
+  is still running afterwards. 1 passed, 36 s.
+- **The red step, and what it caught.** The same test run against the commit before the job
+  (`BaseBuildCache.Of("HEAD~1")`) fails: "Expected: True, But was: False". It did not fail at first. An
+  orphaned child dies on its own about two seconds after its parent, when it finishes its pass and writes its
+  report into a pipe whose only reader is gone, and this session's shell sets
+  `ECONOMICON_CI_TIMEOUT_SCALE=3`, which stretched the test's patience to three seconds and let that look like
+  a child that had been stopped. The patience is now a fixed second and the one timeout here that no scale
+  stretches: ending a process is the kernel's work and takes no longer on a slow machine, while the pass an
+  untied child would carry on measuring takes longer there. Two seconds of a freed-up machine is the harm this
+  task is about, so the test has to tell them apart.
+- Nothing but `ChildProcess` starts a process on Windows (`CpuModel` starts `sysctl`, on macOS only), so there
+  is no process of econ's that is meant to outlive it and would now be ended with it.
+
+### Decision: how a child is tied to the parent that started it (T7, 2026-12-26)
+
+**Options:**
+- *A job object with kill-on-job-close* (chosen). The parent needs no cooperation from the child, so it covers
+  every process econ starts and not only an econ: the `git` and `dotnet build` a base build is made with go
+  too. It is immediate, it cannot be out of date (a child of any build, however old, is in the job), and it
+  ends a child of a child as surely as a child. It is Windows only, and it is the first native call in
+  `src/` - every other native dependency in this repository comes through a package. To reverse: delete one
+  file and one call, and nothing else in the engine knows about it.
+- *The child watching the parent it was started by.* econ would hand each child its own process id and the
+  child would end itself when that process was gone. It works on every operating system and needs no native
+  call. Rejected for this task: it only ever covers an econ, so a comparison's `git` and `dotnet build` stay
+  behind; a child of an older build does not know the option, and `--against` starts exactly such builds; and
+  it costs a thread and a poll in every child, which the measurement would then have to be shown not to see.
+  To reverse: an option and a watcher thread to remove.
+- *Nothing, and let a stopped run leave its child measuring.* The cheapest, and what the engine did until
+  now. Rejected: a child measuring `engine:sweep-load` holds the machine for seconds after the run that wanted
+  its numbers was gone, and a suite of forty scenarios stopped near its end leaves a child that is still
+  loading a world.
+
+**Sources** (read in this session):
+- <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>: "After a process is associated
+  with a job, by default any child processes it creates using CreateProcess are also associated with the job";
+  "if the job has the JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE flag specified, closing the last job object handle
+  terminates all associated processes and then destroys the job object itself"; "The ability to nest jobs was
+  added in Windows 8 and Windows Server 2012." A child cannot break away unless the job carries
+  `JOB_OBJECT_LIMIT_BREAKAWAY_OK` or `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`, which this one does not.
+- <https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject>: "If the
+  process is already associated with a job, the job specified by hJob must be empty or it must be in the
+  hierarchy of nested jobs to which the process already belongs, and it cannot have UI limits set." econ's job
+  is made empty and given no UI limits, so a run inside the agent's own job (`scripts/agent-job.ps1`, which
+  uses this same mechanism) nests inside it.
+- The measurement above: an orphaned child of `engine:sweep-load` held the machine for about two seconds after
+  its parent was stopped, and is gone in milliseconds with the job.
+
+**Chosen:** the job object. The owner's PC is Windows and the engine is built for PC; the one thing the
+cross-platform option buys is Unix, where no agent of this project measures, and it pays for it by covering
+less of Windows than the job does.
+
+**Follow-up noticed.** Off Windows nothing ties a child to its parent. If a Linux runner ever measures, the
+child watching its parent is the way to cover it, and the two can live side by side.
+
+**The gate.** Red on `work/speed-test-isolation/goal.md` alone, which is Q1 and the owner's. The run before
+that was starved: another session held the PC at about 80 % while it ran, and six fast tests were listed over
+the 3 s limit, two of them absurdly so (`ShutdownWhilePaused` and
+`ChangeSpeedTo_OutsideTheSpeedsTheToolsOffer_IsRefusedAndChangesNothing`, 1,916 s each - both are in-process
+waits on threads and neither touches a child process). Each fixture passes in 1 to 3 s on its own. The gate
+normally leaves the 3 s limit unjudged on a busy PC; this run judged it anyway, which is a follow-up for
+whoever owns that check, not a finding about this task.
