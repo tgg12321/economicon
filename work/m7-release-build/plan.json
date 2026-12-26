@@ -171,6 +171,38 @@
       "depends": [],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Blame the mod at fault, not every mod a fault names",
+      "acceptance": [
+        "samples/IdleGame.Run/IdleGameRun.cs no longer drops an installed mod merely because a fault lists its ID: a dependency fault (MissingDependency, DependencyVersionMismatch) blames the pack that declares the bad entry, not the pack it asked for",
+        "A test installs a mod asking for a second mod at a version the second is not at, and the second mod still loads: today it is dropped, absent from both packs and refusedMods (adversary round 3, probe Probe_AModAskingForAnotherAtAVersionItIsNotAt_KeepsTheInnocentOne)",
+        "Every installed mod the run drops is named in refusedMods with a reason of its own, so packs and refusedMods can never disagree about a mod the player installed, with a test",
+        "The faults that really are about several packs at once stay blamed as they are: a duplicate pack ID, a game version mismatch and a dependency cycle each keep the behaviour their existing test asserts",
+        "Each fix fails the test when it is reverted, and the fast check is green"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Test the refusal an agent and a player actually see",
+      "acceptance": [
+        "A fast test asserts the run report carries a non-empty refusedMods when a mod was refused, reading it through IdleGameReport.ToJson() as the control API and the CLI do, not only through the internal ContentError list",
+        "Emptying IdleGameRun.cs:509 (RefusedMods = []) reddens that test: today the whole fast check stays green with it emptied (adversary round 3, GREEN in 236.9s with the mutation in place)",
+        "A fast test asserts samples/IdleGame.Run/Program.cs writes the naming line for a refused mod to its error stream",
+        "PackedGameTests.ThePackedBuild_WithBothModsInstalled_RefusesNoneOfThem keeps asserting emptiness, but is no longer the only cover for the key: the new tests fail when the property stops being filled",
+        "The fast check is green"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

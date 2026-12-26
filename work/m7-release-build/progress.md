@@ -1143,3 +1143,70 @@ checked was dropped.
   mods declares that ID.
 - `InstalledMods` searches two depths because that is what the two sample mods are. A mod of mods (a folder a
   player drops a collection into) is refused by name rather than read.
+
+## 2026-12-26 - Adversary round 3: FIX FIRST, two bugs in T6
+
+Rounds 1 and 2 are above. Round 2's SHIP was a confirming round over round 1's three fixes at `d39c8542`
+and swept nothing new, by design - and **T6 landed after it**, because it was blocked on `goal/m7-idle-mods`
+until then. No round had seen T6, and the previous session's orchestrator note said the summary stays gone
+until one had. So round 3 is the thorough round over T6 and only T6 (`git diff ced9d991..HEAD`), with
+T1-T5 and T7-T11 left as round 2 confirmed them.
+
+The gate before the round: `pwsh -NoProfile -File scripts/check.ps1` `GREEN in 308.8s` at `f8862078`. The
+adversary's own run in its own worktree: `GREEN in 454.7s`, plus
+`--filter FullyQualifiedName~APackedBuildWithBothModsInstalled` `Passed! - Failed: 0, Passed: 3`. Verdict
+**FIX FIRST**, two findings, both accepted as tasks because T6's own acceptance 4 and the goal's "mods work
+in it" item depend on them.
+
+1. **The blame loop drops innocent mods, silently.** `IdleGameRun.cs:795-796` builds `blamed` from
+   `IsAbout(fault, pack.Id)`, and `IsAbout` matches `fault.Ids` - but `PackOrder` writes
+   `Ids = [pack.Id, dependency.Id]` for `MissingDependency` and `DependencyVersionMismatch`. So a mod asking
+   for a second mod at a version the second is not at takes **both** out, and the second - a mod of this game
+   that loads perfectly well - is absent from `packs` *and* from `refusedMods`, with nothing on the error
+   stream either. Proved in a test and then on the real program: with `mods/AskerMod` (needs `innocent`
+   `[2.0.0,)`) and `mods/InnocentMod` (1.0.0) beside the built game, the run exits 0 with
+   `packs: ['economicon.ui','idle','idle.keys','idle.look','idle.screens']` and one refusal naming `asker`
+   alone. Content a player installed, gone, with nothing an agent can read saying so. **Task T12.**
+2. **The visibility mechanism is untested.** T6's acceptance 4 asks for the message "with a test", and the
+   tests only cover the internal `ImmutableArray<ContentError>` that `OpenThePacksAndTheModsInstalled`
+   returns. Nothing tests `IdleGameReport.ToJson()`'s `refusedMods` with a non-empty list and nothing tests
+   `Program`'s stderr line at all; the one test that names the JSON key asserts it is *empty*, so it passes
+   trivially when the property is never filled. Proved by surviving mutation: emptying `IdleGameRun.cs:509`
+   to `RefusedMods = []` left the whole fast check **`GREEN in 236.9s`**. **Task T13.**
+
+No disagreements: both were reproduced here from the code, finding 1 end to end on a real build. The round
+confirmed no weakened check, no suppression, no skipped test, no budget touched and no process file,
+protected-path or approved-exceptions change in T6; every gate note has its reason in the T6 entry above
+(the `.github/*` CI changes and the two `PublicAPI.Unshipped.txt` files) or in T1-T4's entries
+(`quality/licences/**`, `quality/*.targets`). It also checked the `ServedMethods.cs` split dropped nothing -
+all 26 `ConsoleArgument` fields and all 23 method IDs are identical once the new type's prefix is normalized
+away - and that the renamed trail test lost no assertion.
+
+**What round 3 probed and could not break** (so the next round need not): the mods folder order is ordinal
+and no directory-enumeration order reaches `Packs` or `Refused` (reversing `InstalledMods.Sorted` reddens two
+tests); a mod claiming the game's own pack ID cannot take the game's pack out, because only installed packs
+are drop candidates, and a fault that really is the game's own empties `blamed` and throws; the loop
+terminates and leaks no open pack set on either exit path; a broken dependency chain, a dependency circle, a
+half-refused two-pack mod and rubbish beside a good mod all behave; and the slow packed fixture really packs,
+installs both mods through `.github/release-mods.ps1` and starts the build with no SDK on the path.
+
+**Follow-ups round 3 added** (none is a task; the goal's own use does not reach them):
+
+- `refusedMods` has no cap, so a mods folder with thousands of entries puts a sentence each into the report
+  JSON. Nothing in the repository reaches it.
+- A player cannot order two independent mods: `IdleGameRun` never passes `PackSet.Open`'s `playerOrder`, so
+  the order is dependency-then-ID. Right for this goal, and likely the next thing asked for.
+- The packed build's generated `README.txt` (`EconomiconPackReadme` in `quality/Economicon.Pack.targets`) says
+  nothing about the mods folder, so the convention reaches a player only through
+  `docs/formats/release-build.md` and the sample mods' own readmes, not through the download.
+- `ReleaseBuildStepsTests...InstallsBothModsBesideASecondCopy...` asserts the install step comes before the
+  SDK is moved aside but not that the modded start comes after it; `release-start.ps1`'s own on-path and
+  `DOTNET_ROOT` guards make that un-fakeable at runtime, so it is a test-shape note.
+- `InstalledMods.Beside` opens every candidate pack twice, once there and once in `PackSet.Open`. Start-up
+  only, and handing the open packs on would change `PackSet.Open`'s signature.
+- `.github/idle-mods-trail.ps1` now gets `IdleGameCodeMod/screens` installed into its folder as well, because
+  it delegates to `idle-code-mod.ps1`. The committed scenario names its packs, so the extra folder should be
+  inert; the CI idle-mods job is where the trail's unchanged hashes will show.
+
+**The next round is a confirming round only.** T12 and T13 are round 3's two findings; round 4 confirms those
+two fixes, each with a test that fails when the fix is reverted, and sweeps nothing new.
