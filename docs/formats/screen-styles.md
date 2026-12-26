@@ -92,6 +92,10 @@ A mod changes either of those without touching the screen, by patching the style
 
 A `#rrggbbaa` backdrop lets what is behind the panel show through it; `#14141e` is opaque and paints it out.
 
+A patch cannot write a field back to nothing: `"patch": { "backdrop": null }` is refused, because a colour was
+wanted and nothing at all is there. To take a panel's backdrop away, patch it to `"#00000000"`, which paints a
+wholly transparent box, or `"remove"` the style and declare your own without a `backdrop`.
+
 ### Looking at it without a window
 
 - `econ content validate <pack>` reads the styles back with the file and line each field was written on, and

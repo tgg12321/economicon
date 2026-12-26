@@ -359,3 +359,96 @@ unchanged by it.
   measures it today, so it is a follow-up and not a task.
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` after the fix: `GREEN in 1,308.5s` (build 101.7s, all
   tests 1,188.2s, guard scan 18.5s), the same one note for review.
+
+## 2026-12-26 - Finish: merged `main`, Adversary round 1
+
+**Merged `origin/main` first.** The branch was 102 commits behind (`main` at `d146bdb2`), which the
+orchestrator's own note at the top of this file said to do before the final review. The merge
+(`7a2fa2bd`) took no conflicts. `main` had brought in the devtools inspector, profiler and plots, the
+presentation and screen reload work, and mod development mode, all of which touch `src/Economicon.UI`, so the
+review was asked to sweep the merged tree for semantic conflicts rather than the goal's twelve commits alone.
+
+**Adversary round 1: SHIP.** No blocking findings. It attacked the T5 shortcut for staleness, the merge for
+semantic conflicts, T2's refusal as a breaking change for packs, the drawing order and clipping, the
+moddability path and the *Done when* items, and mutated the code to check the tests hold:
+
+- Mutation `var anyBackdrop = false` in `WidgetTree.WriteDrawList` turned 12 of 21 backdrop tests red, both
+  allocation tests among them, so the T5 shortcut is guarded.
+- Mutation `FieldCount = (int)StyleField.Grid + 1` turned 66 of 105 theme tests red, so the appended style
+  field cannot silently run the per-field source arrays short.
+- `ResolvedTheme` is immutable, `NamesABackdrop` is computed in its constructor from the array it keeps, and
+  every path that yields one re-resolves (`PresentationContent.Switching`, which the presentation reload and
+  the tools screen's reload both go through, and `ResolvedTheme.Nothing`); no path leaves a tree holding a
+  theme whose answer disagrees with its styles.
+- All 25 `WidgetDef` properties checked against `WidgetFields` and against every field actually read in
+  `src/Economicon.UI`, including `main`'s changed `LineChartType.Written` and `SeriesDef`: every kind's
+  `FieldsItReads` matches what it reads.
+- `econ content validate` over every committed pack of widgets in the merged tree - `packs/economicon.devtools`,
+  `packs/economicon.ui`, `packs/economicon.audio`, the idle game's pair, the sample tools mod pack,
+  `samples/SettingsScreenPack` and `testmods/packs/testpack-layout-base` - is `no faults` throughout, so T2's
+  refusal breaks nothing `main` added.
+- 1,024 panels on a 40,000-pixel screen, 500 measured frames on a PC at 100%: painting `quads=2048`,
+  `allocated=0`; not painting `quads=1024`, `allocated=0`. Linear in panels, no steady-state allocation
+  either way.
+- Guardrails: the diff touches no `scripts/`, `.claude/`, `docs/agents/` or licensing file and no other
+  goal's text beyond the one `work/m7-idle-game/summary.md` line goal.md allows; no suppression, skipped test,
+  loosened budget or re-recorded baseline anywhere in it; `PublicAPI.Unshipped.txt` is additions only, with
+  `StyleField.Backdrop` appended so no existing field is renumbered. One note for review, the
+  `PublicAPI.Unshipped.txt` one T1 and T2 give their reasons for.
+- Owner text in status.md and questions.md follows *Write for the owner*.
+
+**Fixed in this session (a note, no second review):** `docs/formats/screen-styles.md` now says that a patch
+cannot write a field back to nothing (`"backdrop": null` is refused) and gives the two ways a mod does take a
+panel's backdrop away - patch `#00000000`, or remove the style and declare one without a `backdrop`. The
+adversary found both work and said `null` is what a reader tries first.
+
+**A load flake, twice, in code this goal does not touch.** The first `-Full` run on the merged tree went
+`RED in 1,424.8s` on two tests:
+`Economicon.Audio.Tests.MusicTrackTests.Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack`
+(a GC-pressure allocation assertion: 317,416 bytes against a 262,144 limit) and
+`Economicon.DevTools.Tests.Plots_AskedToStopPlottingASeries_LeaveItsChartEmptyAndFreeThePlotForAnother`
+(a `SpinUntil` of 2,000 ms waiting for a tick). Both passed alone straight away, and both whole projects
+passed under moderate load: `Economicon.Audio.Tests` 173 passed, `Economicon.DevTools.Tests` 130 passed. The
+adversary's own independent fast check in its own worktree went red on the same audio test and no other, with
+check.ps1 reporting other programs using 60% of the PC, and it too passed alone afterwards. Neither test's
+code is touched by this goal (`Economicon.Audio` does not reference `Economicon.UI` at all), both arrived with
+the merge from `main`, and the implementers' two earlier `-Full` runs on the unmerged tree were green. The
+gate was run again on the quieter machine; its result is the check summary in summary.md.
+
+**Follow-ups from the review (none a task: the goal's own use reaches none of them).**
+- `MusicTrackTests.Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack` is load-flaky on this
+  PC, as `ProgramsLeftRunningTests` already is. Unlogged anywhere in `work/` before this entry; the quality
+  tests' to settle, not this goal's.
+- Nothing guards `WidgetDef` -> `WidgetFields`: a field added to `WidgetDef` tomorrow and forgotten in the
+  enum would go unreported again, which is the thing this goal removed.
+  `EveryFieldAKindCanRead_IsWrittenByOneOfTheseCases` only guards the enum against the test cases. A
+  reflection check over `typeof(WidgetDef)` would give it the protection `ResolvedTheme.FieldCount` has.
+- `ScreensFromThePackTests.Run_OfAPanelScreen_PaintsOutTheYardBehindThePanel` asserts `state.backdrop`, which
+  is what the style names rather than that a quad was written, so its name claims more than it checks. The
+  painting is properly held by `ContainerBackdropTests`; this is naming, not a gap.
+- The general fault's sentence ("That kind reads none of a widget's own fields") says less than the deleted
+  `ReportARangeWrittenOnATextField` did ("A field read as a number is of kind 'engine:number-field'"): it
+  names the fields the kind does read but not the kind the value belongs on.
+- `engine:tooltip` declares no `says`, so a tooltip's note cannot be a worded text and a pack writing `says`
+  on one is now refused rather than ignored. A pre-existing limitation this goal made visible; no pack in the
+  repo writes it.
+- A style naming `backdrop` on a kind that is drawn (a button, a table) is still ignored without a word. This
+  is T1's own follow-up, restated: the check reports fields a *widget's kind* reads none of, not style fields.
+- A new style field costs five edits in lockstep (`StyleField`, `StyleDef`, `PackStyle`, load and resolve,
+  `ResolvedStyle`, `ResolvedThemeJson`) and only `FieldCount` fails when one is missed; borders and rounded
+  corners, the named out-of-scope next steps, will each pay that.
+- A game whose theme names a backdrop on the plain `engine:column` style pays T1's per-container style read
+  across its whole tree, which is the 1.6x T4 measured. The idle game has one panel per screen, so nothing in
+  the repo feels it.
+- The bench against `main` was taken on a busy PC; the command to repeat it in a quiet window is in the T4
+  entry above. The adversary could not re-run it (the gate held the PC at 100% all session) and accepted T4's
+  and T5's numbers plus the structure of the fix, which it did verify: with `NamesABackdrop` false the descent
+  runs exactly the branches it ran before T1, and the per-frame cost is one bool read.
+
+**Disagreements:** none. Every finding is a note or a follow-up above.
+
+**The gate, third run, quiet machine:** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 922.9s`
+(build 30.7s, all tests 881.2s, guard scan 10.9s), the same one note for review. Run locally because this
+goal changed what the graphics card draws. The second run had gone `RED in 1,541.4s` on a different set
+again - the nested six-minute build limit of the base-build and release-build quality tests, and two devtools
+frame waits - none of the first run's two, which is what settled both as load and not as this goal's.
