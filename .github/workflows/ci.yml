@@ -1002,7 +1002,9 @@ jobs:
           $found = @(Get-Command dotnet -CommandType Application -All -ErrorAction SilentlyContinue).Source
           foreach ($program in $found) {
             # A link in a folder of its own (/usr/bin/dotnet) goes; the folder it leads to is moved.
-            $item = Get-Item -LiteralPath $program -Force
+            # Gone already where two names on the path are one folder: /bin is /usr/bin on Ubuntu.
+            $item = Get-Item -LiteralPath $program -Force -ErrorAction SilentlyContinue
+            if (-not $item) { continue }
             $folder = Split-Path -Parent ($item.ResolvedTarget ?? $item.FullName)
             if ($IsWindows) {
               if (Test-Path -LiteralPath $folder) { Rename-Item -LiteralPath $folder -NewName 'dotnet-moved-aside' }
