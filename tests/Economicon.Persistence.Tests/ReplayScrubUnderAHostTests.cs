@@ -51,14 +51,6 @@ internal sealed class ReplayScrubUnderAHostTests
     // while the scrub's own thread ticks it.
     private const int HashesTakenMidJump = 5;
 
-    // How many of them must come back before the jump lands for the test to have seen what it is after. Not
-    // all five: how many round trips of the host's one state channel fit inside a jump of a thousand
-    // core-load ticks is the PC's business and not the engine's - on a PC other agents are working on a round
-    // trip costs about 250 of those ticks, so the last of the five are asked once the jump has already landed
-    // and say nothing at all about reading the world between two of its ticks. A host that waited for the
-    // whole jump would bring back none of them (work/m5-replay-scrubber/questions.md, Q1).
-    private const int HashesThatMustComeBackMidJump = 3;
-
     // What the host answers once the jump has landed, which is the tick it would run next: the hashes below
     // are each of a tick the jump was still passing through, so none of them is this.
     private const long TheTickTheJumpLandsOn = AThousandTicks + 1;
@@ -129,20 +121,23 @@ internal sealed class ReplayScrubUnderAHostTests
     [Test]
     public void StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks()
     {
-        using var driven = TheCoreLoadUnderAHost();
+        using var pace = new TickPace();
+        pace.SlowFrom(TicksIntoTheJump);
+        using var driven = new PlaybackUnderAHost(_coreLoad, pace.TheLoadAndTheDemo);
         driven.Hold();
         driven.Scrub.JumpTo(AThousandTicks);
         driven.FramesUntilItHasPlayed(TicksIntoTheJump);
 
         var answered = TheTicksTheHashesAnsweredWhileItRan(driven, HashesTakenMidJump);
 
+        pace.Quicken();
         driven.Scrub.WaitUntilItStands();
         TestContext.Out.WriteLine($"answered mid-jump at: {string.Join(", ", answered)}");
         Assert.Multiple(() =>
         {
             Assert.That(
                 answered,
-                Has.Count.AtLeast(HashesThatMustComeBackMidJump),
+                Has.Count.EqualTo(HashesTakenMidJump),
                 "the host answered the world over and over while the jump was still running");
             Assert.That(
                 answered,
@@ -378,7 +373,4 @@ internal sealed class ReplayScrubUnderAHostTests
 
     private static PlaybackUnderAHost TheTradeRunUnderAHost(Replay recording) =>
         new(recording, RecordedRuns.TheTradeModule);
-
-    private PlaybackUnderAHost TheCoreLoadUnderAHost() =>
-        new(_coreLoad, CoreLoadRuns.TheLoadAndTheDemo);
 }

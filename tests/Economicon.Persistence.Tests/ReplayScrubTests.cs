@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -32,6 +33,9 @@ internal sealed class ReplayScrubTests
 
     // The jump the decision record states the cost of, from a tick near the start of the recording.
     private const long AThousandTicks = 1_000;
+
+    // The end of that jump is slow, so a caller whose thread was put aside for most of it still sees it move.
+    private const int TheLastTicksPlayedSlowly = 5;
 
     // Nothing here reads a sample; the samplers exist because a playback's world registers its series.
     private const int SamplesKept = 8;
@@ -227,7 +231,9 @@ internal sealed class ReplayScrubTests
     public void JumpTo_WhileAJumpRuns_CancelsItAndStandsAtTheNewerTickWithTheRecordingsHashThere()
     {
         using var host = new SnapshotHost();
-        using var scrub = TheScrubOf(host, _recorded);
+        using var pace = new TickPace();
+        pace.SlowFrom(WellPastTheTickJumpedToSecond);
+        using var scrub = TheScrubOf(host, _recorded, pace.TheLoadAndTheDemo);
         scrub.JumpTo(RecordedTicks - 1);
         WaitUntilItHasReached(scrub, WellPastTheTickJumpedToSecond);
         var underWay = scrub.Tick;
@@ -276,7 +282,9 @@ internal sealed class ReplayScrubTests
     public void JumpTo_AThousandTicks_MovesTheTickItHasReachedOnWhileTheCallerWatches()
     {
         using var host = new SnapshotHost();
-        using var scrub = TheScrubOf(host, _recorded);
+        using var pace = new TickPace();
+        pace.SlowFrom(AThousandTicks - TheLastTicksPlayedSlowly);
+        using var scrub = TheScrubOf(host, _recorded, pace.TheLoadAndTheDemo);
 
         var watched = TheTicksSeenWhileJumpingTo(scrub, AThousandTicks);
 
@@ -477,10 +485,11 @@ internal sealed class ReplayScrubTests
     private ulong HashAt(long tick) =>
         _recorded.Checkpoints.Single(checkpoint => checkpoint.Tick == tick).Hash;
 
-    private ReplayScrub TheScrubOf(SnapshotHost host, Replay replay)
+    private ReplayScrub TheScrubOf(
+        SnapshotHost host, Replay replay, Func<NamespacedId, IModule?>? modules = null)
     {
-        var scrub = new ReplayScrub(
-            recording => ReplayedRun.Of(recording, CoreLoadRuns.TheLoadAndTheDemo, TheServicesOf(host)));
+        var scrub = new ReplayScrub(recording => ReplayedRun.Of(
+            recording, modules ?? CoreLoadRuns.TheLoadAndTheDemo, TheServicesOf(host)));
         scrub.Open(replay);
         return scrub;
     }

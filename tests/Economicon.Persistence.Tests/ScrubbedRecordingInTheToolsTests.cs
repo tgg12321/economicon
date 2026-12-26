@@ -149,7 +149,9 @@ internal sealed class ScrubbedRecordingInTheToolsTests
     [Test]
     public void TheScrubber_WhileAJumpRuns_ShowsHowFarItHasGotWithoutWaitingForIt()
     {
-        using var tools = TheToolsOverTheCoreLoad();
+        using var pace = new TickPace();
+        pace.SlowFrom(0);
+        using var tools = TheToolsOverTheCoreLoad(pace);
         OpenedTheRecording(tools, TheRecording);
 
         tools.Type(ScrubberInTheTools.TickField, ALongJump.ToString(null as IFormatProvider));
@@ -167,13 +169,13 @@ internal sealed class ScrubbedRecordingInTheToolsTests
     [Test]
     public void TheScrubber_TakenToATickWhileAJumpRuns_AbandonsItAndGoesToTheNewerTick()
     {
-        using var tools = TheToolsOverTheCoreLoad();
-        OpenedTheRecording(tools, TheRecording);
-
         // The first jump is asked for and not waited for: the second is given while the playback is still
-        // carrying it, which is a developer taking the scrubber somewhere else before it has arrived. A jump
-        // of this many ticks takes hundreds of milliseconds (ReplayScrubTests, the T3 decision record), and
-        // the click that follows costs a frame, so the first is certainly still running.
+        // carrying it, which is a developer taking the scrubber somewhere else before it has arrived. Every
+        // tick past the one the second asks for is slow, so the first is still running when it is given.
+        using var pace = new TickPace();
+        pace.SlowFrom(2);
+        using var tools = TheToolsOverTheCoreLoad(pace);
+        OpenedTheRecording(tools, TheRecording);
         tools.Type(ScrubberInTheTools.TickField, ALongJump.ToString(null as IFormatProvider));
         tools.Click(ScrubberInTheTools.GoToTheTick);
         var stillRunning = tools.Scrub.Jumping;
@@ -327,9 +329,9 @@ internal sealed class ScrubbedRecordingInTheToolsTests
 
     // The tools over the core-load recording, which the two tests about a jump in flight use: a jump of it
     // takes hundreds of milliseconds, so it is plainly still running on the frame after the click.
-    private ScrubberInTheTools TheToolsOverTheCoreLoad() =>
+    private ScrubberInTheTools TheToolsOverTheCoreLoad(TickPace pace) =>
         ScrubberInTheTools.Open(
-            CoreLoadRuns.TheLoadAndTheDemo,
+            pace.TheLoadAndTheDemo,
             new Dictionary<string, Replay>(StringComparer.Ordinal) { [TheRecording] = _coreLoad });
 
     // The tools over a host playing nothing yet, with those recordings for the panel to open by name.
