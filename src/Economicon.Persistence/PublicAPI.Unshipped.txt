@@ -161,7 +161,6 @@ Economicon.Persistence.ReplayRecordedElsewhereException.What.get -> string!
 Economicon.Persistence.ReplayRecordedElsewhereException.What.init -> void
 Economicon.Persistence.ReplayScrub
 Economicon.Persistence.ReplayScrub.CheckpointTheTrailEndsAt.get -> long
-Economicon.Persistence.ReplayScrub.Difference.get -> Economicon.Persistence.ReplayDifference?
 Economicon.Persistence.ReplayScrub.Dispose() -> void
 Economicon.Persistence.ReplayScrub.Failure.get -> System.Exception?
 Economicon.Persistence.ReplayScrub.GoingTo.get -> long
@@ -172,6 +171,19 @@ Economicon.Persistence.ReplayScrub.Open(Economicon.Persistence.Replay! replay) -
 Economicon.Persistence.ReplayScrub.ReplayScrub(System.Func<Economicon.Persistence.Replay!, Economicon.Persistence.ReplayedRun!>! playback) -> void
 Economicon.Persistence.ReplayScrub.Tick.get -> long
 Economicon.Persistence.ReplayScrub.WaitUntilItStands() -> void
+Economicon.Persistence.ReplayScrub.Stop.get -> Economicon.Persistence.ReplayScrubStop?
+Economicon.Persistence.ReplayScrubStop
+Economicon.Persistence.ReplayScrubStop.Difference.get -> Economicon.Persistence.ReplayDifference?
+Economicon.Persistence.ReplayScrubStop.Difference.init -> void
+Economicon.Persistence.ReplayScrubStop.Reason.get -> string!
+Economicon.Persistence.ReplayScrubStop.Reason.init -> void
+Economicon.Persistence.ReplayScrubStop.Refusal.get -> Economicon.Persistence.ReplayRecordedElsewhereException?
+Economicon.Persistence.ReplayScrubStop.Refusal.init -> void
+Economicon.Persistence.ReplayScrubStop.Reload.get -> Economicon.Persistence.ReplayStoppedAtAReloadException?
+Economicon.Persistence.ReplayScrubStop.Reload.init -> void
+Economicon.Persistence.ReplayScrubStop.ReplayScrubStop() -> void
+Economicon.Persistence.ReplayScrubStop.Tick.get -> long
+Economicon.Persistence.ReplayScrubStop.Tick.init -> void
 Economicon.Persistence.ReplayStoppedAtAReloadException
 Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.get -> string!
 Economicon.Persistence.ReplayStoppedAtAReloadException.ContentAfter.init -> void

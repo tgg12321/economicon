@@ -24,12 +24,19 @@ namespace Economicon.Persistence;
 /// (<see cref="SnapshotWriter.Progress"/>). The world itself is not: it is being ticked.
 /// </para>
 /// <para>
+/// A playback that cannot reach the tick asked for answers with a <see cref="ReplayScrubStop"/> rather than
+/// throwing: a checkpoint hash it did not reach, a recording made on something this build is not, or a
+/// recorded content reload. A caller that asked for a jump between two frames is not there to catch anything
+/// (work/m5-replay-scrubber/goal.md, <i>Done when</i>). Anything else the thread throws is a
+/// <see cref="Failure"/>, which <see cref="WaitUntilItStands"/> rethrows.
+/// </para>
+/// <para>
 /// A jump backward re-simulates from the recording's first tick, as M2 chose
 /// (work/m5-replay-scrubber/goal.md, <i>Decisions already made</i>); keeping snapshots inside a replay to
 /// shorten it is a follow-up of its own.
 /// </para>
 /// </remarks>
-public sealed class ReplayScrub : IDisposable
+public sealed partial class ReplayScrub : IDisposable
 {
     /// <summary>Where a playback stands before a tick of the recording has been played.</summary>
     public const long BeforeTheFirstTick = -1;
@@ -47,10 +54,10 @@ public sealed class ReplayScrub : IDisposable
     private long _carried;
     private volatile bool _stopped;
 
-    // Behind the gate rather than published like the ticks: a nullable difference is three words and an
-    // exception a reference, neither of which is read or written in one piece, and both are read at most
-    // once a frame.
-    private ReplayDifference? _difference;
+    // Behind the gate rather than published like the ticks: a stop and an exception are references, neither
+    // of which is read or written in one piece beside the field it names, and both are read at most once a
+    // frame.
+    private ReplayScrubStop? _stop;
     private Exception? _failure;
 
     // Published by the thread as it plays and read by any thread without waiting.
@@ -125,16 +132,17 @@ public sealed class ReplayScrub : IDisposable
     public ulong HashThere => Volatile.Read(ref _hashThere);
 
     /// <summary>
-    /// The first checkpoint of the recording whose hash the playback did not reach, or null while it
-    /// matches. A playback that found one plays no further (<see cref="ReplayedRun.FirstDifference"/>).
+    /// Why the playback stopped short of the tick it was asked for, or null when nothing stopped it. It
+    /// stands until another recording is opened or another jump is asked for, and a jump behind the stop
+    /// plays the recording again from its first tick, so a person who has read it can go on scrubbing.
     /// </summary>
-    public ReplayDifference? Difference
+    public ReplayScrubStop? Stop
     {
         get
         {
             lock (_gate)
             {
-                return _difference;
+                return _stop;
             }
         }
     }
@@ -239,151 +247,5 @@ public sealed class ReplayScrub : IDisposable
             Volatile.Write(ref _goingTo, tick);
             Monitor.PulseAll(_gate);
         }
-    }
-
-    // The recording has been opened, so the next order is to be played in it rather than opening it again.
-    // Nothing is cleared when another recording was ordered meanwhile: that one is still waiting.
-    private void Opened(Replay opened)
-    {
-        lock (_gate)
-        {
-            if (ReferenceEquals(_recordingToOpen, opened))
-            {
-                _recordingToOpen = null;
-            }
-        }
-    }
-
-    // The root of the scrub's thread, which is where its work's exceptions are caught: nothing above would
-    // see one, and a recording that cannot be played is a fact the caller has to hear (Failure). A failure
-    // leaves the order counted as carried, so a caller waiting for it is let go to read it.
-    private void ScrubUntilStopped()
-    {
-        while (TheNextOrder(out var opening, out var tick, out var order))
-        {
-            try
-            {
-                Carry(opening, tick, order);
-            }
-            catch (Exception failed)
-            {
-                Failed(failed);
-            }
-
-            Carried(order);
-        }
-    }
-
-    // Sleeps until there is an order nobody has carried, and takes it. False once the scrub is disposed.
-    private bool TheNextOrder(out Replay? opening, out long tick, out long order)
-    {
-        lock (_gate)
-        {
-            while (_carried == _ordered && !_stopped)
-            {
-                _ = Monitor.Wait(_gate);
-            }
-
-            opening = _recordingToOpen;
-            tick = _tickAsked;
-            order = _ordered;
-            return !_stopped;
-        }
-    }
-
-    private void Failed(Exception failed)
-    {
-        lock (_gate)
-        {
-            _failure = failed;
-        }
-    }
-
-    private void TheDifferenceFound(ReplayDifference? difference)
-    {
-        lock (_gate)
-        {
-            _difference = difference;
-        }
-    }
-
-    private void Carried(long order)
-    {
-        lock (_gate)
-        {
-            _carried = order;
-            Monitor.PulseAll(_gate);
-        }
-    }
-
-    // An order carried out on the scrub's own thread: the recording to open if there is one, then the world
-    // rebuilt when the tick asked for lies behind where the playback stands, then the ticks up to it.
-    private void Carry(Replay? opening, long tick, long order)
-    {
-        if (opening is not null)
-        {
-            _recording = opening;
-            Rebuild();
-            Opened(opening);
-        }
-
-        if (tick == BeforeTheFirstTick)
-        {
-            return;
-        }
-
-        if (tick < _run!.World.Tick)
-        {
-            Rebuild();
-        }
-
-        PlayUpTo(tick, order);
-    }
-
-    // The world as the recording leaves it before a tick of it has been played, which a jump backward starts
-    // again from: a replay holds no snapshot of a tick in the middle, so there is nowhere nearer to start.
-    private void Rebuild()
-    {
-        _run = _playback(_recording!);
-        TheDifferenceFound(difference: null);
-        Volatile.Write(ref _tick, _run.World.Tick - 1);
-        Volatile.Write(ref _trailEndsAt, BeforeTheFirstTick);
-        Volatile.Write(ref _hashThere, 0);
-    }
-
-    // One tick of the recording at a time, so that the tick reached is published and a newer order is
-    // noticed between any two of them: the playback is resumable by design (ReplayedRun.PlayTo), and the
-    // reading of one volatile field per tick is nothing beside a tick of the world.
-    private void PlayUpTo(long tick, long order)
-    {
-        var run = _run!;
-        // The order counter and the stop flag are read without the gate: a tick of the playback must not
-        // take a lock, and a newer order noticed one tick late is one tick of work wasted and nothing else.
-        while (run.World.Tick <= tick
-            && run.FirstDifference is null
-            && Volatile.Read(ref _ordered) == order
-            && !_stopped)
-        {
-            run.PlayTo(run.World.Tick);
-            Volatile.Write(ref _tick, run.World.Tick - 1);
-            PublishTheTrail(run);
-        }
-
-        TheDifferenceFound(run.FirstDifference);
-    }
-
-    // Where the playback's hash trail now ends: the tick of the last checkpoint it compared, and the hash it
-    // made there. The recording's checkpoints are in the order it wrote them, so the one compared last is at
-    // that index.
-    private void PublishTheTrail(ReplayedRun run)
-    {
-        if (run.CheckpointsCompared == 0)
-        {
-            return;
-        }
-
-        var reached = _recording!.Checkpoints[run.CheckpointsCompared - 1];
-        Volatile.Write(ref _trailEndsAt, reached.Tick);
-        Volatile.Write(ref _hashThere, run.LastPlayedHash);
     }
 }

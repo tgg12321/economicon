@@ -156,3 +156,82 @@ Follow-ups noticed, not tasks of this goal:
 - `ReplayedRun` says how many checkpoints it compared but not which tick the last one was at, so the scrub
   reads the tick out of the recording's own checkpoint list by that index. A `LastComparedCheckpoint` on
   `ReplayedRun` would be tidier and is nobody's blocker.
+
+## 2026-12-26 - T2: say why a playback stopped
+
+A scrubbed playback that cannot reach the tick asked for now answers its caller with a `ReplayScrubStop`
+instead of throwing: `ReplayScrub.Stop` carries the tick the stop is at, the engine's own sentence for it
+(`Reason`) and the one of the three sources that produced it, each of which already carries its parts -
+`ReplayDifference`, `ReplayRecordedElsewhereException` (what differs, both values, both fingerprints, and
+whether the content is the side to change) and `ReplayStoppedAtAReloadException` (the tick, the content on
+both sides). `ReplayScrub.Difference`, which T1 added, is gone: `Stop.Difference` is the same value with the
+tick and the reason beside it, and two properties for one fact would have gone out of step.
+
+A recording this build cannot play at all is refused as it is opened and leaves the playback standing in the
+recording it had, at the tick it had reached: the scrub keeps the recording it was holding, so the jump after
+the refusal - including a jump backward, which builds the world again from that recording - plays as before.
+A recorded content reload stops the playback at the tick the swap applied at, and a jump past it stops there
+again rather than playing on, because the playback refuses that tick on every call. A jump behind any stop
+rebuilds from the recording's first tick and clears it; otherwise the stop stands until the next order.
+
+`Failure` stays for anything else the scrub's thread throws (a replay whose bytes will not read, a world the
+recorded inputs cannot build), which `WaitUntilItStands` still rethrows. The three the goal names never reach
+it.
+
+**Evidence:** `GREEN in 232.8s` (build 26.8s, fast tests 200.3s, guard scan 5.6s). Nine new tests in
+`ReplayScrubStopTests`, all green with the eighteen scrub tests together. Each criterion against a test:
+`JumpTo_ARecordingWhoseCheckpointHashDiffers_StopsThereNamingTheTickAndBothHashes` and
+`..._PlaysNoTickPastThatCheckpoint`;
+`Open_ARecordingMadeByAnotherEngineVersion_SaysWhatDiffersWithoutThrowingAtTheCaller`,
+`..._LeavesThePlaybackStandingInTheRecordingItHad` and
+`Open_ARecordingMadeOverOtherContent_SaysTheContentIsTheSideToChange`;
+`JumpTo_PastARecordedContentReload_StopsAtTheTickItAppliedAtWithTheEnginesOwnReason` and
+`..._PastARecordedReloadASecondTime_StopsThereAgainRatherThanPlayingOn`;
+`JumpTo_BehindACheckpointThatDiffers_PlaysAgainFromTheRecordingsFirstTickAndStandsThere` and
+`Open_AnotherRecordingAfterAStop_LeavesNoStopStanding`. Every test asserts `Failure` is null where the goal
+says the caller is not to be thrown at.
+
+Each fix was reverted in turn to check the tests catch it: keeping the refused recording instead of restoring
+the one the scrub had fails `..._LeavesThePlaybackStandingInTheRecordingItHad` (the backward jump rebuilds
+from the refused recording and faults); a reload catch that never matches fails three tests; a refusal catch
+that never matches fails three.
+
+**What I looked at:** the scrub has no `econ` verb of its own until T7, so what a person will read is the
+three `Reason` strings, which I rendered out of the tests rather than trusting the format:
+
+- `The playback reached a different state than the recording at tick 2: the recording holds
+  0xEB78D8B1F1B648F4, and the playback made 0x0CB23F5945B43E1E. Every tick from that one on would follow from
+  a state that has already drifted, so the playback stopped there.`
+- `The run reloaded its content at tick 3, which a playback cannot follow: ... The recording was made over
+  0x3287E5A1FB0E24CA (packs: none; modules: 'a:trade' 1.0.0; content 0x2D06800538D394C2); the reload put
+  0x90660A6210C7AFF1 in use. Play back from a save taken after the reload instead.`
+- `The replay was recorded on a different engine version: it records 2, and the playback has 1. The replay
+  recorded 0x3287E5A1FB0E24CA (...); the playback loaded 0x3287E5A1FB0E24CA (...).`
+
+All three name their tick or say plainly that no tick ran, and all three name both values, so a panel or a
+JSON report has everything without reading English.
+
+Choices, each routine:
+- **One `Stop` rather than three properties beside each other.** A caller that only draws reads `Reason` and
+  `Tick` and never asks which of the three it was, which is what T4's panel will do; one that reports the
+  parts reads the source it finds, which already carries them. Three separate nullable properties would have
+  made every such caller test all three.
+- **A plain sealed class, not a record.** Nothing compares two stops, and a record would have put `Equals`,
+  `GetHashCode`, both operators and `<Clone>$` into the declared public API for no caller.
+- **The reason for a hash difference is composed here**, because `ReplayDifference` is a value with no
+  message of its own, and written with the same `0x` + sixteen hex digits a replay's own refusals print.
+
+Notes for review this task added, with their reason:
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` - `ReplayScrubStop`
+  and its seven members added, `ReplayScrub.Stop` added and `ReplayScrub.Difference` removed, as the build
+  demands. The removed member is T1's own, from this same unmerged goal, and nothing outside the tests named it.
+
+`ReplayScrub.cs` passed the 400-line limit as the three stops went in, so the scrub's own thread - taking an
+order, opening, rebuilding, playing a tick at a time - moved to `ReplayScrub.Playing.cs`, beside what a caller
+calls. That is the split `ReplayedRun` and `Replay` already use for the same reason, and it draws the line the
+type's own remarks already draw: nothing in that file runs on a caller's thread.
+
+Follow-ups noticed, not tasks of this goal:
+- A rebuild for a backward jump cannot be refused, because the recording was built once already when it was
+  opened, so only the open is guarded. If a later goal ever lets a playback's content change under it, that
+  stops being true.

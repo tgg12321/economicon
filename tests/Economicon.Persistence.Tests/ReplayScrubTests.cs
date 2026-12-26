@@ -84,7 +84,7 @@ internal sealed class ReplayScrubTests
         {
             Assert.That(scrub.Tick, Is.EqualTo(-1), "nothing of the recording has been played yet");
             Assert.That(scrub.CheckpointTheTrailEndsAt, Is.EqualTo(-1), "and so no checkpoint was compared");
-            Assert.That(scrub.Difference, Is.Null);
+            Assert.That(scrub.Stop, Is.Null);
         });
     }
 
@@ -99,7 +99,7 @@ internal sealed class ReplayScrubTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(scrub.Difference, Is.Null, "no checkpoint of the recording differed");
+            Assert.That(scrub.Stop, Is.Null, "no checkpoint of the recording differed");
             Assert.That(scrub.Tick, Is.EqualTo(RecordedTicks - 1));
             Assert.That(
                 scrub.CheckpointTheTrailEndsAt,
@@ -125,7 +125,7 @@ internal sealed class ReplayScrubTests
             Assert.That(scrub.Tick, Is.EqualTo(TheCheckpointBefore));
             Assert.That(scrub.CheckpointTheTrailEndsAt, Is.EqualTo(TheCheckpointBefore));
             Assert.That(scrub.HashThere, Is.EqualTo(HashAt(TheCheckpointBefore)));
-            Assert.That(scrub.Difference, Is.Null);
+            Assert.That(scrub.Stop, Is.Null);
         });
     }
 
@@ -148,7 +148,7 @@ internal sealed class ReplayScrubTests
                 scrub.HashThere,
                 Is.EqualTo(HashAt(TheCheckpointBefore)),
                 "the world was rebuilt from the recording and played up to that tick again");
-            Assert.That(scrub.Difference, Is.Null);
+            Assert.That(scrub.Stop, Is.Null);
         });
     }
 
@@ -199,7 +199,7 @@ internal sealed class ReplayScrubTests
         {
             Assert.That(scrub.Tick, Is.EqualTo(TheCheckpointBefore), "it stands at the tick asked for second");
             Assert.That(scrub.HashThere, Is.EqualTo(HashAt(TheCheckpointBefore)));
-            Assert.That(scrub.Difference, Is.Null);
+            Assert.That(scrub.Stop, Is.Null);
 
             // Without this a scrub that played the first jump out and only then went back would pass: it
             // would stand at the same tick in the end, having re-simulated the whole recording on the way.
