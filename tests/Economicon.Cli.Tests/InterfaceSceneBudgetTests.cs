@@ -25,6 +25,7 @@ public class InterfaceSceneBudgetTests
     [TestCase(PresentationSuite.LayoutLoadFrameName, TwiceThatFrame, TwiceThatFrame, TwiceThatFrame)]
     [TestCase(PresentationSuite.TypingLoadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     [TestCase(PresentationSuite.BindLoadName, 0.5, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.TreeReadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     public void Scenario_OfAnInterfaceScene_IsHeldToItsGoalsTimesAndToNoByte(
         string name, double median, double percentile99, double maximum)
     {

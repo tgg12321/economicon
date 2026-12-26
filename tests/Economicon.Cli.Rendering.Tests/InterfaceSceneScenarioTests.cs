@@ -139,6 +139,38 @@ public class InterfaceSceneScenarioTests
         });
     }
 
+    /// <summary>
+    /// Every measured frame of <c>tree-read</c> serves an agent asking for the whole widget tree, and every
+    /// so many asks an input by widget ID instead: the answers hold the screen's widgets, each input reaches
+    /// its widget at the frame after it was asked, and the scene faults on either
+    /// (goal.md of work/m5-ui-control, <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void TreeRead_AtASmallSize_AnswersTheWholeTreeFrameAfterFrame()
+    {
+        using var suite = new PresentationSuite();
+        var scenario = suite.TreeReadScenarioOf(
+            time => TreeReadLoad.AtSize(
+                time, Widgets, Width, Height, TreeReadLoad.ReadEveryFrame, inputEveryAsks: 7),
+            WarmUpFrames,
+            MeasuredFrames);
+
+        var frame = MeasuredReportOf(scenario);
+
+        var counts = scenario.Counts!();
+        TestContext.Out.WriteLine(string.Join(", ", counts));
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts["framesRun"], Is.EqualTo(WarmUpFrames + MeasuredFrames));
+            Assert.That(counts["answersWritten"], Is.GreaterThan(0), "the whole-tree answers the pass wrote");
+            Assert.That(counts["inputsApplied"], Is.GreaterThan(0), "the inputs the pass applied at a frame");
+            Assert.That(counts["framesAnInputWaitedAtMost"], Is.LessThanOrEqualTo(1));
+            Assert.That(frame.GetProperty("widgets").GetInt32(), Is.EqualTo(Widgets));
+            Assert.That(frame.GetProperty("mostWidgetsInAnAnswer").GetInt32(), Is.EqualTo(Widgets));
+            Assert.That(frame.GetProperty("everyAnswerInsideItsLimit").GetBoolean(), Is.True);
+        });
+    }
+
     // The layout row times the layout and draw list on the host clock and the frame row the drawn frame on its
     // completions: the same scene on the wrong clock would hold a budget about another number.
     [TestCase(true, ScenarioMeasurement.TheHostClock)]

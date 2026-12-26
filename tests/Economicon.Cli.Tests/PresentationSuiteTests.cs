@@ -31,7 +31,8 @@ public class PresentationSuiteTests
                 PresentationSuite.LayoutLoadName, PresentationSuite.LayoutLoadFrameName, PresentationSuite.TableLoadName,
                 PresentationSuite.ThemeSwitchName,
                 PresentationSuite.BindLoadTickNoViewName, PresentationSuite.BindLoadTickName, PresentationSuite.BindLoadName,
-                PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName]));
+                PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName,
+                PresentationSuite.TreeReadName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's
