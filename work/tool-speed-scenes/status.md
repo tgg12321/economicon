@@ -1,3 +1,3 @@
-**Now:** One command now runs all 14 speed tests; 8 of 9 steps done, the quiet spell is the last
+**Now:** Measured on your quiet PC: 13 of 14 inside their limits, the report flow's screen paces its frames
 **Health:** on-track
-**Updated:** 2026-12-26T21:51:53Z
+**Updated:** 2026-12-26T22:29:26Z

@@ -121,7 +121,7 @@
         "summary.md lists each of the seven open tasks with its limit, its number and whether its acceptance is met."
       ],
       "depends": ["T8"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

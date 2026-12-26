@@ -153,3 +153,10 @@ numbers for the same flow are already recorded under T6, so both readings exist.
 scene in the same pass as the other seven presentation scenes. If the quiet-window run confirms the frames are
 paced by the screen, the frame-time part of that task's acceptance cannot be read from a visible window at
 all, and what it should be read from instead is the owner's call.
+
+**Confirmed in the quiet window (T9, 2026-12-26):** five runs on the idle PC read medians of 13.8635, 13.8646,
+13.8641, 13.8643 and 13.8649 ms - 72.1 Hz every time, within a thousandth of a millisecond of the two
+busy-machine runs above - while every other scene of the command got measurably faster. The frames are paced
+by the screen. So the frame-time part of `report-hotkey` T10 cannot be read from a visible window, and what it
+should be read from instead (the hidden run, a window with its pacing off, or the flow's own stage times) is
+the owner's call. The scene is recorded as a miss with that cause and has no baseline.

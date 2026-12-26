@@ -956,3 +956,152 @@ The owner has said the PC is free for tests. The other lanes are frozen for you 
 4. Delete `tmp/quiet-wanted` as soon as the last run ends, before you write anything up.
 5. Record first baselines only, for scenes inside all their limits. Nothing already stored is re-recorded and no limit is
    loosened; a miss is recorded as a miss with its suspected cause.
+
+## 2026-12-26, T9: every scene run on the quiet PC, and the first baselines recorded
+
+**The machine.** AMD Ryzen 9 9950X3D 16-Core Processor, x64, Windows, **16 logical processors** - the
+processors `scripts/agent-job.ps1` gives agent work (16-31), which every `econ.exe` started from this session
+inherits, and the same machine identity every stored baseline of this PC carries. Rendering shape:
+`direct3d12, 2560x1440, 2 frames in flight, frame completion intervals`, and for the report flow that plus
+`a visible window`. The quiet window the orchestrator arranges was open 22:04:22Z to 22:26:30Z; nothing else
+of mine built or tested inside it, and `tmp/quiet-wanted` was deleted as the last run ended.
+
+**The exact commands.** Built first, outside the window:
+`dotnet build src/Economicon.Cli -c Release`. Then, inside it, seven runs of about three minutes each, one
+after another, never side by side:
+
+```
+./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench speed-scenes --record    # five times
+./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench speed-scenes             # the verdict run
+./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench speed-scenes --json      # the same as one object
+```
+
+The Release launcher, never `dotnet econ.dll` (benchmarks/README.md); the run starts each of its three passes
+the same way it was started itself, so this holds for the passes too.
+
+### The numbers, from the verdict run (every scene, judged against the baselines just recorded)
+
+| Scene | median | 99th | slowest | bytes | verdict |
+|-------|--------|------|---------|-------|---------|
+| `presentation:tree-read` | 93.2 us | 128.9 us | 2.660 ms | 0 | held |
+| `presentation:devtools-console-closed` | 136.3 us | 246.4 us | 0.963 ms | 0 | held |
+| `presentation:devtools-console` | 182.7 us | 285.1 us | 1.426 ms | 0 | held |
+| `presentation:devtools-inspector` | 362.6 us | 478.0 us | 2.459 ms | 724,080 | held |
+| `presentation:mod-dev-mode-off` | 28.9 us | 59.2 us | 0.185 ms | 0 | held |
+| `presentation:mod-dev-mode` | 28.0 us | 56.0 us | 5.193 ms | 2,293,296 | held |
+| `presentation:replay-scrub` | 64.6 us | 88.1 us | 1.156 ms | 0 | held |
+| `presentation:moment-report` | **13.8641 ms** | **14.1861 ms** | **54.915 ms** | 150,273,536 | **missed** |
+| `idle:frame-workshops` | 91.5 us | 108.1 us | 0.886 ms | 0 | held |
+| `idle:frame-market` | 99.3 us | 124.3 us | 1.399 ms | 0 | held |
+| `idle:frame-upgrades` | 90.6 us | 102.2 us | 0.927 ms | 0 | held |
+| `idle:frame-settings` | 92.1 us | 111.5 us | 0.820 ms | 0 | held |
+| `idle:frame-saving` | 91.4 us | 105.1 us | 1.059 ms | 0 | held |
+| `idle:catch-up` | 96.1 us | 105.5 us | 1.243 ms | 0 | held |
+
+`14 scenes: 13 held every limit, 1 missed one, 0 could not be measured`, exit 1. The frame budgets every one
+of these scenes is judged against are 6.9 ms for the median and the 99th percentile and 13.9 ms for the
+slowest frame; the bytes a scene is allowed are its own (the inspector and mod development mode report theirs,
+questions.md A4; the rest are held to none and allocated none).
+
+**The numbers the acceptance names by hand.**
+
+- The **added cost of the developer tools**: the open row's median is **46,400 ns over** the closed row's, of
+  the 50,000 it may add (99th percentile +38,700 ns, slowest +463,400 ns). Both rows in one pass, as the limit
+  needs. On the busy PC of T8 the same pair read +59,300 ns and missed; the quiet window settles it as held.
+- The **metric-series memory**: **0 bytes over 1,000 ticks and 0 over 1,000,000**, which is the reading its
+  task asks for - a series costs the same memory whatever the run - and the scene fails when the two differ
+  (`DevToolsInspectorLoad.Report.cs:289`).
+- The **report flow's visible 2560x1440 run**: 2 of 2 reports published over 10,752 frames; evidence ready
+  **207.6 ms** after the press and the bundle **60.1 ms** after the submit for the plain report, 875.1 ms and
+  34.7 ms for the one whose completion was held, with **64 frames drawn while it was held**; the screenshot at
+  most 81.3 ms, inside its 1 s upstream bound; the copy of the world 6.196 ms and 67,117,704 bytes on the
+  simulation thread, 1,083,552 bytes written in the background, 48,820,864 bytes still held after the last
+  file closed.
+- The **replay scrubber's jump**: to tick 9,000 of a 10,000-tick core-load recording on 8 threads, its 9,000
+  played ticks at a median of **1,556,479 ns against the recording run's 1,441,791 ns** - **108 %**, inside
+  the 110 % the row allows.
+- **Mod development mode**: 3 of 3 saves reached the screen - layout 276.4 ms, theme 252.6 ms, text 252.1 ms -
+  with the mode off reading 0 watches and 0 bytes a frame.
+- The **idle game**: 1,000 workshops standing and drawn under each of the four screens, 1 autosave written
+  inside its own frames, and the eight hours carried on as **574,000 of the 576,000 missed ticks in 2.775 s**
+  (the rest during warm-up, none left to run).
+
+### The one miss, and its suspected cause
+
+`presentation:moment-report` missed four limits: the 6.9 ms median, the 6.9 ms 99th percentile, the 13.9 ms
+slowest frame, and 96 bytes on the frame thread over its 9,627 idle frames.
+
+- **The median and the 99th percentile are the screen pacing the frames, not the work.** Five runs on the
+  quiet PC read medians of 13.8635, 13.8646, 13.8641, 13.8643 and 13.8649 ms - 72.1 Hz every time, inside a
+  thousandth of a millisecond of each other and of the two busy-PC runs of T8 (13.8702 and 13.8609 ms), while
+  every other scene got measurably faster when the machine went quiet. The same flow measured hidden reads
+  43.0 us and 131.3 us (T6). A number that does not move when the load around it triples by a factor of three
+  is a cadence, not a cost.
+- **The slowest frame is the first press**, as T6 found hidden (73.5 ms there, 54.9 ms here): the picture is
+  selected, the capture's slot and thread are made, and the note box's screen is built and laid out for the
+  first time. The second, warm press costs about 1.2 ms.
+- **The 96 bytes appear only in the visible window**: the same scene hidden reported 0 over 1,024 idle frames
+  (T6), and 96 bytes is a single allocation over 9,627 frames, not a per-frame cost. The suspected cause is
+  the real window's message pump, which the hidden run does not have.
+
+Per goal.md (*Out of scope*) a missed limit is reported with its evidence and a suspected cause and not fixed
+here. questions.md A7 said the quiet window would settle whether those frames are paced by the screen; it has,
+and the note there now says so. No budget was loosened and no baseline was recorded for this scene.
+
+### The first baselines
+
+**Thirteen of the fourteen scenes got their first baseline**, each the median of five recorded runs, stored
+under this machine and this shape in `benchmarks/baselines.jsonl`:
+`presentation:tree-read`, `presentation:devtools-console-closed`, `presentation:devtools-console`,
+`presentation:devtools-inspector`, `presentation:mod-dev-mode-off`, `presentation:mod-dev-mode`,
+`presentation:replay-scrub`, `idle:frame-workshops`, `idle:frame-market`, `idle:frame-upgrades`,
+`idle:frame-settings`, `idle:frame-saving`, `idle:catch-up`.
+
+`presentation:moment-report` has none: `econ bench --record` stores a run only when the missing baseline is
+the scene's **only** failure (`BenchCommand.cs:221`), so a scene that misses a real limit records nothing by
+construction. That is the acceptance's "each scene inside all of its limits", enforced by the tool rather than
+by hand. Nothing already stored was re-recorded - all fourteen were new on this machine, and
+`BaselineRecording.Store` throws rather than overwrite one - and `baselines.recording.jsonl` is gone again,
+which is how "nothing is being recorded" looks.
+
+`idle:game-load`, which has a stored baseline from an earlier goal, is not among these scenes and was not
+touched: each pass names its own scenes with `--only` (`SpeedScenePass.BenchArguments`).
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1` before the window: `[ok] build 43.2s`, `[ok] tests (fast) 8.6s`,
+  `[ok] guard scan 7.5s` - GREEN in 59.4s. After this entry, over every project:
+  `[ok] build 68.3s`, `[ok] tests (fast) 163.5s`, `[ok] guard scan 8.8s` - GREEN in 240.7s.
+- The seven runs above, in `tmp/t9/` (not committed): five `--record` runs, the verdict run and the JSON run,
+  each exit 1 with nothing on standard error.
+- The JSON run reports the same verdicts as an object: `passed 13, missed 1, couldNotBeMeasured 0`,
+  `theExitCode 1`, with `couldNotBeMeasured` null for all fourteen, so an agent reads the whole outcome
+  without the terminal.
+
+### What I looked at, not only the tests
+
+The verdict run's own report, scene by scene, and the JSON of the two scenes whose acceptance names counts
+rather than times: the inspector's `counts` (16 of 1,000,000 rows shown over 643 pages, 32 of 32 plots in
+3,392 points, 16 of 202 systems in the profiler, both metric-series readings 0) and the report flow's
+`stages` (press, request, picture, evidence, note, submit, bundle, each with its own time) and `lastTick`
+(both reports `Published`, the note box open over the sample's figures). Also `benchmarks/baselines.jsonl`
+after the fifth run: thirteen new lines, each at 16 logical processors under this PC's own shape, sorted in
+with the rest.
+
+### Notes for review this change adds
+
+- `benchmarks/baselines.jsonl`: thirteen new baseline lines, which is this task's whole purpose (goal.md,
+  *Permissions*: "first baselines for rows that have none"). No existing line changed; `git diff` on the file
+  is thirteen insertions and nothing else.
+
+### Follow-ups noticed
+
+- The report flow's frame times cannot be read from a visible window at all while the window paces frames at
+  72 Hz (A7). What that part of `report-hotkey` T10 should be read from instead - the hidden run, a window
+  with its pacing off, or the flow's own stage times - is the owner's call, and `even-frames` is the goal that
+  owns windowed pacing.
+- Each pass measures its scenes with `--only`, so these baselines were recorded in a group of seven, one or
+  six rather than over a whole suite, which is not the convention `benchmarks/README.md` describes for the
+  engine's own rows. It is the convention this command needs (the added cost needs its pair in one pass) and
+  every future run of `econ bench speed-scenes` measures the same group the same way, so the rows stay
+  comparable with themselves. Worth a line in that README when someone next edits it.
