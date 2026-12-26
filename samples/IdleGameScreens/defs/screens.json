@@ -147,10 +147,14 @@
   { "type": "engine:widget", "id": "idle.screens:upgrades-purse",
     "screen": "idle.screens:upgrades", "kind": "engine:text", "holder": "idle.screens:upgrades-panel",
     "says": "idle.screens:purse", "height": { "pixels": 28 } },
+  // The name column takes every unit the panel has left over: a cell wider than its column is cut at the
+  // column's edge, and at 150 'bigger batches' was. 174 with the other two columns unchanged fills the 404
+  // units inside the panel's margin, so the longest upgrade name this game or a mod gives it has the most
+  // room the panel can spare.
   { "type": "engine:widget", "id": "idle.screens:upgrades-table",
     "screen": "idle.screens:upgrades", "kind": "engine:table", "holder": "idle.screens:upgrades-panel",
     "binding": "Upgrades", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "Upgrade", "width": 150 }, { "header": "Costs", "width": 110 }, { "header": "Bought", "width": 120 } ] },
+    "columns": [ { "header": "Upgrade", "width": 174 }, { "header": "Costs", "width": 110 }, { "header": "Bought", "width": 120 } ] },
   { "type": "engine:widget", "id": "idle.screens:buy-upgrade",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
     "says": "idle.screens:buy-upgrade", "command": "BuyUpgrade", "height": { "pixels": 32 } },
