@@ -32,6 +32,8 @@ relies on when agents work unattended, so they must be trustworthy.
   never in the test suite. They compare against stored baselines; only the owner re-records a baseline.
 
 **Speed**
+- A wait for something that should happen fails the test when it does not. A wait that gives up quietly hides
+  the fault and costs its whole patience every time.
 - Fast tier (default): every test finishes in under 1 s; the whole fast suite stays in seconds. `check.ps1`
   fails any fast test over 3 s, which leaves room for a busy PC (owner, 2026-12-11).
 - Mark anything slower `[Category("Slow")]` (large worlds, long soaks, sweeps). Slow tests run in
