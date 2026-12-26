@@ -164,9 +164,9 @@ public sealed partial class ReplayScrub : IDisposable
 
     /// <summary>
     /// What the scrub's own thread threw, or null. A jump fails on that thread and not on the one that asked
-    /// for it, so without this a caller would never hear of a recording it could not play. It stands until
-    /// the next order is carried, which clears it unless that one failed too: a failure that outlived the
-    /// jump it came from would be rethrown over a playback standing correctly somewhere else for ever.
+    /// for it, so without this a caller would never hear of a recording it could not play. It stands until the
+    /// next order is taken up, which clears it unless that one fails too: a failure that outlived the jump
+    /// it came from would be rethrown over a playback standing correctly somewhere else for ever.
     /// </summary>
     public Exception? Failure => Volatile.Read(ref _failure);
 

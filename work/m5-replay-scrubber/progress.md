@@ -937,3 +937,60 @@ the gate (RED in 1,225.3s) had run beside the adversary and is not the evidence.
 The picture write is not this goal's: `dotnet test tests/Economicon.UI.Rendering.Tests -c Release --filter
 "...Draw_TheCommittedPacksWithAndWithoutTheDataMod"` → 1 passed, 441 ms. It is a parallel-write flake of
 another goal's picture folder, recorded here so the next full run can tell a repeat from a one-off.
+
+## 2026-12-26 - T9: a jump past the end of a recording, and a scrub that faulted
+
+The adversary's F1 and its risk 1, in four parts.
+
+**A tick past the recording is answered, not thrown.** `ReplayScrub.PlayUpTo` plays to `run.Ticks - 1` and
+answers with a new stop (`ReplayScrubStop.PastTheEnd`), which names the tick asked for and the last one the
+recording holds; the playback stands at that last tick. `JumpTo` does not bound the tick itself, because the
+recording may still be being opened when a jump is ordered and `LastTick` is only published once its world is
+built - a bound there would refuse a legitimate jump ordered in the same frame as the open. The stop sets none
+of `Difference`, `Refusal` or `Reload`, and its remarks now say that a stop with none of them set is this one.
+
+**A failure no longer latches.** The scrub's thread clears `Failure` as it takes up each order
+(`ScrubUntilStopped`), so a jump that lands afterwards is not handed the failure of a jump that is long over.
+
+**What a scrub faulted with is visible.** `ReplayScrub.WhyItFailed` publishes the failure's sentence, made on
+the thread that failed: `ScrubbedPlayback.Failure` and the sample's `ScrubbedRecording.Failure` carry it, the
+panel shows it on a line of its own (`economicon.devtools:scrub-failure`) as it shows a stop, and the run's
+report writes it as `"failure"`. The sentence is published rather than read off `Failure.Message` per frame
+because an argument exception builds its message afresh on every read, which the panel's zero-allocation frame
+cannot pay (.claude/rules/performance.md).
+
+**The recording comes back on any failed build.** `OpenTheRecording` restores `_recording` in its `finally`
+unless the build succeeded, not only for `ReplayRecordedElsewhereException`, so the hash trail is never
+published from a recording whose world was never built.
+
+Evidence: `check.ps1` GREEN in 113.2s (build 4.6s, fast tests 103.0s, guard scan 5.6s; the four PublicAPI
+notes only). All four engine tests were red first, each with the fault it was written for:
+`JumpTo_ATickTheRecordingDoesNotHold_StandsAtItsLastTickAndSaysTheRecordingEndsThere` and
+`JumpTo_AfterATickTheRecordingDoesNotHold_LandsWithTheRecordingsHashThere` failed with
+`ArgumentOutOfRangeException: tick ('1200') must be less than '1200'` from the reader;
+`WaitUntilItStands_AfterAnOrderCarriedOverAFailedOne_DoesNotRethrowTheOlderFailure` rethrew the old failure;
+`JumpTo_AfterARecordingWhoseWorldCouldNotBeBuilt_GoesOnInTheRecordingItHad` read the wrong recording's
+checkpoint list. `WhyItFailed_AfterABuildThatFailed_IsTheSentenceOfWhatItThrew`,
+`ScrubberPanelTests.TheScrubber_WhenAJumpFailedOnThePlaybacksOwnThread_ShowsWhatItFailedWith` (+ the one
+that clears it) and `SampleSceneReportTests.ToJson_OfAScrubbingRunWhoseJumpFailed_NamesWhatItFailedWith`
+(+ the null case) cover the visibility. A mutation that skips the panel's `ShowTheFailure` turns the panel
+test red; `tests/Economicon.Persistence.Tests` is 428 passed.
+
+Looked at it, not only at the tests: the real sample program, started with `--scrub` on a run folder of its
+own and driven by widget ID over the control API with no window (`ui:type`, `ui:click`, `ui:tree`,
+`host:stop`). `economicon.devtools:scrub-failure` is in the tree, shown, laid out under the stop line at
+y=246 inside the panel; a typed tick of 99999 was answered by the panel with "This recording holds ticks 0 to
+31, so it has no tick 99999" with the stop and failure lines empty; and the run's report ends
+`"refusal":null,"failure":null`, which is the key an agent now reads instead of nothing.
+
+Notes for review this session added: none beyond the two PublicAPI lines - `ReplayScrub.WhyItFailed` and
+`ScrubbedPlayback.Failure`, both the new fact this task publishes.
+
+Decisions, all routine: a stop over a refusal in `JumpTo` (above, the recording may not be open yet); a line
+of the panel's own for the failure over folding it into the stop line (a failure and a stop are different
+facts and a stop is cleared by a click while a failure is cleared by the playback); the binding declared in
+`packs/economicon.devtools/defs/tools.json` as every other bound value of the tools' view is, which
+`econ content validate` checks.
+
+Follow-up noticed: the panel keeps the tick it refused in its field and nothing an agent can call empties it,
+which is F2 and T10 - the run above left `99999` standing there.
