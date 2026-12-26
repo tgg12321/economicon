@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using NUnit.Framework;
@@ -78,6 +78,11 @@ public class CommittedPackTests
         "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
         "idlegame.odd-workshops IdTieBreak -",
+
+        // The pack of the mod that binds a key to an action of its own and words that action itself, so a
+        // test can show the settings screen reading the mod's wording (work/idle-game-polish/progress.md,
+        // T6). Its ID sorts between the two around it and it depends on idle like them.
+        "idlegame.own-key IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
 

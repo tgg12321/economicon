@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -85,15 +85,17 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 
     /// <summary>
-    /// Reports where the caret sits and what is selected, in characters from the start of the field. The
-    /// text itself is already what the widget says. An empty selection has both ends at the caret.
+    /// Reports where the caret sits, what is selected, in characters from the start of the field, and
+    /// whether what the field holds is refused, which is the one thing about a field that is drawn and not
+    /// said. The text itself is already what the widget says. An empty selection has both ends at the caret.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
-        var editable = tree.StateOf<TextFieldWidget>(widget).Editable;
-        state.Write("caret", editable.Caret);
-        state.Write("selectionFrom", editable.SelectionFrom);
-        state.Write("selectionTo", editable.SelectionTo);
+        var field = tree.StateOf<TextFieldWidget>(widget);
+        state.Write("caret", field.Editable.Caret);
+        state.Write("selectionFrom", field.Editable.SelectionFrom);
+        state.Write("selectionTo", field.Editable.SelectionTo);
+        state.Write("refused", field.Refused);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>

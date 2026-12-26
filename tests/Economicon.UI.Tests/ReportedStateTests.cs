@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using NUnit.Framework;
@@ -70,7 +70,7 @@ internal sealed class ReportedStateTests
     }
 
     [Test]
-    public void Take_ATextFieldWithASelection_ReportsItsCaretAndBothEndsOfTheSelection()
+    public void Take_ATextFieldWithASelection_ReportsItsCaretBothEndsOfTheSelectionAndThatNothingIsRefused()
     {
         var field = new TextFieldWidget(Face, PixelSize);
         field.Editable.Show("goods");
@@ -78,7 +78,7 @@ internal sealed class ReportedStateTests
         field.Editable.Move(CaretStep.Left, extendingTheSelection: true);
         var widget = Added(WidgetTree.TextField, field);
 
-        Assert.That(TheStateOf(widget), Is.EqualTo("caret=4 selectionFrom=4 selectionTo=5"));
+        Assert.That(TheStateOf(widget), Is.EqualTo("caret=4 selectionFrom=4 selectionTo=5 refused=false"));
     }
 
     [Test]

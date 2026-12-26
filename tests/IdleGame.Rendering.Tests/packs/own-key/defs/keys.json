@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A mod that binds keys to actions of its own and words one of them in its own file, so a test can show the
+// settings screen reading the mod's wording for the one it worded and the ID itself for the one it did not,
+// with nothing in the game's code or packs naming the mod
+// (work/idle-game-polish/goal.md, The settings read plainly).
+[
+  { "type": "engine:input-binding", "id": "idlegame.own-key:dig-on-d",
+    "action": "idlegame.own-key:dig", "device": "keyboard", "input": "D" },
+  { "type": "engine:input-binding", "id": "idlegame.own-key:haul-on-e",
+    "action": "idlegame.own-key:haul", "device": "keyboard", "input": "E" },
+
+  { "type": "engine:ui-text", "id": "idlegame.own-key:dig.en",
+    "text": "idlegame.own-key:dig", "language": "en", "value": "Dig a hole" }
+]

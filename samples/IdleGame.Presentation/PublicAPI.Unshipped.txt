@@ -23,7 +23,7 @@ IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Economicon.Core.F
 IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, System.Collections.Generic.IReadOnlyList<string!>! goods, System.Collections.Generic.IReadOnlyList<string!>! kinds, System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.ShownUpgrade>! upgrades) -> void
 IdleGame.Presentation.GameReadings.Give(int command) -> void
 IdleGame.Presentation.GameReadings.Goods.get -> Economicon.UI.RowsOf<IdleGame.Presentation.GoodRow>!
-IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> string!
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> long
 IdleGame.Presentation.GameReadings.InterfaceScaleInForce.set -> void
 IdleGame.Presentation.GameReadings.KeyInForce.get -> string!
 IdleGame.Presentation.GameReadings.KeyInForce.set -> void

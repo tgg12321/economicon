@@ -1,7 +1,9 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Platform;
+using Economicon.Quality.Tests;
 using Economicon.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
@@ -42,6 +44,17 @@ public class SettingsScreenFromThePackTests
 
     /// <summary>The interface size a test types in, as a percentage of the display's own.</summary>
     private const int TheScaleTyped = 175;
+
+    /// <summary>The action the mod with a key of its own binds, and the one it words nothing of.</summary>
+    private const string TheModsAction = "idlegame.own-key:dig";
+
+    private const string TheUnwordedAction = "idlegame.own-key:haul";
+
+    /// <summary>
+    /// The committed pack of a mod that binds two keys to actions of its own and words one of them.
+    /// </summary>
+    private static string TheModWithKeysOfItsOwn =>
+        Path.Combine(Worktree.Root, "tests", "IdleGame.Rendering.Tests", "packs", "own-key");
 
     private readonly SavesOfItsOwn _saves = new();
 
@@ -140,7 +153,7 @@ public class SettingsScreenFromThePackTests
         Assert.Multiple(() =>
         {
             Assert.That(game.Choices.Engine.InterfaceScalePercent, Is.EqualTo(175));
-            Assert.That(game.Readings.InterfaceScaleInForce, Is.EqualTo("175"));
+            Assert.That(game.Readings.InterfaceScaleInForce, Is.EqualTo(TheScaleTyped));
             Assert.That(game.Readings.WhenTheChangeActs, Is.EqualTo("at-once"));
             Assert.That(game.Screens.Widgets, Is.EqualTo(widgets), "the screen was rebuilt rather than relaid");
         });
@@ -311,6 +324,113 @@ public class SettingsScreenFromThePackTests
         });
     }
 
+    /// <summary>
+    /// The line about the keys reads the wording the packs give the action, not the ID the engine's own pack
+    /// knows it by: before this task it said "economicon.ui:activate answers to Return", which is the
+    /// engine's own name for a thing and nothing a player can read
+    /// (work/idle-game-polish/goal.md, <i>The settings read plainly</i>).
+    /// </summary>
+    [Test]
+    public void Run_OnTheSettingsScreen_ReadsTheActionsWordingAndNotItsId()
+    {
+        using var game = AGameOnTheSettingsScreen();
+
+        var said = TheTextOf(game, "idle.screens:key");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Readings.ActionInForce, Is.Not.Empty, "the packs bound no action to a key");
+            Assert.That(said, Does.Not.Contain(game.Readings.ActionInForce), "the screen reads the action's ID");
+            Assert.That(said, Does.Not.Contain(":"), "the screen reads an ID of a pack's");
+            Assert.That(said, Does.Contain(game.Readings.KeyInForce));
+        });
+    }
+
+    /// <summary>
+    /// The field for the interface size opens holding the size in force, so a player reads what he has
+    /// before he types: an empty field is no number, which the field itself refuses, so the screen opened
+    /// drawn as a fault nobody had made.
+    /// </summary>
+    [Test]
+    public void Run_OnAFreshlyOpenedSettingsScreen_StartsTheScaleFieldAtTheSizeInForceAndRefusesNothing()
+    {
+        using var game = AGameOnTheSettingsScreen();
+
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        var field = widgets[AtTheWindow.TheWidgetCalled(widgets, "idle.screens:interface-scale-field")];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                field.GetProperty("text").GetString(),
+                Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged.ToString(CultureInfo.InvariantCulture)));
+            Assert.That(field.GetProperty("state").GetProperty("refused").GetBoolean(), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A mod that binds a key to an action of its own and words that action in its own file is read on the
+    /// settings screen in the mod's own words. Nothing in the game's code or packs names the mod or its
+    /// action: the wording is looked up by the action's own ID (.claude/rules/moddability.md).
+    /// </summary>
+    [Test]
+    public void Run_WithAModThatBindsAKeyToAnActionOfItsOwn_ReadsThatActionInTheModsOwnWords()
+    {
+        using var game = AGameOnTheSettingsScreen(TheModWithKeysOfItsOwn);
+        ShowTheActionCalled(game, TheModsAction);
+
+        var said = TheTextOf(game, "idle.screens:key");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Readings.ActionInForce, Is.EqualTo(TheModsAction));
+            Assert.That(said, Is.EqualTo("Dig a hole answers to D"));
+        });
+    }
+
+    /// <summary>
+    /// An action no pack words is read as the ID itself, which a player can at least look up, rather than as
+    /// a gap in the line: a mod wording nothing of its own must not leave the screen saying nothing.
+    /// </summary>
+    [Test]
+    public void Run_WithAModWhoseActionNoPackWords_ReadsThatActionAsItsIdRatherThanAsNothing()
+    {
+        using var game = AGameOnTheSettingsScreen(TheModWithKeysOfItsOwn);
+        ShowTheActionCalled(game, TheUnwordedAction);
+
+        var said = TheTextOf(game, "idle.screens:key");
+
+        Assert.That(said, Is.EqualTo($"{TheUnwordedAction} answers to E"));
+    }
+
+    // Clicks to the next action until the screen is showing the one named, as a player stepping through them
+    // would. Every action the load bound a key to is reached, so a run that has not bound this one fails
+    // here rather than in the assertion.
+    private static void ShowTheActionCalled(IdleGameRun game, string action)
+    {
+        for (var step = 0; step <= game.Host.Bindings.ActionCount; step++)
+        {
+            if (string.Equals(game.Readings.ActionInForce, action, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            game.Screens.Click("idle.screens:next-action", game.Frames);
+            game.Frame();
+        }
+
+        Assert.Fail($"the load bound no key to '{action}', so the screen never showed it");
+    }
+
+    // What one widget of the screen says, as an agent reads it out of the tree.
+    private static string TheTextOf(IdleGameRun game, string id)
+    {
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        return widgets[AtTheWindow.TheWidgetCalled(widgets, id)].GetProperty("text").GetString() ?? "";
+    }
+
     // Every action the load bound a key to, moved onto one key.
     private static void PutEveryActionOnOneKey(IdleGameRun game)
     {
@@ -323,7 +443,7 @@ public class SettingsScreenFromThePackTests
 
     // A game warmed on the settings screen, out of the packs beside the program, with the save slots and the
     // player folder of this test's own and the game's own timer off.
-    private IdleGameRun AGameOnTheSettingsScreen()
+    private IdleGameRun AGameOnTheSettingsScreen(params string[] mods)
     {
         var game = IdleGameRun.Open(
             new IdleGameArguments(
@@ -335,7 +455,8 @@ public class SettingsScreenFromThePackTests
                 Saves: _saves.Folder,
                 AutosaveSeconds: 0,
                 Screen: "idle.screens:settings",
-                PlayerFolder: this.ThisTestsPlayerFolder),
+                PlayerFolder: this.ThisTestsPlayerFolder,
+                Mods: [.. mods]),
             IdleGameRun.BesideTheProgram);
         WarmedFrame.Warm(game);
         return game;

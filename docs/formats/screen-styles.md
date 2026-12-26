@@ -1,4 +1,4 @@
-# A screen's panels: margin, backdrop and the fields a kind reads
+﻿# A screen's panels: margin, backdrop and the fields a kind reads
 
 What a pack writes to make a panel readable: the margin that keeps its text off its edge, the backdrop that
 paints the world out behind it, and what happens when a widget is written with a field its kind reads none of.
@@ -287,3 +287,43 @@ truth a pack sets once in the file; `shownWhile` names a reading that moves whil
 Every widget of the screen is in the tree an agent reads, hidden or not, and each one says whether the screen
 is showing it: `"shown": false` is a widget a reading hid, which is how an agent tells it from a widget no
 pack declares at all. A click or a key aimed at one by ID answers `hidden` rather than doing nothing quietly.
+
+## Wording an action a key answers to
+
+A screen that shows which key an action answers to holds the action's ID, because which actions there are is
+the packs' to say and no game's code may name one of them. A pack words an action by declaring a wording whose
+`text` **is that action's own ID**:
+
+```json
+// example: a mod binding a key to an action of its own, and wording it
+[
+  { "type": "engine:input-binding", "id": "amod.keys:dig-on-d",
+    "action": "amod.keys:dig", "device": "keyboard", "input": "D" },
+
+  { "type": "engine:ui-text", "id": "amod.keys:dig.en",
+    "text": "amod.keys:dig", "language": "en", "value": "Dig a hole" }
+]
+```
+
+With that loaded, a settings screen reads `Dig a hole answers to D` where it would otherwise read
+`amod.keys:dig answers to D`.
+
+What to know about it:
+
+- **The wording is looked up by the ID, in the language in use**, falling back to the default language. An
+  action no pack words at all is read as its own ID, which a player can look up, and the miss is logged once.
+- **The engine's own pack binds keys and words nothing.** A host may load it with no wording system at all - a
+  run that draws a picture and answers no keyboard registers no text def types, and a pack carrying a def type
+  the host has not registered is a load fault - so the game's own pack words the engine's actions it shows,
+  one wording def per action, exactly as it words its own lines. A game that shows no key needs none of them.
+- **A mod needs nothing from the game.** The game's screen names the reading that holds the ID, never an
+  action; a mod that binds and words an action of its own is read with nothing added anywhere else.
+- **Any ID-valued reading can be worded this way**, not only an action: a screen's code binds the placeholder
+  with `FillsWithTheWordingOf` instead of `Fills`, and the engine's `TextLibrary.Wording` is what reads one.
+- **A wording with a placeholder** is read with its braces still in it, as a widget saying a wording nothing
+  fills shows it: nothing fills a wording read this way.
+
+### Looking at it without a window
+
+The widget's `text` in the tree an agent reads is the wording, so an action read as a bare `pack:name` there
+is one no loaded pack words.
