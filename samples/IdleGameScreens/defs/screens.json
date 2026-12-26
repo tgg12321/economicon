@@ -106,7 +106,7 @@
   { "type": "engine:widget", "id": "idle.screens:goods",
     "screen": "idle.screens:market", "kind": "engine:table", "holder": "idle.screens:market-panel",
     "binding": "Goods", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "Good", "width": 150 }, { "header": "In stock", "width": 110 }, { "header": "Sells for", "width": 120 } ] },
+    "columns": [ { "header": "Good", "width": 150 }, { "header": "In stock", "width": 110 }, { "header": "Sells for", "width": 120, "places": { "shown": 2 } } ] },
   // The colour is left out, so the line is drawn in the accent of whatever theme is in use.
   { "type": "engine:widget", "id": "idle.screens:price-chart",
     "screen": "idle.screens:market", "kind": "engine:line-chart", "holder": "idle.screens:market-panel",

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Economicon.Core.AddedCostLimit
 Economicon.Core.AddedCostLimit.<Clone>$() -> Economicon.Core.AddedCostLimit!
 Economicon.Core.AddedCostLimit.AddedCostLimit(string! OfScenario, int PercentOfItsMedian) -> void

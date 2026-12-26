@@ -32,7 +32,7 @@
   { "type": "engine:ui-text", "id": "idle.screens:market-heading.en",
     "text": "idle.screens:market-heading", "language": "en", "value": "Market" },
   { "type": "engine:ui-text", "id": "idle.screens:price.en",
-    "text": "idle.screens:price", "language": "en", "value": "A unit sells for {ShownPrice}" },
+    "text": "idle.screens:price", "language": "en", "value": "A unit sells for {ShownPrice:2}" },
   { "type": "engine:ui-text", "id": "idle.screens:sell.en",
     "text": "idle.screens:sell", "language": "en", "value": "Sell a unit" },
   { "type": "engine:ui-text", "id": "idle.screens:switch-auto-sell.en",

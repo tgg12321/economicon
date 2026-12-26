@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Economicon.UI.AtlasGlyph
 Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
 Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void

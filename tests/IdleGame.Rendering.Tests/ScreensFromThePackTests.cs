@@ -39,6 +39,9 @@ public class ScreensFromThePackTests
     /// <summary>One good, kind of workshop and upgrade of each the committed pack holds.</summary>
     private const int TheRowsOfThePack = 3;
 
+    // A number with a point and exactly two places after it, which is what a price read as money is.
+    private const string ToTwoPlaces = @"^\d+\.\d\d$";
+
     /// <summary>
     /// The language the committed pack words the game in and every line falls back to, which is the one a
     /// player who chose none is shown.
@@ -326,6 +329,38 @@ public class ScreensFromThePackTests
     }
 
     /// <summary>
+    /// The market reads as money: the price above the table and the price column both show two decimal
+    /// places, which the pack writes in its own wording and its own column, and the places below the second
+    /// are rounded into it rather than cut. The bug this catches is the ten decimal places the market showed
+    /// before (work/idle-game-polish/goal.md, <i>Done when</i>: "Numbers read as money").
+    /// </summary>
+    [Test]
+    public void Run_OfTheMarketScreen_ShowsEveryPriceToTwoPlaces()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:market"],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+        var reading = json.RootElement.GetProperty("readings").GetProperty("shownPrice").GetRawText();
+        Assert.Multiple(() =>
+        {
+            Assert.That(TextOf(tree, "idle.screens:market-price"), Does.Match(@"^A unit sells for \d+\.\d\d$"));
+            Assert.That(PricesOf(tree, "idle.screens:goods"), Is.All.Matches(Does.Match(ToTwoPlaces)));
+
+            // The rounding is the screen's alone: the reading the game published behind those cells still
+            // carries the places the simulation worked the price out to.
+            Assert.That(reading, Does.Match(@"^\d+\.\d{3,}$"));
+        });
+    }
+
+    /// <summary>
     /// A name content makes longer than one cell of a table holds is cut where the cell ends, so the
     /// characters past it are never carried into the row and can never be drawn over the number beside them.
     /// The bug this catches is a pack whose long label runs across the cells to its right.
@@ -604,6 +639,11 @@ public class ScreensFromThePackTests
     private static IReadOnlyList<string> NamesOf(JsonElement tree, string id) =>
         [.. WidgetOf(tree, id).GetProperty("rows").GetProperty("rows").EnumerateArray()
             .Select(row => row.GetProperty("cells")[0].GetString()!)];
+
+    // The price cell of every row of the goods table, which is the last of its three columns.
+    private static IReadOnlyList<string> PricesOf(JsonElement tree, string id) =>
+        [.. WidgetOf(tree, id).GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("cells")[2].GetString()!)];
 
     // Whether the tree says this container paints its own box, which is what a theme asking for a backdrop
     // shows up as; a container that paints nothing leaves the field out altogether.

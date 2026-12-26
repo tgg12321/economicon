@@ -189,3 +189,48 @@ as a cell of a table shows, so a long name can never be drawn over the cell besi
 differ compare as changed, so a row that was renamed between two publications shows its new name on the next
 frame. A field of any other type is refused by the build (`ECON0133`), naming the row, the field, its type and
 what to write instead.
+
+## How many decimal places a price shows
+
+A `Fixed64` is written to ten decimal places by default, because ten is the fewest that gives every one of its
+values its own text. A price a player reads wants two, and the pack says so where the number is shown, in two
+places: a table's column and a wording's placeholder.
+
+A column writes `places`, as a record so the field can be left out:
+
+```json
+// example: the price column of a market table, read as money
+{ "type": "engine:widget", "id": "sample:goods-table",
+  "screen": "sample:goods", "kind": "engine:table", "binding": "Goods",
+  "rowHeight": { "pixels": 24 },
+  "columns": [
+    { "header": "Good", "width": 190 },
+    { "header": "Sells for", "width": 120, "places": { "shown": 2 } }
+  ] }
+```
+
+A wording writes the count after the placeholder's name and a colon, as a .NET format string writes a format
+after a value:
+
+```json
+// example: the same price above the table
+{ "type": "engine:ui-text", "id": "sample:price.en",
+  "text": "sample:price", "language": "en", "value": "A unit sells for {ShownPrice:2}" }
+```
+
+What the two have in common:
+
+- **0 to 10 places.** A column or a wording that writes anything else is refused at load, naming the pack, the
+  file and the line. `0` shows the whole number with no decimal point at all.
+- **Rounded, never cut.** The places below the last shown are rounded into it: `1.9041704354` to two places is
+  `1.90`, and `0.9999999998` is `1.00`. A tie goes to the even last digit, the same on every machine.
+- **Exactly that many.** A place that rounded to nothing is still written, so a price reads `1.90` and not
+  `1.9`. Written nowhere, a value shows every place it has, with the trailing zeros left off in a wording.
+- **Display only.** The value behind the cell is untouched, so a sort on a rounded column still orders by the
+  exact numbers, a chart still plots them, and nothing a save, a replay or a state hash holds moves.
+- **A count of places on a whole number says nothing.** A column of `long` and a placeholder filled with one
+  show their digits either way.
+
+Each language words its own placeholder, so a language that shows a price to another exactness writes its own
+count; a writing of numbers a game registers for a language (`TextLibrary.FormatNumbersOf`) is handed the count
+as `TextNumber.Places` and honours it the same way.
