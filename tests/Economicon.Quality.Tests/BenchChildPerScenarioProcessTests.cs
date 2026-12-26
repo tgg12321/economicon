@@ -168,13 +168,68 @@ public class BenchChildPerScenarioProcessTests
         Assert.That(report.Scenarios[1].MeasuredIn, Is.Null);
     }
 
+    /// <summary>
+    /// A scenario that limits its median to a share of another's, measured in a child of its own while the
+    /// one it names was measured in a child of its own before it: the run hands the child what that scenario
+    /// measured, so the reading is of the very number the earlier child reported (goal.md,
+    /// <c>Done when</c>, item 2). The engine's own jobs-load pair, because the limit has to be declared on
+    /// both sides - the parent reads it to know what to hand over, and the child reads its own copy of the
+    /// scenario to judge it - and in the engine both sides are the one declaration.
+    /// </summary>
+    [Test]
+    public void Run_AScenarioLimitedToAShareOfAnotherMeasuredInItsOwnChild_ReadsItAgainstWhatThatChildMeasured()
+    {
+        using var folder = ScratchFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var clock = TimeProvider.System;
+
+        var exitCode = BenchCommand.Run(
+            ["engine", "--baselines", folder.PathOf("baselines.jsonl"), "--json"],
+            output,
+            error,
+            clock,
+            static () => new BenchmarkHost(AMachine, "0-3 (mask 0xF)", UnoptimisedAssembly: null),
+            [
+                MeasuredNowhere(JobsLoadOnOneThread),
+                LimitedToAShareOf(JobsLoadOnEightThreads, JobsLoadOnOneThread),
+            ],
+            new EconLaunch("dotnet", [AnOptimisedEcon()]));
+
+        Assert.That(exitCode, Is.EqualTo(1), error.ToString());
+        var report = JsonSerializer.Deserialize(output.ToString(), EconJsonContext.Default.BenchReport)!;
+        var read = report.Scenarios[1].MedianLimit;
+        Assert.That(read, Is.Not.Null);
+        Assert.That(read.OfScenario, Is.EqualTo(JobsLoadOnOneThread));
+
+        // The very number the first child reported, which is the whole of what the hand-over carries.
+        Assert.That(read.OfMedianNanoseconds, Is.EqualTo(report.Scenarios[0].MedianNanoseconds));
+        Assert.That(report.Scenarios[0].MedianNanoseconds, Is.GreaterThan(0));
+    }
+
+    private const string JobsLoadOnOneThread = "engine:jobs-load-1-thread";
+    private const string JobsLoadOnEightThreads = "engine:jobs-load-8-threads";
+
+    /// <summary>What the eight-thread scenario allows itself of the one-thread median, as the engine says.</summary>
+    private const int HalfTheOneThreadMedian = 50;
+
+    // The same, limiting its median to half of the named scenario's, as the engine's own eight-thread
+    // scenario does: the parent reads the limit to know what to hand its child over.
+    private static BenchmarkScenario LimitedToAShareOf(string name, string ofScenario) =>
+        MeasuredNowhere(name, new MedianLimit(ofScenario, HalfTheOneThreadMedian));
+
     // A scenario whose tick is never run here: every pass of this suite happens in a child, which refuses it.
-    private static BenchmarkScenario MeasuredNowhere(string name) =>
+    private static BenchmarkScenario MeasuredNowhere(string name) => MeasuredNowhere(name, limit: null);
+
+    private static BenchmarkScenario MeasuredNowhere(string name, MedianLimit? limit) =>
         new(
             name,
             warmUpTicks: 1,
             measuredTicks: 1,
             new TickBudget(
                 TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)),
-            static _ => static _ => { });
+            static _ => static _ => { })
+        {
+            MedianLimit = limit,
+        };
 }

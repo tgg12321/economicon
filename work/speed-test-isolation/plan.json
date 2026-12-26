@@ -70,7 +70,7 @@
         "A scenario whose limit names a scenario that did not run in the pass reports no reading, as it does today."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

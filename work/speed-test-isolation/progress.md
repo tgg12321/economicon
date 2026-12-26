@@ -371,3 +371,93 @@ read or written.
 
 **Follow-up noticed.** The README's *Known to differ* and *One possible small change* paragraphs describe rows
 measured the old way; T8 is where they are measured again and the misfits are listed for the owner.
+
+## 2026-12-26 - T5 Read a limit on another scenario across two processes
+
+**What changed.** A scenario whose median limit or added-cost allowance names another scenario is read against
+what that scenario measured earlier in the pass, whether the pair shared a process or was measured in two.
+
+- `MeasuredEarlier` is the new value and the new word: `<pack:name>=<median>,<99th>,<maximum>` in nanoseconds,
+  written by the parent and read by the child. It owns both directions of the format, so the two can never
+  drift apart.
+- `econ bench` takes `--measured-earlier <word>` (repeatable), documented in the usage line and in
+  `econ help bench`. A run seeds the pass's measurements with what it was handed before its first scenario
+  runs (`WhatThePassHasMeasuredAlready`), so the judging code is the code a pass in one process uses, with
+  nothing added to it.
+- The parent keeps what each child measured (`WhatTheChildMeasured`, read off the row the child reported) and
+  hands the scenarios a child's limits name over to it (`WhatItsLimitsAreReadAgainst`). A child that measured
+  nothing - which says so by carrying no process it was measured in (T4) - leaves nothing to hand over.
+- A word that is not a measurement is a usage error, which is the boundary this mechanism gets: the only
+  writer of these words is this engine's own parent, so a malformed one comes from a person writing the line
+  by hand, who gets the verb's usage.
+
+**The regression this closes.** From T2 until now, every scenario of a suite run whose limit named another
+failed with "which did not run before it in this pass". Ten places in the engine suite declare such a limit,
+several of them for more than one scenario, and the presentation suite one. The branch judged nothing on
+them.
+
+**Evidence.**
+- `dotnet test tests/Economicon.Cli.Tests --filter "TestCategory!=Slow"`: 2316 passed, 0 failed.
+- `BenchLimitAcrossProcessesTests` (new, 10 fast cases): the median-limit reading and the added-cost
+  difference a run handed the earlier numbers reports are the very objects the pair measured in one process
+  reports; a limit whose scenario was neither measured nor handed over reports no reading and fails the
+  scenario; seven malformed words are each a usage error. Red step: seeding the pass under a name no limit
+  asks for fails the first two.
+- `BenchChildPerScenarioProcessTests.Run_AScenarioLimitedToAShareOfAnotherMeasuredInItsOwnChild_ReadsItAgainstWhatThatChildMeasured`
+  (new, slow): the engine's own jobs-load pair in two real children, asserting the reading is of the very
+  number the first child reported: 1 passed, 41 s. The engine's pair and not a fabricated one, because the
+  limit has to be declared on both sides - the parent reads it to know what to hand over, the child reads its
+  own copy of the scenario to judge it - and in the engine both sides are the one declaration.
+- `BenchParallelScenarioTests` and `BenchAddedCostTests` are unchanged and green.
+
+**Looked at, not only tested.** The Release build, `econ bench engine --only engine:jobs-load-1-thread --only
+engine:jobs-load-8-threads --baselines <scratch>`: the eight-thread row reads "the median of 514600 ns is
+0.133 of engine:jobs-load-1-thread's median of 3874600 ns; its limit is 0.5", measured in two children. Before
+this task the same line said that scenario did not run before it in this pass. The scratch folder was removed;
+no committed baseline was read or written.
+
+### Decision: how a limit that names another scenario is read across processes (T5, 2026-12-26)
+
+**Options:**
+- *Hand the child the three times the named scenario measured* (chosen). The parent already has them: it
+  keeps every child's row, and a row carries the median, the 99th percentile and the maximum, which are the
+  only numbers a limit reads (`AddedCost.Of` reads all three, `MedianLimitReading.Of` the median). The child
+  seeds its pass with them and judges the limit with the code a pass in one process uses, so there is one
+  judging place and the reading is the same object either way. Both halves of the pair are then measured in
+  isolation, which is what the goal is for.
+- *Measure the pair in one child.* Keeps the two in the same warmed process, which is how the stored numbers
+  were taken. Rejected: it takes the isolation away from the scenarios that have a limit, which are the
+  parallel ones a stale runtime hits hardest, and it spreads: four of the engine suite's allowances name
+  `engine:core-load`, so the "pair" becomes a group measured together, which is the whole suite again for a
+  good part of it. It also needs a child to report several scenarios and the parent to match each
+  row to its scenario.
+- *Let the parent read the limit after the child answers.* No new option and no new word. Rejected: the
+  verdict is the child's - a limit over its share fails the scenario, and the exit code and the failure list
+  are built where the judging is - so the parent would have to re-judge a row it was handed, which is the
+  judging logic in two places and two ways for them to disagree.
+
+**Sources:** the code of this repository, read in this session: `ScenarioJudgement.ReadItsMedianLimit`
+(src/Economicon.Cli/ScenarioJudgement.cs:200), `AddedCost.Of` (src/Economicon.Cli/AddedCost.cs:37),
+`BenchCommand.JudgementOf` (src/Economicon.Cli/BenchCommand.Baselines.cs:144), and the limits the engine suite
+declares (`EngineSuite.JobsLoad`, `EngineSuite.CoreLoadBudgets`, `EngineSuite.PeersLoad`,
+`EngineSuite.PublishLoad`, `EngineSuite.CommandLoad`, `EngineSuite.ReplayLoad`). Measurement: the Release run
+above, 0.133 of the one-thread median against a limit of 0.5, where a suite run before this task read nothing
+at all.
+
+**Chosen:** the first. It is the only one that keeps both halves of a ratio isolated, keeps one place that
+judges a limit, and needs nothing new of a child but one more word on its command line.
+
+**The gate.** `scripts/check.ps1`: build ok, tests (fast) ok in 109.5 s, guard scan red on
+`work/speed-test-isolation/goal.md` alone, which is Q1 and the owner's. The run before it failed three tests -
+one audio decoder patience test and two `econ serve wrote no connection file` timeouts - on a run whose fast
+tier took 1,502 s instead of about 100, the PC being saturated at the time. All three pass on their own
+(`Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers` 1 passed,
+`Query_OfAViewTheRunningWorldDoesNotHold_IsRefusedWithWhatItHolds` and
+`SetTunable_OfWhatTheWorldWouldRefuse_IsRefusedWithTheEnginesOwnReason` 4 passed), and none of them touches
+`econ bench`. Noted as a follow-up rather than acted on: three patience-based tests give up quietly enough to
+fail under load.
+
+**One split this task needed.** `BenchCommand.cs` passed the 400-line guard at 419, so how a scenario is
+measured in a child of its own moved into `BenchCommand.Children.cs`: starting the child, what it is handed of
+the run it belongs to, and what the parent keeps of what it measured. `BenchCommand.cs` is 336 lines and
+nothing changed but the file a method sits in.
