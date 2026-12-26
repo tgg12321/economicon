@@ -1153,3 +1153,38 @@ it back, so the script's encoding now matches `main` again.
 
 `pwsh -NoProfile -File scripts/check.ps1` after the change: **GREEN in 184.6s** (build 87.8s, 28 of 40 test
 projects, tests (fast) 90.6s, guard scan 6.2s).
+
+## 2026-12-26 - Adversary round 2: SHIP, every round 1 fix confirmed by reverting it
+
+**Adversary round 2.** Verdict **SHIP** at `b619117f`, no findings. Round 2 confirmed round 1's fixes only, as
+the finish skill asks, and did not sweep again. Its own fast check in a detached worktree at that commit was
+GREEN in 324.6s, with the same notes round 1 read plus the reasoned `.github/idle-control.ps1 : changed (CI)`.
+
+What it confirmed, each by reverting the fix and watching a test go red:
+- **T11's columns.** `KindRow` declares `Name`(0), `Standing`(1), `NextCost`(2) and `UpgradeRow` `Name`(0),
+  `Cost`(1), `Bought`(2); the script's four named columns match, and both tables in
+  `samples/IdleGameScreens/defs/screens.json` declare three columns with the name first. All seven `-Column`
+  call sites pass a named variable, and no non-test file outside `tests/` indexes a cell of those tables.
+- **The probe test, three reverts.** Reverting the whole script to `cb5a5d33`: 5 of 5 red. Reverting only the
+  four index values and keeping the names: the four column cases red, the naming case green - the right split.
+  Adding a fifth read with no name: the naming case alone goes red, so an unnamed read is caught.
+- **The stand-in client.** With only the indices reverted, the stand-in driven test fails with exactly CI's
+  error, `Cannot convert value "a kind of workshop" to type "System.Int64"`: the stand-in reproduces the real
+  failure rather than being bent to fit. All five `IdleControlTests` cases pass at HEAD in 1m52s, including
+  `IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn`, the case that timed out in the red run.
+- **The two text fixes** say what they should, and **the ten byte-order marks** are mark-only: every one of the
+  ten files is byte-for-byte the old content less three bytes, and all fourteen files still carrying a mark
+  carry one on `main` too.
+
+**Its three non-blocking notes, recorded here.**
+- `IdleControl_NamesEveryColumnItReads_RatherThanCountingThemByHand` pins the set of names used, not which name
+  is used at which call site. Today `$standingColumn` and `$upgradeCostColumn` are both 1 and `$nextCostColumn`
+  and `$upgradeBoughtColumn` both 2, so a name used on the wrong table would still read the right cell. A
+  follow-up: if the two row structs ever diverge, that cross-check is worth adding.
+- The full check was not re-run in round 2 (22 minutes, and the owner games on this PC). Its green at
+  `12362503` plus a delta of nothing but byte-order marks since is the evidence; CI on the pull request is the
+  real proof.
+- The probe reads the script as text, so it guards the columns only while every read goes through
+  `Get-Cell -Column <name>`; a read written as direct `.cells[...]` indexing would slip past it. Follow-up.
+
+**No findings to answer, no tasks added, no disagreements.** Round 1's two follow-ups stand as follow-ups.
