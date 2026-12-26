@@ -719,3 +719,10 @@ all 21 rows of the suite say `a process of its own`, so every drawn scenario was
 opened its own hidden window, and the suite took 143 s. Every row of that run also reported "the baseline for
 this machine is missing": the run was left on all 32 processors, which is not the machine the stored rows
 were recorded for, and is the same trap the note in `benchmarks/README.md` now warns about.
+
+**Not this branch's (2026-12-26).** One check run had two fast tests of the dev tools over the 3 s limit
+(`Plots_AskedToPlotAModsOwnSeries_DrawItAsTheyDrawTheEnginesOwn` 3.1 s,
+`Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints` 3.4 s) with the PC at 9 %. Both pass on their own
+(2 passed in 6 s, host startup included) and the next whole check run was green; this branch changes nothing
+under `src/Economicon.DevTools` or its tests (`git diff origin/main...HEAD` over both is empty). A borderline
+pair that trips when the whole fast suite runs beside it, for the owner's list rather than for this goal.
