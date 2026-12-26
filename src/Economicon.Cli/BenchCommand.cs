@@ -189,10 +189,10 @@ internal static partial class BenchCommand
             // the child did everything this process does below and the parent keeps what it said.
             if (inAChildOfItsOwn is { } launch)
             {
-                var measuredInAChild = new ScenarioPass(
-                    launch, options.Suite, scenario.Name, PassTimeLimit.OfAPassOf([scenario])).Report();
-                scenarios.Add(measuredInAChild);
-                measuredInAChild.WriteTo(text, recording is not null);
+                var inAChild = MeasuredInAChild(
+                    launch, options, scenario, baselines, host.Machine, recording is not null);
+                scenarios.Add(inAChild);
+                inAChild.WriteTo(text, recording is not null);
                 continue;
             }
 
@@ -220,6 +220,17 @@ internal static partial class BenchCommand
 
         return ReportTheSuite(options, host, scenarios, output, text);
     }
+
+    // One scenario measured in a child of its own: under the options the run was started with, and under the
+    // time limit of a pass of that one scenario rather than of the whole suite (PassTimeLimit).
+    private static ScenarioReport MeasuredInAChild(
+        EconLaunch launch, BenchOptions options, BenchmarkScenario scenario, BaselineFile baselines,
+        Machine machine, bool recording) =>
+        new ScenarioPass(launch, options.Suite, scenario.Name, PassTimeLimit.OfAPassOf([scenario]))
+        {
+            Options = options.WhatAChildIsGiven(
+                recording && NoBaselineIsStoredFor(baselines, machine, scenario)),
+        }.Report();
 
     // How a child that measures one scenario of this run is started, or none when this run measures its
     // scenarios in the process it was started in. A run that selects exactly one scenario is the run a child

@@ -128,7 +128,16 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
             FinalStateHash: null,
             StoreHashes: null);
 
+    /// <summary>
+    /// The options of the run this pass belongs to, which the child is given between the suite and
+    /// <c>--only</c> so it measures the scenario under the line the run was started with
+    /// (<see cref="BenchOptions.WhatAChildIsGiven"/>). None where the caller gives the child nothing of its
+    /// own.
+    /// </summary>
+    public IReadOnlyList<string> Options { get; init; } = [];
+
     // The one scenario this pass asks a child of this build for, under --json so the whole of its standard
     // output is the report the parent reads back.
-    private ChildProcess Child => Launch.Starting(["bench", Suite, "--json", "--only", Scenario]);
+    private ChildProcess Child =>
+        Launch.Starting(["bench", Suite, "--json", .. Options, "--only", Scenario]);
 }

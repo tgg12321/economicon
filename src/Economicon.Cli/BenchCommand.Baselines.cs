@@ -67,11 +67,7 @@ internal static partial class BenchCommand
         var stored = new List<string>(ofTheSuite.Count);
         foreach (var scenario in ofTheSuite)
         {
-            // A scenario that declares a shape says what it was measured under only after its pass, so
-            // whether this machine holds a baseline for the identity it is about to measure under cannot be
-            // known here. It is read as "not stored", which measures a pass that may then turn out to have
-            // one: a run too many costs a pass, and refusing to run costs the baseline (T8).
-            if (scenario.MeasuredUnder is not null || baselines.Of(machine, scenario.Name) is null)
+            if (NoBaselineIsStoredFor(baselines, machine, scenario))
             {
                 return null;
             }
@@ -81,6 +77,17 @@ internal static partial class BenchCommand
 
         return string.Join(", ", stored);
     }
+
+    // Whether this machine has nowhere yet to record this scenario, which is both what makes a recording run
+    // worth starting and what a child of one is asked to record.
+    //
+    // A scenario that declares a shape says what it was measured under only after its pass, so whether this
+    // machine holds a baseline for the identity it is about to measure under cannot be known here. It is read
+    // as "not stored", which measures a pass that may then turn out to have one: a run too many costs a pass,
+    // and refusing to run costs the baseline (T8).
+    private static bool NoBaselineIsStoredFor(
+        BaselineFile baselines, Machine machine, BenchmarkScenario scenario) =>
+        scenario.MeasuredUnder is not null || baselines.Of(machine, scenario.Name) is null;
 
     // The whole of what a pass was measured under beyond the machine: what the scenario says it drew under
     // and the clock the pass timed it on, which the pass chooses and the scenario cannot know

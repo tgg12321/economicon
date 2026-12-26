@@ -59,7 +59,7 @@ public class BenchChildPerScenarioProcessTests
     [Test]
     public void Run_ASuiteOfThreeScenarios_WritesEachChildsLinesAsItComesBack()
     {
-        var (exitCode, output, error) = ThePassOfThreeScenarios(asJson: []);
+        var (exitCode, output, error, baselines) = ThePassOfThreeScenarios(asJson: []);
 
         Assert.That(exitCode, Is.EqualTo(1), error);
         Assert.That(
@@ -68,7 +68,7 @@ public class BenchChildPerScenarioProcessTests
                 .And.Contain($"{ThreeScenarios[1]}:")
                 .And.Contain($"{ThreeScenarios[2]}:")
                 .And.Contain("3 scenarios: 0 passed, 3 failed."));
-        Assert.That(TheScenariosWhoseChildWasAsked(output), Is.EqualTo(ThreeScenarios));
+        Assert.That(TheScenariosWhoseChildWasAsked(output, baselines), Is.EqualTo(ThreeScenarios));
         Assert.That(output.IndexOf(ThreeScenarios[0], StringComparison.Ordinal),
             Is.LessThan(output.IndexOf(ThreeScenarios[2], StringComparison.Ordinal)));
     }
@@ -76,7 +76,7 @@ public class BenchChildPerScenarioProcessTests
     [Test]
     public void Run_ASuiteOfThreeScenariosAsJson_PrintsOneObjectHoldingAllThreeInTheSuitesOrder()
     {
-        var (exitCode, output, error) = ThePassOfThreeScenarios(asJson: ["--json"]);
+        var (exitCode, output, error, baselines) = ThePassOfThreeScenarios(asJson: ["--json"]);
 
         Assert.That(exitCode, Is.EqualTo(1), error);
         var report = JsonSerializer.Deserialize(output, EconJsonContext.Default.BenchReport)!;
@@ -88,20 +88,23 @@ public class BenchChildPerScenarioProcessTests
         Assert.That(
             TheScenariosWhoseChildWasAsked(
                 string.Join(
-                    Environment.NewLine, report.Scenarios.SelectMany(static scenario => scenario.Failures))),
+                    Environment.NewLine, report.Scenarios.SelectMany(static scenario => scenario.Failures)),
+                baselines),
             Is.EqualTo(ThreeScenarios));
     }
 
     // One pass of the three scenarios, each measured in a child of this build, and what it wrote to each
     // stream.
-    private static (int ExitCode, string Output, string Error) ThePassOfThreeScenarios(string[] asJson)
+    private static (int ExitCode, string Output, string Error, string Baselines) ThePassOfThreeScenarios(
+        string[] asJson)
     {
         using var folder = ScratchFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
+        var baselines = folder.PathOf("baselines.jsonl");
 
         var exitCode = BenchCommand.Run(
-            [ASuiteNoEconHas, "--baselines", folder.PathOf("baselines.jsonl"), .. asJson],
+            [ASuiteNoEconHas, "--baselines", baselines, .. asJson],
             output,
             error,
             TimeProvider.System,
@@ -109,16 +112,17 @@ public class BenchChildPerScenarioProcessTests
             [.. ThreeScenarios.Select(MeasuredNowhere)],
             TheBuild);
 
-        return (exitCode, output.ToString(), error.ToString());
+        return (exitCode, output.ToString(), error.ToString(), baselines);
     }
 
     // The scenarios whose own child was really started, in the order the text says so: each child's command
-    // line is carried into the failure its scenario is left with, and it names the one scenario it was asked
-    // for.
-    private static string[] TheScenariosWhoseChildWasAsked(string said) =>
+    // line is carried into the failure its scenario is left with, and it names the suite, the baseline file
+    // the parent resolved and the one scenario that child was asked for.
+    private static string[] TheScenariosWhoseChildWasAsked(string said, string baselines) =>
         [.. ThreeScenarios
             .Where(name => said.Contains(
-                $"bench {ASuiteNoEconHas} --json --only {name}", StringComparison.Ordinal))
+                $"bench {ASuiteNoEconHas} --json --baselines {baselines} --only {name}",
+                StringComparison.Ordinal))
             .OrderBy(name => said.IndexOf(name, StringComparison.Ordinal))];
 
     /// <summary>

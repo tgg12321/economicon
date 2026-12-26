@@ -74,6 +74,59 @@ internal readonly record struct BenchOptions(
     /// </summary>
     internal bool Nightly { get; init; }
 
+    /// <summary>
+    /// The options of this run a child measuring one of its scenarios is given, between the suite and
+    /// <c>--only</c>: everything that changes what a pass measures, how it is judged or where it writes, so a
+    /// scenario measured in a child is measured under the line the run was started with. <c>--json</c> is how
+    /// the parent reads the child and <c>--only</c> names the scenario, both added where the child is made
+    /// (<see cref="ScenarioPass"/>); <c>--against</c> never reaches a child, because a comparison measures in
+    /// builds of its own (<see cref="BenchComparison"/>).
+    /// </summary>
+    /// <param name="recording">
+    /// Whether this child is to record its scenario's baseline. The run's own <c>--record</c> is not enough:
+    /// a suite where some scenarios already have a baseline records only the rest, and a child asked to
+    /// record a scenario that has one would refuse the whole line (<c>BenchCommand.MeasureOnTheHost</c>).
+    /// </param>
+    internal IReadOnlyList<string> WhatAChildIsGiven(bool recording)
+    {
+        // The path the parent resolved, never the child's own default: the default is read under the folder
+        // econ was run in, and a child must read and write the one file the parent reported.
+        var given = new List<string> { "--baselines", BaselineFilePath };
+        if (recording)
+        {
+            given.Add("--record");
+        }
+
+        if (Pictures is { } folder)
+        {
+            given.AddRange(["--pictures", folder]);
+        }
+
+        if (HitchOverMicroseconds is { } over)
+        {
+            given.AddRange(["--hitch-over", over.ToString(CultureInfo.InvariantCulture)]);
+        }
+
+        if (Nightly)
+        {
+            given.Add("--nightly");
+        }
+
+        // The two the drawn suites are shaped by. Left off where the run asked for neither, so a child's
+        // command line holds what was asked for and not what it would have defaulted to anyway.
+        if (FramesInFlight != PresentationSuite.HostFramesInFlight)
+        {
+            given.AddRange(["--frames-in-flight", FramesInFlight.ToString(CultureInfo.InvariantCulture)]);
+        }
+
+        if (TraceFences)
+        {
+            given.Add("--trace-fences");
+        }
+
+        return given;
+    }
+
     // A word starting with '-' is a missing value, so another option cannot become a scenario name.
     private static BenchOptions? ReadOption(ReadOnlySpan<string> rest, BenchOptions options) => rest switch
     {
