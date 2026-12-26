@@ -137,6 +137,21 @@
         "T3"
       ],
       "passes": true
+    },
+    {
+      "id": "T10",
+      "title": "Size the sample screen's draw list for every screen of the load, not the one it opened on",
+      "acceptance": [
+        "A run of `SampleScreen.Run` started on the mod's own screen (`--screen sample.code:tally` with both mod packs, the codemod capture's own arguments) survives a click of `sample.code:tally-back`: the sample screen's widgets are in the UI tree afterwards and the run is still served",
+        "A test opens a run on `sample.code:tally`, clicks `sample.code:tally-back` and reads the tree back; it fails when the fix is reverted, naming the draw list",
+        "`SampleScreenRun.TheDrawList` sizes the frame's draw list from what any screen of the load can write, or re-sizes it when a screen opens; the existing paths (opening on the default screen, `sample.code:to-tally`, `samplescreen.mod:notes`) keep working",
+        "Per-frame allocation with the mod's screen loaded is measured, not only reasoned about: an allocation test covers a warmed frame of a run with both mod packs, with the number and the machine in progress.md"
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

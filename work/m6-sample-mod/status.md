@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-26T08:05:00Z
+**Now:** Fixing one problem the final review found: the new screen's way back can shut the example down
+**Health:** slowed
+**Updated:** 2026-12-26T08:50:00Z

@@ -867,3 +867,53 @@ would make that test red for a reason it is not about.
 - That run was also red for three reasons of this branch, all fixed: `ModOfTheSampleMod` counted the mod's own screens pack as a mod of it; `DefResolvingFuzzTests` opened a data pack whose code pack it leaves out; `docs/modding/code-mods.md` still showed `TallyModule.cs` without its publication.
 - main is merged in, with `goal/panel-look`: a margin or colour written on a widget kind that reads none is now a load error.
 - The comparison itself is proved green only by the next CI run; the pull request covers Windows and Linux, the nightly run the Mac.
+
+## 2026-12-26 - Finish: Adversary round 1
+**Verdict: FIX FIRST.** One blocking finding, confirmed in this session; everything else is a note, a
+follow-up or a risk already recorded. `scripts/check.ps1` is green (223.2s) and `scripts/check.ps1 -Full` is
+green (build 113.3s, all tests 929.9s, guard scan 9.5s, GREEN in 1,052.9s); the full check ran here because
+the goal changed what the graphics card draws. The adversary's own fast check in its worktree at 6f609b19 was
+green in 327.7s, and the slow tests of what this goal changed were 38 passed, 0 failed.
+
+**The blocking finding, and why it is a task.** `samples/SampleScreen.Run/SampleScreenRun.cs:281`
+(`TheDrawList`) sizes the frame's draw list off the screen the run *opened on* - `view.Widgets` and
+`TheChartsOf(view)`. A run started on the mod's own screen is sized for 5 widgets and no chart, so the first
+frame after `sample.code:tally-back` returns to `samplescreen:main` overflows: the program logs "The draw
+list has room for 54 more quads, 35 more glyph runs, 2454 more glyphs, 0 more lines and 0 more line points,
+and this chart needs 10, 9, 288, 2 and 4", exits 1, and the served run disappears, so an agent driving it over
+the control API gets a JSON-RPC error instead of the sample screen. This is the goal's own use and not a case
+nothing reaches: `.github/sample-screen-capture.ps1:118` starts the `codemod` case on `sample.code:tally`,
+which is exactly the state the button dies from, and "an agent can see it" is a guardrail of this repo. The
+goal added the first way back from a small screen to a bigger one, so the path is new even though the sizing
+is not, and nothing in the suite navigates away from the mod's screen. It is **T10**, with the adversary's
+probe as its second acceptance item. The reverse direction is fine and was re-run: opening on the default
+screen, `sample.code:to-tally` and then `sample.code:tally-back` both refuse nothing.
+
+**Note fixed in this session** (no second review): `docs/modding/code-mods.md` ended without ever pointing a
+modder at `samples/SampleCodeMod.Screens`, the other half a player installs. *Where to go next* now names it
+and says why a screen is a pack of its own.
+
+**Note checked and not a defect.** The `codemod` provenance records `arguments` without `--screen` or the two
+`--mod` folders, which the adversary read as a picture that cannot be redrawn from the provenance alone. The
+`obtained` paragraph of the same file already says the helper adds those two packs and the screen it opens on
+to the arguments above, so the record is complete; it is split over two fields, not missing. No change.
+
+**Follow-ups noticed by the review** (not tasks, nothing a *Done when* item reaches):
+- A data-only pack can patch the mod's defs but cannot add a part: `TallyModule.Parts` fixes the store to
+  `part-001`/`part-002`, so a third `sample.code:part` def is ignored in silence. Deliberate, and the module
+  says why; a line in the guide would save a modder who copies it the puzzle.
+- The guide's `NuGet.config` has no `<clear/>`, so a modder holding a stale `Economicon.ModSdk 0.1.0-alpha`
+  in their package cache still meets the `CS0246 DeclaredModulesAttribute` failure this file already records.
+
+**Risks carried, not findings:** the three `codemod` references were drawn at revision c4525912 and the
+comparison step has never been green in CI - the pull request covers Windows and Linux, the Mac waits for a
+nightly run; and the mod's assembly is not byte-reproducible across folders (A3), so the three machines agree
+on the content hash and the tick trail but never on the full content fingerprint.
+
+**`.github/workflows/ci.yml:1190` is a strengthening, not a weakening**, which settles the one note that
+looked like a loosened gate: `needs: [machines, check, native-aot, idle-mods]` became
+`[..., native-aot, sample-mod, idle-mods]`, so `compare-trails` now waits for this goal's new job too.
+
+**Left on disk for the owner:** the review's scratch folder `C:\Users\Trenton\AppData\Local\Temp\econ-adv`
+(about 288 MB, a feed-built copy of the mod and its captures). A session may not write outside the repository,
+so neither the adversary nor this session could remove it.

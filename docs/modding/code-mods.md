@@ -438,3 +438,6 @@ takes for your mod to be moddable.
 
 - `docs/formats/pack-code.md` - what a pack declares, what the loader does with it, and every reason it refuses.
 - `samples/SampleCodeMod` - the finished mod this page builds.
+- `samples/SampleCodeMod.Screens` - a second pack over that mod, giving it a screen of its own. A
+  screen lives in a pack of its own because it is built against the presentation packages, which a
+  simulation pack never references; a player installs both folders.
