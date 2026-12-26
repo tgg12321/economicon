@@ -534,3 +534,102 @@ Follow-ups noticed, not tasks of this goal:
   the thread that answers can miss the whole window. Nothing of the tools or the scrub is wrong when they
   fail, and loosening them is the owner's call, so they are a follow-up and not a task here: the fix is for
   those three to wait on the answer rather than on a frame count.
+
+## 2026-12-26 - T5: the inspector, the plots and the profiler follow every jump
+
+The three tools now follow the playback the scrubber panel is open over. A playback publishes how many orders
+it has carried (`ReplayScrub.OrdersCarried`, a counter that only grows), a game's program hands it to the
+panel beside the tick (`ScrubbedPlayback.OrdersCarried`), and the panel reads it once a frame: a frame that
+finds it larger knows the world has been replayed somewhere else since, whoever asked for it, and the other
+three tools each drop what they show of the world that was left and ask the run for that page again
+(`ToolsView.FollowTheWorldThePlaybackNowHolds`).
+
+- **the inspector** drops every listing - a store's rows, an entity, a def, the metric and view listings -
+  says `The playback moved; asking that page of the world it now holds.` and asks for the page it was showing
+  again. A click still waiting its turn over the one state channel is left standing rather than overwritten:
+  it was made for the world the playback holds now.
+- **the plots** empty every chart and walk each series from its first page again. Without this a plot would
+  never recover from a jump backward at all: a chart takes only a sample newer than the ones it holds
+  (`MetricPlots.Answers.cs`, `AppendIfNewer`), so a history of ticks 0 to 900 would stand over a world that is
+  back at tick 0 for as long as the panel is open.
+- **the profiler** drops its systems listing and asks for the same page again; the frame's own passes and the
+  hitch capture stand, because those are of the host's frames and not of its world.
+
+**Why a counter and not the tick:** the tick alone does not say a jump happened - a jump to the tick the
+playback already stands at moves nothing, and a playback left running moves the tick every tick - and a
+counter follows a jump nobody clicked for too, which T7's own program and anything else holding the same
+playback can order. Routine: the scrub already counts the orders it has carried internally
+(`ReplayScrub.Playing.cs`, `Carried`), so publishing it is one property.
+
+**What the inspector does with the pages it held** is an assumption with the options and the reasoning (A6).
+
+**Evidence:** `GREEN` on build and guard scan, with the fast tests failing only on
+`StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`, which is parked as Q1: it fails four
+of five runs at `8b5eb899`, the commit before this task's work (measured in a throwaway worktree, since nothing
+this task changed runs on that path - the only simulation-side change this goal makes is a read-only property
+nothing there calls). Eleven new tests, every one of them red before the step that made it pass:
+
+- the three tools over a real recording scrubbed from the panel by widget ID, four tests in
+  `tests/Economicon.Persistence.Tests/ToolsFollowingAScrubbedWorldTests.cs`: a store's rows read with the
+  table open and then jumped backward, the stand-in mod's own store at the tick jumped to, a plot of the mod's
+  own series after a jump backward, and the profiler's systems at the tick jumped to;
+- what each tool does on the frame the playback moved, seven tests in
+  `tests/Economicon.DevTools.Tests/ToolsFollowingAPlaybackTests.cs`, over a real answering world and the
+  playback stand-in a test moves itself: the listings dropped and said so, the page asked again, a click
+  waiting its turn kept, the plots' points gone, the profiler's systems dropped and asked again, and each of
+  the inspector and the profiler saying what it said before where the run had answered it nothing.
+
+Each step was reverted in turn to check the tests catch it: not following at all fails five of the eleven;
+leaving the inspector's own step out fails three; the plots' step, two; the profiler's step, two; and keeping
+a waiting click out of the way fails the one test of it.
+
+**A recording of the mod's own scenario** is made where the recordings are
+(`tests/Economicon.Persistence.Tests/StockroomRuns.cs`): its module alone, at the seed, the length and the
+checkpoint interval `testmods/TestMod/scenarios/stockroom.json` asks for, recorded the way `econ run` records
+one. The expected shelves come from that scenario's own assertions (the first shelf holds 4 at the end, the
+fourth holds 8 at tick 5), so no private number of the mod's is copied into the test. Nothing in `src/` names
+the mod.
+
+**What I looked at:** the tools' own widgets, read off the tree an agent reads through the control API while a
+real recording was scrubbed, rather than trusted:
+
+```
+at tick 7: Showing the world at tick 8      after the jump back: Showing the world at tick 2
+long Fixed64                                long Fixed64
+0 36 0.0000000000                           0 3 0.0000000000
+```
+
+and the mod's own store, which the engine knows nothing about, at two ticks of its own recording:
+
+```
+at tick 9:        after the jump back to tick 5:      Systems of the world at tick 6, timed over 1 ticks
+long              long                                engine:commands
+0 4               0 2                                   engine:apply-commands ApplyCommands 0.0 0.0 0.0
+1 8               1 4                                 testmod:stockroom
+2 12              2 6                                   testmod:delivery Update 0.0 0.0 0.0
+3 16              3 8
+```
+
+The plot of `testmod:crates` held one point, at tick 0, after a jump back to the recording's first tick: every
+sample of ticks 1 to 9 went with the world they were taken in.
+
+**One file split, not a feature:** `ProfilerPanel.cs` went over the 400-line limit with the step above, so what
+the panel reads of the host's *frames* - the frame's passes, the hitch capture and their listings - moved to
+`ProfilerPanel.Frames.cs`, leaving the world's systems in the original. No behaviour changed; the 22 profiler
+and follow tests are green over the split.
+
+Notes for review this task added, with their reason:
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed (the declared public API)` -
+  `ScrubbedPlayback.OrdersCarried`, which a game's program publishes beside the tick. Additive, and a program
+  that scrubs nothing is unaffected.
+- `src/Economicon.Persistence/PublicAPI.Unshipped.txt : changed (the declared public API)` -
+  `ReplayScrub.OrdersCarried`, beside the playback's other published members. Additive and read-only.
+
+Follow-ups noticed, not tasks of this goal:
+- **A jump backward while a plot is open costs the plot its whole history**, which is right but not kind: a
+  developer watching a series lose its curve on every jump would rather see the new world's curve fill from
+  the left. Nothing can be kept of it (the ticks are the same ticks with other values), so this is a question
+  of drawing it, not of keeping it.
+- **The tunables panel is not followed**, because a game's own program lists them into it
+  (`ToolsScreen.ListTheTunables`) and the engine never reads them: a program scrubbing a recording lists the
+  tunables of whatever world it reads. Worth a look when a game's program drives both.

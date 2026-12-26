@@ -92,3 +92,55 @@ field.
 it is reachable by widget ID without a window, and a recording's own range is checked where it is known.
 **To change it later:** a slider kind added to the interface would replace one widget of the scrubber's
 layout file and nothing else: the command it gives and what the panel does with a tick stay as they are.
+
+## A6 (T5, 2026-12-26): What the tools show of a scrubbed world is dropped when the playback moves
+**Question:** After a jump, the inspector holds pages answered of the world the playback has left - a store's
+rows, an entity, a def, the metric and view listings - each of them a claim about a world that no longer
+exists. What becomes of them between the jump landing and the run answering again?
+**Options:** Drop every listing, say that the playback moved and ask the run for the page that was on show
+again (`src/Economicon.DevTools/Inspector.cs`): no frame ever shows a page of the old world under a tick line
+of the new one, and what a developer was looking at comes back by itself a frame or two later. Or keep the
+listings and let each be replaced as its answer arrives: nothing flickers, but a page nobody asks for again -
+the def, the entity, the listings of what the world holds - stands over the new world for as long as the
+panel is open, which is the risk goal.md names. Or stamp every listing with the tick it was answered at and
+leave them standing: seven tick lines on screen and a reader comparing them to the scrubber's own.
+**Chosen:** drop them and ask again. The one page the inspector was showing is the one a developer is reading,
+so it is the one asked again; the rest are gone rather than wrong. The plots do the same with their histories
+(a chart takes only samples newer than the ones it holds, so a history of the world before a backward jump
+would stand over the new one for ever) and the profiler with its systems listing.
+**To change it later:** `Inspector.AskTheWorldItNowHoldsAgain`, `MetricPlots.DrawTheHistoriesAgain` and
+`ProfilerPanel.AskTheWorldItNowHoldsAgain` are the three steps a frame takes when the playback moved; keeping
+a listing instead means not clearing it there.
+
+## Q1 (T5, 2026-12-26): Should the timing checks that race the simulation be rewritten?
+**Decision:** Rewrite the few checks that wait a fixed number of tries for the simulation to answer?
+**Why it matters:** Four of them fail while other programs are busy on this PC, so the gate goes red over
+nothing and every session loses time working out that the engine is fine.
+**Choices:**
+- **Rewrite them to wait for the answer** (recommended): the checks keep what they prove and stop failing on a
+  busy PC; a few hours of work on four of them, and nothing about the engine changes.
+- **Leave them as they are**: no work now, but the gate keeps going red while you play or another agent works,
+  and each session has to tell that apart from a real fault.
+- **Give the slowest of them more room**: a quicker patch, but the recording it plays grows and every check in
+  that file takes longer.
+**Recommendation:** these checks are about the engine answering between two ticks, not about how many tries it
+takes; waiting for the answer says exactly that and holds on any machine.
+**Question:** `ReplayScrubUnderAHostTests.StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks`
+fails on this PC whatever is running: four of five runs at the commit before this task's work
+(`8b5eb899`, measured in a throwaway worktree) and three of five at its head. Should it be rewritten, together
+with the three of the same family already logged as follow-ups?
+**Context:** The test jumps a playback 1,000 core-load ticks and takes five state hashes while it runs, each a
+round trip over the host's one state channel, then asserts every one of them was answered at a tick before the
+jump landed (`tests/Economicon.Persistence.Tests/ReplayScrubUnderAHostTests.cs:130-144`). On this PC a round
+trip costs about 250 ticks of that jump, so the first three are answered at ticks 342, 596 and 845 and the
+fourth and fifth are not *asked* until the jump has landed, at 1001. Nothing of this task runs on that path:
+the only change this goal made to the simulation side is a read-only `OrdersCarried` property nothing there
+calls.
+**Options:** Assert the property the test is after - every hash *asked while the jump was still running* was
+answered before it landed, with at least three of them asked that way - which is what the measurements show
+holds on any load; this is the same fix the three follow-ups want (wait on the answer, not on a count of
+tries). Or lengthen the core-load recording and the jump so five round trips fit, which slows the
+`[OneTimeSetUp]` every test of that file shares. Or leave it, and have every session work out again that a red
+gate here is nothing. Weakening or rewriting a check is yours to decide
+(docs/agents/workflow.md, *Stop for the owner*), so it is parked rather than done.
+**Answer:** _(owner)_
