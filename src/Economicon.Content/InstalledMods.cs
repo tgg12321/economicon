@@ -5,10 +5,10 @@ using System.Collections.Immutable;
 namespace Economicon.Content;
 
 /// <summary>
-/// The mods a player installed beside a game's program: the packs found in the <c>mods</c> folder there, in
-/// the order they load in, and every entry of that folder that is no pack, each with the reason. A game reads
-/// this once, where it builds its load order, and puts what it found after its own packs, so a mod reaches the
-/// game through the one path the game's own content goes through (design principle 3).
+/// The mods a player installed beside a game's program: the packs found in the <c>mods</c> folder there and
+/// every entry of that folder that is no pack, each with the reason. A game reads this once, where it builds
+/// its load order, and hands what it found to the engine beside its own packs, so a mod reaches the game
+/// through the one path the game's own content goes through (design principle 3).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,9 +36,10 @@ public sealed class InstalledMods
     }
 
     /// <summary>
-    /// The packs installed, in load order: by the path each sits at under the mods folder, compared
-    /// ordinally, so two machines with the same mods installed load them in the same order whatever order
-    /// their file systems hand the folders back in.
+    /// The packs installed, by the path each sits at under the mods folder, compared ordinally: a list two
+    /// machines with the same mods installed read in the same order, whatever order their file systems hand
+    /// the folders back in. Which order they <i>load</i> in is <see cref="PackOrder"/>'s to say - every pack
+    /// after the packs it depends on, ties broken by pack ID - and no game's and no folder's.
     /// </summary>
     public ImmutableArray<InstalledPack> Packs { get; }
 
@@ -152,8 +153,9 @@ public sealed class InstalledMods
             Ids = [name],
         };
 
-    // Ordinal by the entry's own name, which is the order a load reads them in: a file system's own order
-    // differs between machines and between one folder and the next.
+    // Ordinal by the entry's own name: a file system's own order differs between machines and between one
+    // folder and the next, and what is read out of this - the packs a game names, the faults it prints -
+    // must read the same everywhere.
     private static IEnumerable<string> Sorted(string[] entries) =>
         entries.OrderBy(Path.GetFileName, StringComparer.Ordinal);
 }
