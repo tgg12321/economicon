@@ -44,6 +44,7 @@ public class PresentationArchitectureTests
         "src/Economicon.Host",
         "src/Economicon.UI",
         "src/Economicon.DevTools",
+        "src/Economicon.Moments",
         "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
@@ -79,6 +80,15 @@ public class PresentationArchitectureTests
 
     // The in-game development tools, named here because the rule below is about what may reach them.
     private const string TheDevelopmentTools = "Economicon.DevTools";
+
+    // The surface a game collects a moment report through, named here for the same reason.
+    private const string TheReportSurface = "Economicon.Moments";
+
+    // What this repo calls its own games, samples and stand-in mods, which no engine assembly may name:
+    // a report has to work for any game, so the engine's side of it knows none of them
+    // (work/report-hotkey/goal.md, "One ordinary bound action starts a report in a hosted game").
+    private static readonly string[] NamesOfThisReposGamesAndMods =
+        ["SampleScene", "SampleBasePack", "SamplePack", "IdleGame", "TestMod", "testpack", "sample:", "idle:"];
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
@@ -197,6 +207,49 @@ public class PresentationArchitectureTests
             mustNotReachTheTools.Select(
                 project => ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project))),
             Has.All.Not.Contains(TheDevelopmentTools));
+    }
+
+    /// <summary>
+    /// The report surface is the game's program's to compose, exactly as the tools are: the host it collects
+    /// a moment from never references it, so a game that reports no moments does not carry it and no pack of
+    /// the engine's that a host loads binds the report's key by itself.
+    /// </summary>
+    [Test]
+    public void TheReportSurface_IsReachedByNoHeadlessOrSimulationProject_AndNotByTheGameHost()
+    {
+        string[] mustNotReachIt =
+        [
+            .. ProjectsHeldApartFromPresentation(),
+            "src/Economicon.Host/Economicon.Host.csproj",
+        ];
+
+        Assert.That(
+            mustNotReachIt.Select(
+                project => ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project))),
+            Has.All.Not.Contains(TheReportSurface));
+    }
+
+    /// <summary>
+    /// None of the engine assemblies a moment report is collected and written by names one of this repo's
+    /// own games, samples or stand-in mods. A report has to work for any game through the public surface
+    /// alone, so the engine's side of it cannot know which game is reporting (work/report-hotkey/goal.md,
+    /// "One ordinary bound action starts a report in a hosted game"). Econ is left out on purpose: it carries
+    /// the presentation bench suite, which runs the sample (<see cref="Econ_ReachesPresentation_ForThePresentationBenchSuiteItRuns"/>).
+    /// </summary>
+    [TestCase("src/Economicon.Moments")]
+    [TestCase("src/Economicon.Reports")]
+    [TestCase("src/Economicon.Host")]
+    public void EngineProjectAMomentReportIsMadeBy_NamesNoGameSampleOrStandInModOfThisRepo(string project)
+    {
+        var named = Directory
+            .EnumerateFiles(Path.Combine(Worktree.Root, project), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(file => File.ReadAllLines(file).Select(line => $"{file}: {line}"))
+            .Where(line => Array.Exists(NamesOfThisReposGamesAndMods,
+                name => line.Contains(name, StringComparison.Ordinal)));
+
+        Assert.That(named, Is.Empty);
     }
 
     /// <summary>

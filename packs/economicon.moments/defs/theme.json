@@ -1,0 +1,55 @@
+[
+  // The plain look the note box is drawn in: dark, quiet and legible over whatever the game is drawing
+  // behind it. It styles only the widget kinds the layout file beside this one uses; a kind a mod adds to
+  // the box falls back to the engine's neutral look until a style here or in that mod's own pack covers it.
+  // A pack that patches these restyles the box without touching its layout.
+  { "type": "engine:ui-theme", "id": "economicon.moments:plain" },
+
+  // Every column of the screen, which is the screen itself: the box is the one thing on it, so centring the
+  // column the screen holds is what puts the box over the middle of whatever is being drawn.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-column",
+    "theme": "economicon.moments:plain", "widget": "engine:column",
+    "background": "#00000000", "surface": "#1e252b", "foreground": "#d6dde3",
+    "mainAlignment": "centre", "crossAlignment": "centre" },
+
+  // The panel itself, which is the one column with a face of its own: the background it covers the game
+  // with, and the spacing between what it says, the line typed on and the controls.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-column-box",
+    "theme": "economicon.moments:plain", "widget": "engine:column", "styleClass": "box",
+    "background": "#14181cf2", "surface": "#1e252b", "foreground": "#d6dde3",
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch",
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } },
+
+  // The row the two controls stand in, which covers nothing: the panel behind it is the face.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-row",
+    "theme": "economicon.moments:plain", "widget": "engine:row",
+    "background": "#14181c00", "surface": "#1e252b", "foreground": "#d6dde3",
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "centre" },
+
+  // What the box says, which is the one piece of it a person reads before he types.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-text",
+    "theme": "economicon.moments:plain", "widget": "engine:text",
+    "background": "#14181c00", "surface": "#1e252b", "foreground": "#d6dde3",
+    "accent": "#4f9ad6", "fontSize": { "pixels": 13 } },
+
+  // The line the note is typed on and the two controls under it.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-text-field",
+    "theme": "economicon.moments:plain", "widget": "engine:text-field",
+    "background": "#14181c00", "surface": "#0e1216", "foreground": "#eef3f7",
+    "accent": "#4f9ad6", "hoveredSurface": "#161c22",
+    "disabledSurface": "#232a30", "disabledForeground": "#6b757d",
+    "fontSize": { "pixels": 13 }, "height": { "pixels": 26 },
+    "padding": { "left": 6, "top": 4, "right": 6, "bottom": 4 } },
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-button",
+    "theme": "economicon.moments:plain", "widget": "engine:button",
+    "background": "#14181c00", "surface": "#2a333a", "foreground": "#d6dde3",
+    "accent": "#4f9ad6", "hoveredSurface": "#35414a",
+    "disabledSurface": "#232a30", "disabledForeground": "#6b757d",
+    "fontSize": { "pixels": 13 }, "height": { "pixels": 26 },
+    "padding": { "left": 8, "top": 4, "right": 8, "bottom": 4 } },
+
+  // The mark round whichever control holds the keyboard, which belongs to the screen rather than to a kind.
+  { "type": "engine:ui-style", "id": "economicon.moments:plain-focus-mark",
+    "theme": "economicon.moments:plain", "widget": "engine:focus-mark",
+    "accent": "#4f9ad6", "thickness": { "pixels": 2 } }
+]

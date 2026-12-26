@@ -1,0 +1,13 @@
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"sample:run","message":"The sample opened its packs for the base scene"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"engine:render","message":"Renderer on GPU backend direct3d12 and device NVIDIA GeForce RTX 3090, with 2 frames in flight, 34910 sprites a frame, 2097152 bytes of texture and mesh upload a frame and a render target limit of 4096 pixels on a side"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"Host","message":"Host started on thread 2"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"engine:text","message":"Read font sample:syncopate from pack sample file fonts/sample/syncopate.ttf in 80453 us"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"engine:text","message":"Read font sample:syncopate from pack sample file fonts/sample/syncopate.ttf in 160 us"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"engine:text","message":"Read font sample:syncopate from pack sample file fonts/sample/syncopate.ttf in 49 us"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"Host","message":"Opened view sample:scene"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"sample:run","message":"The sample started its simulation on seed 1"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"Host","message":"Simulation started on thread 13 with 1 threads"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"Host","message":"Opened view economicon.devtools:over-the-scene"}
+{"world":0,"tick":0,"system":"","entity":"","level":"info","category":"Host","message":"Opened view sample.scene:the-note-box"}
+{"world":0,"tick":1,"system":"sample:scene-walk","entity":"","level":"info","category":"engine:render","message":"Loaded the texture sample:figure from pack sample, file art/sample/figure.png: 8 by 8 pixels, decoded in 15147 microseconds"}
+{"world":0,"tick":5,"system":"","entity":"","level":"info","category":"economicon.moments","message":"a moment report is being collected: moment-20261226-005020-87b8dc in <home>\\source\\repos\\economicon--report-hotkey\\tmp\\t9\\hand\\base\\reports\\moment-20261226-005020-87b8dc"}

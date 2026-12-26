@@ -5,8 +5,8 @@ using System.Collections.Immutable;
 namespace Economicon.Cli;
 
 /// <summary>
-/// A page of the crash reports a folder holds, newest first, with how many there are in all
-/// (.claude/rules/visibility.md).
+/// A page of the reports a folder holds, the ones a crash left and the ones a player asked for alike,
+/// newest first whichever kind each is, with how many there are in all (.claude/rules/visibility.md).
 /// </summary>
 internal sealed record ReportListing(
     string ReportsFolder, int Total, int Skipped, int Limit, ImmutableArray<ReportListed> Shown);

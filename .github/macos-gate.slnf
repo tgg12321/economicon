@@ -73,6 +73,7 @@
       "tests/Economicon.HotReload.Tests/Economicon.HotReload.Tests.csproj",
       "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
+      "src/Economicon.Moments/Economicon.Moments.csproj",
       "src/Economicon.Reports/Economicon.Reports.csproj",
       "src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj",
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",

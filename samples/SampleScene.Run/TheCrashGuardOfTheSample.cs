@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
-using System.Reflection;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Host;
@@ -18,12 +16,6 @@ namespace SampleScene.Run;
 /// </summary>
 internal static class TheCrashGuardOfTheSample
 {
-    /// <summary>The version of this program, which stands for the version of the game in a report.</summary>
-    public static string VersionOfThisProgram =>
-        typeof(TheCrashGuardOfTheSample).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-        ?? "unknown";
-
     /// <summary>What a start says about the run before it, where that run ended badly.</summary>
     public const string TheLastRunCrashed = "The last run crashed. Its report is in ";
 
@@ -82,19 +74,11 @@ internal static class TheCrashGuardOfTheSample
         }
 
         ticks?.AskedOf(() => host.Tick);
-        guard.Facts = new CrashFacts
-        {
-            Game = VersionOfThisProgram,
-            Packs = ThePacksInOrder(packs),
-            ContentFingerprint = loaded.ToString(),
-        };
+        guard.Facts = TheFactsOfThisRun.Of(packs, loaded);
         guard.Machine = guard.Machine with
         {
             GraphicsDevice = host.GpuDevice,
             GraphicsDriver = host.GpuBackend,
         };
     }
-
-    private static ImmutableArray<VersionedId> ThePacksInOrder(PackSet packs) =>
-        [.. packs.Packs.Select(pack => new VersionedId(pack.Manifest.Id, pack.Manifest.Version.ToString()))];
 }

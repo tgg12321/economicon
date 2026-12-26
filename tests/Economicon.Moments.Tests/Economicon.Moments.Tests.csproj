@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Moments.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2), and the idle report path is measured here. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A report is collected over a real game host: offscreen, with no window, which still needs the GPU
+         device every machine the gate runs has (tests/Economicon.Quality.Tests/GateSolutionTests.cs names
+         this project among those). The pack with the report's key travels with the reference. -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
+    <!-- A def type reaches a content load only through a module, and a module is a simulation-side type, so
+         the test that loads the pack registers its def type the way a game's host does. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Allocation.Measure, which counts the bytes an idle report path costs the frame thread. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A font that reports metrics and rasterizes nothing: the note box is measured in these tests and only
+         the picture tests draw a glyph. Compiled in, as the other programs that need it do
+         (src/DrivenHost/DrivenTicks.cs says why a source project cannot reference a test one). -->
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The committed real font the box is drawn in where a test reads the pixels back, and the reader that
+         takes a written PNG apart the way the specification says it is laid out, without trusting the
+         encoder that wrote it. Both are linked as the render tests link them. -->
+    <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- Glyphs are rasterized on a thread of its own, which the engine insists on: a test runs that work the
+         way a game's loading thread runs it. -->
+    <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- That font, copied beside the tests so a read gets the same bytes on every machine and from a path no
+         checkout layout decides, as Economicon.UI.Tests copies it. -->
+    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack a game's own input bindings stand in as, beside the test binary as a game's load order
+         holds them, so the action the report must leave to the game comes out of data. -->
+    <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the mod that moves the report's own key, loaded after the engine's pack as a mod's pack is. -->
+    <Content Include="../../testmods/packs/testpack-moment-key-mod/**/*" LinkBase="testpacks/testpack-moment-key-mod" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -99,25 +99,54 @@ public class ReportsInTheFolderTests
     }
 
     /// <summary>
-    /// The reports of runs before this one, oldest first, named as a report folder is named. One holds a
-    /// manifest and one does not: a run that died before it could finish its report left a folder of this
-    /// engine's all the same, and that is litter worth removing.
+    /// The reports of runs before this one, oldest first, named as a report folder of <paramref name="kind"/>
+    /// written on <paramref name="day"/> is named. One holds a manifest and one does not: a run that died
+    /// before it could finish its report left a folder of this engine's all the same, and that is litter
+    /// worth removing.
     /// </summary>
-    private List<string> ReportsLeftByEarlierRuns(int howMany)
+    private List<string> ReportsLeftByEarlierRuns(
+        int howMany, ReportKind kind = ReportKind.Crash, string day = "20261201")
     {
+        var manifest = kind is ReportKind.Moment ? MomentReport.FileName : CrashReport.FileName;
         var folders = new List<string>(howMany);
         for (var which = 0; which < howMany; which++)
         {
-            var stamped = FormattableString.Invariant($"crash-20261201-{which:000000}-0a1b2c");
+            var stamped = FormattableString.Invariant(
+                $"{ReportOnDisk.WordFor(kind)}-{day}-{which:000000}-0a1b2c");
             var folder = Directory.CreateDirectory(Path.Combine(_reports, stamped)).FullName;
             folders.Add(folder);
             if (which % 2 == 0)
             {
-                File.WriteAllText(Path.Combine(folder, CrashReport.FileName), "{}");
+                File.WriteAllText(Path.Combine(folder, manifest), "{}");
             }
         }
 
         return folders;
+    }
+
+    /// <summary>
+    /// The reports kept are the ones written most recently, whichever kind each is. A report's name starts
+    /// with the word for its kind, so sorting the names groups the kinds instead of ordering them by time:
+    /// a folder a player has asked many moments of would lose its newest crash reports, and A3 told the
+    /// owner the newest twenty of either kind are kept (questions.md).
+    /// </summary>
+    [Test]
+    public void Install_WithOldMomentReportsAndNewerCrashReports_KeepsTheCrashesAndRemovesTheOldestMoments()
+    {
+        var moments = ReportsLeftByEarlierRuns(ReportsInTheFolder.HowManyAreKept, ReportKind.Moment);
+        var crashes = ReportsLeftByEarlierRuns(3, ReportKind.Crash, day: "20261202");
+
+        using var guard = AGuard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                crashes.Where(folder => !Directory.Exists(folder)), Is.Empty, "every newer crash report stayed");
+            Assert.That(moments.Take(3).Where(Directory.Exists), Is.Empty, "the three oldest moments went");
+            Assert.That(moments.Skip(3).Where(folder => !Directory.Exists(folder)), Is.Empty);
+            Assert.That(guard.Reports.Removed, Is.EqualTo(3));
+            Assert.That(guard.Reports.Kept, Is.EqualTo(ReportsInTheFolder.HowManyAreKept));
+        });
     }
 
     private CrashGuard AGuard() => CrashGuard.Install(_reports, TimeProvider.System, () => 0);

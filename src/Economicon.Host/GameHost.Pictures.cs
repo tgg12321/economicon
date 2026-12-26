@@ -11,8 +11,8 @@ namespace Economicon.Host;
 /// </summary>
 public sealed partial class GameHost
 {
-    // One screenshot at a time: a second slot would only hold another copy of the same frame, and a host that
-    // is never asked for one starts no capture thread at all.
+    // A host that is never asked for a screenshot starts no capture thread at all; one that is gets the
+    // slots PicturesHeldAtOnce asks for, which is also what bounds the memory those captures hold.
     private FrameCaptures? _captures;
 
     /// <summary>
@@ -21,6 +21,31 @@ public sealed partial class GameHost
     /// the next one; a host that draws only when it is asked to - a served world's - takes the picture again.
     /// </summary>
     public int SpritesTheLastViewPictureSkipped { get; private set; }
+
+    /// <summary>
+    /// Whether this host has shown a frame there is a picture of. Asked before <see cref="TryCaptureFrame"/>
+    /// by whoever takes a picture of a moment the player chose: a key pressed in the very first frame is read
+    /// before anything has been drawn, and that is an answer about the moment rather than a fault.
+    /// </summary>
+    public bool AFrameHasBeenShown => _frameShown >= 0;
+
+    /// <summary>
+    /// How many pictures this host keeps capture storage for. A slot owns the buffer its picture is
+    /// downloaded through - a window's worth of pixels - so this is what bounds the memory captures hold, and
+    /// a capture asked for while every slot is busy is refused without a frame waiting. Read when the first
+    /// capture is asked for, so a game sets it with the rest of its host configuration
+    /// (<c>Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce</c>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">It is not positive, which would refuse every capture.</exception>
+    public int PicturesHeldAtOnce
+    {
+        get => _picturesHeldAtOnce;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            _picturesHeldAtOnce = value;
+        }
+    }
 
     /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
     public void ReadPixels(Span<byte> pixels)
@@ -58,7 +83,7 @@ public sealed partial class GameHost
 
         frame = _frameShown;
 
-        _captures ??= new FrameCaptures(_app, capacity: 1);
+        _captures ??= new FrameCaptures(_app, _picturesHeldAtOnce);
         return _screen is null
             ? _captures.TryCapture(_offscreen!, path, captured)
             : _captures.TryCaptureTheFrameShown(_screen, path, captured);
@@ -130,7 +155,7 @@ public sealed partial class GameHost
 
         frame = report.SubmittedFrame;
         SpritesTheLastViewPictureSkipped = report.SpritesSkipped;
-        _captures ??= new FrameCaptures(_app, capacity: 1);
+        _captures ??= new FrameCaptures(_app, _picturesHeldAtOnce);
         return _captures.TryCapture(_viewPicture, path, captured);
     }
 
@@ -165,4 +190,7 @@ public sealed partial class GameHost
 
     // One picture, remade only when a capture asks for a size the last one was not.
     private OffscreenTarget? _viewPicture;
+
+    // One slot: a second would only hold another copy of the same frame, until a game asks for more.
+    private int _picturesHeldAtOnce = 1;
 }

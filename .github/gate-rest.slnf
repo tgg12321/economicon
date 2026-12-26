@@ -23,6 +23,7 @@
       "src/Economicon.HotReload/Economicon.HotReload.csproj",
       "src/Economicon.ModSdk/Economicon.ModSdk.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
+      "src/Economicon.Moments/Economicon.Moments.csproj",
       "src/Economicon.Reports/Economicon.Reports.csproj",
       "src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
@@ -86,6 +87,7 @@
       "tests/SampleScreen.Run.Tests/SampleScreen.Run.Tests.csproj",
       "tests/SampleScene.Run.WithTheModeOff.Tests/SampleScene.Run.WithTheModeOff.Tests.csproj",
       "tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj",
+      "tests/Economicon.Moments.Tests/Economicon.Moments.Tests.csproj",
       "tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj",
       "tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj"
     ]

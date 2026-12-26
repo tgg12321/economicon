@@ -94,7 +94,7 @@ public class SampleSceneCrashTests
                 Is.EqualTo(CrashOnPurpose.TheErrorOn("simulation thread")));
             Assert.That(
                 report.GetProperty("game").GetString(),
-                Is.EqualTo(TheCrashGuardOfTheSample.VersionOfThisProgram));
+                Is.EqualTo(TheFactsOfThisRun.VersionOfThisProgram));
             Assert.That(
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetProperty("id").GetString()),
                 Does.Contain("sample"));

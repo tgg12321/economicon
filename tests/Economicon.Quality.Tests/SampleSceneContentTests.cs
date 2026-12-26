@@ -32,6 +32,11 @@ public class SampleSceneContentTests
     private static readonly string[] TheScenesOwnPacks =
         ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
+    // The engine's own pack every variant loads after everything else: the note box a moment report is written
+    // in and the binding its key is asked for on. It comes after the scene's own packs and after the data packs
+    // a modded run puts over them, so what it says about its own screen and key is the last word on them.
+    private static readonly string[] ThePacksTheEngineAddsLast = ["economicon.moments"];
+
     // The engine's own packs the development tools bring with them, which a capture loads none of: they are
     // composed only in mod-development mode and this helper's line does not ask for it, so a capture of
     // either variant is the game exactly as it ships (work/m5-mod-dev-mode/plan.json, T1). A run in the mode
@@ -120,8 +125,12 @@ public class SampleSceneContentTests
                 Assert.That(
                     packs,
                     Has.Length.EqualTo(
-                        TheScenesOwnPacks.Length + packsOverTheScenesOwn),
+                        TheScenesOwnPacks.Length + packsOverTheScenesOwn + ThePacksTheEngineAddsLast.Length),
                     "this variant loaded a different number of packs than it is made of");
+                Assert.That(
+                    packs.TakeLast(ThePacksTheEngineAddsLast.Length),
+                    Is.EqualTo(ThePacksTheEngineAddsLast),
+                    "the program did not load the engine's own pack last");
                 Assert.That(
                     packs,
                     Has.None.AnyOf(TheToolsOwnPacks),
