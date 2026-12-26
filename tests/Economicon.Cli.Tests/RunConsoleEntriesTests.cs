@@ -92,6 +92,13 @@ public class RunConsoleEntriesTests
         var serve = ServeThread.For(served.Serve);
         serve.Start();
 
+        // A client by itself waits only a moment for the serve to publish where it is, and a full gate beside
+        // other builds took longer than that over it.
+        Assert.That(
+            SpinWait.SpinUntil(() => ConnectionFile.ReadFrom(run.Folder.Path) is not null, Serving.Patience),
+            Is.True,
+            "the serve published its connection file");
+
         string crates;
         string hash;
         using (var client = ControlCaller.ConnectTo(run.Folder.Path))
