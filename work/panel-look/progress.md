@@ -237,3 +237,76 @@ T1's and T2's, and has its reason in their entries.
   check was green again (`GREEN in 115.2s`), as it had been before the commit (`GREEN in 154.3s`). Nothing
   of this goal touches that test or the code under it; a retry round the read would settle it, which is the
   quality tests' to do and not this goal's.
+
+## 2026-12-26 - T4: the page for pack authors, and the cost beside `main`
+
+**The page.** `docs/formats/screen-styles.md` tells a pack author how a panel gets its margin and its
+backdrop: where a container's look comes from (the style fields a row, a column and a scroll view read, the
+margin among them), that a container is see-through until a style names a `backdrop` and that `background`
+on a container changes nothing, where the backdrop is painted (the whole box, the margin included, before
+the children, inside the clip of a scroll view above it), how a mod patches either without touching the
+screen, how to look at both without a window, and what a field the widget's kind reads none of does, with
+the fault quoted. Three of its examples are marked `// example: <name>` on their first line, which is a
+comment of the def file itself, and `DocumentedPanelTests` reads them out of the page and loads them as a
+pack: the panel paints one backdrop over its whole box, holds its text 8 pixels off every edge, and the
+example written with a widget's own `padding` is refused naming the field and the kind. A field renamed in
+the engine turns those red instead of leaving the page telling a modder to write something the load refuses.
+
+`Chose a page of its own over a section of canonical-def-files.md: that page is about how any def file is
+written, not about what a widget or a style means, and nothing in docs/ documented screens at all.`
+
+`Chose the pack id 'sample' for the examples over a game-like one: canonical-def-files.md already writes its
+examples as 'sample', so a reader who has both pages open reads one pack.`
+
+**Evidence (the page):**
+- `dotnet test tests/Economicon.UI.Tests --filter "FullyQualifiedName~DocumentedPanel"`: 3 passed. Before the
+  page existed all three were red (`docs/formats/screen-styles.md shows no example 'the screen'`).
+- `ScreenPacks.WrittenWithTheLook` grew a last parameter, the pack ID, defaulted to the one it always used,
+  so the page's examples load under their own namespace.
+- **Looked at, not only tested:** the page's examples written out as a pack by hand and read by
+  `econ content validate tmp/panel-look/doc-pack`: the good pair ends `no faults` with `1 screen`,
+  `1 theme`, and the panel's own fields read back line by line; the refused example gives exactly the fault
+  the page quotes, which is where the page's wording of it comes from:
+  `checks sample/defs/screens.json:7:16: field-the-widget-kind-has-not: A widget of kind 'engine:column'
+  reads no 'padding' ... That kind reads none of a widget's own fields.`
+
+**The cost beside `main`.** `econ bench presentation --against main` (Release, the owner's PC, AMD Ryzen 9
+9950X3D, 32 logical processors, other agents using about 70% of it), pairs interleaved so both builds meet
+the same load:
+
+| Scenario | Ratio | Interval (961 per mille) | `main` median | this build | Bytes |
+|----------|-------|--------------------------|---------------|------------|-------|
+| `presentation:layout-load` | **1.562** | 1.061 to 2.500 | 23,500 ns | 36,700 ns | 0 |
+| `presentation:layout-load-frame` | 1.009 | 0.991 to 1.356 | 148,400 ns | 149,700 ns | 0 |
+| `presentation:widgets-load` | 1.017 | 0.983 to 1.100 | 758,200 ns | 771,400 ns | 0 |
+
+The first run's interval on `layout-load` was too wide to judge on its own, so it was run again alone:
+**ratio 1.690, interval 1.660 to 1.715, `main` median 42,200 ns, this build 71,300 ns, 12 pairs, 0 bytes**.
+That interval is 3% wide and sits wholly above the 5% tolerance, so the machine was busy but the slowdown is
+judgeable, and it is real: this build is about 1.6 times slower than `main` at laying out and writing the
+draw list of 5,000 nested widgets. The two scenarios whose budgets the run reported as broken
+(`widgets-load`'s median, several maxima) are the busy machine and not this change: the mode reports budgets
+and judges only ratios, and the ratios of those two are inside tolerance.
+
+`layout-load` times `WidgetTree.LayOut` plus `WidgetTree.WriteDrawList` over a scene that is mostly
+containers (`LayoutLoad`, "rows inside columns inside rows"), which is exactly where T1 added work: the
+drawing descent now reads each container's resolved style to ask whether it names a backdrop, where before
+it did nothing for a container at all. **Goal.md's *It costs nothing when unused* is therefore not met**, so
+this earns a task: T5 makes a theme that names no backdrop cost the descent nothing again.
+
+**Re-measuring on a quiet machine.** The numbers above were taken with other agents on the PC. The command
+to repeat any of this in a quiet window, from the goal worktree:
+
+```
+dotnet build -c Release src/Economicon.Cli -m:8
+./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench presentation --against main \
+  --only presentation:widgets-load --only presentation:layout-load --only presentation:layout-load-frame
+```
+
+**Notes for review:** none of this task's own; the `PublicAPI.Unshipped.txt` note is T1's and T2's.
+
+**Follow-ups noticed:** none new.
+
+**The full check** (T4's own acceptance): `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in
+1,454.0s` (build 163.2s, all tests 1,284.0s, guard scan 6.8s), one note for review, the
+`PublicAPI.Unshipped.txt` one T1 recorded.

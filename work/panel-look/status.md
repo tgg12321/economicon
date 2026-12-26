@@ -1,3 +1,3 @@
-**Now:** The four panel screens now have a margin and a solid background; 3 of 4 steps done
-**Health:** on-track
-**Updated:** 2026-12-26T01:16:00Z
+**Now:** The guide for mods is written; a speed check found the panels cost drawing too much
+**Health:** slowed
+**Updated:** 2026-12-26T02:10:00Z

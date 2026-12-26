@@ -43,7 +43,10 @@
         "Each screen's picture was drawn, looked at and described in progress.md, before and after",
         "The wrong follow-up line of work/m7-idle-game/summary.md ('Panels ignore padding and background') says what is really so"
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -55,7 +58,23 @@
         "The interface and layout scenarios run against `main` in pairs on the same machine, with the numbers in progress.md; a machine too busy to judge says so, and the run is left as an open command for the quiet window",
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green"
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Cost the drawing descent nothing where no style names a backdrop",
+      "acceptance": [
+        "A theme no style of which names a backdrop costs the drawing descent nothing per container, proved by a test that fails when the shortcut is removed",
+        "`presentation:layout-load` and `presentation:widgets-load` are inside tolerance against `main`, with the numbers in progress.md",
+        "The panels of the idle game still paint their backdrops and the screens' pictures are unchanged"
+      ],
+      "depends": [
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null
     }
