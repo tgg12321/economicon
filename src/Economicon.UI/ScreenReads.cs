@@ -64,6 +64,14 @@ public sealed class ScreenReads : IDisposable
     /// <summary>How many frames have been served since this was created, one per <see cref="ServeTheFrame"/>.</summary>
     public long FramesServed => Volatile.Read(ref _framesServed);
 
+    /// <summary>
+    /// Whether an agent has lodged an ask that no frame has served yet, so the next frame is the one that
+    /// serves it. Read without the gate, which is the same pair of flags the frame thread reads
+    /// (<see cref="ServeTheFrame"/>), for a frame loop that has to know the screen owes an answer before it
+    /// runs the frame that will give it.
+    /// </summary>
+    public bool AnAskIsWaitingForAFrame => Volatile.Read(ref _asked) && !Volatile.Read(ref _served);
+
     /// <summary>How many widgets the answers written so far hold between them.</summary>
     public long WidgetsAnswered => Volatile.Read(ref _widgetsAnswered);
 

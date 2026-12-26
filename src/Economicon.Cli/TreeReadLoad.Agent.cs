@@ -18,9 +18,12 @@ public sealed partial class TreeReadLoad
     private readonly MemoryStream _answer = new();
 
     // Written by the agent's thread alone.
-    private int _asks;
     private int _nextButton;
     private long _inputsRefused;
+
+    // How many asks the agent has made, which the frame thread reads to know whether the next one is an
+    // input (TreeReadLoad.cs, TheNextAskIsAnInput).
+    private int _asks;
 
     // Shared: written by the agent, read by whoever reports the pass.
     private long _bytesTheAgentAllocated;
@@ -97,7 +100,7 @@ public sealed partial class TreeReadLoad
     // say which frame each input reached.
     private void AskOnce()
     {
-        if (_asks % _inputEveryAsks == _inputEveryAsks - 1)
+        if (TheNextAskIsAnInput())
         {
             DriveOneInput();
         }
@@ -106,7 +109,7 @@ public sealed partial class TreeReadLoad
             ReadTheWholeTree();
         }
 
-        _asks++;
+        Volatile.Write(ref _asks, _asks + 1);
     }
 
     private void ReadTheWholeTree()
@@ -127,8 +130,10 @@ public sealed partial class TreeReadLoad
 
     private void DriveOneInput()
     {
-        // The frame running when the ask is lodged, read before it: the answer names the frame the input was
-        // applied at, and the promise is about the distance between the two.
+        // The frame about to run when the ask is lodged: no frame can run between this reading and the
+        // lodge, because the frame thread waits for the lodge before it starts one
+        // (TreeReadLoad.cs, WaitForTheInputToReachTheScreen), so the answer's own frame is read against the
+        // frame the input really arrived before.
         var askedAtFrame = Volatile.Read(ref _frame);
         var began = _time.GetTimestamp();
         var answer = _reads.Drive(_focusTheNextButton);

@@ -204,13 +204,17 @@ public sealed partial class TreeReadLoad : IDisposable
 
         // Claimed before the agent is let go, so a frame that reads the slot as free is a frame no ask can
         // arrive at: the flag goes up before the ask and comes down after the answer.
-        if (Interlocked.CompareExchange(ref _askInFlight, 1, 0) == 0)
-        {
-            _mayAsk.Release();
-        }
-        else
+        if (Interlocked.CompareExchange(ref _askInFlight, 1, 0) != 0)
         {
             _framesTheAgentWasBusyAt++;
+            return;
+        }
+
+        var input = TheNextAskIsAnInput();
+        _mayAsk.Release();
+        if (input)
+        {
+            WaitForTheInputToReachTheScreen();
         }
     }
 
@@ -257,6 +261,33 @@ public sealed partial class TreeReadLoad : IDisposable
         _answer.Dispose();
         _reads.Dispose();
         _scene.Dispose();
+    }
+
+    // Whether the ask the agent is about to be let go for is an input rather than a read, which only the
+    // cadence decides and so both threads can work out (TreeReadLoad.Agent.cs, AskOnce).
+    private bool TheNextAskIsAnInput() =>
+        Volatile.Read(ref _asks) % _inputEveryAsks == _inputEveryAsks - 1;
+
+    // Waits for the input to be lodged with the screen, between frames, where nothing is measured, so that
+    // the frame counted as the one it was asked at is the frame that then runs. An offscreen scene draws
+    // frames many times faster than a game at 144 fps does, so a frame started while the agent was still
+    // being woken would put frames of wake-up into the count of frames the input waited, which is a number
+    // about this machine's thread scheduling and not about the screen. Only an input is waited for: a read
+    // never is, because the frame never waits for an agent (design section 9).
+    private void WaitForTheInputToReachTheScreen()
+    {
+        var began = _time.GetTimestamp();
+        while (!_reads.AnAskIsWaitingForAFrame && Volatile.Read(ref _askInFlight) != 0)
+        {
+            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
+            {
+                throw new TimeoutException(
+                    FormattableString.Invariant(
+                        $"The agent did not reach the screen with an input after {GiveUpOnTheAgent}, with {_reads.InputsApplied} inputs applied."));
+            }
+
+            Thread.Yield();
+        }
     }
 
     // The buttons an input is aimed at, one per panel, named by the IDs the screen gave them.
