@@ -19,7 +19,7 @@
         "A build with no econ.dll beside it (a single-file or ahead-of-time publish) is told apart before anything is measured, so such a build can fall back to measuring in the process it was started in."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

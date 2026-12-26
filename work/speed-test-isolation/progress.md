@@ -54,3 +54,68 @@ or a force push. Parked as Q1 with the first recommended, because it keeps the g
 
 The build and the fast tests are green; the guard scan is the only red step. Work on T1 to T7 is not blocked
 by it, but no session of this goal can end green until it is answered.
+
+## 2026-12-26 - T1 Read one scenario's whole report back out of a child pass
+
+Two new types in `src/Economicon.Cli`, neither wired into the verb yet (T2 does that):
+
+- `EconLaunch`: how econ starts another econ of the same build. `Of(processPath, assemblyName,
+  besideTheBuild)` answers the launch, or none when there is no `<assembly>.dll` beside the build - which is
+  how a single-file or ahead-of-time published econ is told apart before anything is measured, so such a
+  build can fall back to measuring in the process it was started in. `OfThisBuild()` reads the three off this
+  process; it is the entry point T2 calls.
+- `ScenarioPass`: one scenario asked of a child (`bench <suite> --json --only <scenario>`), whose whole
+  `ScenarioReport` is read back out of the child's standard output. A child that exits with neither 0 nor 1,
+  prints nothing on standard output, prints something that is not a report, or reports anything but the one
+  scenario it was asked for becomes one failed scenario naming that scenario, carrying the reason, the
+  command line and what the child printed on both streams. Exit 1 is read and not obeyed: a scenario that
+  failed its own check is the child's verdict on the scenario and comes back as the child reported it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build and fast tests green in 124.5 s; the guard scan
+is red on Q1 alone (the goal statement in two commits), which no session may fix. New tests, all green:
+`ScenarioPassTests` (10 cases, fast) and `EconLaunchTests` (5 cases, fast) in `tests/Economicon.Cli.Tests`,
+`ScenarioPassProcessTests` (slow) in `tests/Economicon.Quality.Tests`.
+
+- `ReportIn_AChildThatReportedTheScenario_AnswersEveryFieldTheChildPrinted` fills every field of a
+  `ScenarioReport` - its last tick's own JSON, counts, systems, store hashes, baseline, what it was judged by,
+  parallel work, median limit, added cost, saves, publications, frame hitches and GPU-inclusive frames - and
+  compares the report read back with the report printed as JSON, so a field the generated reader drops fails
+  it. The second test reads the non-numeric fields back by name as well, because a field written on neither
+  side would compare equal in the first.
+- The red step: dropping `LastTick` and `Judged` from what the reader answers fails exactly those two tests.
+- `ScenarioPassProcessTests` starts a real child econ and asks it for a scenario no suite has. The child
+  refuses the command line (exit 2) before it reads its host, so the case runs in any configuration, and the
+  parent answers one failed scenario carrying `Unknown scenario '...'` and the child's command line.
+
+**Looked at, not only tested.** `econ.exe bench engine --json --only engine:schedule-load` from the Release
+build printed a 27,669-character report; read back through `ScenarioPass.ReportIn` it carries all of it:
+median 14,700 ns, 201 systems, 1 store hash, the final state hash `0xE4F564B215F1AB88`, the judged window
+(100 warm-up and 10,001 measured ticks, budgets 22,000 / 35,000 / 1,000,000 ns) with its baseline identity
+naming this PC, and the one failure the missing baseline left.
+
+### Decision: how a child that measures a scenario is started (T1, 2026-12-26)
+**Options:** (a) the same launch econ itself was started with - this build's own launcher where the parent was
+started as `econ.exe`, and the same `dotnet` pointed at the same assembly where it was started as
+`dotnet econ.dll`; (b) one fixed launch for every child, `dotnet econ.dll`, as `BenchPass` uses for a
+comparison. The two launches do not measure the same: `benchmarks/README.md` records `engine:core-load` at
+2.0 ms through the launcher against 1.75 ms through `dotnet econ.dll` on the same code, and 10 to 15 % on
+most tick loads, which is why every stored baseline of this PC is recorded through the launcher.
+**Sources:** `benchmarks/README.md`, "How a 16-processor row for this PC is measured" and the re-recording of
+2026-12-22, which re-recorded eight rows for no other reason than that they had been measured through
+`dotnet econ.dll`.
+**Chosen:** (a). Under (b) every child-measured number would be 10 to 15 % off the baselines this machine
+holds, so every one of the 82 committed rows would read as a change the goal did not make - against *Done
+when* item 5, which keeps the old baselines readable. (a) also keeps `--only` meaning what it means today: a
+run of one scenario stays in the process it was started in, and a run of the suite measures that scenario in a
+child started the same way, so the two agree. A comparison keeps its fixed `dotnet econ.dll` launch
+(`BenchPass`), because there both builds are launched the same way and neither is this process.
+
+**Routine choices.** The reading of what a child printed (exit code, whitespace, a parse, a report with no
+scenarios) is written out in `ScenarioPass` rather than shared with `BenchPass.MeasurementsIn`: the two wrap
+the same four facts in different answers - a comparison that ends with an exception against one failed
+scenario among the rest - and about fifteen lines of reading are not worth a shared type that would have to
+hand back either a report or a reason. `BenchPass`'s messages are the ones its own tests assert, and nothing
+of it changed.
+
+**Follow-ups noticed.** `ScenarioPass.Report()` does not yet answer for a child that cannot be started or that
+outstays its timeout; that is T6, which owns both. `EconLaunch.OfThisBuild()` has no caller until T2.
