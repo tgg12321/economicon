@@ -674,6 +674,54 @@ jobs:
           path: ${{ runner.temp }}/samplemod-${{ matrix.trail }}.txt
           # The default only warns, which would let the comparing job see two files and nobody ask why.
           if-no-files-found: error
+      # The screen the mod brings, drawn on the machines whose references are committed
+      # (work/m6-sample-mod/goal.md, *Screen*). Here and not beside the sample screen's own five cases,
+      # because this is the job that has the packages a mod compiles against: the case needs the mod built,
+      # and the capture job would have to wait on the packing to have it.
+      #
+      # The Linux runner has no GPU and no Vulkan driver, as the gate action says of its own: Mesa's software
+      # driver is what lets a picture be drawn at all there.
+      - name: Install Mesa's software Vulkan driver
+        if: ${{ matrix.captures && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+      - name: Build the sample screen
+        if: ${{ matrix.captures }}
+        shell: pwsh
+        run: dotnet build samples/SampleScreen.Run -c Release --nologo
+      # Both halves of the mod, built outside the checkout from the packed packages, which lays out the two
+      # packs the capture below names.
+      - name: Build both halves of the sample mod
+        if: ${{ matrix.captures }}
+        shell: pwsh
+        run: >
+          ./.github/sample-mod-screen.ps1
+          -Sources "$env:RUNNER_TEMP/packages,https://api.nuget.org/v3/index.json"
+          -Folder "$env:RUNNER_TEMP/sample-mod-screen"
+      - name: Capture the screen the sample mod brings
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case codemod -Into "$env:RUNNER_TEMP/screen-captures"
+          -Mods "$env:RUNNER_TEMP/sample-mod-screen/SampleCodeMod/bin/Debug/net10.0/pack,$env:RUNNER_TEMP/sample-mod-screen/SampleCodeMod.Screens/bin/Debug/net10.0/pack"
+      - name: Compare the mod's screen with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case codemod -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Upload the capture of the mod's screen
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-codemod
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-codemod.*
+          if-no-files-found: error
 
   # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
   # peers of one game in one process, on every machine of the run (work/m2-multi-peer-checks/goal.md, Done when,

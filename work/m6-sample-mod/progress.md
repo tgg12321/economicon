@@ -756,3 +756,108 @@ reads screens, looks and sounds against the def types a pack's own code brings.
 Decide technical questions yourself and log them as "Owner review:". Pass `-m:8` to every build and test you start; up
 to five other agents share this PC. Before deleting a folder recursively, resolve it to an absolute path, list what is
 in it, and delete only what you made.
+
+## 2026-12-25 - T9: the mod brings a screen of its own, reached from the sample screen
+
+**What changed.** The sample C# mod now has a second half, `samples/SampleCodeMod.Screens`, built at the
+presentation tier from the same SDK package and laid out as a second pack, `sample.code.screens`, that
+depends on `sample.code`. The simulation half publishes what it tallies
+(`TallyModule.TalliesPublished`, a two-column publication over its own store); the drawing half reads that
+publication into a view model (`TallyReadings`), registers it and hands over its bindings through
+`IPackScreens` (`TallyScreens`); and the screens pack's own `defs/screens.json` says in data what the screen
+holds - a heading, a table of the tallied parts, a way back - and writes one button of the mod's own onto the
+toolbar of the screen it is reached from. Nothing of the sample screen's program names the mod: it gained a
+repeatable `--mod <pack folder>` option and one delegate seam (`Func<NamespacedId, ScreenBindings?>`) that a
+pack's screens answer through.
+
+**Why a second pack and not the mod's own.** `samples/SampleCodeMod/pack` is what the guide tells a modder to
+copy and what T1 to T8 are proved against; a presentation assembly and a layout file in it would change the
+one pack this goal already finished. Two packs is also what the idle game's C# mod does
+(`samples/IdleGameCodeMod.Screens`), and it is what a player installs: the half that ticks and the half that
+draws. The screens pack names only its own drawing assembly; the simulation assembly rides in its `code/`
+folder as the library it compiles against, and the pack that declares it is the one that registers the module.
+
+**Evidence.**
+- `SampleCodeModScreenTests` (slow, 3 tests, green): the mod's screen opened from the sample screen shows the
+  store its simulation half fills (the two tallied parts, 363/3 and 615/5 at tick 4); every widget the mod
+  declares is in the UI tree a test reads, keyed by widget ID; and the sample screen's own tree holds the
+  mod's way in beside the sample's own widgets.
+- `SampleModScreenStepsTests` (7 tests, green): the CI job that builds the mod now also builds both halves,
+  draws the `codemod` case with both packs named, compares it against this machine's reference and uploads it
+  either way, on the machines whose references are committed and naming no system itself. Each test was
+  checked for teeth by breaking the workflow five ways in turn - wrong case, missing `if-no-files-found`,
+  dropped `!cancelled()`, a hand-named system, a pipe after the capture - and exactly one test went red each
+  time.
+- `ContentValidateLayoutPackTests` (17 tests, green): the new screens pack is a layout pack the engine's own
+  tool reads, with its entry saying what the tool makes of it as committed (both packs name assemblies the
+  build lays in, so the run ends in `file-not-in-pack` and publishes no screen). The first test was red
+  without the entry, which is how this was found.
+- **Looked at by hand on this PC**, not only through tests. The new CI script laid both packs out from the
+  packed feed (`.github/sample-mod-screen.ps1`, run with the packages this checkout packs); the capture
+  helper then drew the mod's screen through the real program
+  (`screen-windows-x64-codemod`, 1920x1080, scale 1/1, screen `sample.code:tally`, tick 120 of 120, 5
+  widgets, 55 glyphs, 4 packs, sha256 `cca0b11b...`), and the picture shows the heading, the table with
+  `Tallied` and `Every step` over rows 363/3 and 615/5, and the way back. The comparison helper then held
+  that picture to a local reference of it: `Same`, exact-pixels, tolerance 0, 0 of 2,073,600 pixels differ,
+  exit 0 - so the whole `codemod` path through both helpers works, and what is missing is only the committed
+  pictures. The sample's own screen drawn with the mod loaded shows `What the mod tallies` as the first
+  button of its toolbar, beside `Step the lines` and `Hold the lines`.
+
+**The five cases that were there already draw the same picture.** The capture helper now passes `--screen`
+on every case, not only the new one, so that the report's `screen` field can be checked. Proved harmless on
+this PC: the full HD capture with the option and the same capture without it are one file,
+sha256 `0cce79f0d0a2db3f5dcd4a4967ef6b703b54044fb4287c2b3247153b3c09a64d` of 87,282 bytes, which is also the
+value `work/m5-sample-screen/progress.md` records for this machine. Both are `PixelsDiffer` against the
+committed `windows-x64` reference by `1368 of 2073600 pixels, largest channel difference 1` - the same number
+that file records for this PC's graphics card against the hosted runner's software renderer, so it is this
+machine and not this change.
+
+**A dead property, found by looking.** The mod's panel declared
+`"padding": { "left": 24, ... }` on an `engine:column`. The engine reads `padding` as a style field and as a
+tooltip's own property, never off a widget def, so it did nothing: removing it left the capture's sha256
+unchanged (`cca0b11b...` before and after), which is the proof. A sample that showed a modder a property with
+no effect would be teaching the wrong thing, so it is gone. Giving columns real padding is engine surface no
+item of this goal needs; it is a follow-up below.
+
+**Wordings are written as literal text, not as `engine:ui-text`.** Tried first and abandoned, measured in this
+session: a `says` wording needs a text table, a text table needs its language declared by an
+`engine:ui-language` def, and only the base pack of a load may declare one. The sample screen's pack declares
+none, so a screen sitting over it has no language to read labels out of, and the load refuses with `'en' is no
+language any pack of this load declares`. The pack the mod sits over is what would have to change, which is
+outside this task. The sample screen's own pack writes its labels as literal text for the same reason, so the
+mod matches what it sits over.
+
+**Decision record is in questions.md** as A4 to A6 (the second pack, the `--mod` option over a new variant,
+and the literal wordings), each marked for owner review.
+
+**T9 is not done: the third acceptance item needs a run only the owner can start.** The capture and the
+comparison are wired, tested and proved locally, but
+`.github/sample-screen-references/screen-<trail>-codemod.png` does not exist for any of the three machines, so
+every `codemod` comparison step in CI is red until a run draws them. `gh workflow run` is outside the set a
+session may call, `gh run download` is refused by the guard hook (both hit this session), and
+`.github/ci-machines.ps1:45` adds `macos-latest` only for `schedule` and `workflow_dispatch`, so a pull
+request alone can never cover all three. That is Q1, parked; T9 is `blocked_by: Q1` and status is `stuck`.
+`SampleScreenReferenceTests.Cases` stays at five cases on purpose: adding `codemod` before the pictures exist
+would make that test red for a reason it is not about.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/sample-mod-screen.ps1` (new), `.github/sample-screen-capture.ps1`,
+  `.github/sample-screen-comparison.ps1`, `.github/workflows/ci.yml`: the third acceptance item's capture and
+  comparison of the mod's screen. The scan calls anything under `.github` a CI change.
+- `samples/SampleCodeMod.Screens/SampleCodeMod.Screens.csproj:5` `<Nullable>enable</Nullable>`: what a
+  modder's project turns on, the same line the mod's simulation half already has; the scan reads any analysis
+  setting as a note.
+- `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt`: the two signatures this task changed, the
+  screen view's new seam for what a pack binds and the pack roots taking named mods.
+- `.github/workflows/ci.yml:1190`, `.github/ci-machines.ps1`, `.github/sample-mod-trail.ps1`,
+  `samples/SampleCodeMod/SampleCodeMod.csproj:4`: carried from earlier tasks and earlier branches merged in,
+  not touched here.
+
+**Follow-ups noticed** (not tasks, nothing a *Done when* item reaches):
+- **A column takes no padding.** `engine:column` ignores a `padding` written on it, silently. Either the
+  layout should read it or the content reader should refuse the property; today a modder finds out by looking
+  at a picture.
+- **A screen over a pack that declares no language cannot use wordings.** The rule is right, but the refusal
+  names the language rather than saying that no pack of the load declares one and which pack would have to.
+- **The sample screen's program grew a third way to name packs** (`--variant`, `--content`, `--mod`). They
+  compose, but a reader has to try them to learn how.
