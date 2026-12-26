@@ -6,6 +6,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
+using Economicon.Testing;
 using Economicon.UI;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -43,11 +44,25 @@ public class SampleCodeModScreenTests
     /// <summary>The heading the mod's screen says, worded in its own pack's wordings.</summary>
     private const string TheHeading = "sample.code:tally-heading";
 
+    /// <summary>The table of the sample's own screen, which is the widest thing a frame of it writes.</summary>
+    private const string TheSamplesTable = "samplescreen:entries";
+
+    /// <summary>And its chart, which the mod's own screen has none of.</summary>
+    private const string TheSamplesChart = "samplescreen:spread";
+
     /// <summary>
     /// What each of the mod's defs says its row starts at and what one tick adds to it, as the mod's own def
     /// file writes them: a table showing anything else is not showing the store this mod's defs built.
     /// </summary>
     private static readonly (long Start, long Step)[] ThePartsTallied = [(0, 3), (10, 5)];
+
+    /// <summary>
+    /// Frames before the bytes are counted, enough for every buffer on the frame path to have grown: the
+    /// mod's own table and its rows, the glyphs of its cells, and the chart's points on the screen beside it.
+    /// </summary>
+    private const int WarmUpFrames = 16;
+
+    private const int MeasuredFrames = 8;
 
     /// <summary>
     /// How wide and tall the screen is laid out here. The mod's panel is written at 960 by 1080, so this
@@ -164,6 +179,68 @@ public class SampleCodeModScreenTests
         });
     }
 
+    /// <summary>
+    /// A run started on the mod's own screen, which is what the mod's picture is captured from, and taken
+    /// back off it the one way the mod declares: the frame after that press writes the sample's own screen,
+    /// chart and all, into the draw list the run sized before its first frame, and the tree an agent reads
+    /// holds the sample's own widgets. The bug this catches is a run sized for the screen it opened on: the
+    /// frame after the way back overflows the draw list, the program exits, and whoever was driving the run
+    /// loses it.
+    /// </summary>
+    [Test]
+    public void Screen_StartedOnTheModsScreen_DrawsTheSamplesOwnAfterTheWayBack()
+    {
+        using var sample = new SampleScreenWithTheMod(_folder, openOn: TheModsScreen);
+        sample.DrawAFrame();
+
+        var back = sample.View.Click(TheWayBack, atMilliseconds: 0);
+        sample.PlayOn();
+
+        Assert.That(back, Is.EqualTo(InputRefusal.None), "the way back, by its widget ID");
+        Assert.That(
+            sample.DrawAFrame,
+            Throws.Nothing,
+            "the sample's own screen must fit the draw list a run opened on the mod's screen sized");
+        using var tree = sample.TreeAsJson();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                sample.PointsTheChartDrew(),
+                Is.GreaterThan(0),
+                "and that frame really drew the chart's series, which is what the list had no room for");
+            Assert.That(sample.View.Screen?.ToString(), Is.EqualTo(SampleScreenArguments.DefaultScreen));
+            Assert.That(
+                IdsIn(tree),
+                Is.SupersetOf(new[] { TheSamplesTable, TheSamplesChart }),
+                "the sample's own widgets are in the tree an agent reads");
+        });
+    }
+
+    /// <summary>
+    /// What a warmed frame of a run with both of the mod's packs loaded allocates while the mod's own screen
+    /// is the one on view: its table takes the publication the mod's simulation side just made, the screen is
+    /// laid out and written to the draw list the run sized, and nothing on that path allocates a byte, because
+    /// a collection is a hitch (.claude/rules/performance.md). The tick is inside the measured frame because
+    /// that is where a frame's publication comes from: a frame measured over a screen nothing publishes into
+    /// would allocate nothing either.
+    /// </summary>
+    [Test]
+    public void Frame_OfTheModsScreenWithBothPacksLoaded_AllocatesNothing()
+    {
+        using var sample = new SampleScreenWithTheMod(_folder, openOn: TheModsScreen);
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => sample.TickAndDrawAFrame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(
+                sample.ThePartsShown()[0].Tallied,
+                Is.GreaterThan(0),
+                "and the frames drew the mod's table over a store its own ticks had filled");
+        });
+    }
+
     private static string[] IdsIn(JsonDocument tree) =>
         [.. tree.RootElement.GetProperty("widgets").EnumerateArray()
             .Select(widget => widget.GetProperty("id").GetString()!)];
@@ -202,8 +279,12 @@ public class SampleCodeModScreenTests
         private readonly PackSet _packs;
         private readonly PacksOwnCode _code;
         private readonly World _world;
+        private readonly UiDrawList _list;
 
-        public SampleScreenWithTheMod(ScratchFolder folder, bool loadTheMod = true)
+        public SampleScreenWithTheMod(
+            ScratchFolder folder,
+            bool loadTheMod = true,
+            string openOn = SampleScreenArguments.DefaultScreen)
         {
             _log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
             _metrics = new MetricSampler(8);
@@ -221,7 +302,7 @@ public class SampleCodeModScreenTests
             var font = SampleScreenRun.TheFontOf(_packs, fonts);
             this.View = new ScreenView(
                 screens,
-                new NamespacedId(SampleScreenArguments.DefaultScreen),
+                new NamespacedId(openOn),
                 SampleScreenRun.TheFaceOf(fonts, font),
                 SampleScreenRun.PixelSize,
                 SampleScreenModule.DefaultLines,
@@ -230,6 +311,10 @@ public class SampleCodeModScreenTests
                 themes.Resolve(SampleScreenRun.ScreenTheme),
                 () => Assert.Fail("The screen ordered a step from a test that wired none."),
                 screen => _code.BindingsFor(screens, screen));
+
+            // Sized where the program sizes it, off the screens the load published and before the first
+            // frame, so what a frame of this fixture can write is what a frame of a real run can write.
+            _list = SampleScreenRun.TheDrawList(this.View, screens, new NamespacedId(openOn), Width, Height);
             _world = new WorldBuilder([new SampleScreenModule(), .. _code.Modules])
             {
                 // The defs the load bound, which is what the mod's own module fills its store from.
@@ -248,8 +333,14 @@ public class SampleCodeModScreenTests
                 TimedTickCapacity = 1,
             }.Build();
 
-            // On the thread that owns the world and before its first tick, as the program subscribes.
+            // On the thread that owns the world and before its first tick, as the program subscribes: the
+            // code the packs carry subscribes its own screens, and the sample's own view its three
+            // publications, so a frame here draws what a frame of the program draws - the chart on the
+            // sample's own screen included.
             _code.Subscribe(_world);
+            this.View.SubscribeToLines(_world);
+            this.View.SubscribeToEntries(_world);
+            this.View.SubscribeToTheRange(_world);
             this.PlayOn();
             this.LayOut();
         }
@@ -273,11 +364,64 @@ public class SampleCodeModScreenTests
             }
 
             _code.TakeTheNewest();
+            this.TakeWhatTheSamplesOwnSidePublished();
             this.LayOut();
         }
 
+        /// <summary>
+        /// One tick of the world and the frame that takes what it published, as a run's own frame does: the
+        /// screens of the packs that carry code take theirs, the sample's own view takes its three, and the
+        /// screen on view is laid out and written to the draw list the run sized.
+        /// </summary>
+        public void TickAndDrawAFrame()
+        {
+            _world.Advance();
+            _code.TakeTheNewest();
+            this.TakeWhatTheSamplesOwnSidePublished();
+            this.DrawAFrame();
+        }
+
+        /// <summary>
+        /// Takes the newest of the sample's own three publications into the view, which is what the host
+        /// hands a frame of the program: without them the chart on the sample's own screen holds no point
+        /// and a frame of that screen draws none of its series.
+        /// </summary>
+        private void TakeWhatTheSamplesOwnSidePublished()
+        {
+            if (this.View.Handover.TryTake(out var lines))
+            {
+                this.View.Show(lines.Tick, lines.Rows);
+                this.View.Handover.Release();
+            }
+
+            if (this.View.EntryHandover.TryTake(out var entries))
+            {
+                this.View.ShowEntries(entries.Tick, entries.Rows);
+                this.View.EntryHandover.Release();
+            }
+
+            if (this.View.RangeHandover.TryTake(out var range))
+            {
+                this.View.ShowTheRange(range.Tick, range.Rows);
+                this.View.RangeHandover.Release();
+            }
+        }
+
+        /// <summary>
+        /// How many points the last frame drew of the chart on the sample's own screen, which is what a
+        /// frame of that screen needs room for and a frame of the mod's screen needs none of.
+        /// </summary>
+        public int PointsTheChartDrew() =>
+            this.View.Tree.StateOf<LineChartWidget>(this.View.Tree.WidgetOf(TheSamplesChart)).Report.PointsDrawn;
+
         /// <summary>Lays the screen out at the one size these cases read it at.</summary>
         public void LayOut() => this.View.Tree.LayOut(Width, Height, UiScale.One);
+
+        /// <summary>
+        /// One whole frame of the screen as the program draws it: laid out and written to the draw list the
+        /// run sized, which is where a screen that writes more than that list holds is refused.
+        /// </summary>
+        public void DrawAFrame() => this.View.Draw(Width, Height, UiScale.One, _list);
 
         /// <summary>One copy of the tree, as the JSON an agent reads the screen through.</summary>
         public JsonDocument TreeAsJson()

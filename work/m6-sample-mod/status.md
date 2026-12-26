@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found: the new screen's way back can shut the example down
-**Health:** slowed
-**Updated:** 2026-12-26T08:50:00Z
+**Now:** The way back off the new screen works; every task of the sample mod is done
+**Health:** on-track
+**Updated:** 2026-12-26T09:47:00Z

@@ -917,3 +917,57 @@ looked like a loosened gate: `needs: [machines, check, native-aot, idle-mods]` b
 **Left on disk for the owner:** the review's scratch folder `C:\Users\Trenton\AppData\Local\Temp\econ-adv`
 (about 288 MB, a feed-built copy of the mod and its captures). A session may not write outside the repository,
 so neither the adversary nor this session could remove it.
+
+## 2026-12-26 - T10: the draw list is sized for every screen of the load
+**What changed.** `SampleScreenRun.TheDrawList` no longer sizes the frame's draw list off the screen the run
+opened on. It now opens every screen the load published once, before the first frame, takes the most widgets,
+line charts and series any of them holds, and opens the screen the line asked for again last
+(`TheMostAnyScreenOfTheLoadWrites`). A run started on `sample.code:tally` is therefore sized for the sample's
+own screen too, which is what the frame after `sample.code:tally-back` writes. Sizing was the only thing that
+changed: a bigger list cannot change a pixel, and the frame path is untouched.
+
+**Why that way over re-sizing when a screen opens.** The run owns one list for its whole life
+(`DrawnScreen`), so re-sizing means a new list handed to the drawn screen between frames, mutable state on
+the frame path, and an allocation at every screen change. Sizing once at startup costs one pass over the
+load's screens before any frame and keeps the frame path as it was. A screen of the load that cannot be
+opened at all now fails the run at startup rather than on the press that would have opened it - the same
+message, earlier, which is what a load error of a pack should be (.claude/rules/moddability.md).
+
+**Evidence.**
+- `scripts/check.ps1` GREEN in 81.0s (build 46.8s, fast tests 26.1s, guard scan 8.0s); no note of this
+  change's own.
+- `SampleCodeModScreenTests`: 5 passed, 0 failed. The new
+  `Screen_StartedOnTheModsScreen_DrawsTheSamplesOwnAfterTheWayBack` is red when the fix is reverted (sizing
+  from the asked screen alone), with the adversary's own message: "The draw list has room for 53 more quads,
+  33 more glyph runs, 3105 more glyphs, 0 more lines and 0 more line points, and this chart needs 10, 9, 288,
+  2 and 4."
+- The program-level screen tests over the real `Draw` path: `SampleScreenCaptureTests`,
+  `SampleScreenControlTests`, `SampleScreenModChartTests`, `SampleScreenPictureTests` - 30 passed, 0 failed
+  in 52s; `SampleScreenReferenceTests` 5 passed.
+- Both of the data mod's paths by hand, with the modded variant loaded: `--screen samplescreen:main` exits 0
+  with 18 widgets, `--screen samplescreen.mod:notes` exits 0 with 4, both with nothing on the error stream.
+
+**What I looked at, not only the tests.** A served run started the way the mod's picture is captured -
+`--control`, `--screen sample.code:tally`, both mod packs, 1920x1080, tick 20 - driven over the control API
+with `econ call`: `ui:click --widget sample.code:tally-back` answered `"refusal":"none"` at frame 27,464, the
+`ui:tree` after it listed the sample's own 17 widgets (`samplescreen:entries`, `samplescreen:spread`,
+`sample.code:to-tally` among them), `world:tick` answered after that, and `host:stop` left the run with exit
+0, 43,001 frames drawn, 276 line segments in the last one and an empty error stream. Before the fix that
+click took the run away.
+
+**The allocation number.** `Frame_OfTheModsScreenWithBothPacksLoaded_AllocatesNothing`: **0 bytes** over 8
+measured frames after 16 warm-up frames, with both of the mod's packs loaded and the mod's own screen on
+view, each frame ticking the world and taking what the mod's simulation side and the sample's own three
+publications made. On the owner's PC (AMD Ryzen 9 9950X3D, 16 cores / 32 logical, Windows 11, NVIDIA GeForce
+RTX 3090; the frame is laid out and written to the list in this test, with no device).
+
+**Test fixture change with a reason.** `SampleScreenWithTheMod` now subscribes the sample's own view to its
+three publications and takes the newest of each in `PlayOn`, as the program's host hands a frame: without
+them the chart on the sample's own screen holds no point, draws no series, and a frame of it fits any list -
+the fixture would have proved nothing. It also sizes a draw list through `SampleScreenRun.TheDrawList` and
+draws whole frames, where before it only laid the tree out.
+
+**Follow-ups noticed** (not tasks):
+- A capture writes its provenance to `<picture>.json`, which is also the obvious name for a redirect of the
+  run's own output; a run whose stdout was redirected there reports "could not write" and exits 1. Harmless
+  once known, puzzling the first time.
