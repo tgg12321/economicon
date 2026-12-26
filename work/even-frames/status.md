@@ -1,3 +1,3 @@
-**Now:** The window's first picture is whole and says so; 6 of 7 steps done
-**Health:** on-track
-**Updated:** 2026-12-26T14:10:00Z
+**Now:** 6 of 7 steps done; the last one waits for a quiet PC with the window open
+**Health:** slowed
+**Updated:** 2026-12-26T14:12:00Z
