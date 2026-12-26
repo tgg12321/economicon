@@ -237,10 +237,17 @@ public class RedProbeTests
 }
 EOF
 gate RED "a red test in a project that changed" "Probe_ThatFails_TurnsTheCheckRed: a red test"
-gate RED "a red check is not remembered as green" "Probe_ThatFails_TurnsTheCheckRed: a red test"
+gate RED "a red check is not remembered as green" "Probe_ThatFails_TurnsTheCheckRed: a red test" "is kept until the tests are green again"
+kept() { # kept <yes|no> <label>: whether the last red tests' records are in this checkout
+  local got=no; ls artifacts/failed-check/*.trx >/dev/null 2>&1 && [ -s artifacts/failed-check/output.txt ] && got=yes
+  [ -e artifacts/failed-check ] && [ $got = no ] && got=partly
+  if [ "$got" = "$1" ]; then pass=$((pass+1)); echo "ok    $2"; else fail=$((fail+1)); echo "FAIL  $2 (expected $1, got $got)"; fi
+}
+kept yes "red tests leave their results behind"
 rm tests/Economicon.DevTools.Tests/RedProbeTests.cs
 echo "a note" >> work/demo/progress.md
 gate GREEN "a goal's own notes" "since the last green check here: 1 of"
+kept no "green tests clear them"
 rm -f work/demo/progress.md
 echo "" >> quality/Economicon.globalconfig
 gate GREEN "a build setting reaches every project" "Checking every project"
