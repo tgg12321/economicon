@@ -1,3 +1,3 @@
-**Now:** Panels cost the drawing nothing again where nothing asks for one; all steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T03:10:00Z
+**Updated:** 2026-12-26T04:05:00Z
