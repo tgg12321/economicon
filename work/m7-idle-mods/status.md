@@ -1,3 +1,3 @@
-**Now:** Fixing the problems the final review found; 3 of 4 done, 1 left
-**Health:** slowed
-**Updated:** 2026-12-25T23:16:00Z
+**Now:** All the checks pass on this PC; a crash that killed the drawing tests is fixed
+**Health:** on-track
+**Updated:** 2026-12-26T02:01:00Z

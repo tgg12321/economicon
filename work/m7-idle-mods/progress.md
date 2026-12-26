@@ -1215,3 +1215,92 @@ with "the active test run was aborted, test host process crashed" at 90% busy, G
 The build alone took 255.1s in the failing run against 28.8s in the green one after it, so the crash landed
 in the run where the PC was most loaded and everything in it took longest. Nothing was uncommitted in any of
 the three. Which project's host died is not in the check's output, which is the first thing T13 needs.
+
+## 2026-12-25 - T13: the full check is green on this PC, and the test-host crash was a real bug
+
+**The crash is real, and it is an access violation in mesh upload.** Three runs of
+`tests/IdleGame.Rendering.Tests` on its own caught it on the first one, with the stack the gate never shows:
+
+```
+Fatal error. 0xC0000005
+   at SDL.SDL3.SDL_CreateGPUBuffer(SDL_GPUDevice*, SDL_GPUBufferCreateInfo*)
+   at Economicon.Render.MeshBuffer`1[MeshVertex]..ctor(App, Int32, Boolean)
+   at Economicon.Render.MeshVersion..ctor(App, Mesh, MeshGeometry)
+   at Economicon.Render.Mesh+<>c__DisplayClass17_0.<UpdateAsync>b__0()
+   at System.Threading.ThreadPoolWorkQueue.Dispatch()
+```
+
+`Mesh.UpdateAsync` makes a replacement's GPU buffers on the thread pool, and nothing waited for one in
+flight: `Renderer.Dispose` joined its own watcher thread but not the pool, and `Mesh.Dispose` skipped its
+"run frames until the replacement completes" guard exactly when uploads had stopped. A host releases the
+renderer and then the `App` the device was opened through (`GameHost.Release`), so a preparation that the
+pool had not yet run reached `SDL_CreateGPUBuffer` on a released device: an access violation kills the
+process with no code of ours running, which is why the gate only ever said "test host process crashed" and
+could not say in which project. Load does not cause it; load decides whether the pool thread is late enough
+for the device to be gone first, which is why six agent sessions on the PC brought it out.
+
+**The fix.** `Renderer.Dispose` now stops uploads and waits for every replacement already making its buffers
+before it releases anything (`StopPreparingMeshes`, the first statement of `Dispose`). Preparation is pool
+work that waits for no frame - prepare the geometry, make the buffers, hand the version to the uploader - so
+the wait ends on its own. `Mesh.UpdateAsync` counts its preparation before starting the task and clears the
+count in the task's `finally`, under the lock the shutdown stops uploads inside, so a replacement cannot
+start between the shutdown stopping uploads and its wait. `UploadsStopped` moved from the end of `Dispose`
+to that lock; nothing outside `Dispose` can observe the difference, and the queued version is still released
+by `_uploads.Dispose()` as before.
+
+**Evidence.** `Shutdown_WhileAReplacementIsBeingPrepared_WaitsForItBeforeReleasingTheDevice` holds a
+preparation at the `BeforeMeshPreparation` seam, starts the shutdown on another thread and requires it not to
+return. Red before the fix on exactly that line ("the renderer released the device while a replacement was
+still making its buffers"; the shutdown returned inside 300 ms), green after. It asserts the handshake rather
+than provoking the access violation, because a test that reproduced the crash would kill the host it runs in.
+The whole of `Economicon.Render.Tests` is green: 319 cases in 2 m 24 s.
+
+**`check.ps1 -Full` on this PC: GREEN in 1,450.9 s** (build 94.0 s, tests 1,343.7 s, guard scan 13.1 s),
+with other programs using **61%** of the PC throughout - five other agent sessions were working in their own
+worktrees and could not be stopped, so "nothing else loading it" was never available; green under that load
+is the stronger result. No new notes for review.
+
+**Three runs of the drawing tests.** `tests/IdleGame.Rendering.Tests`, slow tier included, after the fix:
+80 of 80 passing three times - 203.9 s (others 68%), 225.6 s (others 72%), 210.6 s (others 70%). Before the
+fix the same three runs were 459.0 s **aborted after 6 tests** (others 63%), 418.8 s green, 191.2 s green.
+
+**The two red full runs, and what they were.** Run 1 was RED in 1,740.3 s with 91 failures, all in
+`Economicon.Cli.Rendering.Tests`, while a second worktree ran its own `check.ps1 -Full`. Ninety of them were
+"SDL is already running in this process", cascading from the one real failure:
+`FrameLoad_InEitherStartupVariant_DrawsTheWholeSceneAndNamesTheVariant(False,"base")` threw from
+`Mesh.Dispose`, which runs in `FrameLoad.Dispose` before `_host.Dispose()`, so the host's SDL was never
+released and every later fixture in that host refused to open one. Run 2 was RED in 1,201.2 s (others 57%)
+with no test failure at all and only the aborted host - the access violation above. Each half of the gate's
+test step passed on its own meanwhile, with blame on: the engine half 15,286 cases in 37 projects in 5 m 47 s,
+the quality half 788 cases in 12 m 46 s, and `Economicon.Cli.Rendering.Tests` alone 110 of 110, the test that
+failed in run 1 passing in 187 ms.
+
+**`Check_AfterEveryPublicApiChangeIsReverted_IsGreen` is inside its limit.** It passed, and its limit is the
+five minutes `RepoCopy.CheckTimeout` gives the nested gate it starts: passing is proof the gate came back
+inside them, because `RunningCommand.WaitAsync` kills the program and throws when they run out. Its recorded
+duration of 7 m 56 s is not that limit - it is the last case of its fixture, so the trx also carries the
+fixture's one-time teardown, which deletes a whole copy of the repository (NUnit books one-time phases
+against a case, as run 1's "OneTimeSetUp: SetUp" lines show). The three cases before it, each running a
+nested gate of its own, took 67.2 s, 41.8 s and 21.3 s. Nothing to change.
+
+**Looked at it with the tool.** `econ bench presentation --json --only presentation:frame-load` draws 10,240
+measured frames on the real device (direct3d12, NVIDIA GeForce RTX 3090) and ends 0, reporting
+`"meshUpdateFinished": true`, `"newMeshesDrawn": 16` and `"meshesPending": 0` on the last tick: replacements
+are prepared, queued and published, and the renderer shuts down after them. Its time budgets fail on this PC
+at 61-70% load (median 7.75 ms against 6.9 ms) and its baseline for this machine is unrecorded; neither is
+touched here - a baseline is recorded on a quiet machine and only by the owner.
+
+**Notes for review.** T13 added none.
+
+**Follow-ups.**
+- `FrameLoad.Dispose` releases its GPU resources before `_host.Dispose()`, so a resource that refuses to be
+  released leaves the host's SDL open and every later fixture in that test host fails to open one: run 1's
+  single real failure was reported as 91. Disposing the host whatever the resources do would keep the gate's
+  output honest about which test actually failed.
+- `FrameLoad.DrawUntilTheGpuHasEverything` bounds its drain at 4,096 frames rather than at progress. With the
+  view closed those frames cost almost nothing, so a thread pool starved by other work can be outrun by them,
+  which is how run 1's mesh was still pending when it was disposed. Waiting on the upload rather than counting
+  frames would end that.
+- `check.ps1` reports a crashed test host without naming the project, because it reads trx files and a host
+  that dies writes none. The raw `dotnet test` output names the assembly and `--blame` names the test; that
+  file is the owner's.
