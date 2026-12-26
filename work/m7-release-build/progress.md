@@ -1063,3 +1063,83 @@ installs it; `ReleaseBuildStepsTests` holds the step to that. `release-numbers` 
 are `samples/IdleGameMod` and `samples/IdleGameCodeMod` with `samples/IdleGameCodeMod.Screens`. The online release jobs
 were green at `99fc2a2a` on Windows and Linux. The summary is gone until the review has seen T6. Pass `-m:8` to every
 build and test you start; up to five other agents share this PC.
+
+## 2026-12-26 - T6: mods load from a folder beside the release build
+
+**The repository was red before the task started.** The `goal/m7-idle-mods` merge left
+`src/Economicon.Cli/ServedMethods.cs` at 410 lines against the guard's 400-line limit, so `check.ps1` was
+`RED in 393.1s` on the guard scan with nothing of this task written yet. Split by responsibility: the 26
+`ConsoleArgument` fields moved to a new `src/Economicon.Cli/ServedArguments.cs` (201 lines) and the entries
+and lookups stayed in `ServedMethods.cs` (224 lines), with 43 references renamed across nine files. A
+`partial` split of the one static class was tried first and failed with MA0195 ("static field may not be
+initialized yet"), because the fields reference each other across the two files; a type of their own has no
+such order. `GREEN in 293.1s` after it (commit `b3ffe0f8`).
+
+**What the task built.** Finding the mods is the engine's: `InstalledMods.Beside(programFolder)` reads a mod
+folder holding a manifest of its own, or a mod folder of such folders, opens each candidate with
+`FolderPack.Open` and `PackManifest.ReadFrom`, and returns the packs it found and a `ContentError` per folder
+it refused. Dropping a refused mod rather than refusing to start is the game's: `IdleGameRun` hands the
+installed packs to `PackSet.Open` with its own five, and on a failure blames the installed mods any fault
+names, drops those and opens again, throwing only when no installed mod is to blame. The run's own report
+gained `refusedMods` beside the `packs` it already named, and the program writes each refusal to its error
+stream before the report, so a player watching a console sees it too.
+
+Two scripts and a CI step prove it on a real download: `.github/release-mods.ps1` installs both sample mods
+into the mods folder of an unpacked build, `release-start.ps1` gained `-Mods <pack ID>,...` and stops with
+a reason when the run did not report loading one, and the `release` job unpacks a second copy of the same
+archive, installs the mods into it while an SDK is still on the machine, and starts it after there is not.
+
+**Decisions.** Recorded as `A4` in questions.md (a mod the game cannot load is skipped with a message, not a
+refusal to start, with the boundary at the pack load). Routine choices, one line each: the discovery went in
+`Economicon.Content` over the game, because it reads packs and returns `ContentError`s and nothing about it
+is the idle game's; `IdleGameReport.RefusedMods` is an init property over a positional one, because the
+record's seventeen-argument constructor and deconstruction are what every other report test reads; the C#
+mod's build moved out of `idle-mods-trail.ps1` into `.github/idle-code-mod.ps1` rather than being written
+twice, which took the trail script from 204 lines to 121.
+
+**Evidence.** `check.ps1` `GREEN in 290.4s`. New tests: `InstalledModsTests` (9: no folder, an empty folder,
+a one-pack mod, a mod of several packs, several mods in folder order, a mod whose manifest cannot be read, a
+folder that is no pack, a file in the folder), `ModsBesideTheGameTests` (6: nothing installed, a data mod, a
+mod carrying code, a mod needing one the player has not, a mod claiming the game's own pack ID, the game's
+own content missing), `IdleCodeModStepsTests` (3),
+`ReleaseBuildStepsTests.ReleaseJob_InstallsBothModsBesideASecondCopy_AndStartsItRequiringEachPackTheyBring`,
+and the slow fixture `PackedGameTests.APackedBuildWithBothModsInstalled` (3), which packs for this machine,
+installs both mods through the release job's own script and starts the build with no SDK on the path:
+`Passed! - Failed: 0, Passed: 3` in 1m54s. Each was proved not to be vacuous by reversing the behaviour it
+tests - the sort and the parts search in the engine (2 red), the blame list in the game (2 red), and the name
+of the mods folder itself, which reddened all three of the packed fixture's tests.
+
+**Looked at it, not only the tests.** Installed the data mod's two packs and one folder that is no mod at all
+beside the development build and ran it: `packs` came back
+`economicon.ui, idle, idle.keys, idle.look, idle.mod, idle.screens, idle.mod.screens` - each half of the mod
+after the pack it extends, not in folder order - `refusedMods` named the folder that is no mod with what is
+wrong with it, the same line went to the error stream, and the game played its 200 ticks and drew the market
+screen in the mod's own look (`played: true`, 14 widgets, `idle.screens:dusk`).
+
+**Load-induced red, twice, from one wrong assumption.** The fast check's first run was red on three tests
+this task's own files broke, not on anything it built: two readme tests that hold every path in a code span
+to a path that exists, which the installed layout is not, and `SamplePackNamesTests`, which lets no test file
+but a sample data pack's own name that pack. Both rules are right. The readmes now describe the installed
+layout in words, and `InstalledSampleMods` reads the mod's folder and the four pack IDs off disk - the data
+mod found by the dependency it declares - so no test names them. `GREEN in 290.4s` after it.
+
+**Notes for review this change adds.** `.github/idle-code-mod.ps1` (new: the one script every job builds the
+C# mod through), `.github/release-mods.ps1` (new: installs both mods beside an unpacked build),
+`.github/idle-mods-trail.ps1` (now calls the first instead of carrying its own copy of the restore settings),
+`.github/release-start.ps1` (`-Mods`, the packs a run must report), `.github/workflows/ci.yml` (the two new
+release steps and the artifact of what the modded run played); `src/Economicon.Content/PublicAPI.Unshipped.txt`
+and `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` (the two new public types and the report's new
+property); and the renamed test
+`TrailScript_InstallsBothCommittedFolders_AndReadsThePackFromTheProjectThatLaysItOut`, whose assertions about
+how the mod is built moved to `IdleCodeModStepsTests` when the build moved to its own script - nothing it
+checked was dropped.
+
+**Follow-ups (none is a task; the goal's own use does not reach them).**
+
+- `release-mods.ps1` hard-codes the data mod's folder name, which no test holds it to: the script's own
+  missing-pack check and the slow fixture catch a rename, but only when they run.
+- A mod installed beside the program whose defs are wrong still fails the start, which is right, but the
+  message names the pack and not the mods folder it came from. A player reading it has to know which of his
+  mods declares that ID.
+- `InstalledMods` searches two depths because that is what the two sample mods are. A mod of mods (a folder a
+  player drops a collection into) is refused by name rather than read.
