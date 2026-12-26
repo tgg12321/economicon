@@ -237,8 +237,27 @@ static Economicon.Host.FrameNumbers.operator !=(Economicon.Host.FrameNumbers lef
 static Economicon.Host.FrameNumbers.operator ==(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
 ~override Economicon.Host.FrameNumbers.Equals(object obj) -> bool
 ~override Economicon.Host.FrameNumbers.ToString() -> string
+Economicon.Host.HostFrameReport.FirstPicture.get -> Economicon.Host.FirstPicture?
 Economicon.Host.HostFrameReport.SlowestView.get -> Economicon.Host.SlowestView?
 Economicon.Host.LateFrames.LatestSlowestView.get -> Economicon.Host.SlowestView?
+Economicon.Host.FirstPicture
+Economicon.Host.FirstPicture.Deconstruct(out long Frame, out int SpritesSkipped, out int TexturesStillToReachTheGpu, out int MeshesStillToReachTheGpu) -> void
+Economicon.Host.FirstPicture.Equals(Economicon.Host.FirstPicture other) -> bool
+Economicon.Host.FirstPicture.FirstPicture() -> void
+Economicon.Host.FirstPicture.FirstPicture(long Frame, int SpritesSkipped, int TexturesStillToReachTheGpu, int MeshesStillToReachTheGpu) -> void
+Economicon.Host.FirstPicture.Frame.get -> long
+Economicon.Host.FirstPicture.Frame.init -> void
+Economicon.Host.FirstPicture.MeshesStillToReachTheGpu.get -> int
+Economicon.Host.FirstPicture.MeshesStillToReachTheGpu.init -> void
+Economicon.Host.FirstPicture.SpritesSkipped.get -> int
+Economicon.Host.FirstPicture.SpritesSkipped.init -> void
+Economicon.Host.FirstPicture.TexturesStillToReachTheGpu.get -> int
+Economicon.Host.FirstPicture.TexturesStillToReachTheGpu.init -> void
+override Economicon.Host.FirstPicture.GetHashCode() -> int
+static Economicon.Host.FirstPicture.operator !=(Economicon.Host.FirstPicture left, Economicon.Host.FirstPicture right) -> bool
+static Economicon.Host.FirstPicture.operator ==(Economicon.Host.FirstPicture left, Economicon.Host.FirstPicture right) -> bool
+~override Economicon.Host.FirstPicture.Equals(object obj) -> bool
+~override Economicon.Host.FirstPicture.ToString() -> string
 Economicon.Host.SlowestView
 Economicon.Host.SlowestView.CpuTime.get -> System.TimeSpan
 Economicon.Host.SlowestView.CpuTime.init -> void

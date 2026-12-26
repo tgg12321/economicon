@@ -96,6 +96,13 @@ public sealed class HostFrameReport
     public SlowestView? SlowestView { get; internal set; }
 
     /// <summary>
+    /// The first picture this run drew, which stays as it was for the rest of the run: what an agent reads to
+    /// see that the engine had built its one-off work before the window showed any of the game
+    /// (<see cref="Economicon.Host.FirstPicture"/>). Null until a picture has been submitted.
+    /// </summary>
+    public FirstPicture? FirstPicture { get; internal set; }
+
+    /// <summary>
     /// The cause of the latest late frame of this run and how many frames each cause took over the budget,
     /// or null until a game arms the counting (<see cref="GameHost.CountLateFramesOver"/>). Like the hitches
     /// beside it this is not of one frame but of the run, so a reader that keeps a frame's numbers past the
@@ -194,6 +201,7 @@ public sealed class HostFrameReport
 
             WriteWhereTheFrameWent(json);
             Economicon.Host.SlowestView.WriteTo(json, "slowestView", this.SlowestView);
+            Economicon.Host.FirstPicture.WriteTo(json, "firstPicture", this.FirstPicture);
             WriteTheLateFrames(json);
             WriteTheSound(json);
             WriteTheHitches(json);

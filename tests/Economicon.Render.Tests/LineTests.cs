@@ -47,10 +47,6 @@ public class LineTests
                 _log);
             _target = _renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
             _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
-
-            // The frames that carry the renderer's own texel to the GPU, so the rectangles the ordering test
-            // draws are not skipped for being unready.
-            Uploads.Finish(_renderer, _target, _renderer.RectangleTexel);
         }
         catch
         {

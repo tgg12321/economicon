@@ -114,8 +114,6 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     // later (FrameEvidence).
     private FrameEvidence Evidence() => FrameEvidence.Of(_render, _host.Report.PublicationTick);
 
-    // The frames the texel takes to reach the GPU are the Startup the trace keeps room for
-    // (HostStart.CarryTheRectangleTexelToTheGpu).
     private void OpenTheHost()
     {
         _host = new GameHost(
@@ -130,7 +128,6 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         InputFrameBindings.LoadInto(_host.Bindings);
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, Width, Height);
     }
 
     private void Frame()

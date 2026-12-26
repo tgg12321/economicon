@@ -188,6 +188,7 @@ public sealed partial class GameHost
         {
             var report = _renderer.EndFrame();
             Report.Render = report;
+            Report.FirstPicture ??= Economicon.Host.FirstPicture.Of(report);
             RecordSubmission(report);
             // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
             // which frame the window itself last showed; the report alone can no longer say.
