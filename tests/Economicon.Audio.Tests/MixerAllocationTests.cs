@@ -26,10 +26,6 @@ internal sealed class MixerAllocationTests
     private const int BlockFrames = 512;
     private const int BlockSamples = BlockFrames * Mixer.Channels;
 
-    // Long enough that a PC with every core busy still decodes a block, short enough that a decoder that will
-    // never give another frame fails the test rather than hanging it.
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
-
     private const int WarmUpBlocks = 20;
     private const int MeasuredBlocks = 500;
 
@@ -72,7 +68,7 @@ internal sealed class MixerAllocationTests
         using var track = LoopingTrack(held);
         mixer.PlayMusic(track, OnNoBus, FullVolume);
         var mixed = new float[BlockSamples];
-        StarvedOnce(mixer, track, held, mixed);
+        DryTrack.AboutToStarve(mixer, track, held, mixed);
 
         var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ => mixer.Render(mixed));
 
@@ -208,43 +204,6 @@ internal sealed class MixerAllocationTests
     private static Bus OnNoBus => default;
 
     // The committed sound as a looping track, which never plays out however long a measurement runs.
-    // Brings the mixer to the one stretch of silence this test measures, with no frame left anywhere that
-    // could end it. The ring is filled to the brim before the file is held, so the decoding thread is asleep
-    // rather than inside a read, and the ring is then emptied only as far as a whole block, so the silence
-    // itself begins inside the measurement, after that thread has parked at the held read. A busy PC
-    // schedules it late: a frame arriving after the silence began would end it, and the next stretch would be
-    // counted a second time.
-    private static void StarvedOnce(Mixer mixer, MusicTrack track, HeldStream held, float[] mixed)
-    {
-        Assert.That(
-            SpinWait.SpinUntil(() => track.Ahead == MusicTrack.RingFrames, DecodingPatience),
-            Is.True,
-            "the decoder never filled the ring, so holding the file would have caught it inside a read");
-        held.Hold();
-
-        Assert.That(
-            SpinWait.SpinUntil(() => Emptied(mixer, track, mixed) && held.Parked, DecodingPatience),
-            Is.True,
-            $"the decoding thread never parked at the held read: {track.Ahead} frames ahead of "
-                + $"{MusicTrack.RingFrames}, parked {held.Parked}, ended {track.Ended}, "
-                + $"fault '{track.Fault}', {mixer.Starvations} starvations");
-        Assert.That(mixer.Starvations, Is.Zero, "the silence began before the decoder had parked");
-    }
-
-    // Renders a block while the track still holds one to give, and answers whether what is left of it is
-    // under a block: a render over a ring the decoder may yet add to would start the stretch of silence too
-    // early.
-    private static bool Emptied(Mixer mixer, MusicTrack track, float[] mixed)
-    {
-        if (track.Ahead < BlockFrames)
-        {
-            return true;
-        }
-
-        mixer.Render(mixed);
-        return false;
-    }
-
     private static MusicTrack LoopingTrack(Stream? file = null)
     {
         var open = OggVorbisBlocks.Open(file ?? Fixture.Open("chime.ogg"));
