@@ -94,7 +94,7 @@
         "progress.md says which command was run and what its JSON showed on this PC, for a normal start and for one that fell back."
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The reports that already write the backend and the device are src/Economicon.Cli/HostLoad.cs:274, FrameLoad.Report.cs:127 and HeaviestWorldLoad.Report.cs:75; econ info --json writes EngineDescription.OfThisBuild() with no device at all (src/Economicon.Cli/InfoCommand.cs:29). Deciding which surface carries it is part of this task; the visibility rule wants one command that answers with no window."
     },

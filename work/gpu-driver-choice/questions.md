@@ -87,3 +87,24 @@ that does to Linux and macOS.
 (`SettingsCommand.TheDriversThisSystemOffers`) and the engine's API stays honest about what it needs.
 
 **To change it later:** One argument at two call sites and the tests that pass a list of their own.
+
+## A5 (T6, 2026-12-26): The graphics driver report is an option of the engine's existing "info" command
+
+**Question:** Which CLI surface carries the driver asked for, the driver used and every fallback?
+**Options:**
+- `econ info --gpu`, an option on the verb that already answers "which engine is this and what would it run
+  on": the GPU start is the same question about the same machine, `econ help` lists the option beside
+  `--json` by construction (`Verbs.cs` is both the dispatch table and help's source), and no verb is added to
+  a list of 20. Its exit codes grow by one, the engine error a start with no device leaves.
+- A verb of its own, `econ gpu`: a clearer name for a reader scanning `econ help`, but a second verb that
+  answers about the machine, and the same exit-code work either way.
+- The reports that already carry the backend and the device (`HostLoad`, `FrameLoad`,
+  `HeaviestWorldLoad`): no new surface at all, but all three are benchmark scenarios reached through
+  `econ bench`, so an agent asking "which driver did this PC come up on" would have to measure frames to
+  find out, and a machine whose driver does not work cannot run them.
+
+**Chosen:** `econ info --gpu`, with `--driver <name>` for the driver it asks for first. The acceptance asks
+for an option `econ help` names, and the question it answers is the one `info` already answers. The three
+benchmark reports keep their own backend and device fields; nothing was moved.
+**To change it later:** a new verb would be a table entry, a command file and the same report type, with the
+`info` option kept or removed; the report itself (`GpuStartReport`) would not change.

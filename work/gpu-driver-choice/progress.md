@@ -425,3 +425,71 @@ which is the setting this task declares and what a game reads the choice through
 
 **Follow-ups noticed.** Nothing in the engine reads the setting into a host yet; that is T7's walk, which also
 takes the choice through `IdleGame`'s own `PlayerChoices`.
+
+## 2026-12-26: T6, the driver asked for, the driver used and every fallback as JSON from the CLI
+
+`econ info --gpu` creates a graphics device through the same public path a game's host takes - no window, no
+frame drawn - and answers with `GpuStartReport`: the drivers this system offers, the driver asked for,
+whether SDL's own variable asked for it, the driver the device runs on, the device's own name, whether the
+start fell back, and every driver tried in order with the reason each one failed. `--driver <name>` names the
+driver it asks for first, exactly as a player's choice is asked for, so the fallback a choice this system
+cannot start takes is visible from the CLI and not only from a test. With `--json` it is one line of JSON;
+without, four lines for a person. Which surface carries it is questions.md A5.
+
+**Evidence.** `GREEN in 72.8s` (build 5.3s, fast tests 62.7s, guard scan 4.8s), 16 of 40 test projects, with
+the fast-test time limit judged (other programs used 8% of this PC). Three tests off a real start-up in
+`Economicon.Cli.Rendering.Tests.InfoGpuTests`, which is where a GPU device exists on every OS the gate runs:
+`InfoGpu_AsJson_NamesTheDriverAskedForTheDeviceItGotAndTheDriversThisSystemOffers`,
+`InfoGpu_WithADriverThisSystemDoesNotOffer_StartsOnAnotherAndSaysWhyThatOneFailed` and
+`InfoGpu_WithoutJson_WritesTheSameFallbackAsTextForAPerson`. The first catches a report that drops or
+reorders the offered drivers, names a driver the device does not run on, or claims a fallback where one
+driver answered; the second catches a chosen driver that keeps the start from happening at all, or a fallback
+whose record does not say why the first driver failed; the third catches a text form that leaves the reason
+out, which is all a person with no window would have. `Economicon.Cli.WithoutSdl.Tests.
+InfoGpu_WithSdlUnloadable_SaysSoAndLeavesAnEngineError` covers the machine whose driver will not load at all;
+it was seen red by mutation (narrowing the catch to `PlatformException` fails it), and `econ info` and
+`econ info --json` still run there as before. Two usage cases were added to
+`InfoCommandTests.Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt` (`--driver` with no `--gpu` to ask it
+of, and `--driver` with no name), because the verb now parses its options in a loop rather than matching the
+whole line.
+
+**What I looked at besides the tests**, on this PC, through the built binary:
+
+- `econ info --gpu --json`:
+  `{"drivers":["direct3d12","vulkan"],"askedFor":"direct3d12","askedForByTheEnvironment":false,"used":"direct3d12","device":"NVIDIA GeForce RTX 3090","fellBack":false,"tried":[{"driver":"direct3d12","failure":null}]}`
+- the same without `--json`: `GPU device on direct3d12 (NVIDIA GeForce RTX 3090)` / `Asked for direct3d12` /
+  `This system offers: direct3d12, vulkan`
+- `econ info --gpu --driver no-such-driver --json`: `"askedFor":"no-such-driver"`, `"fellBack":true`,
+  `"used":"direct3d12"`, and
+  `"tried":[{"driver":"no-such-driver","failure":"SDL_HINT_GPU_DRIVER no-such-driver unsupported!"},{"driver":"direct3d12","failure":null}]`;
+  as text, the same with the line `Fell back over no-such-driver: SDL_HINT_GPU_DRIVER no-such-driver unsupported!`
+- `econ info --gpu --driver vulkan --json`: `"used":"vulkan"` on the same device, so a choice this system does
+  offer is honoured
+- `SDL_GPU_DRIVER=vulkan econ info --gpu --json`: `"askedForByTheEnvironment":true`, `"used":"vulkan"`
+- `econ help` prints `econ info [--json] [--gpu] [--driver <name>]` with a line for each option and the three
+  exit codes.
+
+**Decisions.** questions.md A5 records which surface carries the report. Two routine choices besides. *The
+report carries the device's own name beside the driver*: the three reports that already name a backend name
+the device too (`HostLoad`, `FrameLoad`, `HeaviestWorldLoad`), and it is the line that tells an agent which
+GPU answered. *A start with no device at all leaves an engine error (3) rather than throwing*: `econ info
+--gpu` is the command whoever has a broken driver runs, so it has to answer rather than end in a stack trace;
+the exception's message, which already names every driver tried and why, is what it writes.
+
+**One test change with a reason.** The ten lines that read and set SDL's own copy of `SDL_GPU_DRIVER` stood
+in `AppLifetimeTests` and `GameHostTests.GpuDriver.cs` - the follow-up T4 noted, "worth linking into one file
+if a third suite needs them". A third suite needs them: the exit-code table has to reach the engine error, and
+the only way a machine whose SDL works gives no device is SDL's own variable naming a driver no backend has,
+which stands alone with nothing behind it to fall back to. They are now one file,
+`tests/Economicon.Platform.Tests/SdlEnvironment.cs`, linked into `Economicon.Host.Tests` and
+`Economicon.Cli.Tests` the way those projects already link shared fixtures; the two private copies are gone
+and every call site reads as it did (`using static`). `EveryExitCodeTests` gains the row that reaches
+`info 3`, which is what the table demands of every code a verb declares.
+
+**Notes for review.** This task added none. The two public API notes the check still lists are T4's and T5's,
+each given its reason in those entries.
+
+**Follow-ups noticed.** `econ info --gpu` on a machine where no driver starts writes the error and the exit
+code but not the offered drivers, which only the successful answer carries; `econ settings list --json` names
+them with no device at all, so nothing is unreachable, but one answer carrying both would save an agent a
+second command.
