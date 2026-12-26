@@ -252,3 +252,128 @@ whenever a pack adds a widget kind, which is exactly what the sizing is written 
   `"glyphRunsRebuilt":59,"viewModelChangesApplied":10000,"sortsRun":3,...}`. Every part of the shape is in
   there: 10,000 rows bound to tick 13's publication, 15 visible and 15 laid out, the chart holding a point a
   publication, two tabs, the note open and the tools closed.
+
+## 2026-12-26 - T3: every interface scene in the acceptance inventory and the nightly rows
+
+The sample screen's scene from T2 is now a row of the presentation suite, `presentation:ui-frame-load`, and
+the acceptance inventory grew from eight drawn scenes to sixteen: the eight it held, then the interface's own
+drawn shapes - the layout frame, the drawn table, the widgets, the typing, the theme switch, the chart and the
+binding frame - and the whole interface frame last. Every one of them is measured beside the heaviest world,
+held to the epic's 6.9 ms and 13.9 ms and to whatever stricter figure its own scene states, judged against the
+baseline the machine stored for it by the 10 % and 25 % shares, and refused outright when a line would leave
+it out.
+
+- `src/Economicon.Cli/PresentationSuite.UiFrameLoad.cs`: the row. `UiFrameLoad.Full` over the interface
+  scenes' own window (60 warm-up, 1,001 measured frames), the epic's frame as its budget, its counts, its one
+  JSON object, its faults and its shape on the row, and its frames' bytes split the way `frame-load`'s are:
+  the loading and glyph threads report theirs and no rule judges them, the frame thread is held to zero.
+- `src/Economicon.Cli/UiFrameLoad.cs`: `FrameTick` binds the scene's frame to a `FramePass`, so the row is
+  timed on the intervals between its frames' completions - or, under `--nightly`, on the CPU frame with those
+  intervals reported beside it - and a hitch inside the frame is captured with the host's own stages in it.
+  The scene now keeps the host's frame report rather than only the number of the last frame drawn, because
+  that report is what the pass reads its evidence off.
+- `src/Economicon.Cli/PresentationAcceptance.cs`: the eight new names in `TheDrawnInventory`. Of the two
+  scenes that have both a frame row and a tick row - layout and binding - the frame row is the one in the
+  inventory: the acceptance is about what a game's frame costs, and the tick rows keep their own commands,
+  budgets and baselines under their own suite.
+- `tests/Economicon.Cli.Tests/NightlyInterfaceRowTests.cs`: what a nightly pass makes of each of the eight
+  rows, without drawing a frame - the policy is read off the row and the judge, over measurements written out
+  in the test, because a real pass of sixteen full-size drawn scenes is a nightly and not a fast test.
+- `tests/Economicon.Quality.Tests/CiWorkflowTests.cs`: the nightly job measures every interface scene, read
+  off `.github/workflows/nightly.yml` beside the acceptance's own required inventory.
+- `tests/Economicon.Cli.Rendering.Tests/UiFrameLoadScenarioTests.cs`: one real measured pass of the row over a
+  short window, at the scene's own 2560x1440 - the scene refuses a small window, because its screen is the
+  sample's own and in a small one the chart it rests its pointer on is covered by its neighbour.
+
+### The nightly window and the job limit the enlarged inventory needs
+
+The window does not move: **512 measured frames a scene**, flat, as `PresentationAcceptance.NightlyFrames` has
+it. `benchmarks/runner-baselines.jsonl` already holds 21 entries recorded under `512 measured frames`, and the
+window is part of the identity a baseline is stored under, so a shorter one would make every one of those
+entries non-comparable and ask the owner for a fresh recording dispatch of the whole inventory. Re-recording a
+baseline is his decision and this goal's *Scope* rules out loosening a number to pass.
+
+The limits do move, because the inventory doubled. The evidence is the only llvmpipe measurement that exists:
+one nightly pass of the eight scenes at 512 frames took **59 minutes on Linux** and **50 seconds on the Mac**
+(work/m4-frame-bench/progress.md, T9, run 51411780019), and on Linux almost all of it is the four heaviest
+scenes' GPU-inclusive interval times their frames - `frame-load` alone is 1.575 s x 1,024 frames = 27 minutes.
+The eight interface scenes draw the same 2,560 by 1,440 target with far fewer primitives than
+`sprites-load`'s 100,000, so a pass of them is expected in tens of minutes rather than hours; what no
+measurement yet says is how llvmpipe fills a screen of widgets and glyphs.
+
+So the judging run's step goes from 120 to **180 minutes** and its job from 150 to **210**, about three times
+the 59 minutes measured, and the recording dispatch's step from 330 to **345** and its job from 350 to
+**355**: five passes of the enlarged inventory is 5 x 59 = 295 minutes of measured Linux work before the
+interface scenes are counted at all, and a hosted job may run for six hours and no longer, so 355 is the most
+that still leaves the artifacts their upload. **The risk, stated rather than hidden:** if the interface scenes
+cost Linux more than about an hour between them, one recording dispatch will not fit inside six hours there and
+the owner's dispatch will time out on Linux with Windows and the Mac recorded. The cheapest fix then is to
+record the rows that have no baseline alone, which needs `econ bench --record` to measure less than the whole
+inventory - an engine change, and his to approve. Listed as a follow-up rather than taken now, because the
+cost is unmeasured and the change would weaken the rule that an acceptance run measures the whole inventory.
+
+### Notes for review, and why
+
+- `.github/workflows/nightly.yml : changed (CI)`, and the two lines it reports as removed: both are the
+  `timeout-minutes` expressions above, raised because the inventory this job measures doubled. Nothing else in
+  the file moved, and no step was removed or allowed to fail.
+- `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt : changed` is T2's note, carried along unchanged.
+
+### What the zero-byte rule of each row rests on
+
+Seven of the eight interface rows are held to zero bytes by the bench itself. The theme switch is the
+exception, and not a new one: the frames that start a switch and put its glyph set in use allocate a little on
+the frame thread by design, a pass's bytes are judged as one sum, so that row says its frames may allocate and
+the scene counts the two kinds of frame apart and faults on the first byte of a frame that is not a switch
+(`ThemeSwitchLoad.Faults`, from work/m5-themes-text). The row carries those faults into the acceptance, so a
+leak on its ordinary frames still fails it; the test for that is the scene's own, in its own goal.
+`Judgement_OfTheNightlyThemeSwitchRow_LeavesTheZeroByteRuleToTheSceneThatCountsSwitchFramesApart` pins the
+arrangement so nobody quietly drops the faults from the row and leaves its frames judged by nothing.
+
+Four scene rows - the binding frame and tick, the typing and the theme switch, and the new interface frame -
+answered their faults with `load!.Faults()` and threw before a pass had run. They now answer `[]`, as their
+`Produced` already answered "no pass": a row that has measured nothing has found nothing wrong, and that is
+what lets the nightly policy be read off a row without drawing sixteen full-size scenes.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 224.9s** (build 10.2s, tests (fast) 207.8s, guard scan
+  6.8s; the 3 s fast-test limit went unjudged, other programs used 22 % of this PC).
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~NightlyInterfaceRowTests"`: 40 passed,
+  0 failed - five claims over the eight rows (in the required inventory; a median at the nightly share passes
+  and the nanosecond past it fails; a second a frame GPU-inclusive and a second's slowest CPU frame pass while
+  the row's own budgets are reported unjudged; a byte on the frame thread fails; no runner baseline fails
+  saying so and saying nothing else), plus the theme switch's own.
+- `dotnet test tests/Economicon.Quality.Tests --filter "...M5AcceptanceRecordTests|...CiWorkflowTests"`:
+  41 passed, 0 failed, among them
+  `NightlyWorkflow_MeasuresEveryInterfaceSceneTheMilestoneBuilt`.
+- `dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~UiFrameLoadScenarioTests"`:
+  1 passed - 28 full-size frames measured through the row's own wiring, timed on frame completions, **0 bytes
+  on the frame thread**, 4 sorts, every frame binding rows, 15 of 10,000 rows laid out and the note open.
+- What was looked at, not only the tests. `dotnet econ.dll bench presentation --only
+  presentation:ui-frame-load --json` on this PC (RTX 3090, direct3d12), 1,061 frames in 1.8 s:
+  `"medianNanoseconds":148900, "percentile99Nanoseconds":251600, "maximumNanoseconds":814100, "hitches":0,`
+  `"allocatedBytes":0, "bytesAllowed":0` with
+  `"counts":{"framesRun":1061,"framesWithNewRows":1061,"glyphRunsRebuilt":60,"publicationsShown":6,`
+  `"rowsLaidOut":15,"sortsRun":8,"tableRows":10000,"viewModelChangesApplied":10000,"visibleRows":15,`
+  `"widgetsLaidOutAgain":2}`. The frame is 0.149 ms against the epic's 6.9 ms, no frame over 0.82 ms against
+  13.9 ms, no hitch and not a byte. **The run exits 1, on one failure and only one: this machine has no
+  baseline for the row yet** - which is what every new scene's first run says, and what T8 records once the
+  owner lifts the pause on heavy performance runs. Its times are not that recording: they are a 1,061-frame
+  run on a PC with other work on it, where a baseline is the median of five runs on a quiet one.
+- And a pass that would leave an interface scene out: `econ bench presentation-acceptance --only
+  presentation-acceptance:ui-frame-load --json` exits 2 and names all fifteen other scenes, the seven new
+  interface ones among them, with "A pass that measures fewer of them is not an acceptance run. Nothing was
+  measured."
+
+### Follow-ups (not tasks)
+
+- The acceptance record's row 10 (*Visibility*) is *Checked by* T3 and its bench half is now answered - the
+  new scene's JSON fields are in `test:UiFrameLoadScenarioTests` and `test:NightlyInterfaceRowTests`, which
+  the row now names. Its remaining gap is the other half, `econ info` naming no developer tools assembly and
+  no declared public API file, which is no part of T3's acceptance; T7 answers every row still open.
+- Row 2's gap "the presentation suite holds no ui-frame-load scene" is closed and removed from the record. The
+  row stays open on its other gap: the frame times and the first baseline are held for a quiet window on the
+  owner's PC (T8).
+- If the Linux recording dispatch runs out of its six hours, recording only the rows a runner has no baseline
+  for is the change to ask the owner for (see the window section above).

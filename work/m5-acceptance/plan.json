@@ -49,7 +49,7 @@
         "The task carries questions.md's assumption A1: the new nightly rows report a missing runner baseline until the recording dispatch is run once and `benchmarks/runner-baselines.jsonl` is committed, which summary.md states under *Before you merge*."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

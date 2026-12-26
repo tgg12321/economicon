@@ -1,3 +1,3 @@
-**Now:** The busy interface screen now runs as a measured scene; 2 of 8 steps done
+**Now:** Every screen is now measured every night against its own machine; 3 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T19:49:08Z
+**Updated:** 2026-12-26T20:46:00Z
