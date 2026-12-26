@@ -1,0 +1,137 @@
+# A screen's panels: margin, backdrop and the fields a kind reads
+
+What a pack writes to make a panel readable: the margin that keeps its text off its edge, the backdrop that
+paints the world out behind it, and what happens when a widget is written with a field its kind reads none of.
+Everything here is pack content, so a mod reaches it exactly as a game's own pack does: no panel is written in
+code.
+
+This page is about the look of a container, not the whole widget format. The def files it shows are canonical
+def files (`docs/formats/canonical-def-files.md`); a pack's manifest and code are in
+`docs/formats/pack-code.md`.
+
+## Where a container's look comes from
+
+A row, a column and a scroll view have no widget kind of their own to draw with. Everything about how they
+look and how they place their children comes from the theme: a `engine:ui-style` def names the widget kind it
+styles, and optionally a `styleClass` a widget asks for by name.
+
+| Field of the style | What a container does with it |
+|--------------------|-------------------------------|
+| `gap` | The space it leaves between one child and the next, in logical pixels. |
+| `padding` | **The margin**: the space between its own edges and its children. |
+| `mainAlignment` | Where the children sit along the direction it lays out: `start`, `centre` or `end`. |
+| `crossAlignment` | Where they sit across that direction: `stretch`, `start`, `centre` or `end`. |
+| `backdrop` | **The backdrop**: the fill it paints across its whole box, `#rrggbb` or `#rrggbbaa`. |
+
+A style with no `backdrop` paints nothing, which is what every container did before this field existed: a
+container is see-through until a pack asks for a backdrop. `background` is the fill behind a widget that draws
+one itself, and no container does, so setting `background` on a container's style changes no picture.
+
+The backdrop is painted across the container's **whole** box, the margin included, before its children and
+inside the clip of any scroll view above it. So the text of a panel sits on the panel rather than beside it,
+and a panel scrolled half out of view is painted only as far as the scroll view shows it.
+
+## A panel
+
+Give the panel style a class of its own rather than styling every column: a class falls back to the plain
+style of the kind field by field, so the panel style says only what a panel adds, and a column written
+without the class is untouched. That is what keeps a screen's see-through containers see-through.
+
+The look:
+
+```json
+// example: the look
+// The look a screen of this pack is drawn in: the plain column, the panel class that adds a margin and a
+// backdrop to it, and the text that sits in the panel.
+[
+  { "type": "engine:ui-theme", "id": "sample:dusk" },
+  {
+    "type": "engine:ui-style", "id": "sample:dusk-column",
+    "theme": "sample:dusk", "widget": "engine:column",
+    "foreground": "#e4e4ec",
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
+  },
+  {
+    "type": "engine:ui-style", "id": "sample:dusk-panel",
+    "theme": "sample:dusk", "widget": "engine:column", "styleClass": "panel",
+    "backdrop": "#14141e",
+    "padding": { "left": 8, "top": 8, "right": 8, "bottom": 8 }
+  },
+  {
+    "type": "engine:ui-style", "id": "sample:dusk-text",
+    "theme": "sample:dusk", "widget": "engine:text",
+    "foreground": "#e4e4ec", "height": { "pixels": 28 }
+  }
+]
+```
+
+The screen, whose panel asks for that class by name:
+
+```json
+// example: the screen
+// One panel and one line of text inside it. The panel is a plain column apart from the class it carries.
+[
+  { "type": "engine:screen", "id": "sample:workshops" },
+  { "type": "engine:widget", "id": "sample:workshops-panel",
+    "screen": "sample:workshops", "kind": "engine:column", "styleClass": "panel",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 } },
+  { "type": "engine:widget", "id": "sample:workshops-heading",
+    "screen": "sample:workshops", "kind": "engine:text", "holder": "sample:workshops-panel",
+    "text": "Workshops", "height": { "pixels": 28 } }
+]
+```
+
+A mod changes either of those without touching the screen, by patching the style the game declared:
+
+```json
+[
+  { "type": "engine:ui-style", "id": "sample:dusk-panel",
+    "patch": { "backdrop": "#2a1e14ea", "padding": { "left": 16, "top": 16, "right": 16, "bottom": 16 } } }
+]
+```
+
+A `#rrggbbaa` backdrop lets what is behind the panel show through it; `#14141e` is opaque and paints it out.
+
+### Looking at it without a window
+
+- `econ content validate <pack>` reads the styles back with the file and line each field was written on, and
+  names anything wrong with them.
+- A container painting a backdrop says so in the screen's own state: the widget's `state` carries
+  `"backdrop": true`. A container painting none carries nothing, so a screen whose panels are missing their
+  backdrop is told apart from one that never asked for one.
+- The resolved theme's JSON names the style each field came from, so a field a mod patched is traced back to
+  the pack that patched it.
+
+## A field the widget's kind reads none of
+
+A widget's own fields are read by its kind, and the kinds differ: `rowHeight` means something to a table and
+nothing to a button, and **`padding` on a widget is read by a tooltip alone** — a container's margin is the
+`padding` of its *style*, as above, not of the widget.
+
+A field a widget is written with that its kind reads none of is a mistake in the pack, and the load says so
+rather than ignoring it. This screen is refused:
+
+```json
+// example: a field the kind reads none of
+// The margin written on the widget instead of in the look: a column's kind reads no padding of its own.
+[
+  { "type": "engine:screen", "id": "sample:workshops" },
+  { "type": "engine:widget", "id": "sample:workshops-panel",
+    "screen": "sample:workshops", "kind": "engine:column", "styleClass": "panel",
+    "padding": { "left": 8, "top": 8, "right": 8, "bottom": 8 },
+    "width": { "pixels": 420 }, "height": { "pixels": 620 } }
+]
+```
+
+with a `field-the-widget-kind-has-not` fault naming the pack, the file, the line, the screen, the widget, the
+field and the fields that kind does read:
+
+```
+checks sample/defs/screens.json:7:16: field-the-widget-kind-has-not: A widget of kind 'engine:column' reads
+no 'padding', so nothing would read the one widget 'sample:workshops-panel' of screen 'sample:workshops' is
+written with. That kind reads none of a widget's own fields.
+```
+
+Both a normal load and `econ content validate` report it the same way, and it holds for a kind a mod brings
+as well as for the engine's own: a kind says which fields it reads, and whatever a layout writes past that is
+named.
