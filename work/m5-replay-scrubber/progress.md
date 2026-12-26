@@ -1180,3 +1180,13 @@ Follow-ups noticed in round 2, not tasks of this goal:
   through some forty further Release runs; its window is timing-based, so a rare red on CI is the window and
   not the engine. If it recurs the cure is a smaller first jump or a stamped order arrival, never a wider
   window.
+
+## Orchestrator note (2026-12-26): two tests of the pull request run made exact
+
+Run 51960531157 was red on two tests, neither of them a fault of the scrub. `FramesUntilACommandIsRefused` read the
+count it waited to pass after the command was submitted, so a refusal that came first was waited for without end; it is
+`FramesUntilItHasRefused(commands)` now, with the count the test's own.
+`AJumpOfAThousandTicks_LeavesEveryFrameGoingOnWithTheProgressItHasMade` needed 20 progress readings in a jump whose
+length is the machine's (7 on a hosted Windows machine). It is `AJump_LeavesEveryFrameGoingOnWithTheProgressItHasMade`:
+`FramePacedTradeModule` holds every tick of the jump until a whole frame has been run inside it. Reading
+`ReplayScrub.Tick` under the gate turns it red.
