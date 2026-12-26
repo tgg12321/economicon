@@ -85,8 +85,7 @@ internal static partial class Verbs
                 new(ExitCode.NothingOfThatName, "'def' was asked for an ID the loaded set has no def of"),
             ],
             (options, host) => ContentCommand.Run(
-                options, host.Output, host.Error, host.Catalog.DefTypes(), host.Catalog.RuleValues(),
-                host.Catalog.IdsWithVersions)),
+                options, host.Output, host.Error, host.Catalog.OneOfEach(), host.Catalog.IdsWithVersions)),
         new(
             "help",
             "Lists every verb this binary has with its options and exit codes, and the file formats it reads "
@@ -131,6 +130,23 @@ internal static partial class Verbs
                 new(ExitCode.NothingOfThatName, "nothing this binary declares has the ID that was asked for"),
             ],
             (options, host) => SettingsCommand.Run(options, host.Output, host.Error)),
+        new(
+            "new-game",
+            "Writes a new game on this engine into a folder of its own: its solution, its build and package "
+                + "settings, the game, program and test projects that reference the engine beside it, and a "
+                + "README that says how to build and run it. The folder has to be empty or not there "
+                + "yet, and outside the engine's own checkout, because a game sits beside that "
+                + "checkout and finds it by walking up.",
+            "<folder>",
+            [VerbOption.Alone("--json", "Print what was written as JSON instead of as text.")],
+            [
+                VerbExit.Ok("the game was written and every file it holds was printed"),
+                VerbExit.UsageError(
+                    TheCommandLineWasWrong + ", or a folder that already holds files, is a file, or is "
+                    + "inside the engine's own checkout, in which case nothing at all is written"),
+                VerbExit.EngineError("the folder or one of its files could not be written"),
+            ],
+            (options, host) => NewGameCommand.Run(options, host.Output, host.Error)),
         new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "

@@ -1,0 +1,25 @@
+using Economicon.Content;
+using Economicon.Core;
+
+namespace Game;
+
+/// <summary>
+/// This game's own content pack: where its files sit beside the binaries and which kinds of def they hold.
+/// The game's content loads through the path a mod's does, so a mod may add a thing of its own and the game
+/// picks it up with no change here.
+/// </summary>
+public static class GamePack
+{
+    /// <summary>The def type of a thing the world holds and gains more of.</summary>
+    public static readonly NamespacedId ThingType = new("game:thing");
+
+    /// <summary>The folder the pack's files are copied to beside the binaries.</summary>
+    public static string Folder => Path.Combine(AppContext.BaseDirectory, "pack");
+
+    /// <summary>Declares the def types the pack's files are read against.</summary>
+    public static void Register(DefTypeRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        registry.Add<ThingDef>(ThingType, GameDefs.Default);
+    }
+}

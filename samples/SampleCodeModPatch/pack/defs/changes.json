@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this pack does to the defs the code mod left. The def type is the code mod's own, brought by that
+// mod's code and by nothing in the engine, so a load that reads this file at all is a load that read the
+// mod's code first: a mod can be modded the same way the base game can.
+[
+  {
+    // One field of one part: what every tick adds to its tally. Everything else about the def - where that
+    // tally starts - stays as the code mod wrote it, and the mod's other part is untouched.
+    "type": "sample.code:part",
+    "id": "sample.code:part-001",
+    "patch": { "step": 7 }
+  }
+]

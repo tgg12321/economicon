@@ -1,0 +1,146 @@
+# A game on the Economicon engine
+
+Made by `econ new-game`. Rename it, then build it.
+
+## What you need
+
+The .NET 10 SDK, and the engine checked out beside this folder:
+
+```
+source/repos/
+  economicon/
+  my-game/
+```
+
+`Directory.Build.props` walks up for that `economicon` folder. To build against a checkout somewhere else,
+pass `-p:EngineRoot=<path>/` (the trailing slash matters).
+
+## Run it
+
+```
+dotnet build Game.slnx
+dotnet test Game.slnx
+dotnet run --project src/Game.Run
+```
+
+The run plays ten ticks and prints one line of JSON saying what the world came to:
+
+```json
+{"ticks":10,"holds":[{"id":"game:first-thing","label":"first thing","count":10}],"screen":null}
+```
+
+`--ticks <n>` plays another number of them.
+
+## See it
+
+```
+dotnet run --project src/Game.Run -- --window
+dotnet run --project src/Game.Run -- --picture screen.png --ticks 7 --size 480x360
+```
+
+The first opens a window on the game's one screen and plays until you close it. The second opens no window:
+it draws the same screen to `screen.png` and prints the whole screen beside the world's numbers - every
+widget with the ID the pack gave it, what it says and where it was laid out. That is how you check the game
+without looking at it, and the only way an agent can.
+
+`--size <width>x<height>` sets how large the window or the picture is. `--click <widget>` clicks one widget by
+its ID before the picture is taken - `--click game:things` clicks the table - and the line says whether the
+screen took it. That is how you, or an agent, play the game without a window.
+
+## Check it
+
+```
+pwsh -NoProfile -File scripts/check.ps1          # build, the fast tests, the guard scan
+pwsh -NoProfile -File scripts/check.ps1 -Full    # Release, slow tests too; this is what CI runs
+```
+
+One command says green or red, and it is the engine's own gate: the script forwards to it rather than holding
+a copy, so your game is checked the way the engine checks itself. Run it from a repository - `git init` first
+if you have not yet - because the gate reads the repository it is run in.
+
+## Its own repository
+
+```
+git init
+git add --all
+git commit -m "a game on the Economicon engine"
+```
+
+`.github/workflows/check.yml` then runs the full gate on every push, with the engine checked out beside the
+game. `engine-version.txt` holds the engine commit it checks out: it was written with the commit of the
+engine beside this folder when the game was created, or `main` where there was none to read. Make sure that
+commit is pushed to the engine's own repository, or CI cannot reach it. Moving to a newer engine is a change
+to that one file - run the gate, fix what broke, commit. The engine's own
+`docs/guide/updating-the-engine.md` goes through it step by step.
+
+Read `LICENSE-NOTE.md` before you give the game to anybody: the engine is published under a licence that asks
+something of a game built on it.
+
+## What is here
+
+| File | What it is |
+|------|------------|
+| `Game.slnx` | The solution, holding this game's projects and none of the engine's. |
+| `scripts/check.ps1` | The gate: build, tests and guard scan, forwarded to the engine's own. |
+| `.github/workflows/check.yml` | CI: the full gate on every push, against the pinned engine. |
+| `engine-version.txt` | The engine commit this game is checked against. |
+| `CLAUDE.md` | What an agent reads first. It imports the engine's shared agent guidance. |
+| `LICENSE-NOTE.md` | What the engine's licence asks of a game built on it. |
+| `.gitignore` | Build output, test results and local settings, kept out of the repository. |
+| `Directory.Build.props` | Finds the engine and imports its shared build and quality settings. |
+| `Directory.Build.targets` | Puts the game's own code inside its pack, so any tool can read the pack. |
+| `Directory.Packages.props` | Takes the engine's package versions. |
+| `src/Game` | The simulation: everything the world is made of. |
+| `src/Game/GameModule.cs` | The game's one module: the store it keeps and the system that runs each tick. |
+| `src/Game/ThingDef.cs` | The one kind of content the game has, and the fields a def of it holds. |
+| `src/Game/pack` | The game's own content pack, loaded exactly as a mod is. |
+| `src/Game/pack/defs/screens.json` | The screen: every widget, its size and what it shows. |
+| `src/Game/pack/defs/look.json` | Its look: every colour, font and spacing on it. |
+| `src/Game/pack/defs/words.json` | Every line it says, and the language it says them in. |
+| `src/Game.Run` | The program: it loads the content, builds the world, plays it, draws it and prints what happened. |
+| `src/Game.Run/GameReadings.cs` | What the screen reads of the game: the values its widgets bind to. |
+| `src/Game.Run/GameScreen.cs` | The screen itself: built from the pack, drawn each frame, read as JSON. |
+| `src/Game.Run/GameRun.cs` | The window or the picture: the host, the world behind it and the frames. |
+| `tests/Game.Tests` | The tests, which play the same world the program does. |
+
+## How the pieces fit
+
+The pack's `defs/things.json` declares one thing with a number on it. `GamePack` says what fields such a def
+has. `GameModule` keeps one row of a store per thing the content declares, and one system that adds each
+thing's number to its row every tick. Nothing in the code names a thing or holds a number of its own, so
+adding a second thing to the pack gives the world a second row and needs no change in C#.
+
+That is the whole shape of a game on this engine: **content in the pack, mechanisms in the module, hosting in
+the run program.** Everything you add follows it.
+
+## How the screen gets its numbers
+
+The module publishes a copy of its store at the end of each tick. `GameReadings` reads that copy, and the
+screen's widgets are bound by name to what it holds (`Held`, `Things`), as `defs/screens.json` says. Nothing
+that draws ever reads the running world: the frame and the world run on different threads, and the
+publication is what passes between them, so a frame never waits for a tick and a tick never waits for a
+frame.
+
+Adding something to the screen is three small steps: publish it from the module, read it in `GameReadings`,
+and name it in `defs/screens.json`.
+
+## Why the screen is in files, not code
+
+Every widget, colour and word above is a def in the pack, loaded the way a mod's content is. So a mod can
+restyle the screen, move its widgets, reword it or add a language without touching the game, and your own
+screens get the same for free. The engine draws what the files say; the game only says what the numbers mean.
+
+## Why there are two projects
+
+`src/Game` is a simulation assembly: the engine's settings hold it to giving the same result on every
+machine, so it may not read a clock, use floating-point numbers in state or print anything. `src/Game.Run` is
+the host, where all of that is allowed. Put a new rule in `src/Game`; put anything that talks to the outside
+in `src/Game.Run`.
+
+## Renaming it
+
+The starter calls everything `Game`. To make it yours, rename `Game.slnx`, the `src/Game`, `src/Game.Run` and
+`tests/Game.Tests` folders and their project files, and change `RootNamespace`, `AssemblyName` and the
+`namespace` in each `.cs` file to match. The pack's own ID, `game`, is in `src/Game/pack/pack.json` and at the
+front of every ID the pack and the code use (`game:thing`, `game:first-thing`, `game:stock`, `game:screen`
+and every widget on it): change them together, before anyone has a save.

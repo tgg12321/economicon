@@ -51,6 +51,18 @@
          (work/engine-audio/progress.md, T4). -->
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The starter econ new-game writes, as resources inside the binary rather than files beside it: a game
+         is created wherever econ was published, and a template that went missing beside the binary would
+         leave a created game short of a file with nothing to say so (GameStarter). Each template is named
+         by the file it is, not by the path a game holds it at: a template committed under those paths would
+         be a process file the guard asks the owner about, and the engine's own build and tests would read a
+         committed project or build file as one of the repository's own (progress.md, T1).
+         WithCulture is off because MSBuild reads the part before the last dot of a resource's name as a
+         culture: Program.cs.template looks to it like Czech, and it built a satellite assembly out of it
+         rather than embedding it, leaving a created game without its Program.cs
+         (https://learn.microsoft.com/visualstudio/msbuild/common-msbuild-project-items#embeddedresource). -->
+    <EmbeddedResource Include="starter/*.template" LogicalName="starter/%(Filename)%(Extension)"
+                      WithCulture="false" />
     <!-- The looks and wordings the theme-switch scene changes between, as a data pack of their own. Its
          two looks' fonts are Syncopate and Ultra, each linked onto the path its ID names so the binary's folder
          is all it needs, with the Apache-2.0 licence and notice that have to travel with them. -->

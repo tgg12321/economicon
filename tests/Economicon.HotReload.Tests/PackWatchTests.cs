@@ -266,8 +266,10 @@ public class PackWatchTests
     /// A file system can lose an event or stop raising one, so when a burst ends the sizes and write times of
     /// the pack's files are compared too: a save nothing reported is still in the edit.
     /// </summary>
-    [Test]
-    public void TryTakeEdit_WhenTheBurstEndsAfterAFileChangedWithNoEventForIt_ReportsThatFileToo()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TryTakeEdit_WhenTheBurstEndsAfterAFileChangedWithNoEventForIt_ReportsThatFileToo(
+        bool theEventComesLate)
     {
         using var folder = WatchFolder.Create();
         folder.Write("defs/goods.json", "{}");
@@ -278,8 +280,20 @@ public class PackWatchTests
         watch.SawChange(folder.PathOf("defs/goods.json"));
         clock.Advance(PastTheWindow);
 
-        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
-        Assert.That(edit.Files, Is.EqualTo(BothDefFiles));
+        if (theEventComesLate)
+        {
+            watch.SawChange(folder.PathOf("defs/recipes.json"));
+        }
+
+        // The watch over the real folder may report the write after all, late enough to end the burst itself.
+        // The save is then two edits, by design, and the file is in the second of them.
+        var edits = new List<PackEdit>();
+        TakeEveryEditSettled(watch, edits);
+        clock.Advance(PastTheWindow);
+        TakeEveryEditSettled(watch, edits);
+
+        Assert.That(
+            edits.SelectMany(edit => edit.Files).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal), Is.EqualTo(BothDefFiles));
     }
 
     /// <summary>

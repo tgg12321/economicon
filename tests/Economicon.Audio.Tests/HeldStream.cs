@@ -75,7 +75,13 @@ internal sealed class HeldStream(Stream file) : Stream
     private void Waited()
     {
         Interlocked.Increment(ref _parked);
-        _gate.Wait(Patience);
+        if (!_gate.Wait(Patience))
+        {
+            // Nobody is going to release it: a test failed while it held this file. Every read after this one
+            // would wait as long again while the track is being closed, which hung a whole run (2026-12-26).
+            _gate.Set();
+        }
+
         Interlocked.Decrement(ref _parked);
         if (_broken)
         {

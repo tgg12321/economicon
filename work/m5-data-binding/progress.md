@@ -1196,3 +1196,11 @@ to 2.11, typing-load 1.09 to 0.87, drawn-table-load 0.208 to 0.168, mesh-load 1.
 0.046, layout-load-frame 0.080 to 0.093 (pair by pair 0.069/0.066, 0.183/0.167, 0.165/0.153, 0.080/0.093,
 0.060/0.059). frame-load is **undecided**: eleven pairs, 4.50 to 4.63, the new build faster in six and slower in five,
 single passes between 3.9 and 8.2. It needs the quiet PC.
+
+## 2026-12-26 - T9: measured on the quiet PC, first record stored (branch `goal/quiet-measurements`)
+Owner's PC (Ryzen 9 9950X3D, RTX graphics card on Direct3D 12), Release, 2560x1440, the agents paused and the processor
+2% busy; `econ bench presentation --only presentation:<scene> --record` five times, then once more against the record.
+- `bind-load`, a frame that takes a publication (engine time, the owner's decision of 2026-12-25): median 0.105 to 0.118 ms
+  (0.5 allowed), 0 bytes, 0 waits either way, 6,360 rows laid out again for 6,360 changed rows on show.
+- `bind-load-tick` over `bind-load-tick-no-view`: 0.030 ms added a tick (0.5 allowed), 0 bytes. Comparing the rows was sized
+  against that 0.5 ms, so about 0.47 ms of it is left.

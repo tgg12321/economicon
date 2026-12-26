@@ -28,6 +28,7 @@ public sealed class ScreenView
     private readonly int _pixelSize;
     private readonly ResolvedTheme _theme;
     private readonly ScreenBindings _bindings;
+    private readonly Func<NamespacedId, ScreenBindings?> _whatAPackBinds;
 
     /// <summary>
     /// Opens <paramref name="screen"/> out of <paramref name="screens"/> into a tree of its own and keeps
@@ -51,6 +52,13 @@ public sealed class ScreenView
     /// a command, because that map belongs to the host's window and input side, which a game's interface code
     /// never reaches (goal.md, <i>Only engine UI</i>): the program that composes the host wires this to it.
     /// </param>
+    /// <param name="whatAPackBinds">
+    /// What a pack that brought screens of its own binds one of them through, or null for a run with no such
+    /// pack loaded. A screen a pack brought is bound to that pack's own view model and filled by that pack's
+    /// own code, so this view builds no bindings of the sample's readings for it: it opens the layout the
+    /// pack declared with what the pack handed over. A delegate and not a list of packs, because the
+    /// loader's own types belong to the program that composes the host and never to interface code.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="screens"/>, <paramref name="face"/> or <paramref name="stepTheLines"/> is null.
     /// </exception>
@@ -69,10 +77,12 @@ public sealed class ScreenView
         int entries,
         int bufferCount,
         ResolvedTheme theme,
-        Action stepTheLines)
+        Action stepTheLines,
+        Func<NamespacedId, ScreenBindings?>? whatAPackBinds = null)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(theme);
+        _whatAPackBinds = whatAPackBinds ?? NothingAPackBrought;
         _view = new SampleScreenView(bufferCount, lines, entries, stepTheLines);
         _bound = new BoundValues<SampleScreenView>(_view);
         _bindings = TheBindingsOf(_view, _bound);
@@ -337,8 +347,15 @@ public sealed class ScreenView
 
     // The bindings a screen is opened through: the sample's view model for a screen bound to it, and none at
     // all for a screen bound to nothing, which is what a screen a data mod adds is (samples/SampleScreenModPack).
+    // What a screen is opened with: the bindings a pack handed over for a screen it brought itself, the
+    // sample's own for a screen of the sample's view model, and none at all for a screen bound to no view
+    // model, which is what ScreenLibrary requires of each.
     private ScreenBindings? BindingsFor(NamespacedId screen) =>
-        _screens.Screens.FirstOrDefault(each => each.Id.Equals(screen))?.View is null ? null : _bindings;
+        _whatAPackBinds(screen)
+        ?? (_screens.Screens.FirstOrDefault(each => each.Id.Equals(screen))?.View is null ? null : _bindings);
+
+    // A run with no pack of its own loaded, where every screen is the sample's own.
+    private static ScreenBindings? NothingAPackBrought(NamespacedId screen) => null;
 
     // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
     // others. Two lists of rows, two fractional values and one command are all it holds, so a widget bound to

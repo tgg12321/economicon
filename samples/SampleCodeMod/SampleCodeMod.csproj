@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Which half of the engine this mod's code runs in, and the rules it is held to: L is lockstep, where
+         every machine in a multiplayer game has to reach the same numbers, so the package turns the
+         determinism rules into build errors and stamps the assembly with the tier the engine reads at load. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The one thing a mod installs. It brings the engine assemblies to compile against, the rules above and
+         the build step that lays out the pack/ folder a game loads. -->
+    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+  </ItemGroup>
+</Project>

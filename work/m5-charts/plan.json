@@ -165,8 +165,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
-      "blocked_by": "held: the owner's pause on heavy performance work, and the presentation suite waits on m4-frame-bench reaching main"
+      "passes": true
     },
     {
       "id": "T11",
