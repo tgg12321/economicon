@@ -25,6 +25,13 @@
     <!-- The reader that takes the written picture apart the way the specification says it is laid out,
          without trusting the encoder that wrote it, as every other test of a written picture reads one. -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- The engine's reload driver, driven here from a running host's own tick boundary exactly as a game's
+         program drives it, over a pack folder this test saves a def into. -->
+    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
+    <!-- The content a host has in use and the one system that reads a def's value every tick, linked rather
+         than copied: one definition of what a reload of that content changes, whoever drives the reload. -->
+    <Compile Include="../Economicon.HotReload.Tests/LoadedContent.cs" Link="LoadedContent.cs" />
+    <Compile Include="../Economicon.HotReload.Tests/WatchingModule.cs" Link="WatchingModule.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
     <!-- The engine's theme and text def types reach a load through a module with a serializer context of
          its own, as a game's host declares them; these are the ones the theme tests load packs with, linked

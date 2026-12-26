@@ -61,11 +61,18 @@ code runs:
 - **It is stamped with a determinism tier.** A simulation assembly is built from a project that sets
   `<EconomiconSimTier>` (`L` for lockstep, `A` for authority), which writes the stamp. The manifest saying
   `"simulation"` is a claim; the stamp is what the assembly was *compiled* under, with the determinism bans
-  enforced by the compiler (design section 5). An assembly with no stamp is refused.
-- **It declares the modules it brings**, in one line:
+  enforced by the compiler (design section 5). A simulation assembly with no stamp is refused. A presentation
+  assembly carries none and is held to none: the sim never ticks it, which is what tier `P` says.
+- **It declares what it brings**, in one line. A simulation assembly declares its modules:
 
   ```csharp
   [assembly: DeclaredModules(typeof(WidgetModule), typeof(FloorModule))]
+  ```
+
+  and a presentation assembly declares its screens:
+
+  ```csharp
+  [assembly: DeclaredScreens(typeof(FloorScreens))]
   ```
 
   The loader makes exactly these types and reads no other type of the assembly - nothing is scanned (design
@@ -78,9 +85,10 @@ code runs:
 1. **Packs load in the resolved load order of the set**, and within a pack its assemblies load in the order
    the manifest names them. The same packs give the same assemblies and the same modules in the same order on
    every machine.
-2. **Only simulation assemblies are read.** An assembly marked `"presentation"` is listed, with the reason it
-   was left alone, and its file is never opened: a headless host draws nothing, so loading it would add
-   nothing to the run.
+2. **A headless run reads only the simulation assemblies.** An assembly marked `"presentation"` is listed,
+   with the reason it was left alone, and its file is never opened: a headless host draws nothing, so loading
+   it would add nothing to the run. A host that draws asks for both halves (`LoadedCode.Of(packs, without,
+   draws: true)`) and gets the presentation assemblies loaded beside the simulation ones.
 3. **Each pack's code goes in a context of its own.** The engine assemblies a mod was built against resolve to
    the host's own copies - the host always wins, so a pack can never shadow the engine with a copy it ships -
    while a private library a pack carries beside its mod stays that pack's own. Two packs may therefore carry
@@ -90,7 +98,16 @@ code runs:
    than started and then broken by a pack the player turned off.
 5. **The modules are made last.** Loading, listing and the tier stamp all come first; resolving the declared
    types and calling their constructors is the first moment a pack's own code runs.
-6. **A native build loads no mod code at all.** The build games ship as cannot compile code at run time, so it
+6. **A presentation assembly is in no fingerprint.** It takes no part in a simulation, so the content
+   fingerprint a save, a replay or a joining peer compares carries the hashes of the simulation assemblies
+   and the libraries they are built on, and never a presentation assembly's - whether the host loaded one or
+   not. A game window and a headless run of the same packs therefore agree.
+7. **The screens are made the same way, from the other half.** `PackScreens.Of(code)` reads what each
+   presentation assembly declares and makes it, exactly as `PackModules.Of(code)` does for the simulation
+   half. What it hands back is one `IPackScreens` per declared type, each of which registers the view models
+   its pack's layout files bind to, subscribes to the publications it reads, and hands back the bindings a
+   screen of that pack is built with. A headless run resolves none, and is not at fault for it.
+8. **A native build loads no mod code at all.** The build games ship as cannot compile code at run time, so it
    refuses every pack that carries code rather than loading part of one.
 
 ## What a host can see first
@@ -164,6 +181,10 @@ The loader's own, each read from the file or the assembly's metadata before the 
 | `module-threw-when-made` | A declared module's constructor threw. |
 | `code-needs-a-missing-member` | Making a declared module needed a type or member this run does not have, which is what a mod built against a different engine version looks like. |
 | `host-loads-no-code` | The pack carries code and this is a native build, which loads none. |
+| `assembly-declares-no-screens` | A presentation assembly declares no screens, so loading it would draw nothing. |
+| `declared-screens-unusable` | A declared type is not a pack's screens, is abstract, cannot be made without arguments, or is missing from the declaration. Every such type in one assembly is reported in one message. |
+| `screens-id-outside-its-pack` | The screens a pack brings call themselves by an ID under another pack's ID. |
+| `screens-threw-when-made` | Declared screens' constructor threw. |
 
 A refusal reads as one line with where it was and what was wrong:
 

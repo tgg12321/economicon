@@ -12,7 +12,7 @@
   -->
   <PropertyGroup>
     <EconomiconPackageVersion>0.1.0-alpha</EconomiconPackageVersion>
-    <EconomiconPackedProjects>;Economicon.Core;Economicon.Content;Economicon.Sim;Economicon.ModSdk;</EconomiconPackedProjects>
+    <EconomiconPackedProjects>;Economicon.Core;Economicon.Content;Economicon.Sim;Economicon.Audio;Economicon.Platform;Economicon.Render;Economicon.UI;Economicon.Mods;Economicon.ModSdk;</EconomiconPackedProjects>
     <IsPackable>$(EconomiconPackedProjects.Contains(';$(MSBuildProjectName);'))</IsPackable>
     <PackageVersion>$(EconomiconPackageVersion)</PackageVersion>
   </PropertyGroup>

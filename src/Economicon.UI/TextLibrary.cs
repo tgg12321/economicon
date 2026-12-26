@@ -30,6 +30,10 @@ public sealed partial class TextLibrary
     private readonly Dictionary<NamespacedId, int> _askedFor = [];
 
     private Loaded _loaded = new([], [], [], [], [], [], [], NoLanguage, NoLanguage);
+
+    // What a read published nothing of, waiting for the frame that puts it in use (Prepare).
+    private Loaded? _prepared;
+
     private string[] _askedForIds = [];
     private string? _chosen;
     private int _cutTexts;

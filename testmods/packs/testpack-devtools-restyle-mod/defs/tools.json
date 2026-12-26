@@ -1,0 +1,9 @@
+[
+  // The message a refused reload leaves in the tools, given the heading's class so this mod's own ink draws
+  // it: a pack restyles it as it restyles any other widget of theirs.
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:reload-fault",
+    "patch": { "styleClass": "heading" }
+  }
+]

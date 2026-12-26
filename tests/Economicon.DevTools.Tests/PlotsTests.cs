@@ -59,6 +59,26 @@ public class PlotsTests
         });
     }
 
+    // A layout file saved while a plot is drawing puts another chart on view, which the plot has to draw into
+    // from then on: one still filling the chart of the tree before it would stand still for good.
+    [Test]
+    public void Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints()
+    {
+        using var game = WorldUnderTheTools.StartedPlotting();
+        game.TypeTheSeries(CountingModule.Series(1));
+        game.Click(Add);
+        game.RunTicks(4);
+
+        game.TheLayoutIsReadAgain();
+        game.RunTicks(TicksPastTheFinestLevel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(Plotted), Does.Contain(CountingModule.Series(1)));
+            Assert.That(game.PointsOfPlot(1), Is.GreaterThan(1), "the chart on view gained points");
+        });
+    }
+
     // A frame redrawn over a run that has not ticked reads the same page again, and a tick the series
     // already holds appends nothing: a plot never holds one tick twice.
     [Test]

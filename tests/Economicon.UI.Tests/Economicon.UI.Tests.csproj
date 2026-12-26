@@ -40,5 +40,10 @@
     <!-- A def type reaches a load only through a module (ModuleDefTypes.Of), so the screen and theme tests
          register the engine's def types the way a game's host does rather than by a path of their own. -->
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The watcher mod-development mode reloads from is M3's own (Economicon.HotReload.PackWatch): these
+         tests save a real file and drive it into a running screen, so the wiring a modder's save goes through
+         is the wiring the engine already ships. No engine presentation project references it: it reaches
+         Economicon.Sim, which a presentation project may not (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
   </ItemGroup>
 </Project>

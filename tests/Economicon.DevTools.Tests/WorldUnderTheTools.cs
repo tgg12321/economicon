@@ -45,6 +45,12 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     private const int MillisecondsAClickMayWaitForItsTurn = 2_000;
 
+    /// <summary>
+    /// How long one tick the clock asked for may take to run. Far longer than one takes: the thread that runs it
+    /// waits for a processor beside a full check of every project, and two seconds were too few there.
+    /// </summary>
+    private const int MillisecondsATickMayTakeToRun = 30_000;
+
     /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
     internal const long WhatTheEntityHolds = 7;
 
@@ -89,6 +95,8 @@ internal sealed class WorldUnderTheTools : IDisposable
     private long _bytesWhenTheRunLastAnswered;
     private long _answersTheRunHasWritten;
 
+    private readonly LoadedTools _loaded = null!;
+
     private WorldUnderTheTools(
         bool answersQueries = true, bool plotting = false, int extraSystems = 0, params string[] mods)
     {
@@ -102,6 +110,7 @@ internal sealed class WorldUnderTheTools : IDisposable
         {
             var loaded = LoadedTools.Read(mods);
             Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            _loaded = loaded;
             _world = TheWorldOf(loaded);
 
             // One tick, so the entity the world's own system spawns is live and in the component: the
@@ -115,7 +124,8 @@ internal sealed class WorldUnderTheTools : IDisposable
                 new TimeControls(_host),
                 new ConsoleOfKnownLines().Run,
                 new ListedTunables().Change,
-                this.Queries);
+                this.Queries,
+                inTheBackground: work => work());
             this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
             this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
         }
@@ -124,6 +134,21 @@ internal sealed class WorldUnderTheTools : IDisposable
             this.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Reads the tools' pack into the same libraries again and puts the screen built out of it on view, which
+    /// is what a saved layout file does to open tools in mod-development mode. The build runs here rather than
+    /// on a thread of the pool, so nothing is waited for.
+    /// </summary>
+    internal void TheLayoutIsReadAgain()
+    {
+        var before = this.Screen.Tree;
+        Assert.That(_loaded.ReadAgain().Errors, Is.Empty, "the layout read again");
+        Assert.That(this.Screen.BuildItAgain(LoadedTools.Face, LoadedTools.PixelSize), Is.True, "the build ran");
+        Assert.That(this.Screen.PutOnViewWhatWasBuiltAgain(), Is.True, "and one frame put it on view");
+        Assert.That(this.Screen.Tree, Is.Not.SameAs(before), "another tree is on view");
+        this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
     }
 
     /// <summary>The store the inspector pages through, by the ID its module registered it under.</summary>
@@ -507,7 +532,7 @@ internal sealed class WorldUnderTheTools : IDisposable
             _clock.Add(TheIntervalOfATick);
             _clock.Settle();
             Assert.That(
-                SpinWait.SpinUntil(() => _host.Tick > ran, 2000),
+                SpinWait.SpinUntil(() => _host.Tick > ran, MillisecondsATickMayTakeToRun),
                 Is.True,
                 "the run took a tick the clock asked for");
             this.Frame();

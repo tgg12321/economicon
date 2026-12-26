@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using Economicon.Content.Tests;
@@ -124,6 +124,32 @@ public sealed class LoadedCodeTests
             Assert.That(assemblies[1].Loaded, Is.False);
             Assert.That(assemblies[1].Tier, Is.Null);
             Assert.That(assemblies[1].Skipped, Does.Contain("presentation"));
+        });
+    }
+
+    // A host that draws has everything to do with a pack's presentation assembly: the screens a mod brings are
+    // its own code. It carries no tier stamp, because the sim never ticks it (the mod kit's tier P), so the
+    // load takes it without one and reports no tier for it.
+    [Test]
+    public void Of_APackNamingAPresentationAssembly_LoadsItForAHostThatDrawsAndReportsNoTierForIt()
+    {
+        using var folder = TestFolder.Create();
+        var only = CodePackAt(
+            folder,
+            "only",
+            [(Lockstep, PackAssemblyRuns.Simulation), (Presentation, PackAssemblyRuns.Presentation)]);
+
+        using var packs = PackSet.Open([only]);
+        var code = LoadedCode.Of(packs, draws: true);
+
+        var assemblies = code.Packs.Single().Assemblies;
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.Ok, Is.True, Faults(code));
+            Assert.That(assemblies.Select(assembly => assembly.Loaded), Is.EqualTo(BothLoaded));
+            Assert.That(assemblies[0].Tier, Is.EqualTo(SimTier.L));
+            Assert.That(assemblies[1].Tier, Is.Null);
+            Assert.That(assemblies[1].Skipped, Is.Null);
         });
     }
 

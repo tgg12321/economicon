@@ -124,6 +124,21 @@ internal static class ServedMethods
             + "this host reads at once.",
         Optional: true);
 
+    /// <summary>Which console command <c>world:console</c> answers from.</summary>
+    public static readonly ConsoleArgument CommandToStartAt = new(
+        "from",
+        ConsoleArgumentKind.WholeNumber,
+        "Which command to answer from, numbered from 0 in the order their names sort in; left out, the first.",
+        Optional: true);
+
+    /// <summary>How many console commands <c>world:console</c> answers at once.</summary>
+    public static readonly ConsoleArgument CommandsInThePage = new(
+        "limit",
+        ConsoleArgumentKind.WholeNumber,
+        "How many commands to answer at once; left out, the scenario's own page size, and never more than "
+            + "this host reads at once.",
+        Optional: true);
+
     /// <summary>Which reload <c>world:reloads</c> answers from.</summary>
     public static readonly ConsoleArgument ReloadToStartAt = new(
         "from",
@@ -163,6 +178,12 @@ internal static class ServedMethods
         [],
         "Ends the serve: the world answers the tick it is at, and nothing is served out of this run after that.");
 
+    public static readonly ConsoleEntry Console = new(
+        "world:console",
+        [CommandToStartAt, CommandsInThePage],
+        "Answers a page of the console commands this world's modules registered, each with the name it is "
+            + "called by, what it does and what it takes.");
+
     public static readonly ConsoleEntry FieldImage = new(
         "world:field-image",
         [StoreToDraw, ColumnToDraw],
@@ -201,42 +222,12 @@ internal static class ServedMethods
         "Runs the world on until it is at the tick asked for and answers that tick; a tick it is already past "
             + "is refused and nothing runs.");
 
-    /// <summary>Which view <c>world:screenshot</c> pictures on its own.</summary>
-    public static readonly ConsoleArgument ViewToPicture = new(
-        "view",
-        ConsoleArgumentKind.Text,
-        "Which open view to draw on its own, as 'pack:name'; left out, the picture is of the window as it "
-            + "stands and no frame is drawn for it.",
-        Optional: true);
-
-    /// <summary>How wide that view's picture is.</summary>
-    public static readonly ConsoleArgument PictureWidth = new(
-        "width",
-        ConsoleArgumentKind.WholeNumber,
-        "How wide the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
-            + "and refused without it.",
-        Optional: true);
-
-    /// <summary>How tall that view's picture is.</summary>
-    public static readonly ConsoleArgument PictureHeight = new(
-        "height",
-        ConsoleArgumentKind.WholeNumber,
-        "How tall the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
-            + "and refused without it.",
-        Optional: true);
-
-    /// <summary>Which bound action the pictured frame answers a press of.</summary>
-    public static readonly ConsoleArgument ActionToPress = new(
-        "press",
-        ConsoleArgumentKind.Text,
-        "Which bound action, as 'pack:name', to press the key of on the frame the picture is taken from, so "
-            + "a picture can be of a run answering an input; left out, nothing is pressed. A game host alone "
-            + "answers this: a served world has no window and no input to press.",
-        Optional: true);
-
     public static readonly ConsoleEntry Screenshot = new(
         "world:screenshot",
-        [ViewToPicture, PictureWidth, PictureHeight, ActionToPress],
+        [
+            ScreenshotArguments.ViewToPicture, ScreenshotArguments.PictureWidth,
+            ScreenshotArguments.PictureHeight, ScreenshotArguments.ActionToPress,
+        ],
         "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
             + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
             + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "
@@ -331,6 +322,7 @@ internal static class ServedMethods
     public static readonly IReadOnlyList<ConsoleEntry> OfAServedWorld =
     [
         Stop,
+        Console,
         FieldImage,
         Query,
         Reloads,
@@ -356,6 +348,7 @@ internal static class ServedMethods
         Settings,
         Stop,
         .. ServedScreen.Methods,
+        Console,
         FieldImage,
         Pause,
         Query,

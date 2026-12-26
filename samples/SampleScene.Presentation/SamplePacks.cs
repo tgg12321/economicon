@@ -35,6 +35,13 @@ public static class SamplePacks
     public const string SceneModId = "sample.scene.mod";
 
     /// <summary>
+    /// What the half of the mod that patches the engine's own development tools calls itself. Only a run in
+    /// mod-development mode reads the tools' pack, so only such a run loads this half: without it there
+    /// would be no widget of theirs to patch.
+    /// </summary>
+    public const string ToolsModId = "sample.tools.mod";
+
+    /// <summary>
     /// Where the sample's content sits: beside the program itself, never relative to the folder it was
     /// started from, so a run from anywhere finds the same packs.
     /// </summary>
@@ -42,6 +49,13 @@ public static class SamplePacks
 
     /// <summary>Where the sample's base content sits inside a folder of its packs.</summary>
     public static string BasePackIn(string content) => Path.Combine(content, "SampleBasePack", "pack");
+
+    /// <summary>
+    /// Where the half of the mod that patches the development tools sits, which a run adds to its load
+    /// order after the tools' own pack. It is the pack a modder edits while the sample runs
+    /// (work/m5-mod-dev-mode/goal.md, <i>Moddability</i>).
+    /// </summary>
+    public static string ToolsModIn(string content) => Path.Combine(content, "SampleToolsModPack");
 
     /// <summary>
     /// The packs a run loads out of <paramref name="content"/>, in load order: the engine's own audio pack,

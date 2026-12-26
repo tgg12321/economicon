@@ -24,6 +24,7 @@ TestMod.Presentation.FloorLedger.FloorLedger(Economicon.Platform.App! app, Econo
 TestMod.Presentation.FloorLedger.Paint(System.ReadOnlySpan<TestMod.Presentation.FloorCell> floor, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.FloorLedger.RasterizeAndCarryGlyphs() -> int
 TestMod.Presentation.FloorLedger.ReadItsFont() -> int
+TestMod.Presentation.FloorLedger.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
 TestMod.Presentation.FloorLedger.RowsLaidOut.get -> int
 TestMod.Presentation.FloorLedger.TableCells.get -> System.ReadOnlySpan<Economicon.UI.LaidOutCell>
 TestMod.Presentation.FloorLedger.TableClip.get -> Economicon.UI.LaidOutRect
@@ -34,6 +35,17 @@ TestMod.Presentation.FloorMoment.FloorMoment(Economicon.Moments.MomentReporting!
 TestMod.Presentation.FloorMoment.Note.get -> string?
 TestMod.Presentation.FloorMoment.ReportTheFloorIfItGotTooHot() -> bool
 TestMod.Presentation.FloorMoment.TheFloorAsItWasDrawn(System.ReadOnlySpan<TestMod.Presentation.FloorCell> cells) -> void
+TestMod.Presentation.FloorScreens
+TestMod.Presentation.FloorScreens.Bindings(Economicon.UI.TextLibrary! texts) -> Economicon.UI.ScreenBindings!
+TestMod.Presentation.FloorScreens.FloorScreens() -> void
+TestMod.Presentation.FloorScreens.Id.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.FloorScreens.Register(Economicon.UI.ViewModelTypes! views) -> void
+TestMod.Presentation.FloorScreens.Subscribe(Economicon.Sim.World! world) -> void
+TestMod.Presentation.FloorScreens.TakeTheNewest() -> void
+TestMod.Presentation.FloorSettings
+TestMod.Presentation.FloorSettings.Column.get -> string!
+TestMod.Presentation.FloorSettings.FloorSettings(Economicon.Platform.PlayerSettings! settings) -> void
+TestMod.Presentation.FloorSettings.RowsShown.get -> int
 TestMod.Presentation.FloorView
 TestMod.Presentation.FloorView.FloorView(int bufferCount) -> void
 TestMod.Presentation.FloorView.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.FloorCell>!
@@ -51,15 +63,40 @@ TestMod.Presentation.Nameplate.Paint(System.ReadOnlySpan<char> name, Economicon.
 TestMod.Presentation.Nameplate.RasterizeAndCarryGlyphs() -> int
 TestMod.Presentation.Nameplate.ReadItsFont() -> int
 TestMod.Presentation.Nameplate.Text.get -> Economicon.UI.TextFrameReport
+TestMod.Presentation.OrderSlip
+TestMod.Presentation.OrderSlip.Editable.get -> Economicon.UI.EditableText!
+TestMod.Presentation.OrderSlip.Face.get -> Economicon.UI.IFontFace!
+TestMod.Presentation.OrderSlip.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
+TestMod.Presentation.OrderSlip.LaidOut.get -> Economicon.UI.LaidOutText
+TestMod.Presentation.OrderSlip.LayOut(int width) -> void
+TestMod.Presentation.OrderSlip.MakeStale() -> void
+TestMod.Presentation.OrderSlip.OrderSlip(Economicon.UI.IFontFace! face, int pixelSize, int mostCharacters) -> void
+TestMod.Presentation.OrderSlip.PixelSize.get -> int
+TestMod.Presentation.OrderSlip.Stale(int width) -> bool
+TestMod.Presentation.OrderSlipType
+TestMod.Presentation.OrderSlipType.OrderSlipType() -> void
+TestMod.Presentation.ScreenModule
+TestMod.Presentation.ScreenModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+TestMod.Presentation.ScreenModule.Id.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.ScreenModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+TestMod.Presentation.ScreenModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+TestMod.Presentation.ScreenModule.ScreenModule() -> void
+TestMod.Presentation.ScreenModule.Version.get -> Economicon.Sim.ModuleVersion
 TestMod.Presentation.WarmthBar
 TestMod.Presentation.WarmthBar.Face.get -> Economicon.UI.IFontFace!
 TestMod.Presentation.WarmthBar.FilledWidth(int width) -> int
 TestMod.Presentation.WarmthBar.LaidOut.get -> Economicon.UI.LaidOutText
 TestMod.Presentation.WarmthBar.PixelSize.get -> int
 TestMod.Presentation.WarmthBar.WarmTo(int along, int width) -> void
+TestMod.Presentation.WarmthBar.Warmest.get -> long
 TestMod.Presentation.WarmthBar.Warmth.get -> long
 TestMod.Presentation.WarmthBar.Warmth.set -> void
 TestMod.Presentation.WarmthBar.WarmthBar(Economicon.UI.IFontFace! face, int pixelSize, long warmest) -> void
+TestMod.Presentation.WarmthBarDef
+TestMod.Presentation.WarmthBarDef.Equals(TestMod.Presentation.WarmthBarDef? other) -> bool
+TestMod.Presentation.WarmthBarDef.Warmest.get -> long
+TestMod.Presentation.WarmthBarDef.Warmest.init -> void
+TestMod.Presentation.WarmthBarDef.WarmthBarDef() -> void
 TestMod.Presentation.WarmthBarType
 TestMod.Presentation.WarmthBarType.WarmthBarType() -> void
 TestMod.Presentation.WarmthReading
@@ -68,6 +105,8 @@ TestMod.Presentation.WarmthReading.Warmth -> long
 TestMod.Presentation.WarmthReading.WarmthReading() -> void
 TestMod.Presentation.WarmthReadings
 TestMod.Presentation.WarmthReadings.Cells.get -> Economicon.UI.RowsOf<TestMod.Presentation.WarmthReading>!
+TestMod.Presentation.WarmthReadings.FloorWarmth.get -> long
+TestMod.Presentation.WarmthReadings.FloorWarmth.set -> void
 TestMod.Presentation.WarmthReadings.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.WarmthReading>!
 TestMod.Presentation.WarmthReadings.Rows(int property) -> Economicon.UI.RowSource!
 TestMod.Presentation.WarmthReadings.Subscribe(Economicon.Sim.World! world) -> void
@@ -79,11 +118,38 @@ TestMod.Presentation.WarmthReadings.Tick.get -> long
 TestMod.Presentation.WarmthReadings.Truth(int property) -> bool
 TestMod.Presentation.WarmthReadings.VersionOf(int property) -> int
 TestMod.Presentation.WarmthReadings.WarmthReadings(int bufferCount) -> void
+TestMod.Presentation.WarmthReadings.Whole(int property) -> long
 TestMod.Presentation.WarmthReadings.WholeFloor.get -> bool
 TestMod.Presentation.WarmthReadings.WholeFloor.set -> void
 TestMod.Presentation.WarmthReadings.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
 TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
 TestMod.Presentation.WarmthReadings.Write(int column, System.ReadOnlySpan<long> values, System.Span<TestMod.Presentation.WarmthReading> rows) -> void
+TestMod.Presentation.WarmthSpark
+TestMod.Presentation.WarmthSpark.Show(System.ReadOnlySpan<long> warmths) -> void
+TestMod.Presentation.WarmthSpark.WarmthSpark(int cells, float width) -> void
+TestMod.Presentation.WarmthSparkType
+TestMod.Presentation.WarmthSparkType.WarmthSparkType() -> void
+TestMod.Presentation.WarmthTrend
+TestMod.Presentation.WarmthTrend.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+TestMod.Presentation.WarmthTrend.Dispose() -> void
+TestMod.Presentation.WarmthTrend.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
+TestMod.Presentation.WarmthTrend.Follow(TestMod.Presentation.WarmthReadings! readings) -> void
+TestMod.Presentation.WarmthTrend.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
+TestMod.Presentation.WarmthTrend.Plot.get -> Economicon.UI.LaidOutRect
+TestMod.Presentation.WarmthTrend.PointsHeld.get -> int
+TestMod.Presentation.WarmthTrend.RasterizeAndCarryGlyphs() -> int
+TestMod.Presentation.WarmthTrend.ReadItsFont() -> int
+TestMod.Presentation.WarmthTrend.Record(long tick) -> bool
+TestMod.Presentation.WarmthTrend.Report.get -> Economicon.UI.ChartReport
+TestMod.Presentation.WarmthTrend.Text.get -> Economicon.UI.TextFrameReport
+TestMod.Presentation.WarmthTrend.WarmthTrend(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
+TestMod.Presentation.WidgetBell
+TestMod.Presentation.WidgetBell.ChimeIn() -> Economicon.Audio.Voice
+TestMod.Presentation.WidgetBell.LoadWhatItRings(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+TestMod.Presentation.WidgetBell.MixTheNextBlock(System.Span<float> block) -> void
+TestMod.Presentation.WidgetBell.Ring() -> Economicon.Audio.Voice
+TestMod.Presentation.WidgetBell.Ringing.get -> int
+TestMod.Presentation.WidgetBell.WidgetBell(Economicon.Content.ContentLookup! packs) -> void
 TestMod.Presentation.WidgetShopfront
 TestMod.Presentation.WidgetShopfront.Dispose() -> void
 TestMod.Presentation.WidgetShopfront.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
@@ -109,21 +175,38 @@ const TestMod.Presentation.FloorLedger.Width = 96 -> int
 const TestMod.Presentation.Nameplate.Height = 24 -> int
 const TestMod.Presentation.Nameplate.Margin = 2 -> int
 const TestMod.Presentation.Nameplate.Width = 96 -> int
+const TestMod.Presentation.WarmthTrend.Height = 96 -> int
+const TestMod.Presentation.WarmthTrend.TicksKept = 64 -> int
+const TestMod.Presentation.WarmthTrend.Width = 192 -> int
+const TestMod.Presentation.WidgetBell.Voices = 4 -> int
 const TestMod.Presentation.WidgetShopfront.Height = 8 -> int
 const TestMod.Presentation.WidgetShopfront.SignSide = 8 -> int
 const TestMod.Presentation.WidgetShopfront.Width = 16 -> int
 const TestMod.Presentation.WidgetSign.Height = 8 -> int
 const TestMod.Presentation.WidgetSign.Width = 16 -> int
+override TestMod.Presentation.WarmthBarDef.<Clone>$() -> TestMod.Presentation.WarmthBarDef!
+override TestMod.Presentation.WarmthBarDef.Equals(object? obj) -> bool
+override TestMod.Presentation.WarmthBarDef.GetHashCode() -> int
+override TestMod.Presentation.WarmthBarDef.ToString() -> string!
+override sealed TestMod.Presentation.WarmthBarDef.Equals(Economicon.UI.WidgetDef? other) -> bool
 static TestMod.Presentation.FloorLedger.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.FloorLedger.FontId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.FloorScreens.FloorView.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.FloorSettings.ColumnId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.FloorSettings.RowsShownId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.FloorView.MapSelection(Economicon.Platform.ActionCommands! commands, Economicon.Core.NamespacedId command) -> void
 static TestMod.Presentation.Nameplate.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.Nameplate.FontId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.OrderSlip.Paper.get -> Economicon.Render.Rgba
+static TestMod.Presentation.OrderSlipType.Kind.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WarmthBar.Fill.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthBar.Track.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthBarDef.operator !=(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
+static TestMod.Presentation.WarmthBarDef.operator ==(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
 static TestMod.Presentation.WarmthBarType.Kind.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WarmthBarType.RegisteredBesideTheEngineKinds() -> Economicon.UI.WidgetTypes!
 static TestMod.Presentation.WarmthBarType.Registrant.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WarmthBarType.WidgetDefType.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WarmthReadings.BoundCommandNames.get -> string!
 static TestMod.Presentation.WarmthReadings.BoundPropertyNames.get -> string!
 static TestMod.Presentation.WarmthReadings.BoundViewName.get -> string!
@@ -131,91 +214,16 @@ static TestMod.Presentation.WarmthReadings.ColumnsOf(int property) -> int
 static TestMod.Presentation.WarmthReadings.KindOf(int property) -> Economicon.UI.BoundKind
 static TestMod.Presentation.WarmthReadings.TryCommandNamed(string! name, out int command) -> bool
 static TestMod.Presentation.WarmthReadings.TryPropertyNamed(string! name, out int property) -> bool
+static TestMod.Presentation.WarmthSpark.Backing.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthSpark.Line.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthSparkType.Kind.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WarmthTrend.Background.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthTrend.FontId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WarmthTrend.Ink.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WidgetBell.Bell.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WidgetBell.Chime.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetShopfront.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetShopfront.Banner.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetShopfront.Sign.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetSign.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
-TestMod.Presentation.OrderSlip
-TestMod.Presentation.OrderSlip.Editable.get -> Economicon.UI.EditableText!
-TestMod.Presentation.OrderSlip.Face.get -> Economicon.UI.IFontFace!
-TestMod.Presentation.OrderSlip.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
-TestMod.Presentation.OrderSlip.LaidOut.get -> Economicon.UI.LaidOutText
-TestMod.Presentation.OrderSlip.LayOut(int width) -> void
-TestMod.Presentation.OrderSlip.MakeStale() -> void
-TestMod.Presentation.OrderSlip.OrderSlip(Economicon.UI.IFontFace! face, int pixelSize, int mostCharacters) -> void
-TestMod.Presentation.OrderSlip.PixelSize.get -> int
-TestMod.Presentation.OrderSlip.Stale(int width) -> bool
-TestMod.Presentation.OrderSlipType
-TestMod.Presentation.OrderSlipType.OrderSlipType() -> void
-static TestMod.Presentation.OrderSlip.Paper.get -> Economicon.Render.Rgba
-static TestMod.Presentation.OrderSlipType.Kind.get -> Economicon.Core.NamespacedId
-TestMod.Presentation.ScreenModule
-TestMod.Presentation.ScreenModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
-TestMod.Presentation.ScreenModule.Id.get -> Economicon.Core.NamespacedId
-TestMod.Presentation.ScreenModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
-TestMod.Presentation.ScreenModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
-TestMod.Presentation.ScreenModule.ScreenModule() -> void
-TestMod.Presentation.ScreenModule.Version.get -> Economicon.Sim.ModuleVersion
-TestMod.Presentation.WarmthBarDef
-TestMod.Presentation.WarmthBarDef.Equals(TestMod.Presentation.WarmthBarDef? other) -> bool
-TestMod.Presentation.WarmthBarDef.Warmest.get -> long
-TestMod.Presentation.WarmthBarDef.Warmest.init -> void
-TestMod.Presentation.WarmthBarDef.WarmthBarDef() -> void
-override TestMod.Presentation.WarmthBarDef.<Clone>$() -> TestMod.Presentation.WarmthBarDef!
-override TestMod.Presentation.WarmthBarDef.Equals(object? obj) -> bool
-override TestMod.Presentation.WarmthBarDef.GetHashCode() -> int
-override TestMod.Presentation.WarmthBarDef.ToString() -> string!
-override sealed TestMod.Presentation.WarmthBarDef.Equals(Economicon.UI.WidgetDef? other) -> bool
-static TestMod.Presentation.WarmthBarDef.operator !=(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
-static TestMod.Presentation.WarmthBarDef.operator ==(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
-static TestMod.Presentation.WarmthBarType.WidgetDefType.get -> Economicon.Core.NamespacedId
-TestMod.Presentation.WarmthTrend
-TestMod.Presentation.WarmthTrend.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
-TestMod.Presentation.WarmthTrend.Dispose() -> void
-TestMod.Presentation.WarmthTrend.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
-TestMod.Presentation.WarmthTrend.Follow(TestMod.Presentation.WarmthReadings! readings) -> void
-TestMod.Presentation.WarmthTrend.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
-TestMod.Presentation.WarmthTrend.Plot.get -> Economicon.UI.LaidOutRect
-TestMod.Presentation.WarmthTrend.PointsHeld.get -> int
-TestMod.Presentation.WarmthTrend.RasterizeAndCarryGlyphs() -> int
-TestMod.Presentation.WarmthTrend.ReadItsFont() -> int
-TestMod.Presentation.WarmthTrend.Record(long tick) -> bool
-TestMod.Presentation.WarmthTrend.Report.get -> Economicon.UI.ChartReport
-TestMod.Presentation.WarmthTrend.Text.get -> Economicon.UI.TextFrameReport
-TestMod.Presentation.WarmthTrend.WarmthTrend(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
-TestMod.Presentation.WarmthReadings.FloorWarmth.get -> long
-TestMod.Presentation.WarmthReadings.FloorWarmth.set -> void
-TestMod.Presentation.WarmthReadings.Whole(int property) -> long
-const TestMod.Presentation.WarmthTrend.Height = 96 -> int
-const TestMod.Presentation.WarmthTrend.TicksKept = 64 -> int
-const TestMod.Presentation.WarmthTrend.Width = 192 -> int
-static TestMod.Presentation.WarmthTrend.Background.get -> Economicon.Render.Rgba
-static TestMod.Presentation.WarmthTrend.FontId.get -> Economicon.Core.NamespacedId
-static TestMod.Presentation.WarmthTrend.Ink.get -> Economicon.Render.Rgba
-TestMod.Presentation.FloorLedger.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
-TestMod.Presentation.WarmthSpark
-TestMod.Presentation.WarmthSpark.Show(System.ReadOnlySpan<long> warmths) -> void
-TestMod.Presentation.WarmthSpark.WarmthSpark(int cells, float width) -> void
-TestMod.Presentation.WarmthSparkType
-TestMod.Presentation.WarmthSparkType.WarmthSparkType() -> void
-static TestMod.Presentation.WarmthSpark.Backing.get -> Economicon.Render.Rgba
-static TestMod.Presentation.WarmthSpark.Line.get -> Economicon.Render.Rgba
-static TestMod.Presentation.WarmthSparkType.Kind.get -> Economicon.Core.NamespacedId
-TestMod.Presentation.FloorSettings
-TestMod.Presentation.FloorSettings.Column.get -> string!
-TestMod.Presentation.FloorSettings.FloorSettings(Economicon.Platform.PlayerSettings! settings) -> void
-TestMod.Presentation.FloorSettings.RowsShown.get -> int
-static TestMod.Presentation.FloorSettings.ColumnId.get -> Economicon.Core.NamespacedId
-static TestMod.Presentation.FloorSettings.RowsShownId.get -> Economicon.Core.NamespacedId
-TestMod.Presentation.WarmthBar.Warmest.get -> long
-TestMod.Presentation.WidgetBell
-TestMod.Presentation.WidgetBell.ChimeIn() -> Economicon.Audio.Voice
-TestMod.Presentation.WidgetBell.LoadWhatItRings(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
-TestMod.Presentation.WidgetBell.MixTheNextBlock(System.Span<float> block) -> void
-TestMod.Presentation.WidgetBell.Ring() -> Economicon.Audio.Voice
-TestMod.Presentation.WidgetBell.Ringing.get -> int
-TestMod.Presentation.WidgetBell.WidgetBell(Economicon.Content.ContentLookup! packs) -> void
-const TestMod.Presentation.WidgetBell.Voices = 4 -> int
-static TestMod.Presentation.WidgetBell.Bell.get -> Economicon.Core.NamespacedId
-static TestMod.Presentation.WidgetBell.Chime.get -> Economicon.Core.NamespacedId

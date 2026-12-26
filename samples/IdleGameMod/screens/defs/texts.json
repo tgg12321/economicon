@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A language this mod adds, and the market screen's lines in it. A language is a def like any other: the
+// game declares English as the one every line falls back to, and this declares German beside it, so the
+// language a player chooses is one of two rather than the one the game shipped with.
+//
+// Only the market screen's lines are worded here. Every other line the game says has no German wording, so a
+// player reading the game in German sees those in English: a language a mod leaves half done shows the lines
+// it did and falls back for the rest, and never a blank screen. The one line of the market screen left out
+// below is there to show that on the restyled screen itself.
+[
+  { "type": "engine:ui-language", "id": "idle.mod.screens:german", "code": "de", "isDefault": false },
+
+  { "type": "engine:ui-text", "id": "idle.mod.screens:market-heading.de",
+    "text": "idle.screens:market-heading", "language": "de", "value": "Markt" },
+  { "type": "engine:ui-text", "id": "idle.mod.screens:purse.de",
+    "text": "idle.screens:purse", "language": "de", "value": "Münzen: {Purse}" },
+  { "type": "engine:ui-text", "id": "idle.mod.screens:price.de",
+    "text": "idle.screens:price", "language": "de", "value": "Eine Einheit bringt {ShownPrice}" },
+  { "type": "engine:ui-text", "id": "idle.mod.screens:sell.de",
+    "text": "idle.screens:sell", "language": "de", "value": "Eine Einheit verkaufen" }
+]

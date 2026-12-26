@@ -86,6 +86,23 @@ internal sealed class LoadedTools
         return new LoadedTools(load, screens, themes, bindings);
     }
 
+    /// <summary>
+    /// Reads the same packs into these same libraries again, with <paramref name="alsoThese"/> beside the
+    /// tools' own pack, which is what a reload of a running game's packs does: the libraries publish the
+    /// layout and the theme as they stand on disk now, and whatever was built from the last read is still on
+    /// screen until something builds it again.
+    /// </summary>
+    internal ContentLoad ReadAgain(params string[] alsoThese)
+    {
+        using var packs = PackSet.Open([ToolsScreen.PackFolder, .. alsoThese]);
+        return ContentLoad.Of(
+            packs,
+            ModuleDefTypes.Of(new ToolsDefsModule()),
+            new RuleValueCatalogue([]),
+            this.Themes.Load,
+            this.Screens.Load);
+    }
+
     /// <summary>The faults of the load as one line, for a failing assertion to name them.</summary>
     internal string Faults() => string.Join("; ", this.Load.Errors.Select(fault => fault.Message));
 }

@@ -32,16 +32,16 @@ public class SampleSceneContentTests
     private static readonly string[] TheScenesOwnPacks =
         ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
-    // The engine's own packs the sample loads after everything else, in load order: the pack holding the note
-    // box a moment report is written in and the binding its key is asked for on, then the development tools'
-    // screens and theme, then the interface pack whose bindings those screens are navigated with. The moment
-    // report's pack is in every build, release or not, and this test project builds the sample as a
-    // development build, so every variant carries all three. They come after the scene's own packs and after
-    // the data packs a modded run puts over them, so that what each says about its own screens and keys is
-    // the last word on them: that is what the modded variant loading three more packs and still ending in
-    // these three says.
-    private static readonly string[] ThePacksTheEngineAddsLast =
-        ["economicon.moments", "economicon.devtools", "economicon.ui"];
+    // The engine's own pack every variant loads after everything else: the note box a moment report is written
+    // in and the binding its key is asked for on. It comes after the scene's own packs and after the data packs
+    // a modded run puts over them, so what it says about its own screen and key is the last word on them.
+    private static readonly string[] ThePacksTheEngineAddsLast = ["economicon.moments"];
+
+    // The engine's own packs the development tools bring with them, which a capture loads none of: they are
+    // composed only in mod-development mode and this helper's line does not ask for it, so a capture of
+    // either variant is the game exactly as it ships (work/m5-mod-dev-mode/plan.json, T1). A run in the mode
+    // loads them last, which ToolsOverTheSampleTests is what shows.
+    private static readonly string[] TheToolsOwnPacks = ["economicon.devtools", "economicon.ui"];
 
     // The tint a figure the simulation has not recoloured carries, which the press moves one step on.
     private const long Untinted = 0;
@@ -130,7 +130,11 @@ public class SampleSceneContentTests
                 Assert.That(
                     packs.TakeLast(ThePacksTheEngineAddsLast.Length),
                     Is.EqualTo(ThePacksTheEngineAddsLast),
-                    "the program did not load the engine's own packs last, in the order it names them");
+                    "the program did not load the engine's own pack last");
+                Assert.That(
+                    packs,
+                    Has.None.AnyOf(TheToolsOwnPacks),
+                    "a capture that did not ask for mod-development mode loaded a pack of the tools");
                 Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));

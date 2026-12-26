@@ -16,7 +16,7 @@ namespace Economicon.UI;
 /// apart. The members are what the engine calls each frame; a kind that has nothing to do in one of the
 /// phases that has a default leaves it alone.
 /// </remarks>
-public abstract class WidgetType
+public abstract partial class WidgetType
 {
     protected WidgetType(NamespacedId id) => Id = id;
 
@@ -204,18 +204,20 @@ public abstract class WidgetType
     protected internal virtual WidgetRows RowsOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
-    /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
-    /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
+    /// How many headers this kind shows along its top for a press by index to reach, which is none for every
+    /// kind that shows no strip of them. What such a press means is the kind's own: a table sorts by that
+    /// column, a tabs widget chooses that tab. An agent pressing a header by widget ID is refused a widget
+    /// that answers none.
     /// </summary>
     protected internal virtual int SortableColumns(WidgetTree tree, int widget) => 0;
 
     /// <summary>
-    /// Where the last layout put the header of one column, in logical units, for a kind that answers more
-    /// than none to <see cref="SortableColumns"/>. The point a sort by widget ID presses is the middle of it.
+    /// Where the last layout put one of those headers, in logical units, for a kind that answers more than
+    /// none to <see cref="SortableColumns"/>. The point a press by widget ID lands on is the middle of it.
     /// </summary>
     /// <param name="tree">The screen the widget is on.</param>
     /// <param name="widget">The widget whose header is asked for.</param>
-    /// <param name="column">A column below <see cref="SortableColumns"/>.</param>
+    /// <param name="column">A header below <see cref="SortableColumns"/>.</param>
     protected internal virtual LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) => default;
 
     /// <summary>
@@ -238,6 +240,13 @@ public abstract class WidgetType
     /// scroll container the widget it belongs to sits in, nor drawn under a widget written after it.
     /// </summary>
     protected internal virtual bool DrawnOverEverything => false;
+
+    /// <summary>
+    /// Whether a kind that is on the screen only at times is on it now, which a tooltip answers: it is on the
+    /// screen only while it is open. Every other kind is on the screen whenever whatever holds it shows it,
+    /// so it answers true and <see cref="WidgetTree.IsShown"/> is the holders' question alone.
+    /// </summary>
+    protected internal virtual bool ShownNow(WidgetTree tree, int widget) => true;
 
     /// <summary>
     /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
@@ -276,6 +285,14 @@ public abstract class WidgetType
     }
 
     /// <summary>
+    /// Which fields of <see cref="WidgetDef"/> this kind reads of the widgets a layout writes for it. A
+    /// field a layout wrote that this names none of is read by nobody, and a load reports it with the pack,
+    /// the screen, the widget and the field rather than dropping the value in silence. A kind that reads
+    /// none of a widget's own fields - a container the tree lays out itself - leaves this alone.
+    /// </summary>
+    protected internal virtual WidgetFields FieldsItReads => WidgetFields.None;
+
+    /// <summary>
     /// The kind of value a widget of this kind shows when a layout file binds one to it
     /// (<see cref="WidgetDef.Binding"/>), or null for a kind that shows no bound value at all, which is what a
     /// container answers. A load checks the bound property a file named against this, so a text widget bound to
@@ -291,11 +308,29 @@ public abstract class WidgetType
     protected internal virtual bool BelongsToAnotherWidget => false;
 
     /// <summary>
+    /// Whether a widget of this kind holds whether it is on at all, which a layout file sets on it
+    /// (<see cref="WidgetDef.TurnedOff"/>). A file turning off a kind that answers false is a fault of the
+    /// pack: a label and a container are on whenever the screen shows them, so turning one off would be an
+    /// order nothing carries out.
+    /// </summary>
+    protected internal virtual bool CanBeTurnedOff => false;
+
+    /// <summary>
     /// Told which widget of the screen this one is about, as the screen is built. Called once per widget of
     /// this kind whose file named one, after a load that reported nothing, so the widget named is one of the
     /// same screen and is already in the tree. A kind that is about nothing but itself leaves this alone.
     /// </summary>
     protected internal virtual void BelongsTo(WidgetTree tree, int widget, int another)
+    {
+    }
+
+    /// <summary>
+    /// Told that <paramref name="note"/> is the note about this widget, as the screen is built, so a kind
+    /// that fills a note itself has one to fill. Called once for each tooltip whose file named a widget of
+    /// this kind, from <see cref="BelongsTo"/>'s own pass. A kind whose note says only what the file wrote
+    /// leaves this alone: the tooltip already knows the widget it opens over.
+    /// </summary>
+    protected internal virtual void Noted(WidgetTree tree, int widget, TooltipWidget note)
     {
     }
 
@@ -319,54 +354,4 @@ public abstract class WidgetType
     /// know what kind the widget is. A kind that opens no screen leaves this alone.
     /// </summary>
     protected internal virtual NamespacedId? ScreenOpenedBy(WidgetTree tree, int widget) => null;
-
-    /// <summary>
-    /// Binds the state of one widget of this kind to the view model property and command the layout file
-    /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
-    /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names
-    /// the screen's view model has. A widget the file bound nothing to passes through it unchanged, so a kind
-    /// binds whatever it was written with and asks no questions; a kind that binds nothing leaves this alone.
-    /// </summary>
-    protected internal virtual void Bind(WidgetTree tree, int widget, WidgetBinding binding)
-    {
-    }
-
-    /// <summary>
-    /// How many columns a widget of this kind shows, for a kind that shows rows in columns, or null for a
-    /// kind that shows none. A load checks it against the columns of the list property the file bound to the
-    /// widget, so a table short of a column, or a list bound to rows of several, is a fault of the pack and
-    /// never a screen that throws as it opens.
-    /// </summary>
-    protected internal virtual int? ColumnsShown(WidgetDef written) => null;
-
-    /// <summary>
-    /// Which column of the rows a widget of this kind reads, for a kind that reads one column of rows of
-    /// several rather than all of them, which is what a bar chart does; null for every other kind, and for a
-    /// widget whose file wrote no column a kind could read, which the kind itself reported. A load checks it
-    /// against the rows the file bound, so a bar chart standing for a column those rows have not is a fault
-    /// of the pack rather than a screen that throws as it opens.
-    /// </summary>
-    protected internal virtual int? ColumnReadOfTheRows(WidgetDef written) => null;
-
-    /// <summary>
-    /// Whether <see cref="StateFrom"/> reads the binding it is handed, as a table does, which takes its columns
-    /// off the rows it is made over. The state of such a kind is made on the frame thread as the screen is bound
-    /// (<see cref="BuiltScreen.Bind"/>), because the view model is that thread's. A kind that answers false has
-    /// its state made ahead, on whatever thread builds the screen (<see cref="ScreenLibrary.Build"/>), which
-    /// costs the frame that shows it nothing; it binds that state in <see cref="Bind"/>. True unless a kind says
-    /// otherwise, which is always right and only slower.
-    /// </summary>
-    protected internal virtual bool StateReadsTheViewModel => true;
-
-    /// <summary>
-    /// The state one widget of this kind keeps, built from the properties a layout file set on it and from
-    /// the rows it was bound to (<see cref="WidgetBinding.Rows"/>), which a kind built over a source reads
-    /// here rather than in <see cref="Bind"/>. Called only after a load that reported nothing, so what
-    /// <see cref="ReportWhatItCannotUse"/> let through is what arrives here. A kind the tree lays out itself
-    /// keeps no state and answers nothing. <paramref name="face"/> is the font the screen's text is measured
-    /// and drawn in, at <paramref name="pixelSize"/> logical pixels. A kind that answers false to
-    /// <see cref="StateReadsTheViewModel"/> is called on any thread and touches nothing but what it is handed.
-    /// </summary>
-    protected internal virtual object? StateFrom(
-        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) => null;
 }

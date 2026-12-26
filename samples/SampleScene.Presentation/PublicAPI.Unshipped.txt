@@ -56,6 +56,7 @@ const SampleScene.Presentation.SamplePacks.SoundModId = "sample.sound.mod" -> st
 const SampleScene.Presentation.SamplePacks.SoundPackId = "sample.sound" -> string!
 const SampleScene.Presentation.SamplePacks.SceneLookPackId = "sample.scene" -> string!
 const SampleScene.Presentation.SamplePacks.SceneModId = "sample.scene.mod" -> string!
+const SampleScene.Presentation.SamplePacks.ToolsModId = "sample.tools.mod" -> string!
 override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
 override SampleScene.Presentation.SceneLook.GetHashCode() -> int
 override SampleScene.Presentation.SceneLook.ToString() -> string!
@@ -64,6 +65,7 @@ static SampleScene.Presentation.SamplePacks.BasePackIn(string! content) -> strin
 static SampleScene.Presentation.SamplePacks.BesideTheProgram.get -> string!
 static SampleScene.Presentation.SamplePacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
 static SampleScene.Presentation.SamplePacks.RootsFor(bool modded, string! content) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScene.Presentation.SamplePacks.ToolsModIn(string! content) -> string!
 static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool

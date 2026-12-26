@@ -32,6 +32,12 @@ public sealed record PackStyle
     /// <summary>The fill behind the whole widget, premultiplied as every colour of the engine is.</summary>
     public Rgba? Background { get; init; }
 
+    /// <summary>
+    /// The fill a container paints across its whole box, premultiplied as every colour of the engine is, or
+    /// nothing for a container that paints none.
+    /// </summary>
+    public Rgba? Backdrop { get; init; }
+
     /// <summary>The fill of a box drawn over that background.</summary>
     public Rgba? Surface { get; init; }
 

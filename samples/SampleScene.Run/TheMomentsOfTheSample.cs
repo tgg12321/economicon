@@ -7,6 +7,7 @@ using Economicon.Moments;
 using Economicon.Persistence;
 using Economicon.Platform;
 using Economicon.Reports;
+using Economicon.Samples;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
@@ -156,7 +157,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
             throw new InvalidOperationException($"The note box's font could not be found in the packs: {error}.");
         }
 
-        SceneLoadingThread.Once(() => fonts.Load());
+        GlyphWorkThread.Once(() => fonts.Load());
         if (!fonts.TryFace(registered.Font, out var face))
         {
             throw new InvalidOperationException("The note box's font was registered but never read.");

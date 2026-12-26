@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Cli.Tests;
+using Economicon.Platform;
 using NUnit.Framework;
 using SampleBasePack;
 using SampleScene.Run;
@@ -10,10 +11,12 @@ using SampleScene.Run;
 namespace SampleScene.Control.Tests;
 
 /// <summary>
-/// The engine's development tools in the program the owner runs: a capture that presses the key their own
-/// pack binds draws their widgets over the scene, and the same capture without it draws the scene alone. The
+/// The engine's development tools in the program the owner runs: started in mod-development mode, a capture
+/// that presses the key their own pack binds draws their widgets over the scene, and the same capture without
+/// that key draws the scene alone. Started without the mode, the same build has no tools to open at all. The
 /// run is a game's own executable, composed as a game composes one, so what holds here is what the owner
-/// sees when he runs it with a window (work/m5-devtools-console/goal.md, <i>How the owner will check it</i>).
+/// sees when he runs it with a window (work/m5-devtools-console/goal.md, <i>How the owner will check it</i>;
+/// work/m5-mod-dev-mode/goal.md, <i>Done when</i>, "The switch").
 /// </summary>
 /// <remarks>
 /// Not parallel: a run owns a real device, and SDL's state is process-wide, so one host may exist at a time
@@ -34,6 +37,9 @@ public sealed class ToolsOverTheSampleTests
 
     /// <summary>What the tools' own pack calls itself, which a development build's load order holds.</summary>
     private const string TheToolsPack = "economicon.devtools";
+
+    /// <summary>And what the sample's data mod over that pack calls itself, which a modded run loads too.</summary>
+    private const string TheToolsDataMod = "sample.tools.mod";
 
     private string _folder = null!;
 
@@ -88,6 +94,22 @@ public sealed class ToolsOverTheSampleTests
     }
 
     [Test]
+    public void Capture_WithTheToolsOpenInTheMode_AllocatesNothingOverItsSteadyFrames()
+    {
+        var report = Captured(openTheTools: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("steadyFrames").GetInt32(), Is.GreaterThan(0), "frames to count");
+            Assert.That(
+                report.GetProperty("steadyFrameBytes").GetInt64(),
+                Is.EqualTo(SampleSceneReport.BytesSteadyFramesAllocate),
+                "the step the mode adds to every frame - the watches polled, the read a save starts and the "
+                + "screen a finished read puts on view - allocates nothing when nothing was saved");
+        });
+    }
+
+    [Test]
     public void Capture_WithThatKeyLeftAlone_DrawsTheSceneAlone()
     {
         var report = Captured(openTheTools: false);
@@ -102,7 +124,7 @@ public sealed class ToolsOverTheSampleTests
     }
 
     [Test]
-    public void Capture_OfADevelopmentBuild_HoldsTheToolsOwnPackInItsLoadOrder()
+    public void Capture_InModDevelopmentMode_HoldsTheToolsOwnPackInItsLoadOrder()
     {
         var report = Captured(openTheTools: false);
 
@@ -112,7 +134,60 @@ public sealed class ToolsOverTheSampleTests
             Assert.That(
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
                 Has.Member(TheToolsPack),
-                "a development build reads the tools' screens out of their own pack");
+                "a run in the mode reads the tools' screens out of their own pack");
+        });
+    }
+
+    [Test]
+    public void Capture_InModDevelopmentModeOfTheModdedVariant_HoldsTheToolsDataModAfterTheirOwnPack()
+    {
+        var report = Captured(openTheTools: false, modded: true);
+
+        var packs = report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                packs,
+                Has.Member(TheToolsDataMod),
+                "a modded run in the mode loads the data mod that patches the tools' own widgets");
+            Assert.That(
+                Array.IndexOf(packs, TheToolsDataMod),
+                Is.GreaterThan(Array.IndexOf(packs, TheToolsPack)),
+                "and loads it after the pack it patches, or it would patch defs no load has");
+        });
+    }
+
+    [Test]
+    public void Capture_OfTheModdedVariantWithoutTheMode_LoadsNoPackThatPatchesTheTools()
+    {
+        var report = Captured(openTheTools: false, inModDevelopment: false, modded: true);
+
+        Assert.That(
+            report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
+            Has.No.Member(TheToolsDataMod),
+            "the tools' own pack is not read either, so there is nothing of theirs for a mod to patch");
+    }
+
+    [Test]
+    public void Capture_WithoutTheModeAskedForTheTools_DrawsTheSceneAloneAndSaysTheToolsAreOff()
+    {
+        var report = Captured(openTheTools: true, inModDevelopment: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                report.GetProperty("developmentTools").GetBoolean(),
+                Is.False,
+                "the same build the cases above drew the tools with composes none without the mode");
+            Assert.That(report.GetProperty("toolsQuadsDrawn").GetInt32(), Is.Zero);
+            Assert.That(
+                report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
+                Has.No.Member(TheToolsPack),
+                "and reads no pack of theirs");
+            Assert.That(
+                report.GetProperty("figuresDrawn").GetInt32(),
+                Is.EqualTo(SampleSceneReport.Figures),
+                "while the scene draws as ever");
         });
     }
 
@@ -139,8 +214,9 @@ public sealed class ToolsOverTheSampleTests
     }
 
     // One capture of the sample, run as the owner runs it and read as an agent reads it: the one line of
-    // JSON the program writes about what it drew.
-    private JsonElement Captured(bool openTheTools)
+    // JSON the program writes about what it drew. In mod-development mode unless the case is about a run
+    // that was not started in it, because the tools are what every case here is about.
+    private JsonElement Captured(bool openTheTools, bool inModDevelopment = true, bool modded = false)
     {
         string[] line =
         [
@@ -148,11 +224,14 @@ public sealed class ToolsOverTheSampleTests
             "--seed", "1",
             "--tick", Tick.ToString(CultureInfo.InvariantCulture),
             "--size", $"{Width}x{Height}",
+            .. modded ? new[] { "--variant", "modded" } : [],
+            .. inModDevelopment ? new[] { ModDevelopmentMode.LaunchOption } : [],
+            .. openTheTools ? new[] { "--open-the-tools" } : [],
         ];
         var printed = new StringWriter();
         var complained = new StringWriter();
 
-        var code = Program.Run(openTheTools ? [.. line, "--open-the-tools"] : line, printed, complained);
+        var code = Program.Run(line, printed, complained);
 
         Assert.That(code, Is.EqualTo(ExitCode.Ok), $"{complained}{printed}");
         return JsonDocument.Parse(printed.ToString()).RootElement;

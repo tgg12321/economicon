@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Platform;
 
 namespace SampleScene.Run;
 
@@ -21,6 +22,11 @@ namespace SampleScene.Run;
 /// scene and leaves them open. A release build of the program composes none, so a run of one that asks for
 /// them reports that it holds none and draws the scene alone.
 /// </param>
+/// <param name="ModDevelopment">
+/// Whether the run is in mod-development mode, which is what composes the engine's development tools and
+/// will watch the unpacked packs for an edit. Off unless the line asks for it, so a run of a release build
+/// is the game exactly as it ships (<see cref="ModDevelopmentMode"/>).
+/// </param>
 /// <param name="Control">
 /// The run folder a control client finds this run through, or null for no control at all: nothing is
 /// listened on, written or started unless the line names one.
@@ -31,6 +37,11 @@ namespace SampleScene.Run;
 /// reports nothing, notices nothing of the run before it and behaves exactly as it did before.
 /// </param>
 /// <param name="Crash">The kind of thread this run fails on purpose on, or null for a run that plays.</param>
+/// <param name="Content">
+/// The folder the run reads its packs out of, or null for the one the build left beside the program. A
+/// modder's own copy of them goes here, so a run whose pack files are saved over leaves the program's own
+/// content exactly as the build wrote it.
+/// </param>
 /// <param name="Sound">
 /// Whether the run opens the machine's own sound device and plays what the packs hold. It is off unless the
 /// line asks for it: a capture is made on build servers and on the owner's PC while he is listening to
@@ -51,10 +62,12 @@ internal sealed record SampleSceneArguments(
     bool Modded,
     bool Press,
     bool OpenTheTools = false,
+    bool ModDevelopment = false,
     string? Control = null,
     bool Window = false,
     string? Reports = null,
     string? Crash = null,
+    string? Content = null,
     bool Sound = false,
     string? ReportAMoment = null)
 {
@@ -63,6 +76,7 @@ internal sealed record SampleSceneArguments(
         "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
+        + " [--mod-development] [--content <folder>]"
         + " [--reports <folder> [--crash frame|simulation|job-worker] [--report-a-moment <note>]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
@@ -189,6 +203,9 @@ internal sealed record SampleSceneArguments(
             case "--open-the-tools":
                 arguments = arguments with { OpenTheTools = true };
                 return true;
+            case ModDevelopmentMode.LaunchOption:
+                arguments = arguments with { ModDevelopment = true };
+                return true;
             case "--sound":
                 arguments = arguments with { Sound = true };
                 return true;
@@ -198,8 +215,8 @@ internal sealed record SampleSceneArguments(
     }
 
     // What was wrong with one option and its value, or null when it was read into arguments. The options
-    // whose value is a word or a number of its own are checked in ReadACheckedValue, which is where a
-    // refusal naming what the value should have been comes from.
+    // whose value is a place on disk or words of the caller's own are read here, where there is nothing to be
+    // wrong: a path is taken as it was written and whatever opens it says what is wrong with it.
     private static string? Read(string option, string value, ref SampleSceneArguments arguments)
     {
         switch (option)
@@ -213,16 +230,20 @@ internal sealed record SampleSceneArguments(
             case "--reports":
                 arguments = arguments with { Reports = value };
                 return null;
+            case "--content":
+                arguments = arguments with { Content = value };
+                return null;
             case "--report-a-moment":
                 arguments = arguments with { ReportAMoment = value };
                 return null;
             default:
-                return ReadACheckedValue(option, value, ref arguments);
+                return ReadANumberOrAWord(option, value, ref arguments);
         }
     }
 
-    // The options whose value is checked as it is read: a word out of a fixed set, a whole number or a size.
-    private static string? ReadACheckedValue(string option, string value, ref SampleSceneArguments arguments)
+    // The rest of them: an option whose value has to be a number, a size or one of a set of words, each
+    // refused with what it does take where it is none of them.
+    private static string? ReadANumberOrAWord(string option, string value, ref SampleSceneArguments arguments)
     {
         switch (option)
         {

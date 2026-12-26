@@ -10,13 +10,17 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The sample's own sources, minus the two files that reach the tools, which is exactly what its
+    <!-- The sample's own sources, minus the files that reach the tools, which is exactly what its
          project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
          assembly has one of already. Linked rather than referenced: a project reference would bring the
          development build next door, and then the assembly this is about would be in the output. -->
     <Compile Include="../../samples/SampleScene.Run/*.cs"
-             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/SampleTunables.cs"
+             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/PresentationReloadOverTheScene.cs;../../samples/SampleScene.Run/SampleTunables.cs"
              LinkBase="SampleScene.Run" />
+    <!-- The clock and the glyph thread both samples link rather than share as an assembly, which the
+         sample's own project links from the same place. -->
+    <Compile Include="../../samples/Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../../samples/Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />

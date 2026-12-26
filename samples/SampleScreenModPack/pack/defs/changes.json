@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this mod does to the sample screen, all of it data: the colours of the look the base pack declared,
+// one widget moved to another container, a list and a button of the mod's own on the screen, and a second
+// screen the button opens. Nothing here names a widget kind, a command or a screen the base pack did not
+// already publish, and the mod carries no code at all.
+//
+// The font is not in this file: a mod replaces a font by putting its own file where the base pack's is
+// (pack/fonts/samplescreen/syncopate.ttf), so the screen goes on asking for the same font by name and is
+// laid out with other metrics.
+[
+  // The colours. A patch writes the fields it names over the style the pack before it declared and leaves
+  // every other field of it standing, so each of these styles keeps the base theme's spacing and sizes.
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-text",
+    "patch": { "foreground": "#f0e0a0" }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-button",
+    "patch": {
+      "surface": "#4b6b32",
+      "hoveredSurface": "#5f8440",
+      "foreground": "#f0f4e8"
+    }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-tabs",
+    "patch": {
+      "surface": "#2b3a22",
+      "accent": "#4b6b32"
+    }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-list",
+    "patch": {
+      "background": "#101810",
+      "surface": "#1a241a"
+    }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-table",
+    "patch": {
+      "background": "#1a241a",
+      "surface": "#2b3a22"
+    }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-table-header",
+    "patch": { "surface": "#32462a" }
+  },
+  {
+    "type": "engine:ui-style",
+    "id": "samplescreen:plain-line-chart",
+    "patch": {
+      "background": "#101810",
+      "grid": "#d94f2b",
+      "foreground": "#c8d8b0"
+    }
+  },
+
+  // One widget moved to another container, by the one field that says which widget holds it: the button the
+  // base screen turns off leaves the toolbar and goes into the second tab. A mod reaches a widget nested
+  // several levels down by its ID alone and writes no path through the containers above it.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:hold",
+    "patch": { "holder": "samplescreen:notes-tab" }
+  },
+
+  // The mod's own widgets on the game's own screen. The list is bound to the same published lines the base
+  // screen's list reads, by the name the view model publishes them under: a pack with no code reads what the
+  // simulation publishes.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen.mod:extra-lines",
+    "screen": "samplescreen:main",
+    "kind": "engine:list",
+    "holder": "samplescreen:notes-tab",
+    "binding": "Lines",
+    "rowHeight": { "pixels": 56 },
+    "width": { "pixels": 440 },
+    "height": { "pixels": 700 }
+  },
+  // The button that opens the mod's own screen. It names that screen in the layout; nothing in the sample's
+  // C# names it, and the engine opens whatever screen the pressed widget names (WidgetDef.Opens).
+  {
+    "type": "engine:widget",
+    "id": "samplescreen.mod:about",
+    "screen": "samplescreen:main",
+    "kind": "engine:button",
+    "holder": "samplescreen:toolbar",
+    "text": "The mod's own screen",
+    "opens": "samplescreen.mod:notes",
+    "width": { "pixels": 400 },
+    "height": { "pixels": 72 }
+  },
+
+  // The second screen itself, declared by the mod and bound to no view model: a screen a pack adds whole,
+  // over a game that never heard of it.
+  {
+    "type": "engine:screen",
+    "id": "samplescreen.mod:notes"
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen.mod:notes-body",
+    "screen": "samplescreen.mod:notes",
+    "kind": "engine:column",
+    "height": { "pixels": 1080 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen.mod:notes-heading",
+    "screen": "samplescreen.mod:notes",
+    "kind": "engine:text",
+    "holder": "samplescreen.mod:notes-body",
+    "text": "The mod's own screen",
+    "height": { "pixels": 48 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen.mod:notes-line",
+    "screen": "samplescreen.mod:notes",
+    "kind": "engine:text",
+    "holder": "samplescreen.mod:notes-body",
+    "text": "Opened by a button this mod added to the sample screen",
+    "height": { "pixels": 48 }
+  }
+]

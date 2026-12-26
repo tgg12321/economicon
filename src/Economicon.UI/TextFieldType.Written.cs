@@ -12,12 +12,19 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed partial class TextFieldType
 {
+    /// <summary>
+    /// A number field is read against the range its file wrote; a text field holds characters and reads no
+    /// number out of them, so it reads neither range and a file that writes one on it is reported by the
+    /// load itself (<see cref="ScreenLibrary"/>, the fields a kind reads).
+    /// </summary>
+    protected internal override WidgetFields FieldsItReads =>
+        ReadsANumber ? WidgetFields.WholeRange | WidgetFields.StepRange : WidgetFields.None;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         var range = written.Written;
         if (!ReadsANumber)
         {
-            ReportARangeWrittenOnATextField(written, range);
             return;
         }
 
@@ -54,10 +61,13 @@ internal sealed partial class TextFieldType
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
+        var on = written.TurnedOff is not { Truth: true };
         return ReadsANumber
-            ? new NumberFieldWidget(face, pixelSize, TheRange(written))
-            : new TextFieldWidget(face, pixelSize);
+            ? new NumberFieldWidget(face, pixelSize, TheRange(written)) { Enabled = on }
+            : new TextFieldWidget(face, pixelSize) { Enabled = on };
     }
+
+    protected internal override bool CanBeTurnedOff => true;
 
     // Which of the two kinds this instance was registered as, which is the only thing that differs between
     // them: a number field is a text field whose state reads its text as a number.
@@ -67,21 +77,6 @@ internal sealed partial class TextFieldType
         written.StepRange is { } steps
             ? NumberRange.OfSteps(steps.Lowest, steps.Highest)
             : NumberRange.OfWholeNumbers(written.WholeRange!.Lowest, written.WholeRange.Highest);
-
-    private static void ReportARangeWrittenOnATextField(WrittenWidget written, WidgetDef range)
-    {
-        if (range.WholeRange is null && range.StepRange is null)
-        {
-            return;
-        }
-
-        var field = range.WholeRange is null ? StepRangeField : WholeRangeField;
-        written.Report(
-            field,
-            ContentErrorKind.FieldTheWidgetKindHasNot,
-            $"A text field holds characters and reads no number out of them, so it is written with no "
-                + $"'{field}'. A field read as a number is of kind '{WidgetTree.NumberField}'.");
-    }
 
     private static void ReportABackwardsRange(
         WrittenWidget written, string field, long lowest, long highest) =>

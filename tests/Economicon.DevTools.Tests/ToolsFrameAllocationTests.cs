@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Testing;
 using Economicon.UI;
 using NUnit.Framework;
@@ -55,6 +56,24 @@ public class ToolsFrameAllocationTests
         });
     }
 
+    [Test]
+    public void AFrameOfTheTools_ShowingTheMistakeTheyWereAlreadyShowing_AllocatesNothing()
+    {
+        using var game = new FramesOfTheTools();
+        game.OpenThemAndTypeALine();
+        var fault = new ContentError(
+            ContentErrorKind.FieldOutOfRange,
+            ContentStage.Binding,
+            new ContentLocation("economicon.devtools", "defs/theme.json", 12, 34),
+            "'#not-a-colour' is no colour");
+        Assert.That(game.Screen.ShowWhatAReloadReported(fault), Is.True, "the mistake is on show");
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames, MeasuredFrames, _ => game.AFrameShowingTheSameMistake(fault));
+
+        Assert.That(allocated, Is.Zero);
+    }
+
     /// <summary>
     /// The tools over a started host, with the two frames these tests measure: the frame of a game whose
     /// tools are closed, which is the one question it asks them, and the frame of a game whose tools are
@@ -108,6 +127,17 @@ public class ToolsFrameAllocationTests
             _ = this.Screen.Refresh(_game.Tick);
             _list.StartFrame(new LaidOutRect(0, 0, ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight));
             this.Screen.Tree.WriteDrawList(_list);
+        }
+
+        /// <summary>
+        /// A frame of a game whose last reload was refused: it is told the same mistake again, as a game
+        /// tells its tools whatever the reload reports, and writes what moved into the widgets.
+        /// </summary>
+        internal void AFrameShowingTheSameMistake(ContentError fault)
+        {
+            _game.WhatTheToolsTookThisFrame();
+            _ = this.Screen.ShowWhatAReloadReported(fault);
+            _ = this.Screen.Refresh(_game.Tick);
         }
 
         public void Dispose() => _game.Dispose();

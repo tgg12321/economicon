@@ -1,6 +1,7 @@
 #nullable enable
 Economicon.DevTools.ConsoleRun
 Economicon.DevTools.DevelopmentTools
+Economicon.DevTools.DevelopmentTools.AtMilliseconds.get -> long
 Economicon.DevTools.DevelopmentTools.DevelopmentTools(Economicon.DevTools.ToolsScreen! tools, Economicon.Host.GameHost! host, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.DevelopmentTools.WhatTheToolsTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.DevTools.TimeControls
@@ -16,14 +17,18 @@ Economicon.DevTools.TimeControls.TicksPerSecond.get -> int
 Economicon.DevTools.TimeControls.TimeControls(Economicon.Host.GameHost! host) -> void
 Economicon.DevTools.TimeControls.Waiting.get -> bool
 Economicon.DevTools.ToolsScreen
+Economicon.DevTools.ToolsScreen.BuildItAgain(Economicon.UI.IFontFace! face, int pixelSize) -> bool
 Economicon.DevTools.ToolsScreen.ClickAndGiveWhatIsBound(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.DevTools.ToolsScreen.Close() -> void
 Economicon.DevTools.ToolsScreen.GiveWhatIsBoundTo(int clicked) -> void
 Economicon.DevTools.ToolsScreen.IsOpen.get -> bool
 Economicon.DevTools.ToolsScreen.ListTheTunables(string! listing) -> void
 Economicon.DevTools.ToolsScreen.Open(Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.DevTools.ToolsScreen.PutOnViewWhatWasBuiltAgain() -> bool
 Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
-Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change, Economicon.DevTools.StateQueries! state) -> void
+Economicon.DevTools.ToolsScreen.ShowWhatAReloadReported(Economicon.Content.ContentError? fault) -> bool
+Economicon.DevTools.ToolsScreen.ShowWhyTheWorldKeptItsContent(string? reason) -> bool
+Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change, Economicon.DevTools.StateQueries! state, System.Action<System.Action!>? inTheBackground = null) -> void
 Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
 Economicon.DevTools.TunableChange
 const Economicon.DevTools.TimeControls.FastestSpeed = 5 -> int

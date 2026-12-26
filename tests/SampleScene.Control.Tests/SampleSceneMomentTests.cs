@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Core.Tests;
@@ -134,8 +135,15 @@ public sealed class SampleSceneMomentTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var jobs = new JobScheduler(1);
-        var restored = new WorldBuilder([new SampleSceneModule()])
+        using var packs = SampleSceneRun.OpenPacks(
+            modded: false, SampleSceneRun.BesideTheProgram, inModDevelopment: false);
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
+        var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        Assert.That(content.Errors.Select(error => error.Message), Is.Empty);
+        var restored = new WorldBuilder([new SampleModule(), new SampleSceneModule()])
         {
+            Defs = content.Database!,
+            Rules = content.Rules,
             Seed = new WorldSeed(1),
             Time = TimeProvider.System,
             Log = log,

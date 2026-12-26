@@ -25,6 +25,7 @@ public sealed class ReloadPreparation
     private readonly Queue<ReloadAttempt> _finished = new();
     private readonly Action<Action> _inTheBackground;
     private readonly ImmutableArray<string> _folders;
+    private readonly ImmutableArray<string> _playerOrder;
     private readonly DefTypeRegistry _defTypes;
     private readonly RuleValueCatalogue _values;
     private readonly ImmutableArray<FingerprintedModule> _modules;
@@ -38,6 +39,7 @@ public sealed class ReloadPreparation
 
     private ReloadPreparation(
         ImmutableArray<string> folders,
+        ImmutableArray<string> playerOrder,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ImmutableArray<FingerprintedModule> modules,
@@ -47,6 +49,7 @@ public sealed class ReloadPreparation
         ImmutableArray<ContentCheck> checks)
     {
         _folders = folders;
+        _playerOrder = playerOrder;
         _defTypes = defTypes;
         _values = values;
         _modules = modules;
@@ -60,7 +63,13 @@ public sealed class ReloadPreparation
     /// A preparation over the same pack folders, def types, rule values, modules and checks the host's
     /// initial load used: a candidate is only comparable with the content in use if it was made the same way.
     /// </summary>
-    /// <param name="folders">The pack folders, in the order the host loaded them.</param>
+    /// <param name="folders">The pack folders, as the host handed them to its own load.</param>
+    /// <param name="playerOrder">
+    /// The order the host's own load put those packs in, as pack IDs: whatever it passed to
+    /// <see cref="PackSet.Open"/>, and empty where it passed none and the packs were ordered by ID. A
+    /// candidate read in another order gives every def another slot, which <see cref="ReloadLimits"/>
+    /// refuses, so a host whose load order is its player's must say so here (work/m5-mod-dev-mode/progress.md, T5).
+    /// </param>
     /// <param name="defTypes">The def types the host's modules registered.</param>
     /// <param name="values">The rule values the host's modules registered.</param>
     /// <param name="modules">The host's modules, which the fingerprint names beside the packs.</param>
@@ -74,13 +83,23 @@ public sealed class ReloadPreparation
     /// <param name="checks">The staged checks that run after binding, in the order they run.</param>
     public static ReloadPreparation Of(
         IReadOnlyList<string> folders,
+        ImmutableArray<string> playerOrder,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
         DefDatabase inUse,
         CompiledRules inUseRules,
         params ReadOnlySpan<ContentCheck> checks) =>
-        Of(folders, defTypes, values, modules, inUse, inUseRules, work => _ = Task.Run(work), checks);
+        Of(
+            folders,
+            playerOrder,
+            defTypes,
+            values,
+            modules,
+            inUse,
+            inUseRules,
+            work => _ = Task.Run(work),
+            checks);
 
     /// <summary>
     /// Starts loading for <paramref name="edit"/>, or folds it into the load already running. A session of
@@ -134,6 +153,7 @@ public sealed class ReloadPreparation
 
     internal static ReloadPreparation Of(
         IReadOnlyList<string> folders,
+        ImmutableArray<string> playerOrder,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         IReadOnlyList<IModule> modules,
@@ -157,7 +177,15 @@ public sealed class ReloadPreparation
         }
 
         return new ReloadPreparation(
-            [.. folders], defTypes, values, [.. named], inUse, inUseRules, inTheBackground, [.. checks]);
+            [.. folders],
+            playerOrder.IsDefault ? [] : playerOrder,
+            defTypes,
+            values,
+            [.. named],
+            inUse,
+            inUseRules,
+            inTheBackground,
+            [.. checks]);
     }
 
     /// <summary>
@@ -257,7 +285,9 @@ public sealed class ReloadPreparation
     /// </summary>
     private ReloadAttempt Read(int number, PackEdit edit)
     {
-        using var packs = PackSet.Open(_folders);
+        // In the order the host's own load put them: a candidate read in another order moves every def to
+        // another slot, and a reload that moved one is refused.
+        using var packs = PackSet.Open(_folders, playerOrder: _playerOrder);
         var load = ContentLoad.Of(packs, _defTypes, _values, _checks.AsSpan());
         if (load.Database is not { } database || !load.Ok)
         {

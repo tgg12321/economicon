@@ -202,7 +202,7 @@ public class ToolsCommandTests
                     60_000),
                 Is.True,
                 $"the run answered what the click on {id} asked it");
-            this.Screen.Tree.LayOut(900, 700);
+            this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
         }
 
         /// <summary>What one of the tools' widgets says, read out of the tree as an agent reads it.</summary>

@@ -94,7 +94,7 @@ public sealed partial class ScreenLibrary
         // and read once, so the screen that is checked is the screen that opens though a load publishes meanwhile.
         var loaded = Volatile.Read(ref _loaded);
         PublishedScreen(loaded, screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
-        Built(loaded, tree, screen, face, pixelSize).Bind(bindings);
+        Built(loaded, tree, screen, face, pixelSize, kept: null).Bind(bindings);
     }
 
     /// <summary>

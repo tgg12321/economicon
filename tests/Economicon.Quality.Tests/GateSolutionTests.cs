@@ -32,6 +32,7 @@ public class GateSolutionTests
         "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj",
         "tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj",
         "tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj",
+        "tests/SampleScene.Run.WithTheModeOff.Tests/SampleScene.Run.WithTheModeOff.Tests.csproj",
     ];
 
     [Test]

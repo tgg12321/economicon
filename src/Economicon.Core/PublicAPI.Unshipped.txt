@@ -503,6 +503,19 @@ Economicon.Core.StateLimits.Equals(Economicon.Core.StateLimits other) -> bool
 Economicon.Core.StateLimits.FirstPage.get -> Economicon.Core.StatePage
 Economicon.Core.StateLimits.LargestPageSize.get -> int
 Economicon.Core.StateLimits.StateLimits() -> void
+Economicon.Core.StateListing<T>
+Economicon.Core.StateListing<T>.<Clone>$() -> Economicon.Core.StateListing<T>!
+Economicon.Core.StateListing<T>.Deconstruct(out long Total, out long Skipped, out int Limit, out System.Collections.Generic.IReadOnlyList<T>! Listed) -> void
+Economicon.Core.StateListing<T>.Equals(Economicon.Core.StateListing<T>? other) -> bool
+Economicon.Core.StateListing<T>.Limit.get -> int
+Economicon.Core.StateListing<T>.Limit.init -> void
+Economicon.Core.StateListing<T>.Listed.get -> System.Collections.Generic.IReadOnlyList<T>!
+Economicon.Core.StateListing<T>.Listed.init -> void
+Economicon.Core.StateListing<T>.Skipped.get -> long
+Economicon.Core.StateListing<T>.Skipped.init -> void
+Economicon.Core.StateListing<T>.StateListing(long Total, long Skipped, int Limit, System.Collections.Generic.IReadOnlyList<T>! Listed) -> void
+Economicon.Core.StateListing<T>.Total.get -> long
+Economicon.Core.StateListing<T>.Total.init -> void
 Economicon.Core.StatePage
 Economicon.Core.StatePage.Equals(Economicon.Core.StatePage other) -> bool
 Economicon.Core.StatePage.From.get -> int
@@ -642,6 +655,9 @@ override Economicon.Core.RunnableEntry.GetHashCode() -> int
 override Economicon.Core.ScenarioSave.GetHashCode() -> int
 override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
 override Economicon.Core.StateLimits.GetHashCode() -> int
+override Economicon.Core.StateListing<T>.Equals(object? obj) -> bool
+override Economicon.Core.StateListing<T>.GetHashCode() -> int
+override Economicon.Core.StateListing<T>.ToString() -> string!
 override Economicon.Core.StatePage.GetHashCode() -> int
 override Economicon.Core.StateQuery.GetHashCode() -> int
 override Economicon.Core.StateQuery.ToString() -> string!
@@ -778,6 +794,8 @@ static Economicon.Core.StateLimits.operator ==(Economicon.Core.StateLimits left,
 static Economicon.Core.StatePage.Of(Economicon.Core.StateLimits limits, int from, int? limit) -> Economicon.Core.StatePage
 static Economicon.Core.StatePage.operator !=(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
 static Economicon.Core.StatePage.operator ==(Economicon.Core.StatePage left, Economicon.Core.StatePage right) -> bool
+static Economicon.Core.StateListing<T>.operator !=(Economicon.Core.StateListing<T>? left, Economicon.Core.StateListing<T>? right) -> bool
+static Economicon.Core.StateListing<T>.operator ==(Economicon.Core.StateListing<T>? left, Economicon.Core.StateListing<T>? right) -> bool
 static Economicon.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
 static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, Economicon.Core.EntityId entity, int field) -> Economicon.Core.StateQuery
 static Economicon.Core.StateQuery.OfAField(Economicon.Core.NamespacedId store, int row, int field) -> Economicon.Core.StateQuery

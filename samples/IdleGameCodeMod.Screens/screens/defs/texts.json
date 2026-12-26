@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Every line the mod's own screen says, worded in the game's own language. A wording is a def like any
+// other, so a pack after this one patches what the salvage yard reads, or words it in a language of its own.
+[
+  { "type": "engine:ui-text", "id": "idle.code:salvage-heading.en",
+    "text": "idle.code:salvage-heading", "language": "en", "value": "The salvage yard" },
+  { "type": "engine:ui-text", "id": "idle.code:to-salvage.en",
+    "text": "idle.code:to-salvage", "language": "en", "value": "The salvage yard" },
+  { "type": "engine:ui-text", "id": "idle.code:back-to-workshops.en",
+    "text": "idle.code:back-to-workshops", "language": "en", "value": "Back to the workshops" },
+  { "type": "engine:ui-text", "id": "idle.code:back-to-market.en",
+    "text": "idle.code:back-to-market", "language": "en", "value": "To the market" }
+]

@@ -34,5 +34,10 @@ internal sealed class ScreenDefsModule : IModule
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ScreenDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ScreenDefs.Default);
         defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ScreenDefs.Default);
+        // The language their words are in, and the wordings of it. A reload of the packs switches the look
+        // and the wording of the running game together, which is refused for a language no loaded pack
+        // declares, so a run that reloads the tools' screens reads the language their pack declares too.
+        defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, ScreenDefs.Default);
+        defTypes.Add<TextDef>(TextLibrary.TextDefType, ScreenDefs.Default);
     }
 }

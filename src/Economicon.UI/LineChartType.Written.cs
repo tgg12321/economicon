@@ -25,6 +25,9 @@ internal sealed partial class LineChartType
     // its own plot as it draws (LineChartWidget.Drawing.cs), so what a series starts at is never drawn with.
     private const int ColumnsUntilTheFirstLayout = 1;
 
+    protected internal override WidgetFields FieldsItReads =>
+        WidgetFields.Series | WidgetFields.PointsHeld;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         var chart = written.Written;
