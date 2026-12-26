@@ -171,3 +171,89 @@ what T2 proves by test.
 **Follow-ups noticed.** None. (`SdlGpu.Backends`, the older test helper, now sits beside
 `SdlGpu.BackendsOfThisSystem`; both are used - the first by the tests that check which backend a device got,
 the second by the list test - so neither is dead.)
+
+## 2026-12-26: T2, falling back over a driver that will not start, and the record of every driver tried
+
+`GpuStart` (`src/Economicon.Platform/GpuStart.cs`) holds the record of how a run reached its GPU device: every
+`GpuDriverAttempt` (driver, and the reason SDL gave when no device came of it) in the order it was asked for,
+the driver the device runs on, the driver asked for first and whether the start fell back. `App` builds it and
+offers it as `App.GpuStart`, and the GPU half of `App` moved to `src/Economicon.Platform/App.GpuDevice.cs` (a
+partial, as `Mixer.Music.cs` and `DrivenTicks.Screenshots.cs` are) because the walk pushed `App.cs` past the
+guard's 400-line limit.
+
+With nothing named, the start now walks `GpuStart.OrderOn`: direct3d12 then vulkan on Windows, and nothing at
+all on every other platform, where naming none leaves SDL's own pick - Linux and macOS keep the driver they
+have (goal.md, *Done when*). A driver named outright through `App`'s existing `gpuDriver` argument still
+measures that driver or throws, untouched (questions.md A1). SDL's own `SDL_GPU_DRIVER` environment variable
+still comes first: when it names a driver the engine names none of its own over it, so the gate, the benchmarks
+and the render smoke program keep forcing a backend.
+
+**Evidence.** `GREEN in 167.9s` (build 54.7s, fast tests 108.2s, guard scan 5.0s), and
+`Economicon.Platform.Tests` 144 passed. The new tests:
+`GpuStartTests.Walk_WhenTheFirstDriverCannotCreateADevice_AsksForTheNextAndKeepsTheReasonTheFirstGave`,
+`Walk_WhenNoDriverWorks_KeepsEveryDriverAndItsReasonInTheOrderTheyWereTried`,
+`Walk_OverSdlsOwnPick_AsksForNoDriverByName`, `OrderOn_Windows_NamesDirect3D12FirstAndVulkanAfterIt`,
+`OrderOn_AnythingOtherThanWindows_NamesNoDriverSoSdlsOwnPickStands` (linux, osx, freebsd),
+`OrderOnThisSystem_IsTheOrderForThePlatformTheTestsRunOn`,
+`NoDriverStarted_NamesEveryDriverTriedInOrderWithTheReasonItFailed` and its SDL's-own-pick case,
+`AskedFor_IsTheFirstDriverTheWalkAskedSdlFor`, `FellBack_WhenTheFirstDriverAskedForWorked_IsFalse`; and against
+real SDL, `AppLifetimeTests.Create_WithNoDriverNamed_UsesTheFirstDriverTheEngineNamesAndRecordsNoFallback`,
+`Create_WhenADriverCannotPrepare_FallsBackToTheNextAndKeepsTheReasonSdlGave`,
+`Create_WhenNoDriverStarts_ThrowsNamingEveryDriverTriedAndLeavesSdlShutDown` and
+`Create_WhenSdlsEnvironmentVariableNamesADriver_LeavesThatDriverToSdlRatherThanNamingItsOwn`.
+
+**A bug the real-SDL test caught.** Falling back from a named driver to SDL's own pick left the earlier name in
+SDL's overriding hint, so SDL kept failing on the driver that had already failed. The walk now resets
+`SDL_HINT_GPU_DRIVER` before an attempt that names nothing, which puts the hint back to what SDL's environment
+variable says (`src/Economicon.Platform/App.GpuDevice.cs`, `AskSdlForADevice`). The production order never
+mixes a name and no name, so nothing shipped was wrong, but the engine would have needed this the moment it
+did.
+
+**What I looked at besides the tests.** `dotnet run --project src/Economicon.RenderSmoke` - a real window, real
+drawing, `runs/render-smoke/report.json` reporting `"gpuBackend": "direct3d12"` on the RTX 3090 with every
+pixel check passed, so the default start still lands where the owner chose after the walk replaced the single
+attempt. `econ info --json` and `econ diag` create no GPU device, so the record reaches the CLI in T6.
+
+### Decision: how a driver that prepares and then fails to create a device is simulated (T2, 2026-12-26)
+**Options:**
+- *A delegate seam at SDL's device creation, with the test project given the assembly's internals.* The walk
+  takes "ask SDL for a device on this driver, and tell me why not"; a test hands it a function that fails for
+  the driver it names. The code-quality rule names a delegate as the seam for a single boundary, and the tests
+  rule allows a fake at a true boundary, which SDL is. Every other source project in the repo already grants
+  its own test project `InternalsVisibleTo` (`Economicon.Audio`, `Economicon.Core`, `Economicon.Host` and the
+  rest); `Economicon.Platform` was the one that did not.
+- *A hint or environment variable the engine reads that makes a named driver fail.* Tests the real path end to
+  end, but it is a backdoor in shipped code whose only caller is a test, which the tests rule forbids outright
+  ("do not special-case test inputs in production code").
+- *Find a machine state that makes a real backend prepare and then fail.* No knob does it on demand: SDL
+  checks shader formats and the backend's libraries during selection, so everything reachable from outside
+  fails at *prepare*, which is the case SDL already covers (T1).
+**Sources:** the T1 decision record above, from SDL's own `src/gpu/SDL_gpu.c` at the pinned revision, which
+shows the single `CreateDevice` call that no second backend follows; `.claude/rules/code-quality.md` ("use a
+delegate for a single seam") and `.claude/rules/tests.md` (fakes at true boundaries, no test backdoors);
+`grep InternalsVisibleTo src/**/*.csproj` in this worktree for the repo's own practice.
+**Chosen:** the first. `GpuStart.Walk` takes the order and a `Func<string?, string?>`, and
+`Economicon.Platform.Tests` sees the assembly's internals, which also lets an `App` be built over a given order
+so the fallback is proven against real SDL as well as against the fake - that pair is what caught the leftover
+hint above. The public surface grows by the record alone (`GpuStart`, `GpuDriverAttempt`, `App.GpuStart`),
+which T4, T5 and T6 need anyway; the order and the walk stay internal.
+
+**Start-up time on this PC** (AMD Ryzen 9 9950X3D, 31 GB, RTX 3090, Windows 11; two Claude sessions, Windows
+Terminal, Explorer and a compiler server running, CPU about 11% at the time), three runs each after a warm-up,
+measured with a throwaway timing test that created and disposed an `App`:
+
+| Start | Runs |
+|-------|------|
+| A normal start (direct3d12, one driver asked for) | 263.8, 252.1, 256.6 ms |
+| A start that falls back once (a driver SDL cannot prepare, then a device) | 256.1, 252.0, 257.3 ms |
+
+A fallback over a driver SDL cannot prepare costs nothing a run would notice: the failed attempt is a string
+comparison against SDL's table, and the two sets of runs overlap. The timing file was deleted after the
+measurement rather than committed, so no test was removed from the suite.
+
+**Notes for review.** `src/Economicon.Platform/PublicAPI.Unshipped.txt`: twenty lines for `GpuStart`,
+`GpuDriverAttempt` and `App.GpuStart`, the record T4 logs, T5 reads and T6 prints as JSON.
+
+**Follow-ups noticed.** `GpuStart.Used` repeats what `App.GpuBackend` already says; once T4 carries the record
+through `GameHost` and T6 prints it, one of the two may be worth dropping. Not done here: `App.GpuBackend` is
+public API several benchmarks and the CLI read.

@@ -1,3 +1,3 @@
-**Now:** Settled what the graphics library already does by itself; 1 of 7 steps done
+**Now:** The backup driver takes over when the first one won't start; 2 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T18:57:40Z
+**Updated:** 2026-12-26T19:32:00Z
