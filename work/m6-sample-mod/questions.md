@@ -1,6 +1,6 @@
 # Questions for the owner
 
-One parked (Q1). The choices made along the way are below; reverse any of them.
+Nothing waits for you. The choices made along the way are below; reverse any of them.
 
 ## Q1 (T9, 2026-12-25): When should the example mod's screen be photographed on all three systems?
 **Decision:** Should the three machines draw the mod's new screen now, or when this work is merged?
@@ -32,7 +32,8 @@ for `schedule` and `workflow_dispatch`, so a pull request alone can never cover 
   and the job stays red in between.
 - *Hold the comparison step back until the pictures exist*: keeps CI green, but the third acceptance item of
   T9 is then unproved in CI, which is the item itself.
-**Answer:** _(owner)_
+**Answer:** The first, started by the orchestrator under the owner's standing "go with your recommendations":
+run 51906762663 drew all three, and they are committed with their provenance.
 
 ## A1 (T1, 2026-12-23): The example mod is built in a folder of its own, away from the engine's own build
 **Question:** How is the committed sample mod built outside the solution, and where do the tests and CI read

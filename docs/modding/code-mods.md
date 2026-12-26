@@ -152,6 +152,14 @@ public sealed class TallyModule : IModule
     /// <summary>The ID of the system that writes that store, once every tick.</summary>
     public static NamespacedId Tallying { get; } = new("sample.code:tallying");
 
+    /// <summary>
+    /// The ID the mod's tally is published under, which is what a screen of the mod subscribes to: both
+    /// columns of the store, copied at every tick boundary. A screen reads the copy it is handed and never
+    /// the store itself (design section 4.2), so this ID is the whole of what the mod's drawing half knows
+    /// about its simulation half.
+    /// </summary>
+    public static NamespacedId TalliesPublished { get; } = new("sample.code:tallies-published");
+
     /// <summary>The ID of the module itself, inside the pack's own ID.</summary>
     public NamespacedId Id { get; } = new("sample.code:tally");
 
@@ -192,6 +200,16 @@ public sealed class TallyModule : IModule
             Reads = [Tallies],
             Writes = [Tallies],
         });
+
+        // The tally as a screen reads it: both columns, in the order a screen shows them. No previous
+        // values, because a tally is a count and a frame between two ticks has nothing to blend along.
+        builder.AddPublication(new PublicationDeclaration(
+            TalliesPublished,
+            new PublishedColumn(Tallies, TalliedColumn),
+            new PublishedColumn(Tallies, StepColumn))
+        {
+            Reads = [Tallies],
+        });
     }
 
     // What each part's def says its row starts at and grows by, read once while the world is built, so no
@@ -229,6 +247,9 @@ public sealed class TallyModule : IModule
     }
 }
 ```
+
+The publication at the end is what a screen reads: a copy of the store taken at every tick boundary, never the
+store itself. A mod with no screen can leave it out.
 
 Two rules of tier `L` are visible in that system, and the build enforces both. A tally is a `long` and not a
 `double`, because floating-point arithmetic does not give the same answer on every machine; and the addition is

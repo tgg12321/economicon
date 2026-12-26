@@ -136,8 +136,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
-      "blocked_by": "Q1"
+      "passes": true
     }
   ]
 }

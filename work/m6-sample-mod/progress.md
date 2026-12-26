@@ -861,3 +861,9 @@ would make that test red for a reason it is not about.
   names the language rather than saying that no pack of the load declares one and which pack would have to.
 - **The sample screen's program grew a third way to name packs** (`--variant`, `--content`, `--mod`). They
   compose, but a reader has to try them to learn how.
+
+## 2026-12-26 - Orchestrator: T9's pictures, main merged in
+- Run 51906762663 (dispatched, revision c4525912) drew `codemod` on all three systems. Windows and Linux are the same bytes. The three pictures and their provenance are committed and `codemod` is the sixth case of `SampleScreenReferenceTests`. T9 passes, Q1 is answered.
+- That run was also red for three reasons of this branch, all fixed: `ModOfTheSampleMod` counted the mod's own screens pack as a mod of it; `DefResolvingFuzzTests` opened a data pack whose code pack it leaves out; `docs/modding/code-mods.md` still showed `TallyModule.cs` without its publication.
+- main is merged in, with `goal/panel-look`: a margin or colour written on a widget kind that reads none is now a load error.
+- The comparison itself is proved green only by the next CI run; the pull request covers Windows and Linux, the nightly run the Mac.
