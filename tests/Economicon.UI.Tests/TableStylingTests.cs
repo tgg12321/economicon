@@ -24,6 +24,9 @@ internal sealed class TableStylingTests
     /// <summary>The quads of the header strip come first, one per column, then the rows.</summary>
     private const int FirstRowQuad = 2;
 
+    /// <summary>The glyph runs of the headers come first too, so a cell's text starts after them.</summary>
+    private const int FirstCellRun = 2;
+
     private static readonly int[] ColumnWidths = [80, 40];
     private static readonly string[] Headers = ["good", "stock"];
     private static readonly string[] Names = ["Grain", "Iron", "Cloth"];
@@ -36,8 +39,17 @@ internal sealed class TableStylingTests
         "surface": "#020202",
         "foreground": "#030303",
         "accent": "#040404",
+        "selectedForeground": "#070707",
         "height": { "pixels": {{StyledRowHeight}} },
         "fontSize": { "pixels": {{StyledPixelSize}} }
+        """);
+
+    /// <summary>The same table style with the ink of the picked row left out of it.</summary>
+    private static readonly string StyledWithNoInkForThePickedRow = Themes.Style(
+        WidgetTree.Table,
+        """
+        "foreground": "#030303",
+        "accent": "#040404"
         """);
 
     private static readonly string StyledHeader = Themes.Style(
@@ -52,6 +64,7 @@ internal sealed class TableStylingTests
     private static readonly Rgba CellBox = new(2, 2, 2, 255);
     private static readonly Rgba Ink = new(3, 3, 3, 255);
     private static readonly Rgba SelectedRow = new(4, 4, 4, 255);
+    private static readonly Rgba SelectedRowInk = new(7, 7, 7, 255);
     private static readonly Rgba Header = new(5, 5, 5, 255);
     private static readonly Rgba SortedHeader = new(6, 6, 6, 255);
 
@@ -111,6 +124,42 @@ internal sealed class TableStylingTests
         Draw();
 
         Assert.That(_list.Quads[FirstRowQuad].Tint, Is.EqualTo(SelectedRow));
+    }
+
+    /// <summary>
+    /// The text of the picked row is drawn in the ink the style keeps for it and the other rows in the
+    /// plain one. Without an ink of its own the row's text stays the colour it had on the row's own fill,
+    /// which is what nearly took the idle game's picked row off the screen
+    /// (work/idle-game-polish/goal.md, <i>Readable at a glance</i>).
+    /// </summary>
+    [Test]
+    public void WriteDrawList_ThePickedRowOfAStyledTable_DrawsItsTextInTheInkThatStyleKeepsForIt()
+    {
+        _table.Select(0);
+
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.GlyphRuns[FirstCellRun].Tint, Is.EqualTo(SelectedRowInk), "the picked row");
+            Assert.That(
+                _list.GlyphRuns[FirstCellRun + 2].Tint, Is.EqualTo(Ink), "the row below it");
+        });
+    }
+
+    /// <summary>
+    /// A theme that keeps no ink for the picked row leaves its text the colour of every other row's, which
+    /// is what every theme written before this field said.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_ThePickedRowOfATableWhoseStyleKeepsNoInkForIt_DrawsItsTextInThePlainInk()
+    {
+        _tree.Restyle(Themes.Resolved(StyledWithNoInkForThePickedRow, StyledHeader));
+        _table.Select(0);
+
+        Draw();
+
+        Assert.That(_list.GlyphRuns[FirstCellRun].Tint, Is.EqualTo(Ink));
     }
 
     [Test]

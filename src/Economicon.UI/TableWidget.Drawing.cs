@@ -99,7 +99,11 @@ public sealed partial class TableWidget
                 continue;
             }
 
-            list.AddGlyphRun(laidOut.Rectangle, _cellText.PixelSize, tints.Text, glyphs);
+            list.AddGlyphRun(
+                laidOut.Rectangle,
+                _cellText.PixelSize,
+                laidOut.Row == SelectedRow ? tints.SelectedRowText : tints.Text,
+                glyphs);
         }
     }
 }

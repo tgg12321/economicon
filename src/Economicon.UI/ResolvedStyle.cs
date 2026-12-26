@@ -49,6 +49,13 @@ public readonly record struct ResolvedStyle
     public Rgba? DisabledForeground { get; init; }
 
     /// <summary>
+    /// The colour the glyphs of a selected row are drawn in, which is read against the
+    /// <see cref="Accent"/> that row's fill is. Nothing leaves that row's text the ink of every other
+    /// row's, which is what a theme written before this field said.
+    /// </summary>
+    public Rgba? SelectedForeground { get; init; }
+
+    /// <summary>
     /// The fill of a widget holding a value that is refused, which is how a number field marks a number its
     /// range does not take (<see cref="NumberRefusal"/>).
     /// </summary>

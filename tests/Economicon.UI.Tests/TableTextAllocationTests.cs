@@ -53,7 +53,8 @@ public class TableTextAllocationTests
         new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255),
         new Rgba(100, 110, 120, 255),
         new Rgba(130, 140, 150, 255),
-        new Rgba(160, 170, 180, 255));
+        new Rgba(160, 170, 180, 255),
+        new Rgba(190, 200, 210, 255));
 
     private TableLoadRows _rows = null!;
     private TableWidget _table = null!;

@@ -80,4 +80,7 @@ public enum StyleField
 
     /// <summary>The fill a container paints across its whole box.</summary>
     Backdrop,
+
+    /// <summary>The colour the glyphs of a selected row are drawn in.</summary>
+    SelectedForeground,
 }

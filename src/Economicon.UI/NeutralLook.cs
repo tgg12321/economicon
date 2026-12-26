@@ -59,6 +59,12 @@ public static class NeutralLook
     public static Rgba SelectedRow => new(58, 78, 108, 255);
 
     /// <summary>
+    /// The ink the text of that row is drawn in, which is the ink of every other row: the neutral look's
+    /// picked fill is a dark blue, so the text that was readable on a row stays readable on it.
+    /// </summary>
+    public static Rgba SelectedRowText => Text;
+
+    /// <summary>
     /// How far one notch of the wheel moves a scroll container's content, in logical units. Three lines of a
     /// default row, the step desktops have turned a notch into for decades.
     /// </summary>

@@ -131,6 +131,8 @@ public sealed partial class ThemeLibrary
             DisabledSurface = TheColour(def, "disabledSurface", written.DisabledSurface, faults),
             DisabledForeground =
                 TheColour(def, "disabledForeground", written.DisabledForeground, faults),
+            SelectedForeground =
+                TheColour(def, "selectedForeground", written.SelectedForeground, faults),
             RefusedSurface = TheColour(def, "refusedSurface", written.RefusedSurface, faults),
             Caret = TheColour(def, "caret", written.Caret, faults),
             Grid = TheColour(def, "grid", written.Grid, faults),

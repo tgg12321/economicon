@@ -219,6 +219,7 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
             style.Foreground ?? NeutralLook.Text,
             header.Surface ?? NeutralLook.Header,
             header.Accent ?? NeutralLook.SortedHeader,
-            style.Accent ?? NeutralLook.SelectedRow);
+            style.Accent ?? NeutralLook.SelectedRow,
+            style.SelectedForeground ?? style.Foreground ?? NeutralLook.SelectedRowText);
     }
 }

@@ -2082,3 +2082,11 @@ virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.WidgetLayout.ToString() -> string
 ~override Economicon.UI.WrittenWidget.Equals(object obj) -> bool
 ~override Economicon.UI.WrittenWidget.ToString() -> string
+Economicon.UI.PackStyle.SelectedForeground.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.SelectedForeground.init -> void
+Economicon.UI.ResolvedStyle.SelectedForeground.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.SelectedForeground.init -> void
+Economicon.UI.StyleDef.SelectedForeground.get -> string?
+Economicon.UI.StyleDef.SelectedForeground.init -> void
+Economicon.UI.StyleField.SelectedForeground = 23 -> Economicon.UI.StyleField
+static Economicon.UI.NeutralLook.SelectedRowText.get -> Economicon.Render.Rgba
