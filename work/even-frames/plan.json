@@ -48,7 +48,7 @@
         "An agent reads the cause off a running sample through the control API with no window to look at, and progress.md says what was looked at."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -76,6 +76,17 @@ public sealed class LateFramesTests
         });
     }
 
+    [TestCaseSource(nameof(EveryCauseTheEngineDeclares))]
+    public void LateFrames_OfEveryCauseTheEngineDeclares_CountsItAndNamesIt(LateFrameCause cause)
+    {
+        // A cause added to the table without a place in the counting would be refused as if there were no
+        // such cause, and the frame's JSON would leave its count out and write it as "unknown".
+        var late = new LateFrames(Budget);
+
+        Assert.That(late.CountOf(cause), Is.Zero, "the counting has a place for it");
+        Assert.That(LateFrames.NameOf(cause), Is.Not.EqualTo("unknown"), "and a name a reader of the JSON knows");
+    }
+
     [Test]
     public void CountOf_ACauseOutsideTheTable_IsRefused()
     {
@@ -84,6 +95,8 @@ public sealed class LateFramesTests
         Assert.That(
             () => late.CountOf((LateFrameCause)99), Throws.InstanceOf<ArgumentOutOfRangeException>());
     }
+
+    private static LateFrameCause[] EveryCauseTheEngineDeclares => Enum.GetValues<LateFrameCause>();
 
     private static FrameNumbers AFrameTheEngineWasSlowIn =>
         new(TimeSpan.FromMilliseconds(20),

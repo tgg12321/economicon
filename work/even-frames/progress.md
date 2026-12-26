@@ -251,3 +251,76 @@ frame the engine must get faster is never excused, and a frame it could not have
   tunes Windows (goal.md, *Out of scope*).
 - A thread whose cycle counter is a software approximation rather than the CPU's own timer would read a rate
   of its own, which the two totals still track. Nothing in this repo reaches such a machine today.
+
+## 2026-12-26 — T3: name the cause of the latest late frame in the report, its JSON and docs
+
+`LateFrames` (`src/Economicon.Host/LateFrames.cs`) is what a run keeps of its late frames: the budget a game
+armed it with, how many frames went over it in all, the cause of the latest one with the submission it was,
+and a count per cause. A game arms it with `GameHost.CountLateFramesOver(budget)`, which needs no profiler
+and keeps no zones - unlike `CaptureHitchesOver`, which is the other half of the same picture. Every frame is
+handed in at the end of `FinishTheFrame`, where the numbers it judges were just read, and a frame over the
+budget is one increment into an array taken once.
+
+The frame report carries it as `HostFrameReport.LateFrames` (null until a game arms the counting), and
+`ToJson` now writes two objects a client reads: `lateFrames` with the budget, the total, `latestFrame`,
+`latestCause` and the `causes` counts, and `whereTheFrameWent` with the frame's own five numbers, which T2
+left to this task on purpose. `docs/formats/late-frames.md` says which field is which, what each cause means
+and - the part that matters for a reader who has only the verdict - what each one does **not** claim.
+
+The sample counts its late frames on every build and every run, picture-only included
+(`samples/SampleScene.Run/WatchedFrames.cs`), at a budget of 14.5 ms. The hitch capture beside it stays
+compiled out of a shipped build and stays at 13.9 ms: a hitch is judged on the frame's own work with the
+waits taken out, a late frame on the whole wall clock a player sees, which has to allow for the 13.89 ms one
+skipped refresh of a 144 Hz screen reads as.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 176.4s` (28 of 40 test projects, build
+57.5s, fast tests 113.0s, guard scan 5.9s). Tests: `LateFramesTests` (10, including
+`FrameClosed_OverFramesOfSeveralCauses_CountsEachCauseAndNamesTheLatest`,
+`FrameClosed_WithFramesInsideTheBudgetAfterALateOne_LeavesTheLatestLateFrameWhereItWas` and
+`LateFrames_OfEveryCauseTheEngineDeclares_CountsItAndNamesIt`, which fails if a cause is ever added without a
+place in the counting or a name in the JSON);
+`GameHostTests.CountLateFramesOver_WithABudgetNoFrameMeets_PutsTheLatestLateFrameOnTheReport`,
+`ToJson_OfAFrameReportWithLateFramesCounted_SaysTheLatestCauseAndWhatEachCauseTook`,
+`ToJson_OfAFrameReportWithNoCountingArmed_SaysThereAreNoLateFrames`,
+`ToJson_OfAnyFrameReport_SaysWhereThatFrameWent`, and
+`NextFrame_FrameAfterFrameWithTheCountingOn_JudgesEachAndAllocatesNothing` (0 bytes over 128 measured frames
+after 16 warmed, and every one of the 144 judged);
+`SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysWhyItsLateFramesWereLate` (slow tier) proves the
+counts reach a client through `host:frame`.
+
+**What was looked at, not only the tests.** A hidden-window `--control` run of the sample at 640x360 on this
+PC, asked for its frame with `econ call host:frame`, with no window to look at. After 87 frames it answered
+`lateFrames`: budget 14.5 ms, total 85, `latestFrame` 87, `latestCause` `waiting-for-the-screen`, counts
+`waiting-for-the-screen` 82, `no-processor-for-the-thread` 2, `the-engines-own-work` 1, the other two 0;
+beside it `whereTheFrameWent` read a 252.6 ms frame of which 252.0 ms was waiting for a frame in flight and
+0.61 ms was processor time. That is the table doing its job: a hidden window with nothing driving it blocks
+on the GPU, and the engine is blamed for one frame of the 85 - the first, which is the one-off opening work
+T6 is about - rather than for all of them. The hitch capture in the same answer held 3 hitches, the first
+56.5 ms, which agrees.
+
+**Decisions.**
+- *Arming rather than always on.* The counting needs a budget and the engine does not know the screen it is
+  on, so a game arms it, as it already arms the hitch capture. Chose a separate arming over folding it into
+  `CaptureHitchesOver`: that capture needs a profiler and judges the frame's own work with the waits taken
+  out, while a late frame is judged on the whole wall clock and names waiting for the screen as a cause, so
+  the two cannot share one budget or one switch. Cheap to change either way.
+- *Kebab-case cause names in JSON* (`the-engines-own-work`), the convention `ContentError.NameOf` already
+  uses for an enum a client reads, written from a switch rather than a table because a presentation assembly
+  holds no static field of its own (`PresentationArchitectureTests`).
+- *The counting is in a shipped build of the sample.* The zones are compiled out because they cost; one
+  comparison and one increment do not, and a run that cannot say why a frame came late is one the owner has
+  to guess about.
+- *`whereTheFrameWent` in the JSON on every frame,* armed counting or not: an agent that reads only a verdict
+  cannot check it, and `processorTimeMilliseconds` is written as null rather than left out so a platform that
+  cannot say is told from one that measured nothing.
+
+**Notes for review this change added, each with its reason.**
+- *`src/Economicon.Host/PublicAPI.Unshipped.txt` changed* - the 8 lines that declare `LateFrames`, its four
+  readings, `CountOf`, `GameHost.CountLateFramesOver` and `HostFrameReport.LateFrames`. A game arms the
+  counting and a tool reads it, so it is engine API, not internals.
+
+**Follow-ups noticed, not tasks.**
+- `IdleGame.Run` does not arm the counting; only `SampleScene.Run`, which is the sample this goal measures.
+  One line in that game's own composition root when it wants it.
+- Arming the counting twice replaces it and starts the counts again, as arming a second hitch capture does.
+  Nothing in the repo arms either twice.
