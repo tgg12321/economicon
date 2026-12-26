@@ -1311,3 +1311,52 @@ hosted runner, green on `main`, nothing in this branch's diff under `src/Economi
 `compare-trails` fails only because that job's trail artifact never arrived - its own comparison of the three
 trails that did arrive is green ("All 3 trails are the same bytes"), and the idle-mods trails match on all
 three systems. Nothing new to fix here; loosening that budget stays the owner's call.
+
+## 2026-12-26 - Adversary round 4: SHIP, round 3's two fixes hold
+
+The confirming round over T12 and T13, and nothing else: the adversary was given round 3's two findings, the
+code each fix changed and the instruction not to sweep again (T1-T5 and T7-T11 stand as round 2 confirmed
+them, T6 as round 3 reviewed it). The gate here before the round: `pwsh -NoProfile -File scripts/check.ps1`
+`GREEN in 269.4s` at `b325c3a0`, then status.md committed as `55767431`. The adversary's own run in its own
+worktree at `55767431`: `GREEN in 143.3s`, plus
+`--filter "FullyQualifiedName~APackedBuildWithBothModsInstalled"` `Passed! - Failed: 0, Passed: 3` (the real
+pack, both sample mods installed and the build started with no SDK on the path). Verdict **SHIP**, no
+findings.
+
+The revert proofs:
+
+- **T12.** Dropping `!IsADependencyEntrysOwnFault(fault) &&` from `BlamesThePack` - which is exactly the old
+  `IsAbout` - reddens two of the nine `ModsBesideTheGameTests`, among them round 3's finding itself:
+  `Expected: equivalent to <"asker","orphan"> But was: <"asker","innocent","orphan">`, the silent drop of
+  `innocent`. Restored, `Failed: 0, Passed: 9`. The multi-pack faults were proved untouched rather than
+  reasoned about: a dependency circle still blames every pack in it with the fix and without it, two mods
+  claiming one ID still take each other out, and `DuplicatePackId`, `GameVersionMismatch` and
+  `DependencyCycle` were each read back to the `Ids` they write.
+- **T13.** Round 3's exact mutation - `RefusedMods = []` at `samples/IdleGame.Run/IdleGameRun.cs:509` - now
+  reddens the **whole fast check**: `RED in 192.3s` on
+  `Report_OfARunWithAModNeedingOneThePlayerHasNot_NamesItInTheRefusedModsOfItsJson`, where in round 3 the same
+  mutation left it `GREEN in 236.9s`. The new fixture is in the fast tier, so CI's fast half catches it too.
+  The adversary added a mutation of its own for the other half, sending the refusal line to the output stream
+  instead of the error stream, and `Written_OfARunThatRefusedAMod_...` went red (`Failed: 1, Passed: 17`),
+  so both the report and what a player is told are guarded.
+
+It also confirmed that `packs` and `refusedMods` cannot disagree, by probe (a two-deep dependency chain,
+rubbish beside a good mod, two mods claiming one ID) and structurally: every ID the run drops has by
+construction a fault that blames it, and that fault is what goes into the refusals. No weakened check: the
+two fix commits (`63c143ac`, `b325c3a0`) touch one production file each plus tests, all additions, and
+`git diff $(git merge-base HEAD origin/main)..HEAD` over `.claude`, `CLAUDE.md`, `docs/agents`, `scripts`,
+`quality/protected-paths.txt`, `quality/approved-exceptions.txt`, `LICENSE`, `CLA.md` and the goal's `goal.md`
+is empty for the whole branch. The gate note `test removed or renamed:
+TrailScript_InstallsBothCommittedFolders_AndReadsThePackFromTheProjectThatLaysItOut` has its reason in the T6
+entry above and its assertions live on in `tests/Economicon.Quality.Tests/IdleCodeModStepsTests.cs`. No
+disagreements.
+
+**Follow-up round 4 added** (not a task): two mods claiming one pack ID are both dropped and the one refusal
+names only the first folder, because the report line formats `ContentError.Where` and not `Also`. The
+clashing ID is named, so nothing is silent, and nothing in the repository installs two mods with one ID.
+
+**CI.** The branch's last finished run (`51899437465`) is red for the one reason T12's and T13's entries
+analysed: the load-sensitive audio memory budget that arrived from `main`, green on `main`, untouched by this
+branch's diff, and `compare-trails` failing only for that job's missing artifact. Loosening a memory budget is
+the owner's call, so no task is added here; the run at `6c0b35d9` was still in progress when this session
+ended and the pull request's own run is what judges the branch.
