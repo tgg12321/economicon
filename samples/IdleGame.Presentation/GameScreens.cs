@@ -124,12 +124,6 @@ public sealed class GameScreens : IDisposable
     public static NamespacedId Upgrades => new("idle.screens:upgrades");
 
     /// <summary>
-    /// The yard itself: no panel over the workshops the renderer draws, and the one row of buttons that
-    /// leads back to the three screens.
-    /// </summary>
-    public static NamespacedId Yard => new("idle.screens:yard");
-
-    /// <summary>
     /// The screen of what the player chose about the program: how large the interface is, the size and mode
     /// the window opens in, and the key one of the game's actions answers to.
     /// </summary>
@@ -217,6 +211,7 @@ public sealed class GameScreens : IDisposable
             _view,
             bound,
             text: _readings.Text,
+            truth: _readings.Truth,
             rows: _readings.Rows,
             gives: _readings.Give,
             whole: _readings.Whole,
@@ -524,12 +519,12 @@ public sealed class GameScreens : IDisposable
         FillWithAPrice(bound, tree, "idle.screens:market-price", nameof(GameReadings.ShownPrice), readings);
         FillWithACount(bound, tree, "idle.screens:carrying-on", nameof(GameReadings.SecondsCaughtUp), readings);
         FillWithACount(bound, tree, "idle.screens:carrying-on", nameof(GameReadings.SecondsAway), readings);
-        FillWithAText(bound, tree, "idle.screens:interface-scale", nameof(GameReadings.InterfaceScaleInForce), readings);
+        FillWithACount(bound, tree, "idle.screens:interface-scale", nameof(GameReadings.InterfaceScaleInForce), readings);
         FillWithAText(bound, tree, "idle.screens:window-size", nameof(GameReadings.WindowSizeInForce), readings);
         FillWithAText(bound, tree, "idle.screens:window-mode", nameof(GameReadings.WindowModeInForce), readings);
-        FillWithAText(bound, tree, "idle.screens:key", nameof(GameReadings.ActionInForce), readings);
+        FillWithTheWordingOfAnId(bound, tree, "idle.screens:key", nameof(GameReadings.ActionInForce), readings);
         FillWithAText(bound, tree, "idle.screens:key", nameof(GameReadings.KeyInForce), readings);
-        FillWithAText(
+        FillWithTheWordingOfAnId(
             bound, tree, "idle.screens:when-the-change-acts", nameof(GameReadings.WhenTheChangeActs), readings);
     }
 
@@ -539,6 +534,17 @@ public sealed class GameScreens : IDisposable
         if (SayingWidget(tree, widget) is { } said)
         {
             bound.Fills(said, reading, readings.Text);
+        }
+    }
+
+    // The action on view is an ID, and which actions there are is the packs' to say, so the screen reads the
+    // wording content gives that ID rather than the ID itself; an action no pack words reads as its ID.
+    private static void FillWithTheWordingOfAnId(
+        BoundValues<GameReadings> bound, WidgetTree tree, string widget, string reading, GameReadings readings)
+    {
+        if (SayingWidget(tree, widget) is { } said)
+        {
+            bound.FillsWithTheWordingOf(said, reading, readings.Text);
         }
     }
 
@@ -571,7 +577,19 @@ public sealed class GameScreens : IDisposable
         if (widget != WidgetTree.NoWidget)
         {
             var typed = _tree.StateOf<NumberFieldWidget>(widget);
-            if (typed.Editable.Changed && typed.Refusal == NumberRefusal.None)
+            if (!_laidOut)
+            {
+                // The field opens holding the size in force, so a player reads what he has before he types
+                // and the screen is not drawn as a refusal - an empty field holds no number - before anyone
+                // has typed in it. Only on the screen's first frame: a field the player is in must never be
+                // written over by the frame after him, and showing a value leaves his change untaken.
+                //
+                // Shown with all of it selected, so the first digit he types puts a size of his own in place
+                // of this one rather than onto the end of a number he never typed.
+                typed.ShowTheWholeNumber(_readings.InterfaceScaleInForce);
+                typed.Editable.SelectAll();
+            }
+            else if (typed.Editable.Changed && typed.Refusal == NumberRefusal.None)
             {
                 typed.Editable.TakeTheChange();
                 _ = _readings.ScaleTheInterface(typed.WholeNumber);
@@ -611,9 +629,11 @@ public sealed class GameScreens : IDisposable
 
         // The player's own scale multiplies the display's, so a screen laid out here is the size the player
         // asked for. The draw list is written in logical units and the drawer turns them into pixels, so the
-        // layout and the draw are given the same scale.
+        // layout and the draw are given the same scale. The frame's own pixels go in as they are: the layout
+        // turns them into logical units itself, and converting them here first halved the screen at twice the
+        // size and doubled it at half (progress.md, 2026-12-26).
         var scale = UiScale.Of(frame.DisplayScale, frame.InterfaceScalePercent);
-        _tree.LayOut(scale.LogicalAt(width), scale.LogicalAt(height), scale);
+        _tree.LayOut(width, height, scale);
         _laidOut = true;
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_list);

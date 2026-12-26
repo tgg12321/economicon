@@ -230,7 +230,7 @@ namespace Workshop
 
         /// <summary>
         /// The rows the bound property Readings holds: one column per field of the row, in the order
-        /// they are declared. A row is a plain struct, so no column of it holds text.
+        /// they are declared. A row is a plain struct, so a column of text says its characters inline.
         /// </summary>
         private sealed class ReadingsRows : global::Economicon.UI.RowsOf<global::Workshop.Reading>
         {

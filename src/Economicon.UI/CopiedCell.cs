@@ -13,4 +13,10 @@ internal struct CopiedCell
 {
     public int TextAt;
     public int TextLength;
+
+    /// <summary>
+    /// Whether the cell is drawn with its whole value inside its own column, which means nothing for a row
+    /// the widget's last layout did not lay out (<see cref="CopiedWidget.RowsAreTheOnesDrawn"/>).
+    /// </summary>
+    public bool Fits;
 }

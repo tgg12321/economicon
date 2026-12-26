@@ -16,8 +16,12 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
-        button.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
-        button.Label.LayOut(tree.ContentBoxOf(widget).Width);
+        ref readonly var style = ref tree.StyleOf(widget);
+        button.Label.DrawAt(style.FontSize, tree.Face);
+
+        // Wrapped in the room it is drawn in and not in the whole content box: a label laid out in the box
+        // and drawn inside the padding keeps every word on one line and runs over the button's own edge.
+        button.Label.LayOut(LabelBoxOf(tree, widget, style).Width);
         return 1;
     }
 
@@ -97,13 +101,15 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         tree.StateOf<ButtonWidget>(widget).Enabled;
 
     /// <summary>
-    /// Reports whether the button is being pressed right now, and the command a click on it gives when a
-    /// view model bound one. The label is already what the widget says, so it is not reported twice.
+    /// Reports whether the button is being pressed right now, whether its whole label is drawn inside it,
+    /// and the command a click on it gives when a view model bound one. The label is already what the widget
+    /// says, so it is not reported twice.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
         state.Write("pressed", tree.IsPressed(widget));
+        state.Write("labelFits", TheWholeLabelIsDrawnInside(tree, widget, button));
         if (button.Submits is { } command)
         {
             state.Write("command", command);
@@ -149,6 +155,19 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         return tree.IsHovered(widget)
             ? style.HoveredSurface ?? NeutralLook.HoveredSurface
             : style.Surface ?? NeutralLook.Surface;
+    }
+
+    /// <summary>
+    /// Whether the label the last layout came to is drawn wholly inside the room the button gives it. A
+    /// label a button cannot hold is the one thing about a button a reader of the screen cannot work out
+    /// for itself: it would have to lay the text out in the font the screen is drawn in to know how wide it
+    /// is (work/idle-game-polish/goal.md, <i>Readable at a glance</i>).
+    /// </summary>
+    private static bool TheWholeLabelIsDrawnInside(WidgetTree tree, int widget, ButtonWidget button)
+    {
+        var room = LabelBoxOf(tree, widget, tree.StyleOf(widget));
+        var laidOut = button.Label.LaidOut;
+        return laidOut.Width <= room.Width && laidOut.Height <= room.Height;
     }
 
     private static LaidOutRect LabelBoxOf(WidgetTree tree, int widget, in ResolvedStyle style)

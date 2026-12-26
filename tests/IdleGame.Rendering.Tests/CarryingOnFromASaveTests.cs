@@ -337,11 +337,12 @@ public class CarryingOnFromASaveTests
     }
 
     /// <summary>
-    /// A click on the stop button of a game that was away no time at all does nothing and breaks nothing: a
-    /// new game opens on the same screen, and the button is there whether or not there is a catch-up to stop.
+    /// A new game was away no time at all, so the line about carrying on and the button that ends it are not
+    /// on its screen at all: the layout shows both only while the game is really catching up, so there is
+    /// nothing to read and nothing to press (goal.md of work/idle-game-polish, <i>Done when</i>).
     /// </summary>
     [Test]
-    public void Click_OfTheStopButtonOnANewGame_DoesNothingAndThePlayPlaysOn()
+    public void Screen_OfANewGame_ShowsNeitherTheCarryingOnLineNorItsStopButton()
     {
         using var game = IdleGameRun.Open(ALineShowingThePanel(TimeAway.DefaultCapSeconds), Content);
         WarmedFrame.Warm(game);
@@ -351,19 +352,48 @@ public class CarryingOnFromASaveTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
+            Assert.That(IsShownOn(game, "idle.screens:carrying-on"), Is.False);
+            Assert.That(IsShownOn(game, "idle.screens:stop-carrying-on"), Is.False);
+            Assert.That(
+                refusal,
+                Is.EqualTo(InputRefusal.Hidden),
+                "a widget the reading hides takes no click, and says which reason it was");
             Assert.That(game.Away().TicksMissed, Is.Zero, "a new game was away no time at all");
             Assert.That(game.StopRequested, Is.False, "the press stopped the run");
         });
     }
 
     /// <summary>
-    /// A press on the stop button after the game has carried the whole time away on stops nothing and says
-    /// so: the button is on the screen for as long as the game is, and a run that ran every tick it missed
+    /// A game picked up from a save shows both while it is still catching up: that is the one state the line
+    /// and its button apply in, and the player reads how far it has got and may end it.
+    /// </summary>
+    [Test]
+    public void Screen_OfAGameStillCatchingUp_ShowsTheCarryingOnLineAndItsStopButton()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(LongEnoughToWatch);
+        using var game = ARunCarryingItOnInAWindowTheScreenFitsIn();
+        DrawUntilASliceHasRun(game);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.CatchingUpStill, Is.True, "the catch-up ended before the screen was read");
+            Assert.That(IsShownOn(game, "idle.screens:carrying-on"), Is.True);
+            Assert.That(IsShownOn(game, "idle.screens:stop-carrying-on"), Is.True);
+            Assert.That(
+                game.Screens.Click("idle.screens:stop-carrying-on", game.Frames),
+                Is.EqualTo(InputRefusal.None),
+                "the button the reading shows takes a click");
+        });
+    }
+
+    /// <summary>
+    /// Once the game has carried the whole time away on there is nothing left to carry on, so the line and
+    /// its button leave the screen and a press can no longer reach it. A run that ran every tick it missed
     /// must not report itself as cut short (.claude/rules/visibility.md).
     /// </summary>
     [Test]
-    public void Click_OfTheStopButtonAfterTheWholeTimeAwayWasCarriedOn_LeavesTheReportSayingNothingWasStopped()
+    public void Screen_AfterTheWholeTimeAwayWasCarriedOn_TakesTheCarryingOnLineAndItsStopButtonOffAgain()
     {
         ASavedGame();
         PutTheSaveDownFor(TimeSpan.FromSeconds(5));
@@ -378,7 +408,9 @@ public class CarryingOnFromASaveTests
         var away = game.Away();
         Assert.Multiple(() =>
         {
-            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
+            Assert.That(IsShownOn(game, "idle.screens:carrying-on"), Is.False);
+            Assert.That(IsShownOn(game, "idle.screens:stop-carrying-on"), Is.False);
+            Assert.That(refusal, Is.EqualTo(InputRefusal.Hidden));
             Assert.That(away.TicksRun, Is.EqualTo(away.TicksMissed), "the catch-up had not finished");
             Assert.That(away.Stopped, Is.False, "a finished catch-up reported itself as stopped");
         });
@@ -576,6 +608,26 @@ public class CarryingOnFromASaveTests
         var from = said.IndexOf(": ", StringComparison.Ordinal) + 2;
         var to = said.IndexOf(" of ", StringComparison.Ordinal);
         return long.Parse(said[from..to], CultureInfo.InvariantCulture);
+    }
+
+    // Whether the screen the run reports is showing the widget of that ID at all, read out of the same tree
+    // an agent reads: a widget a reading hides is in the tree and reads as not shown, so an agent can tell a
+    // widget the game chose to hide from one no pack declares.
+    private static bool IsShownOn(IdleGameRun game, string id)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        foreach (var widget in json.RootElement
+            .GetProperty("screen").GetProperty("tree").GetProperty("widgets").EnumerateArray())
+        {
+            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
+            {
+                return widget.GetProperty("shown").GetBoolean();
+            }
+        }
+
+        Assert.Fail($"the screen holds no widget called '{id}'");
+        return false;
     }
 
     // What the widget of that ID says on the screen the run reports, which is the tree an agent reads and a

@@ -45,25 +45,34 @@ public sealed partial class GameReadings
     private Action? _savesTheGame;
 
     /// <summary>
-    /// Keeps <paramref name="bufferCount"/> buffers of each of the game's publications, with room for
-    /// <paramref name="goods"/> goods and <paramref name="kinds"/> kinds of workshop, and an upgrade for
-    /// each cost in <paramref name="upgradeCosts"/>. What an upgrade costs is its def's own and no tick
-    /// changes it, so it is handed over here rather than published every tick.
+    /// Keeps <paramref name="bufferCount"/> buffers of each of the game's publications, with a row for every
+    /// name in <paramref name="goods"/> and <paramref name="kinds"/> and for every one of
+    /// <paramref name="upgrades"/>. What a good, a kind of workshop or an upgrade is called, and what an
+    /// upgrade costs, are its def's own and no tick changes them, so they are handed over here rather than
+    /// published every tick, and every row a screen shows is named by them.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="upgradeCosts"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="goods"/>, <paramref name="kinds"/> or <paramref name="upgrades"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer buffers than a hand-over needs (<see cref="PublicationHandover{T}.MinimumBufferCount"/>), or
     /// fewer than one good or kind.
     /// </exception>
-    public GameReadings(int bufferCount, int goods, int kinds, IReadOnlyList<long> upgradeCosts)
+    public GameReadings(
+        int bufferCount,
+        IReadOnlyList<string> goods,
+        IReadOnlyList<string> kinds,
+        IReadOnlyList<ShownUpgrade> upgrades)
     {
-        ArgumentNullException.ThrowIfNull(upgradeCosts);
-        ArgumentOutOfRangeException.ThrowIfLessThan(goods, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(kinds, 1);
+        ArgumentNullException.ThrowIfNull(goods);
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(upgrades);
+        ArgumentOutOfRangeException.ThrowIfLessThan(goods.Count, 1, nameof(goods));
+        ArgumentOutOfRangeException.ThrowIfLessThan(kinds.Count, 1, nameof(kinds));
         _purse = new PurseReader(bufferCount);
         _goods = new GoodsReader(bufferCount, goods);
         _kinds = new KindsReader(bufferCount, kinds);
-        _upgrades = new UpgradesReader(bufferCount, upgradeCosts);
+        _upgrades = new UpgradesReader(bufferCount, upgrades);
     }
 
     /// <summary>The tick a publication carries before the world has published one of it at all.</summary>

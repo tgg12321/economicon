@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Platform;
-using Economicon.Render;
 
 namespace Economicon.UI;
 
@@ -34,43 +32,6 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         return 1;
     }
 
-    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
-    {
-        var field = tree.StateOf<TextFieldWidget>(widget);
-        var glyphs = field.Glyphs;
-        ref readonly var style = ref tree.StyleOf(widget);
-        var thickness = style.Thickness ?? NeutralLook.FieldLineThickness;
-        var caret = tree.IsFocused(widget) && thickness > 0;
-        var composing = field.Editable.IsComposing && thickness > 0;
-        var quads = 1 + (field.Editable.HasSelection ? 1 : 0) + (caret ? 1 : 0) + (composing ? 1 : 0);
-        ThrowIfThereIsNoRoom(list, quads, glyphs.Length);
-
-        // Text wider than the field hangs out of its box, so the field cuts it at its own edges rather than
-        // at the clip of whatever container it sits in.
-        var box = tree.ContentBoxOf(widget);
-        list.ClipTo(tree.ClipOf(widget).IntersectedWith(tree.RectangleOf(widget)));
-        list.AddQuad(tree.RectangleOf(widget), TheFaceOf(field, style));
-        if (field.Editable.HasSelection)
-        {
-            list.AddQuad(TheSelectionIn(field, box), style.Accent ?? NeutralLook.SelectedRow);
-        }
-
-        if (glyphs.Length > 0)
-        {
-            WriteTheText(field, box, style, list);
-        }
-
-        if (composing)
-        {
-            list.AddQuad(
-                TheCompositionIn(field, box, thickness), style.Composition ?? NeutralLook.Composition);
-        }
-
-        if (caret)
-        {
-            list.AddQuad(TheCaretIn(field, box, thickness), style.Caret ?? NeutralLook.Caret);
-        }
-    }
 
     protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into)
     {
@@ -85,15 +46,17 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 
     /// <summary>
-    /// Reports where the caret sits and what is selected, in characters from the start of the field. The
-    /// text itself is already what the widget says. An empty selection has both ends at the caret.
+    /// Reports where the caret sits, what is selected, in characters from the start of the field, and
+    /// whether what the field holds is refused, which is the one thing about a field that is drawn and not
+    /// said. The text itself is already what the widget says. An empty selection has both ends at the caret.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
-        var editable = tree.StateOf<TextFieldWidget>(widget).Editable;
-        state.Write("caret", editable.Caret);
-        state.Write("selectionFrom", editable.SelectionFrom);
-        state.Write("selectionTo", editable.SelectionTo);
+        var field = tree.StateOf<TextFieldWidget>(widget);
+        state.Write("caret", field.Editable.Caret);
+        state.Write("selectionFrom", field.Editable.SelectionFrom);
+        state.Write("selectionTo", field.Editable.SelectionTo);
+        state.Write("refused", field.Refused);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
@@ -289,32 +252,6 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         return true;
     }
 
-    // Which face the field is painted in: a field that cannot be typed in is drawn as disabled whatever it
-    // holds, and a field holding a number its range refuses is marked by a face of its own, so the player
-    // sees which field he has to put right without a message anywhere near it.
-    // The run's own area is what the clip is judged against, so it covers the whole text: a field scrolled on
-    // by a few characters starts its run left of its box and must not be dropped for it.
-    private static void WriteTheText(
-        TextFieldWidget field, LaidOutRect box, in ResolvedStyle style, UiDrawList list) =>
-        list.AddGlyphRun(
-            new LaidOutRect(box.X - field.Editable.ScrollInPixels, box.Y, field.TextWidth, box.Height),
-            field.PixelSize,
-            field.Enabled
-                ? style.Foreground ?? NeutralLook.Text
-                : style.DisabledForeground ?? NeutralLook.DisabledText,
-            field.Glyphs);
-
-    private static Rgba TheFaceOf(TextFieldWidget field, in ResolvedStyle style)
-    {
-        if (!field.Enabled)
-        {
-            return style.DisabledSurface ?? NeutralLook.DisabledSurface;
-        }
-
-        return field.Refused
-            ? style.RefusedSurface ?? NeutralLook.RefusedSurface
-            : style.Background ?? NeutralLook.Background;
-    }
 
     // Where the pointer is along the whole text, in the logical units the text is laid out in: the pixels
     // from the field's left edge turned back into logical units, and then as far on again as the text is
@@ -331,61 +268,4 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
     private static bool ASecondPressInTime(TextFieldWidget field, PointerFrame frame, int inMilliseconds) =>
         field.PressedAtMilliseconds is { } pressed
         && frame.AtMilliseconds - pressed <= inMilliseconds;
-
-    // The line under what an input method is still composing, along the bottom of the field's content box:
-    // the composition is ordinary text in the buffer, so where it sits is read the same way a selection is.
-    private static LaidOutRect TheCompositionIn(TextFieldWidget field, LaidOutRect box, int thickness)
-    {
-        var text = field.Editable.Text;
-        var starts = field.Editable.ComposingFrom;
-        var from = TextLayout.PenAfter(text[..starts], field.Face, field.PixelSize);
-        var to = TextLayout.PenAfter(
-            text[..(starts + field.Editable.Composition.Length)], field.Face, field.PixelSize);
-        var under = Math.Max(0, box.Height - thickness);
-        return new LaidOutRect(
-            box.X + from - field.Editable.ScrollInPixels, box.Y + under, to - from, thickness);
-    }
-
-    private static LaidOutRect TheSelectionIn(TextFieldWidget field, LaidOutRect box)
-    {
-        var text = field.Editable.Text;
-        var from = TextLayout.PenAfter(text[..field.Editable.SelectionFrom], field.Face, field.PixelSize);
-        var to = TextLayout.PenAfter(text[..field.Editable.SelectionTo], field.Face, field.PixelSize);
-        return new LaidOutRect(
-            box.X + from - field.Editable.ScrollInPixels, box.Y, to - from, box.Height);
-    }
-
-    // The caret keeps its whole line inside the field: a caret at the end of text wider than the field
-    // stands exactly on the field's right edge, and a line drawn from there would fall outside it.
-    private static LaidOutRect TheCaretIn(TextFieldWidget field, LaidOutRect box, int thickness)
-    {
-        var caret = field.Editable.CaretInPixels(field.Face, field.PixelSize)
-            - field.Editable.ScrollInPixels;
-        var furthest = Math.Max(0, box.Width - thickness);
-        return new LaidOutRect(box.X + Math.Clamp(caret, 0, furthest), box.Y, thickness, box.Height);
-    }
-
-    // Room for the whole field is checked before any of it is written, so a list too small leaves no
-    // half-written frame behind.
-    private static void ThrowIfThereIsNoRoom(UiDrawList list, int quads, int glyphs)
-    {
-        var runs = glyphs > 0 ? 1 : 0;
-        if (list.RoomForQuads >= quads && list.RoomForGlyphRuns >= runs && list.RoomForGlyphs >= glyphs)
-        {
-            return;
-        }
-
-        throw new ArgumentException(
-            string.Format(
-                CultureInfo.InvariantCulture,
-                "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, and "
-                    + "this field needs {3}, {4} and {5}.",
-                list.RoomForQuads,
-                list.RoomForGlyphRuns,
-                list.RoomForGlyphs,
-                quads,
-                runs,
-                glyphs),
-            nameof(list));
-    }
 }

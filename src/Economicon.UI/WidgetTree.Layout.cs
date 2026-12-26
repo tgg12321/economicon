@@ -55,6 +55,33 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// Says whether the screen is showing a widget at all, which is what the reading a layout file named
+    /// under <see cref="WidgetDef.ShownWhile"/> answers every frame
+    /// (<see cref="BoundValues{TView}.ShowsWhile"/>). A widget taken off the screen is given no space by the
+    /// container it sits in, is not drawn and takes neither the pointer nor the keyboard; one put back on it
+    /// is laid out again on the next layout. A reading that said the same thing last frame changes nothing,
+    /// so a screen standing still lays nothing out. Allocates nothing.
+    /// </summary>
+    internal void ShowOrHide(int widget, bool onScreen)
+    {
+        ThrowIfNotAWidget(widget);
+        if (_widgets[widget].HiddenByItsReading != onScreen)
+        {
+            return;
+        }
+
+        _widgets[widget].HiddenByItsReading = !onScreen;
+        ReportChanged(widget);
+
+        // The container has to place its children again: one of them has stopped taking room, or started.
+        var parent = _widgets[widget].Parent;
+        if (parent != NoParent)
+        {
+            ReportChanged(parent);
+        }
+    }
+
+    /// <summary>
     /// Gives a widget another layout to ask for. The next layout lays that widget out again, and the
     /// container holding it too when the new layout would have the container give it another box.
     /// </summary>
@@ -315,9 +342,15 @@ public sealed partial class WidgetTree
         }
 
         // Last child first, so that taking them back off the stack walks them in the order they were added,
-        // which is the order they are drawn in.
+        // which is the order they are drawn in. A child its own reading hides is left off the stack
+        // altogether, so it and everything it holds are laid out, drawn and hit-tested as an unchosen tab is.
         for (var child = children - 1; child >= 0; child--)
         {
+            if (_widgets[first + child].HiddenByItsReading)
+            {
+                continue;
+            }
+
             _descent[waiting] = first + child;
             _descentClips[waiting++] = clip;
         }

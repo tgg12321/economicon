@@ -48,6 +48,18 @@ public sealed partial class BothModsOnTheGamesScreensTests
     /// <summary>The way back out of the mod's screen, which leads to the screen the data mod restyled.</summary>
     private const string TheWayBack = "idle.code:salvage-to-market";
 
+    /// <summary>
+    /// The yard, which is the other screen the C# mod brings: a screen with no panel over the workshops the
+    /// renderer draws, bound to the game's own view model rather than the mod's.
+    /// </summary>
+    private const string TheModsYard = "idle.code:yard";
+
+    /// <summary>The button the mod puts on the game's workshops screen to open the yard.</summary>
+    private const string TheWayToTheYard = "idle.code:workshops-to-yard";
+
+    /// <summary>The button on the yard that leads back to the screen the game opens on.</summary>
+    private const string TheWayOutOfTheYard = "idle.code:yard-to-workshops";
+
     /// <summary>The style class the data mod patches that screen's widgets to carry.</summary>
     private const string TheModsStyleClass = "market";
 
@@ -138,6 +150,38 @@ public sealed partial class BothModsOnTheGamesScreensTests
     }
 
     /// <summary>
+    /// The yard, which belongs to this mod and not to the game: a game with the mod loaded carries the mod's
+    /// own button on the game's own workshops screen, that button opens the mod's yard, and the yard leads
+    /// back to the game's screens. The same game with no mod loaded has neither the screen nor the button
+    /// (ScreensFromThePackTests), which is what the goal asked for
+    /// (goal.md of work/idle-game-polish, <i>Done when</i>).
+    /// </summary>
+    [Test]
+    public void Screen_OfTheYardTheModBrings_IsReachedFromTheGamesOwnScreenAndLeadsBackToIt()
+    {
+        using var game = IdleGameRun.Open(
+            ALine(IdleGameArguments.DefaultScreen), IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
+
+        var intoTheYard = game.Screens.Click(TheWayToTheYard, game.Frames);
+        WarmedFrame.Warm(game);
+        var yard = game.Screens.Screen?.ToString();
+        var outOfTheYard = game.Screens.Click(TheWayOutOfTheYard, game.Frames);
+        WarmedFrame.Warm(game);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(intoTheYard, Is.EqualTo(InputRefusal.None), "the mod's own yard button");
+            Assert.That(yard, Is.EqualTo(TheModsYard));
+            Assert.That(outOfTheYard, Is.EqualTo(InputRefusal.None), "the way back off the mod's yard");
+            Assert.That(
+                game.Screens.Screen?.ToString(),
+                Is.EqualTo(GameScreens.Workshops.ToString()),
+                "the yard's own button leads back to the screen the game opens on");
+        });
+    }
+
+    /// <summary>
     /// What a frame costs with both mods loaded and the C# mod's own screen in front of the player: nothing.
     /// A screen of a pack is refreshed through the same bindings the game's own screens are
     /// (<see cref="ScreenBindings.Refresh"/>) and takes its publication the same way, so a mod's screen may
@@ -199,6 +243,100 @@ public sealed partial class BothModsOnTheGamesScreensTests
         });
     }
 
+    /// <summary>
+    /// Every button of every screen a player with both mods loaded can reach holds its whole label inside
+    /// its own box, at each interface size the goal names: the C# mod's two screens, and the game's own
+    /// screens with the buttons that mod adds to them. The game's own screens are held to this by
+    /// <see cref="ButtonsHoldTheirLabelsTests"/>; this is the same claim for the screens only a mod brings,
+    /// laid out here with no graphics because the mod has to be built first
+    /// (work/idle-game-polish/goal.md, <i>Readable at a glance</i>).
+    /// </summary>
+    [TestCase(50)]
+    [TestCase(100)]
+    [TestCase(200)]
+    [TestCase(300)]
+    public void Screens_OfBothModsAtAnInterfaceSize_DrawEveryButtonsWholeLabelInsideIt(int percent)
+    {
+        using var packs = IdleGameRun.OpenThePacks(IdleGameRun.BesideTheProgram, BothMods());
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var content = IdleGameRun.TheContent(packs, log, new InputBindings());
+
+        var cutOff = EveryScreenWithBothMods
+            .SelectMany(screen => ButtonsCutOffOn(content, screen, percent))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ButtonsOn(content, TheModsScreen, percent),
+                Is.Not.Empty,
+                "the buttons the mod's own screen holds");
+            Assert.That(cutOff, Is.Empty, "the buttons whose label does not fit inside them");
+        });
+    }
+
+    /// <summary>
+    /// Every screen of a run with both mods: the game's four, which the C# mod puts buttons on, and the two
+    /// that mod brings.
+    /// </summary>
+    private static string[] EveryScreenWithBothMods =>
+    [
+        "idle.screens:workshops",
+        TheRestyledScreen,
+        "idle.screens:upgrades",
+        "idle.screens:settings",
+        TheModsScreen,
+        TheModsYard,
+    ];
+
+    // Which buttons of one screen do not hold their label, read out of the copy an agent reads the screen
+    // from, with the screen laid out at that interface size in a window that holds its whole panel.
+    private static IEnumerable<string> ButtonsCutOffOn(GameContent content, string screen, int percent) =>
+        ButtonsOn(content, screen, percent)
+            .Where(button => !button.Fits)
+            .Select(button => $"{screen} {button.Id}: '{button.Label}'");
+
+    private static (string Id, string Label, bool Fits)[] ButtonsOn(
+        GameContent content, string screen, int percent)
+    {
+        var tree = new WidgetTree();
+        content.Look.Screens.Open(
+            tree,
+            new NamespacedId(screen),
+            content.Look.Face,
+            GameScreens.PixelSize,
+            string.Equals(screen, TheModsScreen, StringComparison.Ordinal)
+                ? TheBindingsOfTheCodeMod(content)
+                : TheBindingsOfTheGame(content));
+        tree.LayOut(Width * percent / 100, Height * percent / 100, UiScale.OfRatio(percent, 100));
+
+        var copy = new ScreenCopy();
+        copy.Take(tree, frame: 1);
+        return [.. Enumerable.Range(0, copy.Count)
+            .Select(at => (
+                Id: copy.IdOf(at).ToString(),
+                Label: copy.TextOf(at).ToString(),
+                Fits: TheFieldOf(copy, at, "labelFits")))
+            .Where(button => button.Fits is not null)
+            .Select(button => (button.Id, button.Label, Fits: button.Fits!.Value))];
+    }
+
+    // One reported field of one widget of the copy, or nothing where that widget's kind reports none: a
+    // button is the only kind that says whether its label fits.
+    private static bool? TheFieldOf(ScreenCopy copy, int at, string name)
+    {
+        for (var field = 0; field < copy.FieldCountOf(at); field++)
+        {
+            var reported = copy.FieldOf(at, field);
+            if (reported.Name.SequenceEqual(name))
+            {
+                return reported.Truth;
+            }
+        }
+
+        return null;
+    }
+
     // The bindings the C# mod handed the game for its own screen: the one pack of this run that brought any.
     private static ScreenBindings TheBindingsOfTheCodeMod(GameContent content)
     {
@@ -214,6 +352,7 @@ public sealed partial class BothModsOnTheGamesScreensTests
             ViewModelType.Of<GameReadings>(GameScreens.View),
             new BoundValues<GameReadings>(readings),
             text: readings.Text,
+            truth: readings.Truth,
             rows: readings.Rows,
             gives: readings.Give,
             whole: readings.Whole,

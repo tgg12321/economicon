@@ -46,15 +46,21 @@ public class TableTextAllocationTests
 
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
+    // Two places on every column: the fixed-point ones round to two and the rest have no places to show.
+    private static readonly int[] TwoPlaces = [2, 2, 2, 2, 2, 2, 2, 2];
+
     private static readonly TableTints Tints = new(
         new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255),
         new Rgba(100, 110, 120, 255),
         new Rgba(130, 140, 150, 255),
-        new Rgba(160, 170, 180, 255));
+        new Rgba(160, 170, 180, 255),
+        new Rgba(190, 200, 210, 255));
 
     private TableLoadRows _rows = null!;
     private TableWidget _table = null!;
+    private TableWidget _rounded = null!;
     private WidgetTree _tree = null!;
+    private WidgetTree _roundedTree = null!;
     private UiDrawList _list = null!;
 
     [SetUp]
@@ -64,6 +70,10 @@ public class TableTextAllocationTests
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
         Trees.WithTable(_tree, _table);
+        _rounded = new TableWidget(
+            _rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize, [], TwoPlaces);
+        _roundedTree = new WidgetTree();
+        Trees.WithTable(_roundedTree, _rounded);
 
         // The buffers are the caller's, sized once for the most the area can show: one background quad and
         // one box quad per visible cell, a run per cell and the most glyphs a cell's text can hold.
@@ -91,6 +101,28 @@ public class TableTextAllocationTests
             Assert.That(_table.TextOf(_table.Cells[0]).ToString(), Is.EqualTo("Grain"));
             Assert.That(_table.TextOf(_table.Cells[1]).ToString(), Is.EqualTo("-1"));
             Assert.That(_table.TextOf(_table.Cells[2]).ToString(), Is.EqualTo("0.0000000000"));
+        });
+    }
+
+    // Rounding for display is work the frame does per visible cell, so it has to stay inside the same
+    // 0 bytes: a format string, a table of powers or a string per cell would each show up here.
+    [Test]
+    public void LayOut_AWarmedFrameWhoseColumnsRoundToTwoPlaces_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, ScrollARowAndLayOutRounded);
+        ScrollARowAndLayOutRounded(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(
+                _rounded.TextOf(_rounded.Cells[2]).ToString(),
+                Is.EqualTo("0.00"),
+                "the fixed-point column rounded to the two places it was given");
+            Assert.That(
+                _rounded.TextOf(_rounded.Cells[1]).ToString(),
+                Is.EqualTo("-1"),
+                "a whole number has no places to show and ignores the count");
         });
     }
 
@@ -201,6 +233,12 @@ public class TableTextAllocationTests
     {
         _table.ScrollOffset = frame * RowHeight;
         _tree.LayOut(AreaWidth, AreaHeight);
+    }
+
+    private void ScrollARowAndLayOutRounded(int frame)
+    {
+        _rounded.ScrollOffset = frame * RowHeight;
+        _roundedTree.LayOut(AreaWidth, AreaHeight);
     }
 
     /// <summary>

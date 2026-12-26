@@ -84,7 +84,7 @@ public partial class ContentValidateLayoutPackTests
             Ok,
             [
                 "idle.screens:market", "idle.screens:settings", "idle.screens:upgrades",
-                "idle.screens:workshops", "idle.screens:yard",
+                "idle.screens:workshops",
             ],
             Fault: null),
 
@@ -119,15 +119,6 @@ public partial class ContentValidateLayoutPackTests
             ["sample.settings:options"],
             Fault: null),
 
-        // The half of the sample's data mod that rewords the heading over the tools' console, so it is a
-        // layout pack too, read with the pack the tools arrive in.
-        new(
-            "samplepacks/SampleToolsModPack",
-            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
-            Ok,
-            ["economicon.devtools:tools"],
-            Fault: null),
-
         // The C# mod's own pack: its widget's properties are written under a def type its own assembly
         // declares, and a verb that reads content runs no game, so the tool stops at that def type and never
         // reaches the layout. A pack whose kinds come from its own code is read by the game that loads it.
@@ -143,6 +134,17 @@ public partial class ContentValidateLayoutPackTests
         new(
             "testpacks/testpack-devtools-restyle-mod",
             ["packs/economicon.devtools", "testpacks/testpack-devtools-restyle-mod"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
+        // The sample's own data mod over those same tools, which a modder edits while the sample draws: it
+        // patches the text of one widget of their console, so it is a layout pack of the same shape as the
+        // restyle above and is read with the pack the tools arrive in. What the tool makes of a broken edit
+        // of it, pack, file and line, is held to by ContentValidateSampleToolsModTests.
+        new(
+            "samplepacks/SampleToolsModPack",
+            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
             Ok,
             ["economicon.devtools:tools"],
             Fault: null),

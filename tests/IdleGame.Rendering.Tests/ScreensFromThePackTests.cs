@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Quality.Tests;
 using Economicon.Testing;
 using Economicon.UI;
 using IdleGame.Presentation;
@@ -38,16 +39,14 @@ public class ScreensFromThePackTests
     /// <summary>One good, kind of workshop and upgrade of each the committed pack holds.</summary>
     private const int TheRowsOfThePack = 3;
 
+    // A number with a point and exactly two places after it, which is what a price read as money is.
+    private const string ToTwoPlaces = @"^\d+\.\d\d$";
+
     /// <summary>
     /// The language the committed pack words the game in and every line falls back to, which is the one a
     /// player who chose none is shown.
     /// </summary>
     private const string TheGamesOwnLanguage = "en";
-
-    /// <summary>
-    /// What the yard screen holds: the root, the column and row its buttons sit in, and one button per screen it leads back to.
-    /// </summary>
-    private const int TheWidgetsOfTheYard = 7;
 
     /// <summary>Every screen the committed pack declares, which is where a player's commands must be.</summary>
     private static readonly NamespacedId[] TheScreensOfThePack =
@@ -55,7 +54,6 @@ public class ScreensFromThePackTests
         GameScreens.Workshops,
         GameScreens.Market,
         GameScreens.Upgrades,
-        GameScreens.Yard,
         GameScreens.Settings,
     ];
 
@@ -63,9 +61,12 @@ public class ScreensFromThePackTests
     private const int TheFirstGood = 0;
     private const int TheFirstKind = 0;
 
-    /// <summary>The columns of a kind's row, in the order <see cref="KindRow"/> lays them out.</summary>
-    private const int Standing = 0;
-    private const int NextCost = 1;
+    /// <summary>
+    /// The columns of a kind's row, in the order <see cref="KindRow"/> lays them out: the name content gave
+    /// it comes first, so its numbers start at the column after.
+    /// </summary>
+    private const int Standing = 1;
+    private const int NextCost = 2;
 
     /// <summary>
     /// How many frames a test draws while it waits for the world to publish. The world ticks on its own
@@ -73,6 +74,13 @@ public class ScreensFromThePackTests
     /// cannot tick at all.
     /// </summary>
     private const int MostFramesWaitedFor = 100_000;
+
+    /// <summary>
+    /// A pack of this test's own that gives a good, a kind of workshop and an upgrade a name longer than one
+    /// cell holds, handed to the run as the folder a player would install.
+    /// </summary>
+    private static string TheLongNames =>
+        Path.Combine(Worktree.Root, "tests", "IdleGame.Rendering.Tests", "packs", "long-names");
 
     private readonly SavesOfItsOwn _saves = new();
 
@@ -128,13 +136,12 @@ public class ScreensFromThePackTests
             // The purse is the pack's own wording with the game's number put in its place.
             Assert.That(TextOf(tree, "idle.screens:workshops-purse"), Is.EqualTo("Coins: 0"));
 
-            // So is how far the game has got carrying on the time it was away, and the button that stops it:
-            // a player who loads a save sees both on the screen the game opens on, worded by the pack
-            // (work/m7-idle-game/plan.json, T13). A new game was away no time at all, so both numbers are nil.
-            Assert.That(
-                TextOf(tree, "idle.screens:carrying-on"),
-                Is.EqualTo("Carrying on from where you left off: 0 of 0 seconds"));
-            Assert.That(TextOf(tree, "idle.screens:stop-carrying-on"), Is.EqualTo("Stop carrying on"));
+            // How far the game has got carrying on the time it was away, and the button that stops it, are
+            // written on this screen and are on it only while there is something to carry on
+            // (work/m7-idle-game/plan.json, T13). This is a new game, which was away no time at all, so the
+            // screen shows neither: CarryingOnFromASaveTests reads both on a game picked up from a save.
+            Assert.That(ShownOf(tree, "idle.screens:carrying-on"), Is.False);
+            Assert.That(ShownOf(tree, "idle.screens:stop-carrying-on"), Is.False);
 
             // The rows are the simulation's, one per kind of workshop the pack declares.
             Assert.That(RowsOf(tree, "idle.screens:kinds"), Is.EqualTo(TheRowsOfThePack));
@@ -143,7 +150,8 @@ public class ScreensFromThePackTests
             Assert.That(OpensOf(tree, "idle.screens:workshops-to-market"), Is.EqualTo("idle.screens:market"));
             Assert.That(
                 OpensOf(tree, "idle.screens:workshops-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
-            Assert.That(OpensOf(tree, "idle.screens:workshops-to-yard"), Is.EqualTo("idle.screens:yard"));
+            Assert.That(
+                OpensOf(tree, "idle.screens:workshops-to-settings"), Is.EqualTo("idle.screens:settings"));
         });
     }
 
@@ -185,44 +193,74 @@ public class ScreensFromThePackTests
     }
 
     /// <summary>
-    /// The yard itself is a screen of the pack too, with no panel over the workshops the renderer draws: it
-    /// holds the one row of buttons that leads back to the three screens and nothing else.
+    /// A game with no mod loaded has the four screens of its own pack and no way to a fifth: the yard is a
+    /// screen a sample mod adds, so a plain game declares none and no button of its screens opens one
+    /// (goal.md of work/idle-game-polish, <i>Done when</i>). BothModsOnTheGamesScreensTests reads the yard
+    /// off the same game with that mod loaded.
     /// </summary>
     [Test]
-    public void Run_AskedForTheYard_ShowsTheDrawnWorldWithOnlyTheWayBackOverIt()
+    public void Run_OfAGameWithNoModLoaded_DeclaresNoYardAndPutsNoYardButtonOnItsScreens()
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:yard"],
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.code:yard"],
+            output,
+            error);
+
+        // The refusal names the screen asked for and then lists the ones the packs really declare, so what
+        // it declares is read from the second half alone.
+        var refused = error.ToString();
+        var declared = refused[(refused.IndexOf("They declare:", StringComparison.Ordinal) + 1)..];
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed), output.ToString());
+            Assert.That(refused, Does.Contain("idle.code:yard"), "the screen asked for");
+            foreach (var screen in TheScreensOfThePack)
+            {
+                Assert.That(declared, Does.Contain(screen.ToString()), "a screen of the game's own pack");
+            }
+
+            Assert.That(
+                declared,
+                Does.Not.Contain("yard"),
+                "the game's own packs still declare a yard of their own");
+        });
+    }
+
+    /// <summary>
+    /// No widget of the four screens opens the yard either, so a player of a plain game is never shown a way
+    /// to a screen that is not there.
+    /// </summary>
+    [TestCase(IdleGameArguments.DefaultScreen)]
+    [TestCase("idle.screens:market")]
+    [TestCase("idle.screens:upgrades")]
+    [TestCase("idle.screens:settings")]
+    public void Run_OfAScreenWithNoModLoaded_HoldsNoButtonOpeningAYard(string screen)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
             output,
             error);
 
         Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
         using var json = JsonDocument.Parse(output.ToString());
-        var shown = json.RootElement.GetProperty("screen");
-        var tree = shown.GetProperty("tree");
+        var ids = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets")
+            .EnumerateArray()
+            .Select(widget => widget.GetProperty("id").GetString()!)
+            .ToArray();
+
         Assert.Multiple(() =>
         {
-            Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:yard"));
-
-            // The root, the column, the row and one button per screen there is to go back to.
-            Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(TheWidgetsOfTheYard));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-workshops"), Is.EqualTo("idle.screens:workshops"));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-market"), Is.EqualTo("idle.screens:market"));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
-
-            // The workshops are drawn under it, which is the point of a screen with no panel: the column
-            // the buttons sit in carries no panel class, so nothing is painted over the yard.
+            Assert.That(ids, Is.Not.Empty, "the screen holds no widget");
             Assert.That(
-                json.RootElement.GetProperty("workshops").GetProperty("sprites").GetInt32(),
-                Is.Positive,
-                "the yard drew no workshops");
-            Assert.That(
-                PaintsABackdrop(WidgetOf(tree, "idle.screens:yard-buttons")),
-                Is.False,
-                "the yard's buttons paint over the workshops behind them");
+                ids.Where(id => id.EndsWith("-to-yard", StringComparison.Ordinal)),
+                Is.Empty,
+                "a plain game shows a way to a yard no pack declares");
         });
     }
 
@@ -288,6 +326,99 @@ public class ScreensFromThePackTests
     }
 
     /// <summary>
+    /// Every row of the three tables names what it is, in the label the content gives that good, kind of
+    /// workshop or upgrade: the name is a column of the pack's own layout file, filled from the defs the
+    /// load read, so a player can tell one row from the next. The bug this catches is a table of bare
+    /// numbers, which is what the three screens showed before (work/idle-game-polish/goal.md, <i>Done when</i>).
+    /// </summary>
+    [TestCase("idle.screens:workshops", "idle.screens:kinds", "digsite", "pressworks", "toolworks")]
+    [TestCase("idle.screens:market", "idle.screens:goods", "ore", "plate", "tool")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-table", "better tools", "bigger batches", "better prices")]
+    public void Run_OfATableOfThePack_NamesEveryRowAsTheContentLabelsIt(
+        string screen, string table, string first, string second, string third)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+
+        Assert.That(NamesOf(tree, table), Is.EquivalentTo(new[] { first, second, third }));
+    }
+
+    /// <summary>
+    /// The market reads as money: the price above the table and the price column both show two decimal
+    /// places, which the pack writes in its own wording and its own column, and the places below the second
+    /// are rounded into it rather than cut. The bug this catches is the ten decimal places the market showed
+    /// before (work/idle-game-polish/goal.md, <i>Done when</i>: "Numbers read as money").
+    /// </summary>
+    [Test]
+    public void Run_OfTheMarketScreen_ShowsEveryPriceToTwoPlaces()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:market"],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+        var reading = json.RootElement.GetProperty("readings").GetProperty("shownPrice").GetRawText();
+        Assert.Multiple(() =>
+        {
+            Assert.That(TextOf(tree, "idle.screens:market-price"), Does.Match(@"^A unit sells for \d+\.\d\d$"));
+            Assert.That(PricesOf(tree, "idle.screens:goods"), Is.All.Matches(Does.Match(ToTwoPlaces)));
+
+            // The rounding is the screen's alone: the reading the game published behind those cells still
+            // carries the places the simulation worked the price out to.
+            Assert.That(reading, Does.Match(@"^\d+\.\d{3,}$"));
+        });
+    }
+
+    /// <summary>
+    /// A name content makes longer than one cell of a table holds is cut where the cell ends, so the
+    /// characters past it are never carried into the row and can never be drawn over the number beside them.
+    /// The bug this catches is a pack whose long label runs across the cells to its right.
+    /// </summary>
+    [TestCase("idle.screens:market", "idle.screens:goods", "ore from the very deepest of the old pits")]
+    [TestCase("idle.screens:workshops", "idle.screens:kinds", "digsite dug deeper than any other one here")]
+    [TestCase("idle.screens:upgrades", "idle.screens:upgrades-table", "better tools than any smith has ever made")]
+    public void Run_OfATableWhoseContentNamesARowPastTheCell_CutsThatNameAtTheColumn(
+        string screen, string table, string label)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            [
+                "--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder,
+                "--player-folder", _saves.Player, "--screen", screen, "--mod", TheLongNames,
+            ],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(label, Has.Length.GreaterThan(CellWords.CharactersPerCell), "the label was not long");
+            Assert.That(
+                NamesOf(tree, table), Does.Contain(label[..CellWords.CharactersPerCell]).And.Not.Contain(label));
+        });
+    }
+
+    /// <summary>
     /// A panel screen hides the yard behind it: the column the pack writes with the panel class is painted
     /// in the backdrop that class names, which the tree reports so an agent can tell a panel apart from a
     /// container that draws nothing of its own (work/panel-look/goal.md, <i>Done when</i>).
@@ -341,7 +472,12 @@ public class ScreensFromThePackTests
             widgets, widget => string.Equals(widget.GetProperty("id").GetString(), panel, StringComparison.Ordinal));
         Assert.That(panelAt, Is.Not.Negative, $"the screen holds no widget called '{panel}'");
 
-        var held = widgets.Where(widget => widget.GetProperty("parent").GetInt32() == panelAt).ToArray();
+        // Only what the screen is showing: a widget one of the game's own readings hides is laid out nowhere
+        // at all, and a box of nothing at the screen's own corner is no breach of the panel's margin.
+        var held = widgets
+            .Where(widget => widget.GetProperty("parent").GetInt32() == panelAt
+                && widget.GetProperty("shown").GetBoolean())
+            .ToArray();
         var onTheEdge = held
             .Where(widget => !AMarginInside(widgets[panelAt], widget))
             .Select(widget => widget.GetProperty("id").GetString());
@@ -417,7 +553,7 @@ public class ScreensFromThePackTests
     [TestCase(IdleGameArguments.DefaultScreen)]
     [TestCase("idle.screens:market")]
     [TestCase("idle.screens:upgrades")]
-    [TestCase("idle.screens:yard")]
+    [TestCase("idle.screens:settings")]
     public void Frame_ShowingAScreenOverAThousandWorkshops_AllocatesNoBytesOnTheFrameThread(string screen)
     {
         using var game = IdleGameRun.Open(ACrowdedGameShowing(screen), _root);
@@ -525,8 +661,23 @@ public class ScreensFromThePackTests
 
     private static string KindOf(JsonElement tree, string id) => WidgetOf(tree, id).GetProperty("kind").GetString()!;
 
+    // Whether the screen is showing the widget at all, which is what a widget hidden by one of the game's own
+    // readings reads as.
+    private static bool ShownOf(JsonElement tree, string id) =>
+        WidgetOf(tree, id).GetProperty("shown").GetBoolean();
+
     private static int RowsOf(JsonElement tree, string id) =>
         WidgetOf(tree, id).GetProperty("rows").GetProperty("total").GetInt32();
+
+    // The first cell of every row of a table, which is the column that names what the row is.
+    private static IReadOnlyList<string> NamesOf(JsonElement tree, string id) =>
+        [.. WidgetOf(tree, id).GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("cells")[0].GetString()!)];
+
+    // The price cell of every row of the goods table, which is the last of its three columns.
+    private static IReadOnlyList<string> PricesOf(JsonElement tree, string id) =>
+        [.. WidgetOf(tree, id).GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("cells")[2].GetString()!)];
 
     // Whether the tree says this container paints its own box, which is what a theme asking for a backdrop
     // shows up as; a container that paints nothing leaves the field out altogether.

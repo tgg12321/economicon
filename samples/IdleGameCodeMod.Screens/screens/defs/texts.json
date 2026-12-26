@@ -2,6 +2,8 @@
 // Every line the mod's own screen says, worded in the game's own language. A wording is a def like any
 // other, so a pack after this one patches what the salvage yard reads, or words it in a language of its own.
 [
+  { "type": "engine:ui-text", "id": "idle.code:yard-heading.en",
+    "text": "idle.code:yard-heading", "language": "en", "value": "The yard" },
   { "type": "engine:ui-text", "id": "idle.code:salvage-heading.en",
     "text": "idle.code:salvage-heading", "language": "en", "value": "The salvage yard" },
   { "type": "engine:ui-text", "id": "idle.code:to-salvage.en",

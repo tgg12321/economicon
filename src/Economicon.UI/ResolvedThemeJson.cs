@@ -102,6 +102,11 @@ public static class ResolvedThemeJson
             theme.SourceOf(style, StyleField.DisabledForeground));
         WriteColour(
             writer,
+            "selectedForeground",
+            resolved.SelectedForeground,
+            theme.SourceOf(style, StyleField.SelectedForeground));
+        WriteColour(
+            writer,
             "refusedSurface",
             resolved.RefusedSurface,
             theme.SourceOf(style, StyleField.RefusedSurface));

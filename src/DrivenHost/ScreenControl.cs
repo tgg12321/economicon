@@ -11,15 +11,17 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.UI;
 
 namespace Economicon.DrivenHost;
 
 /// <summary>
-/// The screen of a hosted run as its control client reaches it: the tree read as JSON, and a click, a focus
-/// move, typed text, a scroll or a sort asked for by widget ID. Every method here is answered by the screen
-/// the frame thread serves (<see cref="ScreenReads"/>), so an input goes through hit testing and the focus
-/// exactly as a real mouse or keyboard leaves it, and a read is of one frame and never of half of two.
+/// The screen of a hosted run as its control client reaches it: the tree read as JSON, a click, a focus
+/// move, typed text, a scroll or a sort asked for by widget ID, and the keyboard's own navigating and
+/// editing actions fired where the focus stands. Every method here is answered by the screen the frame
+/// thread serves (<see cref="ScreenReads"/>), so an input goes through hit testing and the focus exactly as
+/// a real mouse or keyboard leaves it, and a read is of one frame and never of half of two.
 /// </summary>
 internal static class ScreenControl
 {
@@ -34,6 +36,9 @@ internal static class ScreenControl
 
     /// <summary>Fires one navigation action, which is what a key of the keyboard does to a screen.</summary>
     public const string Navigate = "ui:navigate";
+
+    /// <summary>Fires one editing action, which is what a key does to the text a field holds.</summary>
+    public const string Edit = "ui:edit";
 
     /// <summary>Types text into one widget by ID.</summary>
     public const string Type = "ui:type";
@@ -90,6 +95,7 @@ internal static class ScreenControl
             (Focus, Driving(openScreen, drawAFrame, Focus, static (asked, screen, _) =>
                 screen.Focus(asked.Widget))),
             (Navigate, Navigating(openScreen, drawAFrame)),
+            (Edit, Editing(openScreen, drawAFrame)),
             (Type, Driving(openScreen, drawAFrame, Type, static (asked, screen, _) =>
                 screen.TypeInto(asked.Widget, asked.Text))),
             (Scroll, Driving(openScreen, drawAFrame, Scroll, static (asked, screen, at) =>
@@ -120,21 +126,40 @@ internal static class ScreenControl
             };
     }
 
-    // A navigation action is the one input that names no widget: the keyboard goes wherever the focus is, so
-    // what a client asks for is the action and what it is told is which widget answered. An answer of its own
-    // shape and not Driving's, because nothing was refused by name: an action nothing answered still reached
-    // the screen, and the screen simply had nothing to do with it.
+    // A navigation action names no widget: the keyboard goes wherever the focus is, so what a client asks
+    // for is the action and what it is told is which widget answered. An answer of its own shape and not
+    // Driving's, because nothing was refused by name: an action nothing answered still reached the screen,
+    // and the screen simply had nothing to do with it.
     private static ControlMethod Navigating(Func<ScreenReads?> openScreen, Action drawAFrame) =>
+        Firing(openScreen, drawAFrame, Navigate, static (asked, screen) => screen.Navigate(asked.Action));
+
+    // An editing action goes where the keyboard is for the same reason, and is answered the same way: what a
+    // key bound to Backspace, select all or the clipboard does to the text a field holds is the field's own
+    // answer, and an agent with no keyboard reaches it only here (progress.md, T10). The clipboard it copies
+    // and pastes through is the control API's own and never the PC's: an agent driving a screen must not
+    // take over what the person at the keyboard has on theirs.
+    private static ControlMethod Editing(Func<ScreenReads?> openScreen, Action drawAFrame)
+    {
+        var clipboard = new InMemoryClipboard();
+        return Firing(openScreen, drawAFrame, Edit, (asked, screen) => screen.Edit(asked.Editing, clipboard));
+    }
+
+    // One action fired at whatever holds the keyboard, and the widget that answered it, which is the shape
+    // both actions of the keyboard are asked for and answered in.
+    private static ControlMethod Firing(
+        Func<ScreenReads?> openScreen,
+        Action drawAFrame,
+        string name,
+        Func<ScreenArguments, WidgetTree, int> fire) =>
         (in ControlRequest request, Utf8JsonWriter result) =>
         {
-            var asked = ScreenArguments.Of(request, Navigate);
-            var action = asked.Action;
-            var reads = ScreenThatIsOpen(openScreen, Navigate);
+            var asked = ScreenArguments.Of(request, name);
+            var reads = ScreenThatIsOpen(openScreen, name);
             string? answeredBy = null;
             var answer = OffTheFrameThread(
                 () => reads.Drive(screen =>
                 {
-                    var answered = screen.Navigate(action);
+                    var answered = fire(asked, screen);
 
                     // Read on the frame thread, where the screen stands still: the widget that answered is an
                     // index into that frame's tree and means nothing once the next frame has run.
@@ -142,7 +167,7 @@ internal static class ScreenControl
                     return InputRefusal.None;
                 }),
                 drawAFrame,
-                Navigate);
+                name);
 
             result.WriteStartObject();
             result.WriteString("action", asked.NamedAction);
