@@ -90,15 +90,30 @@ public partial class GameHostTests
     }
 
     [Test]
-    public void NextFrame_WithNoCollectionInTheFrame_ReadsNoPauseAtAll()
+    public void NextFrame_OnTheFrameAfterOneThatCollected_InheritsNoneOfItsPause()
     {
+        // The runtime counts its pauses from the start of the process, so a frame that read the total rather
+        // than its own step would blame every later frame for the collection this one forces.
         using var log = ALogOfNothing();
         using var host = HostWithAProfiler(log);
-        host.OpenView(new NamespacedId("test:late-frames"), _ => { });
+        var collect = true;
+        host.OpenView(
+            new NamespacedId("test:late-frames"),
+            _ =>
+            {
+                if (collect)
+                {
+                    GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+                }
+            });
 
-        FramesDrawn(host, 8);
+        host.NextFrame(default);
+        var collected = host.Report.WhereTheFrameWent.CollectionPause;
+        collect = false;
+        host.NextFrame(default);
 
-        Assert.That(host.Report.WhereTheFrameWent.CollectionPause, Is.EqualTo(TimeSpan.Zero));
+        Assert.That(collected, Is.GreaterThan(TimeSpan.Zero), "the frame that collected");
+        Assert.That(host.Report.WhereTheFrameWent.CollectionPause, Is.EqualTo(TimeSpan.Zero), "the one after it");
     }
 
     [Test]

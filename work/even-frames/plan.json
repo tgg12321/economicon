@@ -34,7 +34,7 @@
         "A frame inside the budget costs the judgement no more than the comparison the hitch capture already makes, measured."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

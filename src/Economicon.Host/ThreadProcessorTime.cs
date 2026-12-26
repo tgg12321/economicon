@@ -64,8 +64,12 @@ internal sealed partial class ThreadProcessorTime
             return null;
         }
 
+        // A count below the one the frame started at can only mean the start was never read, which would
+        // otherwise wrap the unsigned subtraction below into an enormous processor time and read as the
+        // engine's own work: exactly the wrong cause to name.
         if (!QueryThreadCycleTime(_thread, out var cycles)
-            || !GetThreadTimes(_thread, out _, out _, out var kernel, out var user))
+            || !GetThreadTimes(_thread, out _, out _, out var kernel, out var user)
+            || cycles < _cyclesAtTheStart)
         {
             return null;
         }

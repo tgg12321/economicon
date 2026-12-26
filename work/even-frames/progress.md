@@ -130,3 +130,124 @@ silently change every stored bench number, and nothing in this goal needs it.
   failed once in this session's first check while other programs used 76% of this PC, and passes on its own
   and in the green re-run. It presses a second time before asserting the first report's folder is gone, so a
   second press that lands in the same folder would explain it. Nothing to do with this task's files.
+
+## 2026-12-26 - T2: why a frame was late, judged from the frame's own numbers
+
+Every host frame now reads two more numbers - the pause the runtime's collection cost it and the processor
+time the frame thread was actually given - and one pure judgement turns a frame's five numbers into exactly
+one cause: the engine's own work, waiting for the screen, a collection by the runtime, no processor for the
+thread, or not explained. `FrameNumbers` carries the numbers, `FrameNumbers.WhyItWasLate` is the judgement,
+`LateFrameCause` names the answer, `ThreadProcessorTime` reads the thread, and `HostFrameReport` answers the
+frame's numbers as `WhereTheFrameWent`. Naming the cause in the report's own JSON and counting them per cause
+is T3; nothing of that is here.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 180.2s` (28 of 40 test projects).
+- `WhyItWasLate_OverTheWholeTableOfCauses_NamesExactlyOne`: 18 cases, no clock and no host anywhere in them -
+  each of the five causes, each boundary (a frame exactly on the budget is not over it, work that fits the
+  budget exactly is no processor rather than engine work), and the two cases where a wait or a pause explains
+  the frame with no processor time to read at all.
+- `WhyItWasLate_WithAProcessorTimeReadHigherThanTheFramesOwnWork_StillBlamesTheEngine`: the measurement is
+  good to a few per cent, so a resident frame can read back a shade longer than itself; the table holds.
+- `NextFrame_OnAnyFrame_ReadsWhereTheFrameWent`: the frame's own spans match the render report's, and the
+  processor time is there on Windows and null anywhere else - the same test on both.
+- `NextFrame_OnAFrameTheThreadRanThroughout_ReadsAProcessorTimeNearTheFramesOwnWork`: the closest of 64
+  frames is within 25 % of its own wall clock. It fails (`closest` 0.78 against 0.25) with
+  `ThreadProcessorTime.StartOfTheFrame` taken out, which is the bug it catches: a span read between frames
+  rather than at the frame's own start counts whatever the caller did between two frames.
+- `NextFrame_WithACollectionForcedInsideTheFrame_IsPutDownToACollection` and
+  `NextFrame_OnTheFrameAfterOneThatCollected_InheritsNoneOfItsPause`: a forced gen-2 collection lands in the
+  frame it was forced in and in no later one.
+- `WhyItWasLate_WhereThePlatformCannotAnswerTheProcessorTime_IsNotExplainedRatherThanACause`: a real frame's
+  numbers with the processor time taken away read as not explained, never as the engine's work.
+- `NextFrame_FrameAfterFrameWithNoCaptureArmed_ReadsTheNumbersAndAllocatesNothing`: 16 warm-up and 128
+  measured frames of a host with no capture armed - 0 bytes, with both readings on every frame.
+
+**Looked at, not only tested.** `econ bench presentation --only presentation:host-paused --against 59e075fd`
+in Release, the commit before this task: ratio 0.993 over 12 alternating pairs (base median 40,400 ns, head
+median 40,100 ns, tolerance 5 %), 0 bytes allocated. The two readings cost the host frame nothing the bench
+can see. The run's own maxima went over the 13.9 ms budget in 3 of 12 head runs, which this mode reports and
+does not fail on; other programs held 41 % of this PC during the session's check.
+
+**What the readings cost, measured this session.** `QueryThreadCycleTime` 202.8 ns a call, `GetThreadTimes`
+168.2 ns, `GC.GetTotalPauseDuration` 1.5 ns, `Stopwatch.GetTimestamp` 19.6 ns (200,000 calls each, Release).
+A frame pays one cycle read at its start and one cycle read, one thread-time read and two pause reads at its
+end: about 580 ns, against a 6.9 ms frame.
+
+**The judgement's own cost, for a frame inside the budget** (20,000 pairs of 16,384 frames, Release): 0.44 to
+0.50 ns a frame, against 0.69 ns for the subtraction and comparison `CapturedHitches.FrameClosed` already
+made. Left to the JIT the call alone came in at 1.80 ns, so `WhyItWasLate` is marked
+`AggressiveInlining` with those numbers in a comment beside it - the only optimisation in this task, and the
+acceptance criterion is what asked for it.
+
+### Decision: how a collection by the runtime and a thread left off a processor are told apart (T2, 2026-12-26)
+**Options:**
+- *The runtime's pause: `GC.GetTotalPauseDuration()`, stepped per frame.* "Gets the total amount of time
+  paused in GC since the beginning of the process", a `TimeSpan`, .NET 7 and later. Read at the frame's start
+  and at its end, the step is this frame's share. Measured at 1.5 ns a call and 0 bytes over 1,000 reads.
+- *The runtime's pause: `GC.GetGCMemoryInfo().PauseDurations`.* A `ReadOnlySpan<TimeSpan>` of "the durations
+  of the pauses when all managed threads are suspended", per collection and per `GCKind`, so it says which
+  collection paused the frame as well as for how long. It answers a `GCMemoryInfo` struct the frame would
+  have to hold and walk, for a question no acceptance criterion of this goal asks, and the docs say nothing
+  about what asking costs.
+- *The thread's processor time: a platform call.* Windows has two. `GetThreadTimes` answers kernel and user
+  time in 100 ns units, and the measurement below shows it moving in exact 15.625 ms steps - the scheduler
+  quantum, more than twice the 6.9 ms a frame has, so it cannot resolve a frame at all.
+  `QueryThreadCycleTime` answers "the number of CPU clock cycles used by the thread... in both user mode and
+  kernel mode", and it does resolve a frame (medians of 860 cycles, about 0.2 us), but its own documentation
+  says "Do not attempt to convert the CPU clock cycles returned by QueryThreadCycleTime to elapsed time",
+  because the CPU's timer frequency is a vendor matter.
+- *The thread's processor time: inferred from what is left over.* The frame already answers its wall clock,
+  its two waits and now its collection pause. What is left over is the thread's own time - but that one
+  number is engine work and time off a processor added together, and nothing in it separates them. A run that
+  took the leftover for engine work would blame the engine for the operating system, which is the very
+  mistake this goal exists to stop (goal.md, *The engine's own causes are fixed*).
+
+**Sources:** https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalpauseduration,
+https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.pausedurations,
+https://learn.microsoft.com/en-us/dotnet/api/system.gc.getgcmemoryinfo,
+https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadtimes,
+https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime
+(all opened this session). Measured this session in Release on the owner's PC, an AMD Ryzen 9 9950X3D:
+- `GetThreadTimes` over 2 s of busy spinning changed 126 times, every change exactly 15.6250 ms.
+- `QueryThreadCycleTime` over 200 ms of the same work changed 904,934 times, smallest step 430 cycles,
+  median 860.
+- A spin measured a resident thread at 4.2964 Gcycle/s; the two calls' own running totals gave 4.1924 to
+  4.2716 Gcycle/s over five rounds, 0.6 % to 2.4 % off it, and a fully resident 100 ms of wall clock read
+  back as 100.586 to 102.407 ms of processor time.
+- A thread that gave up the processor for 50 ms used 731,000 cycles over 51.7 ms, which is 0.17 ms of
+  processor: the reading sees a thread that was not run.
+
+**Chosen:** the runtime's pause from `GC.GetTotalPauseDuration()`, stepped per frame, and the thread's
+processor time from `QueryThreadCycleTime` divided by the rate `GetThreadTimes` and `QueryThreadCycleTime`
+give between them over the thread's whole life. Neither Windows call answers a frame alone - one is real time
+at quantum resolution, the other resolves a frame but in cycles - and their two running totals are a rate that
+needs no vendor constant and follows a processor that changes speed. The leftover is not an option because it
+cannot name the cause the goal asks for. The pause stays on `GetTotalPauseDuration` because it is the cheapest
+reading in the frame and answers exactly the question the table asks; `PauseDurations` would be the one to
+reach for if a later task needs to know which collection it was. A platform with no answer - anything but
+Windows, a call that fails, or a thread the scheduler has not yet given a whole quantum - answers null, and a
+late frame reads as not explained rather than as a cause the engine cannot stand behind.
+
+**To change it later:** `ThreadProcessorTime` is one internal class of about 60 lines behind one method, and
+`FrameNumbers.ProcessorTime` is already a `TimeSpan?`, so another reading drops in behind it without the
+judgement or any test of the table moving. What would have to be redone is the test that ties the reading to
+the frame's own wall clock.
+
+**Why the engine's own work is judged last.** Each step of the table takes one span out and asks whether the
+frame would have met the budget without it: the waits, then the pause, then the time off a processor. The
+engine is named only for work that goes over the budget on its own, however long the frame also waited - so a
+frame the engine must get faster is never excused, and a frame it could not have helped is never blamed.
+
+**Notes for review this change added, each with its reason.**
+- *`src/Economicon.Host/PublicAPI.Unshipped.txt` changed* - the 29 lines that declare `FrameNumbers`, its
+  `WhyItWasLate`, `LateFrameCause` and the report's `WhereTheFrameWent`. A game arms the budget and a mod's
+  view can be late, so the cause and the numbers it is read from are engine API, not internals.
+
+**Follow-ups noticed, not tasks.**
+- The two new numbers are not in `HostFrameReport.ToJson()` yet, so an agent reads them off the report object
+  and not off JSON. That is T3's own acceptance and is left to it on purpose.
+- `ThreadProcessorTime` answers nothing on Mac and Linux, so every late frame there reads as not explained.
+  `clock_gettime(CLOCK_THREAD_CPUTIME_ID)` is the call that would answer it; out of scope while this goal
+  tunes Windows (goal.md, *Out of scope*).
+- A thread whose cycle counter is a software approximation rather than the CPU's own timer would read a rate
+  of its own, which the two totals still track. Nothing in this repo reaches such a machine today.
