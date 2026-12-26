@@ -55,6 +55,13 @@ internal static class Program
             error.WriteLine(refused.Message);
             return ExitCode.CheckFailed;
         }
+        catch (WorldLoadException refused)
+        {
+            // A pack carrying code is the usual reason a soak's world cannot be built, and a modder reading
+            // a job's log is the usual reader, so what was wrong is said rather than thrown.
+            error.WriteLine($"The soak could not build the game's world: {refused.Message}");
+            return ExitCode.CheckFailed;
+        }
         catch (IOException unreadable)
         {
             error.WriteLine($"The soak could not read the game's content: {unreadable.Message}");
