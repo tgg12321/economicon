@@ -185,3 +185,29 @@ keyboard has on theirs while he games.
 **To change it later:** the verb, its argument and the two resolvers in `src/DrivenHost` and
 `src/Economicon.Cli/ServedScreen.cs` come out together, about seventy lines; nothing of the interface itself
 changes, because none of it was touched.
+
+## A10 (T11, 2026-12-26): Owner review: a jump now lets a waiting frame or host in before its next tick
+**Question:** The two checks that watch a jump from another thread held in the build the fast check uses and
+failed in Release. The cause was not the checks: the gate the world is touched under
+(`src/Economicon.Persistence/ReplayScrub.Playing.cs`, `PlayedOneTick`) is released and taken again every
+tick, and a monitor lets the thread that has just released it take it again ahead of one blocked on it, so
+the scrub's own thread won it over and over. Measured in Release: a `JumpTo` from another thread waited
+30 ms behind a jump of 1,200 `core-load` ticks, and a host's state hash was answered once in a thousand ticks
+instead of between two of them. `JumpTo` is called from the frame thread by the scrubber panel, so 30 ms
+there is four frames of a game lost. How should the gate be shared?
+**Options:** (a) Hand the gate over: a thread that is not the scrub's own counts itself in before it takes
+the gate, and the scrub's thread waits for that count to clear between two ticks instead of taking the gate
+again at once. Two interlocked counters and one volatile read per tick, and it makes true what A3 already
+claims - that a caller waits one tick of the playback. Its cost is the other way round: a caller that asks
+over and over can hold a jump off, bounded by how often it asks. (b) Leave the gate and make the checks
+bigger: a recording long enough that a jump outlasts the starvation needs several thousand ticks, which puts
+the fixture over the fast tier's own time limit, and the window would still be the PC's business and not the
+engine's. (c) Hand the host's reads to the scrub's thread as orders of their own, which A3 weighed and
+turned down for the mailbox it needs.
+**Chosen:** (a). The starvation is a real fault and not a test's: it breaks the one-tick promise A3 states
+and blocks a frame thread for four frames, which .claude/rules/performance.md does not allow. The checks
+keep the count of mid-jump answers and the window they assert exactly as they were. With the handoff in,
+five of five state hashes come back mid-jump, within five ticks of one another, over eight runs in Release;
+with it taken out again, two of four runs are red and the answers are hundreds of ticks apart.
+**To change it later:** the counter, the two one-line helpers and the one call in `PlayUpTo` come out
+together, about fifteen lines; nothing of the scrub's surface or of what a caller reads changes.

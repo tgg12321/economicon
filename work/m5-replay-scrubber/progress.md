@@ -1064,3 +1064,69 @@ agent can ask for empties one", which this task is the end of.
 Follow-up noticed: the other four fields of the tools (the inspector's query, the plot series and the two
 tunable fields) keep what was typed into them after the tools have used it, so the same two `ui:edit` calls
 are now what clears them; nothing in the repo reaches a case where that is wrong, so it is not a task.
+
+## 2026-12-26 - T11: the two mid-jump checks hold in Release, where a jump outran them
+
+Both failed in Release and passed in the Debug build the fast check uses. The cause was not the checks. The
+gate the world is touched under (`ReplayScrub.PlayedOneTick`) is released and taken again on every tick of a
+jump, and a monitor lets the thread that has just released a lock take it again ahead of a thread blocked on
+it, so the scrub's own thread won it over and over. Measured in Release, with the test printing what it
+waited: a `JumpTo` from another thread stood **30.11 ms** behind a jump of a 1,200-tick `core-load` recording
+while the playback ran from tick 632 to 1,199, and the host's five state hashes came back once in a thousand
+ticks instead of between two of them. `JumpTo` is what the scrubber panel calls on the frame thread, so that
+is four frames of a 144 fps game lost to a lock (.claude/rules/performance.md; goal.md, *Done when*: "the
+frame goes on"). It also made false what A3 states - that a caller waits at most one tick of the playback.
+
+**The gate is handed over.** A thread that is not the scrub's own counts itself in before it takes the gate
+(`AtTheGate`) and out as the first thing it does inside (`ThroughTheGate`), so while it is blocked the count
+stands at one. Between two ticks of a jump the scrub's thread waits for that count to clear
+(`TheGateIsHandedOver`) instead of taking the gate again at once. Seven entry points count themselves in:
+`JumpTo`, `Order`, `WaitUntilItStands`, `Dispose`, `TryPlayTheNextTick`, `StateHashNow` and `WriteTheState` -
+every one of them is a caller's thread or the host's simulation thread, and none of the scrub's own thread's
+own takes (`TheNextOrder`, `Opened`, `Carried`, `Rebuild`, `PlayedOneTick`) counts. With nobody waiting the
+whole mechanism is one volatile read per tick, and the counter is two interlocked operations on a path that
+is not the frame's. Nothing of the scrub's surface changed, so there is no new public API.
+
+**Neither check was loosened.** The count of mid-jump answers (3 of 5) and the window the cancelled jump must
+have reached (600 to 1,198) stand exactly as they were. One line of the second check changed: the furthest
+tick it watches for now starts at the tick the abandoned jump was standing at when the newer order was given,
+read where it is known rather than looked for again afterwards. That was needed because the fix made the
+newer order so prompt that the playback can already be standing at the tick asked for second before the
+watching loop looks at all - seen once as a failure reading 400 instead of a tick over 600. It cannot weaken
+the check: the upper bound, which is the half with teeth, is still read from the same loop.
+
+Evidence: `check.ps1 -Full` **GREEN in 1,104.6s** (build 34.5s, all tests 1,055.7s, guard scan 14.4s) on this
+PC, an AMD Ryzen 9 9950X3D with 31 GB, with other agents working on it. The run before it was RED in 1,112.8s
+on one test of another area, `Plots_ReadingTheSamePageOverARunThatHasNotTicked_HoldNoTickTwice`, whose
+30-second wait for one tick of a plain world on a test clock ran out; it passes alone in Release in 2s and
+has nothing to do with a playback (`WorldUnderTheTools` advances a world of its own and never touches the
+scrub), so it is noted here rather than fixed, as the task says of such a failure. The picture write that
+failed in the 2026-12-26 run before this task, `Draw_TheCommittedPacksWithAndWithoutTheDataMod`, passed in
+both full runs today.
+
+Each check still catches the fault it was written for, by a mutation reverted afterwards:
+- the handoff loop made never to wait: `JumpTo_WhileAJumpRuns_CancelsItAndStandsAtTheNewerTickWithTheRecordingsHashThere`
+  red at 1,199 again, and `StateHashesAskedForWhileAJumpRuns_AreEachAnsweredBetweenTwoOfItsTicks` red in two
+  of four Release runs, its answers hundreds of ticks apart (582; 1,000; 451 to 557; 592 to 900);
+- `StateHashNow` made to wait for the jump (`WaitUntilItStands` first): the first red with 0 answered mid-jump;
+- `PlayUpTo`'s cancellation check made always true (`>= order`): the second red at 1,199.
+With the fix in and nothing mutated, eight Release runs of the first answered five of five mid-jump, within
+six ticks of one another (120, 123, 124, 125, 126 on the last), and six Release runs of the pair were green.
+
+Looked at it, not only at the tests. A jump of 1,000 ticks of the `core-load` recording under a real game
+host in Release: the jump took **88.9 ms**, over which the frame ran **842 different progress readings** and
+its longest single frame was **2.04 ms** - inside the 6.9 ms a 144 fps frame has, with the host's state hash
+answered five times in the middle of it. And the sample's own program driven over the control API with no
+window (`TheScrubber_TakenForwardAndBackByWidgetId_LeavesTheHostHoldingTheRecordingsOwnStateThere`, 3s):
+the panel opens the recording, jumps forward and back by widget ID, and the host's hash at each tick is the
+recording's own there.
+
+Notes for review this session added: none. The four PublicAPI lines are from T7 and T9; nothing public
+changed here.
+
+Decision recorded as an assumption for the owner, `questions.md` A10: the gate is handed over rather than the
+checks made bigger or the host's reads turned into orders of their own.
+
+Follow-up noticed: a caller that asks the playback for state over and over can now hold a jump off between
+its ticks, bounded by how often it asks - a frame asks once, and nothing in the repo asks oftener. If a tool
+ever polls a playback in a tight loop, the handoff would need a bound.
