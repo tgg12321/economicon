@@ -399,3 +399,130 @@ already have their reasons above.
 - `TextLibrary.Placeholders` now reads a colon inside a placeholder as the start of a count of places, so a
   wording whose placeholder name held a colon would be refused. No pack in the repo has one, and a bound
   value's name is a C# property name, so none can.
+
+## 2026-12-26 - T5: a widget on the screen only while a reading says so
+
+A layout file can now say a widget belongs on the screen only while one of its screen's readings is true, and
+the idle game uses it for the carrying-on line and its stop button. The yard screen and every button that
+opens it moved out of the game's own pack into the sample code mod, so the base game is four screens with no
+way to a fifth and the mod is what brings the yard and the buttons that reach it.
+
+### Decision: how a layout says a widget is on the screen only sometimes (T5, 2026-12-26)
+**Options:**
+- *A field on the widget naming a truth reading* (`shownWhile`), read by the tree for every kind the way
+  `width` and `styleClass` are. One layout, one screen, one place the state lives; a container carries the
+  field too, so a pack hides a line and its button together by hiding what holds them. Established UI
+  toolkits all have exactly this, and they agree on what it should mean: WPF's `Visibility.Collapsed` ("Do not
+  display the element, and do not reserve space for it in layout"), whose elements "do not participate in input
+  events (or commands), do not influence either the Measure or Arrange passes of layout, are not in a tab
+  sequence, and will not be reported in hit testing"; Unity UI Toolkit's `display: none` ("remove the element
+  from the UI"). Both keep a second, weaker state that holds the space (`Visibility.Hidden`,
+  `visibility: hidden`), which nothing in this goal needs.
+- *A pack opening a different screen while the game catches up*: a `workshops-catching-up` screen beside
+  `workshops`, and the run choosing between them. Every widget of the workshops screen exists twice, so a mod
+  adding a button has to add it twice and a wording change has to be made twice; which screen is on becomes
+  code in the run rather than a field in the pack; and the swap throws away the scroll position, the focused
+  widget and any per-widget state the player built up, because it is a different tree.
+**Sources:**
+- WPF `System.Windows.Visibility` <https://learn.microsoft.com/en-us/dotnet/api/system.windows.visibility> and
+  `UIElement.Visibility` <https://learn.microsoft.com/en-us/dotnet/api/system.windows.uielement.visibility>
+  (both opened this session; the quotes above are theirs).
+- Unity UI Toolkit, supported USS properties
+  <https://docs.unity.com/en-us/engine/current/manual/uitoolkits/uielements/uie-uss/properties/supported-properties>
+  (opened this session, Unity 6.7).
+**Chosen:** the field, with the collapsed meaning: a widget its reading hides takes no space and no gap in the
+container it sits in, is not laid out, is not drawn, takes no click, takes no keyboard and is not in the Tab
+order, and reads back as `shown: false` in the tree. It is data, so a mod reaches it; it is one tree, so no
+state is lost; and it costs nothing when the reading stands still (proved below). The weaker space-keeping
+state was left out: nothing asks for it, and adding it later is another value of the same field.
+
+### Decision: whether the tree or each kind reads the field (T5, 2026-12-26)
+Routine, recorded as one line because the repo already answers it. Chose *the tree reads it for every kind*
+over *each widget kind reads it for itself*: `width`, `styleClass` and `turnedOff` are already read by the
+tree and the layout, and reading it per kind would mean a container could not hide what it holds, which is the
+case the game needs. It also keeps the whole hiding behaviour (layout, draw, hit test, focus) in the one
+descent funnel, `WithTheChildrenOf`, instead of in every kind.
+
+**What changed.**
+- `WidgetDef.ShownWhile` (`shownWhile` in a layout file), resolved against the same lookup `binding` is, so a
+  name no view model has or one that does not hold truth is a pack fault with the file and the line
+  (`ScreenLibrary.Bindings.cs`).
+- `Widget.HiddenByItsReading`, set through the new `WidgetTree.ShowOrHide`, which marks the widget and the
+  container that holds it as changed so the container places its children again. `WithTheChildrenOf` skips a
+  hidden child, which is what makes layout, drawing and hit testing skip it at once; `IsShown` is false for it,
+  which is what makes the pointer and the keyboard refuse it as `hidden`; the Tab order steps over it;
+  `FlexibleLayout` gives it no size, no gap and no box; a hidden widget drawn over everything is not drawn.
+- `BoundValues<TView>.ShowsWhile` binds one widget to one truth reading and refreshes it once a frame, only
+  when that property's version moved. `BuiltScreen` collects the field for every widget, containers included,
+  and binds them all before the screen's first frame.
+- The game publishes `CatchingUp` once a frame beside the two second counts it already published
+  (`IdleGameRun.ShowHowFarTheCatchUpHasGot`), and `idle.screens:carrying-on` and
+  `idle.screens:stop-carrying-on` carry `"shownWhile": "CatchingUp"`.
+- The yard moved: `samples/IdleGameScreens` declares four screens and no button to a fifth;
+  `samples/IdleGameCodeMod.Screens` declares `idle.code:yard` and the three buttons that open it, written
+  under the game's own panels the way any mod adds a widget to a screen it did not write.
+- `docs/formats/screen-styles.md` gained a section on the field: what it names, that every kind reads it
+  including containers, what a hidden widget does and does not do, how it differs from `turnedOff`, and how to
+  see it without a window.
+
+**Evidence.** `GREEN in 131.6s` (build 4.7s, tests (fast) 115.3s, guard scan 11.5s).
+- `WidgetShownWhileTests`, 14 tests: built with the reading false and true; a refresh flipping it each way and
+  writing only the one widget; `LayOut_AColumnWhoseMiddleLineIsHidden_LeavesItNeitherSpaceNorGap`;
+  `WidgetUnder_ThePointAHiddenWidgetWasLaidOutAt_FindsWhatIsBehindItInstead`;
+  `Click_...IsRefusedAsHidden` and `Focus_...IsRefusedAsHidden` (acceptance 3);
+  `FocusTheNext_OnAScreenWhoseOnlyButtonIsHidden_GivesTheKeyboardToNothing`; a container hiding what it holds;
+  three load-fault tests; and `Copy_AScreenWhoseWidgetTheReadingHides_ReadsThatWidgetAsNotShown`, which is
+  what an agent reads.
+- `WidgetShownWhileAllocationTests`, 2 tests: a warmed frame whose reading takes a widget on and off the
+  screen every frame allocates **0 bytes**, and a warmed frame whose reading stands still allocates **0 bytes**
+  and lays out nothing (`WidgetsLaidOutAgain == 0`). That is the per-frame budget met both when the field does
+  work and when it does not.
+- `CarryingOnFromASaveTests`, 14 tests, over the real game's widget tree (acceptance 2):
+  `Screen_OfANewGame_ShowsNeitherTheCarryingOnLineNorItsStopButton`,
+  `Screen_OfAGameStillCatchingUp_ShowsTheCarryingOnLineAndItsStopButton`,
+  `Screen_AfterTheWholeTimeAwayWasCarriedOn_TakesTheCarryingOnLineAndItsStopButtonOffAgain`.
+- `ScreensFromThePackTests`, acceptance 4:
+  `Run_OfAGameWithNoModLoaded_DeclaresNoYardAndPutsNoYardButtonOnItsScreens` (the run refuses
+  `idle.code:yard` and the screens it declares hold no yard) and
+  `Run_OfAScreenWithNoModLoaded_HoldsNoButtonOpeningAYard` over all four screens.
+  `BothModsOnTheGamesScreensTests.Screen_OfTheYardTheModBrings_IsReachedFromTheGamesOwnScreenAndLeadsBackToIt`
+  drives the real program with the mod loaded: the mod's own button on the game's workshops screen opens the
+  mod's yard, and the yard's way back returns to workshops.
+- `tests/Economicon.UI.Tests` whole project: 1903 passed. `tests/IdleGame.Rendering.Tests`: 126 passed.
+
+**Looked at.** Ran the game's own program with no mod
+(`dotnet run --project samples/IdleGame.Run -- --ticks 2 --size 480x700`): the workshops screen came back with
+13 widgets, `idle.screens:carrying-on` and `idle.screens:stop-carrying-on` both `shown=false`, no widget whose
+id ends in `-to-yard`, and the way buttons reaching market, upgrades and settings only. The modded yard was
+looked at through the test that drives the real program rather than the CLI: loading the code mod from the
+command line needs its assembly built into the local feed, which only the test fixture builds.
+
+**Notes for review.**
+- Four tests renamed or removed, each because this task changed the behaviour it asserted:
+  `Click_OfTheStopButtonOnANewGame_DoesNothingAndThePlayPlaysOn` and
+  `Click_OfTheStopButtonAfterTheWholeTimeAwayWasCarriedOn_LeavesTheReportSayingNothingWasStopped` became the
+  two `Screen_...` tests above, because the button is no longer on the screen to be clicked (the click is
+  still asserted, now as refused `hidden`);
+  `Click_OnTheWayButtonsOfEachScreen_MovesBetweenTheScreensAndTheYard` became
+  `Click_OnTheWayButtonsOfEachScreen_MovesBetweenTheScreens`, walking the four screens the game now has; and
+  `Run_AskedForTheYard_ShowsTheDrawnWorldWithOnlyTheWayBackOverIt` was replaced by the two acceptance-4 tests,
+  because the game no longer declares that screen and the mod's yard is covered by the test above.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` gained `WidgetDef.ShownWhile` and `BoundValues.ShowsWhile`: the
+  engine API this task adds, which a pack and a mod reach.
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` gained `GameReadings.CatchingUp` and the generated
+  `GameReadings.Truth`, which is the reading the game's own pack names, and lost `GameScreens.Yard`, which is
+  the screen that moved to the mod.
+- The other two notes (`src/Economicon.Core/PublicAPI.Unshipped.txt`, the generator's golden file) are T4's
+  and T2's and have their reasons in those entries.
+
+**Follow-ups.**
+- The example this task added to `docs/formats/screen-styles.md` is not loaded by `DocumentedPanelTests`, as
+  the page's other examples are not either (T4 recorded the same gap). A test over them would catch the page
+  drifting from the format.
+- `samples/IdleGameMod/screens/defs/look.json` lost its style-class patch of the market's yard button, because
+  a widget another mod adds is that mod's to style and a patch of a def no loaded pack declares is a fault.
+  Nothing replaces it; the data mod still patches the game's own widgets. If a later task wants to show one
+  mod styling another's widget, that is a new case to design, not a regression.
+- A test that throws inside `IdleGameRun.Open` makes every later rendering fixture fail with
+  `SDL is already running in this process`. Pre-existing, and it turns one red test into twenty, which costs
+  time to read. Worth a teardown that shuts SDL down after a failed open.

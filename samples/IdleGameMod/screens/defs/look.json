@@ -22,7 +22,9 @@
   { "type": "engine:widget", "id": "idle.screens:market-to-workshops", "patch": { "styleClass": "market" } },
   { "type": "engine:widget", "id": "idle.screens:market-to-upgrades", "patch": { "styleClass": "market" } },
   { "type": "engine:widget", "id": "idle.screens:market-to-settings", "patch": { "styleClass": "market" } },
-  { "type": "engine:widget", "id": "idle.screens:market-to-yard", "patch": { "styleClass": "market" } },
+  // Every widget the game's own pack puts on this screen and no others: a widget another mod adds to it -
+  // the yard button of samples/IdleGameCodeMod.Screens, say - is that mod's to style, and this pack depends
+  // on the game alone, so a def of a mod it knows nothing of could not be patched here at all.
 
   // The styles of that class, under the game's own theme: a market lit like a market hall rather than like
   // the dusk the rest of the game is drawn in.

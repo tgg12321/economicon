@@ -234,3 +234,56 @@ What the two have in common:
 Each language words its own placeholder, so a language that shows a price to another exactness writes its own
 count; a writing of numbers a game registers for a language (`TextLibrary.FormatNumbersOf`) is handed the count
 as `TextNumber.Places` and honours it the same way.
+
+## A widget on the screen only while a reading says so
+
+A line about something that is happening, and the button that ends it, belong on the screen while it is
+happening and nowhere else. A pack writes them once and names the reading that says whether they apply, under
+`shownWhile`:
+
+```json
+// example: a line and its button, on the screen only while the game is catching up
+[
+  { "type": "engine:view", "id": "sample:game",
+    "shows": [ { "name": "CatchingUp", "holds": "truth" } ],
+    "gives": [ "StopCatchingUp" ] },
+  { "type": "engine:screen", "id": "sample:carrying-on", "view": "sample:game" },
+  { "type": "engine:widget", "id": "sample:carrying-on-panel",
+    "screen": "sample:carrying-on", "kind": "engine:column", "styleClass": "panel",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 } },
+  { "type": "engine:widget", "id": "sample:carrying-on-line",
+    "screen": "sample:carrying-on", "kind": "engine:text", "holder": "sample:carrying-on-panel",
+    "text": "Carrying on from where you left off", "shownWhile": "CatchingUp",
+    "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "sample:stop-carrying-on",
+    "screen": "sample:carrying-on", "kind": "engine:button", "holder": "sample:carrying-on-panel",
+    "text": "Stop carrying on", "command": "StopCatchingUp", "shownWhile": "CatchingUp",
+    "height": { "pixels": 32 } }
+]
+```
+
+What the field means:
+
+- **A reading of the screen's own view model**, named the way a `binding` is and holding `truth`. A name no
+  view model has, one that holds a number or a list, or one written on a screen that names no view model at
+  all is refused at load, naming the pack, the file and the line.
+- **Every kind reads it**, a row, a column and a scroll view included. Writing it on the container is how a
+  line and the button beside it leave the screen together.
+- **Written nowhere, a widget is on the screen whenever whatever holds it is**, which is what every widget was
+  before this field existed.
+- **The widget is hidden whole.** It takes no space in the container it sits in, so the widgets under it close
+  up over it and no hole is left where it was; it is not drawn; it takes no click and no keyboard, and an
+  input aimed at it by ID is refused as `hidden`; and it is in no Tab order. This is what WPF's `Collapsed`
+  and a web page's `display: none` do, rather than the space-keeping `Hidden` and `visibility: hidden`.
+- **It is read every frame**, in the same refresh that writes every other bound value, and a reading that said
+  the same thing as last frame lays nothing out again and costs the frame nothing.
+
+`shownWhile` is not `turnedOff`, which some kinds carry: a turned-off button keeps its place on the screen and
+is drawn as a button nobody may press, while a widget a reading hides is not there at all. `turnedOff` is a
+truth a pack sets once in the file; `shownWhile` names a reading that moves while the game plays.
+
+### Looking at it without a window
+
+Every widget of the screen is in the tree an agent reads, hidden or not, and each one says whether the screen
+is showing it: `"shown": false` is a widget a reading hid, which is how an agent tells it from a widget no
+pack declares at all. A click or a key aimed at one by ID answers `hidden` rather than doing nothing quietly.

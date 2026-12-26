@@ -1,3 +1,3 @@
-**Now:** Prices now read as money; 4 of 8 steps done, next is hiding what does not apply
+**Now:** The game hides what does not apply; 5 of 8 steps done, next is the settings screen
 **Health:** on-track
-**Updated:** 2026-12-26T09:02:00Z
+**Updated:** 2026-12-26T09:55:00Z

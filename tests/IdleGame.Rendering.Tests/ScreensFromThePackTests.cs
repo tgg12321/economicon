@@ -48,18 +48,12 @@ public class ScreensFromThePackTests
     /// </summary>
     private const string TheGamesOwnLanguage = "en";
 
-    /// <summary>
-    /// What the yard screen holds: the root, the column and row its buttons sit in, and one button per screen it leads back to.
-    /// </summary>
-    private const int TheWidgetsOfTheYard = 7;
-
     /// <summary>Every screen the committed pack declares, which is where a player's commands must be.</summary>
     private static readonly NamespacedId[] TheScreensOfThePack =
     [
         GameScreens.Workshops,
         GameScreens.Market,
         GameScreens.Upgrades,
-        GameScreens.Yard,
         GameScreens.Settings,
     ];
 
@@ -156,7 +150,8 @@ public class ScreensFromThePackTests
             Assert.That(OpensOf(tree, "idle.screens:workshops-to-market"), Is.EqualTo("idle.screens:market"));
             Assert.That(
                 OpensOf(tree, "idle.screens:workshops-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
-            Assert.That(OpensOf(tree, "idle.screens:workshops-to-yard"), Is.EqualTo("idle.screens:yard"));
+            Assert.That(
+                OpensOf(tree, "idle.screens:workshops-to-settings"), Is.EqualTo("idle.screens:settings"));
         });
     }
 
@@ -198,44 +193,74 @@ public class ScreensFromThePackTests
     }
 
     /// <summary>
-    /// The yard itself is a screen of the pack too, with no panel over the workshops the renderer draws: it
-    /// holds the one row of buttons that leads back to the three screens and nothing else.
+    /// A game with no mod loaded has the four screens of its own pack and no way to a fifth: the yard is a
+    /// screen a sample mod adds, so a plain game declares none and no button of its screens opens one
+    /// (goal.md of work/idle-game-polish, <i>Done when</i>). BothModsOnTheGamesScreensTests reads the yard
+    /// off the same game with that mod loaded.
     /// </summary>
     [Test]
-    public void Run_AskedForTheYard_ShowsTheDrawnWorldWithOnlyTheWayBackOverIt()
+    public void Run_OfAGameWithNoModLoaded_DeclaresNoYardAndPutsNoYardButtonOnItsScreens()
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:yard"],
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.code:yard"],
+            output,
+            error);
+
+        // The refusal names the screen asked for and then lists the ones the packs really declare, so what
+        // it declares is read from the second half alone.
+        var refused = error.ToString();
+        var declared = refused[(refused.IndexOf("They declare:", StringComparison.Ordinal) + 1)..];
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed), output.ToString());
+            Assert.That(refused, Does.Contain("idle.code:yard"), "the screen asked for");
+            foreach (var screen in TheScreensOfThePack)
+            {
+                Assert.That(declared, Does.Contain(screen.ToString()), "a screen of the game's own pack");
+            }
+
+            Assert.That(
+                declared,
+                Does.Not.Contain("yard"),
+                "the game's own packs still declare a yard of their own");
+        });
+    }
+
+    /// <summary>
+    /// No widget of the four screens opens the yard either, so a player of a plain game is never shown a way
+    /// to a screen that is not there.
+    /// </summary>
+    [TestCase(IdleGameArguments.DefaultScreen)]
+    [TestCase("idle.screens:market")]
+    [TestCase("idle.screens:upgrades")]
+    [TestCase("idle.screens:settings")]
+    public void Run_OfAScreenWithNoModLoaded_HoldsNoButtonOpeningAYard(string screen)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", screen],
             output,
             error);
 
         Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
         using var json = JsonDocument.Parse(output.ToString());
-        var shown = json.RootElement.GetProperty("screen");
-        var tree = shown.GetProperty("tree");
+        var ids = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets")
+            .EnumerateArray()
+            .Select(widget => widget.GetProperty("id").GetString()!)
+            .ToArray();
+
         Assert.Multiple(() =>
         {
-            Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:yard"));
-
-            // The root, the column, the row and one button per screen there is to go back to.
-            Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(TheWidgetsOfTheYard));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-workshops"), Is.EqualTo("idle.screens:workshops"));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-market"), Is.EqualTo("idle.screens:market"));
-            Assert.That(OpensOf(tree, "idle.screens:yard-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
-
-            // The workshops are drawn under it, which is the point of a screen with no panel: the column
-            // the buttons sit in carries no panel class, so nothing is painted over the yard.
+            Assert.That(ids, Is.Not.Empty, "the screen holds no widget");
             Assert.That(
-                json.RootElement.GetProperty("workshops").GetProperty("sprites").GetInt32(),
-                Is.Positive,
-                "the yard drew no workshops");
-            Assert.That(
-                PaintsABackdrop(WidgetOf(tree, "idle.screens:yard-buttons")),
-                Is.False,
-                "the yard's buttons paint over the workshops behind them");
+                ids.Where(id => id.EndsWith("-to-yard", StringComparison.Ordinal)),
+                Is.Empty,
+                "a plain game shows a way to a yard no pack declares");
         });
     }
 
@@ -528,7 +553,7 @@ public class ScreensFromThePackTests
     [TestCase(IdleGameArguments.DefaultScreen)]
     [TestCase("idle.screens:market")]
     [TestCase("idle.screens:upgrades")]
-    [TestCase("idle.screens:yard")]
+    [TestCase("idle.screens:settings")]
     public void Frame_ShowingAScreenOverAThousandWorkshops_AllocatesNoBytesOnTheFrameThread(string screen)
     {
         using var game = IdleGameRun.Open(ACrowdedGameShowing(screen), _root);

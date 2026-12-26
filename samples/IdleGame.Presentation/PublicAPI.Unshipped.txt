@@ -391,7 +391,6 @@ static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.Namespa
 static IdleGame.Presentation.GameScreens.Upgrades.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.GameScreens.View.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.GameScreens.Workshops.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Yard.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId

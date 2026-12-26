@@ -11,8 +11,6 @@
     "text": "idle.screens:workshops-heading", "language": "en", "value": "Workshops" },
   { "type": "engine:ui-text", "id": "idle.screens:upgrades-heading.en",
     "text": "idle.screens:upgrades-heading", "language": "en", "value": "Upgrades" },
-  { "type": "engine:ui-text", "id": "idle.screens:yard-heading.en",
-    "text": "idle.screens:yard-heading", "language": "en", "value": "The yard" },
   { "type": "engine:ui-text", "id": "idle.screens:purse.en",
     "text": "idle.screens:purse", "language": "en", "value": "Coins: {Purse}" },
   { "type": "engine:ui-text", "id": "idle.screens:buy-workshop.en",

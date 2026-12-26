@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The screen this mod adds to the idle game, and the button on the game's own screen that opens it. Nothing
-// here is built in code: the mod's assembly registers the view model the screen reads and hands the game the
-// bindings of it, and this file says which widgets the screen holds, what they show and where they lead.
+// The two screens this mod adds to the idle game, and the buttons on the game's own screens that open them:
+// the salvage screen, which reads the mod's own view model, and the yard, which reads the game's. Nothing
+// here is built in code: the mod's assembly registers the view model the salvage screen reads and hands the
+// game the bindings of it, and this file says which widgets each screen holds, what they show and where they
+// lead.
 //
 // The game knows none of these IDs. The button below is written under the game's own panel, exactly as a
 // pack that patches a screen writes a widget of its own into it, so the player reaches the mod's screen from
@@ -44,8 +46,52 @@
     "says": "idle.code:back-to-market", "opens": "idle.screens:market",
     "width": { "pixels": 196 }, "height": { "pixels": 32 } },
 
-  // The way in, on the game's own workshops screen: a row of the mod's own under the game's panel, so the
-  // buttons the game put in its own row are left exactly as they were.
+  // The yard: a screen of the game's own view model with no panel over it, so the workshops the renderer
+  // draws are all a player sees, with the buttons that lead back to the game's four screens. It is a screen
+  // this mod adds, not one the game has: a game with no mod loaded shows its four screens and no way to a
+  // fifth (work/idle-game-polish/questions.md, A1). The mod's console command of the same name is the other
+  // yard, the salvage one; a console command is registered in code and is no def, so the two never meet.
+  { "type": "engine:screen", "id": "idle.code:yard", "view": "idle.screens:game" },
+  { "type": "engine:widget", "id": "idle.code:yard-buttons",
+    "screen": "idle.code:yard", "kind": "engine:column",
+    "width": { "pixels": 420 }, "height": { "pixels": 72 } },
+  { "type": "engine:widget", "id": "idle.code:yard-ways",
+    "screen": "idle.code:yard", "kind": "engine:row", "holder": "idle.code:yard-buttons",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:yard-to-workshops",
+    "screen": "idle.code:yard", "kind": "engine:button", "holder": "idle.code:yard-ways",
+    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:yard-to-market",
+    "screen": "idle.code:yard", "kind": "engine:button", "holder": "idle.code:yard-ways",
+    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:yard-to-settings",
+    "screen": "idle.code:yard", "kind": "engine:button", "holder": "idle.code:yard-ways",
+    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:yard-to-upgrades",
+    "screen": "idle.code:yard", "kind": "engine:button", "holder": "idle.code:yard-buttons",
+    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // The ways into the yard, one on each of the game's own panel screens, written under the game's own panel
+  // exactly as the button below is: the game's pack names none of these IDs and knows of no yard at all.
+  { "type": "engine:widget", "id": "idle.code:workshops-to-yard",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
+    "says": "idle.code:yard-heading", "opens": "idle.code:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:market-to-yard",
+    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-panel",
+    "says": "idle.code:yard-heading", "opens": "idle.code:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:upgrades-to-yard",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
+    "says": "idle.code:yard-heading", "opens": "idle.code:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // The way in to the mod's own salvage screen, on the game's own workshops screen: a row of the mod's own
+  // under the game's panel, so the buttons the game put in its own row are left exactly as they were.
   { "type": "engine:widget", "id": "idle.code:workshops-ways",
     "screen": "idle.screens:workshops", "kind": "engine:row", "holder": "idle.screens:workshops-panel",
     "height": { "pixels": 32 } },

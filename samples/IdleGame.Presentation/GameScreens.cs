@@ -124,12 +124,6 @@ public sealed class GameScreens : IDisposable
     public static NamespacedId Upgrades => new("idle.screens:upgrades");
 
     /// <summary>
-    /// The yard itself: no panel over the workshops the renderer draws, and the one row of buttons that
-    /// leads back to the three screens.
-    /// </summary>
-    public static NamespacedId Yard => new("idle.screens:yard");
-
-    /// <summary>
     /// The screen of what the player chose about the program: how large the interface is, the size and mode
     /// the window opens in, and the key one of the game's actions answers to.
     /// </summary>

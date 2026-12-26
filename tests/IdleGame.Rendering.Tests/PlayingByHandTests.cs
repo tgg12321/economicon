@@ -106,11 +106,11 @@ public class PlayingByHandTests
     }
 
     /// <summary>
-    /// The pointer reaches every screen the pack declares and the yard itself, by the buttons the layout file
-    /// put on each of them: nothing but a click by widget ID moves the program between them.
+    /// The pointer reaches every screen the pack declares, by the buttons the layout file put on each of
+    /// them: nothing but a click by widget ID moves the program between them.
     /// </summary>
     [Test]
-    public void Click_OnTheWayButtonsOfEachScreen_MovesBetweenTheScreensAndTheYard()
+    public void Click_OnTheWayButtonsOfEachScreen_MovesBetweenTheScreens()
     {
         using var game = OpenANewGame();
         WarmedFrame.Warm(game);
@@ -118,15 +118,15 @@ public class PlayingByHandTests
         var opened = game.Screens.Screen?.ToString();
         var market = AtTheWindow.PressByPointer(game, "idle.screens:workshops-to-market");
         var upgrades = AtTheWindow.PressByPointer(game, "idle.screens:market-to-upgrades");
-        var yard = AtTheWindow.PressByPointer(game, "idle.screens:upgrades-to-yard");
-        var back = AtTheWindow.PressByPointer(game, "idle.screens:yard-to-workshops");
+        var settings = AtTheWindow.PressByPointer(game, "idle.screens:upgrades-to-settings");
+        var back = AtTheWindow.PressByPointer(game, "idle.screens:settings-to-workshops");
 
         Assert.Multiple(() =>
         {
             Assert.That(opened, Is.EqualTo(GameScreens.Workshops.ToString()));
             Assert.That(market, Is.EqualTo(GameScreens.Market.ToString()));
             Assert.That(upgrades, Is.EqualTo(GameScreens.Upgrades.ToString()));
-            Assert.That(yard, Is.EqualTo(GameScreens.Yard.ToString()));
+            Assert.That(settings, Is.EqualTo(GameScreens.Settings.ToString()));
             Assert.That(back, Is.EqualTo(GameScreens.Workshops.ToString()));
         });
     }

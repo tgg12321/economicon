@@ -48,6 +48,18 @@ public sealed partial class BothModsOnTheGamesScreensTests
     /// <summary>The way back out of the mod's screen, which leads to the screen the data mod restyled.</summary>
     private const string TheWayBack = "idle.code:salvage-to-market";
 
+    /// <summary>
+    /// The yard, which is the other screen the C# mod brings: a screen with no panel over the workshops the
+    /// renderer draws, bound to the game's own view model rather than the mod's.
+    /// </summary>
+    private const string TheModsYard = "idle.code:yard";
+
+    /// <summary>The button the mod puts on the game's workshops screen to open the yard.</summary>
+    private const string TheWayToTheYard = "idle.code:workshops-to-yard";
+
+    /// <summary>The button on the yard that leads back to the screen the game opens on.</summary>
+    private const string TheWayOutOfTheYard = "idle.code:yard-to-workshops";
+
     /// <summary>The style class the data mod patches that screen's widgets to carry.</summary>
     private const string TheModsStyleClass = "market";
 
@@ -138,6 +150,38 @@ public sealed partial class BothModsOnTheGamesScreensTests
     }
 
     /// <summary>
+    /// The yard, which belongs to this mod and not to the game: a game with the mod loaded carries the mod's
+    /// own button on the game's own workshops screen, that button opens the mod's yard, and the yard leads
+    /// back to the game's screens. The same game with no mod loaded has neither the screen nor the button
+    /// (ScreensFromThePackTests), which is what the goal asked for
+    /// (goal.md of work/idle-game-polish, <i>Done when</i>).
+    /// </summary>
+    [Test]
+    public void Screen_OfTheYardTheModBrings_IsReachedFromTheGamesOwnScreenAndLeadsBackToIt()
+    {
+        using var game = IdleGameRun.Open(
+            ALine(IdleGameArguments.DefaultScreen), IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
+
+        var intoTheYard = game.Screens.Click(TheWayToTheYard, game.Frames);
+        WarmedFrame.Warm(game);
+        var yard = game.Screens.Screen?.ToString();
+        var outOfTheYard = game.Screens.Click(TheWayOutOfTheYard, game.Frames);
+        WarmedFrame.Warm(game);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(intoTheYard, Is.EqualTo(InputRefusal.None), "the mod's own yard button");
+            Assert.That(yard, Is.EqualTo(TheModsYard));
+            Assert.That(outOfTheYard, Is.EqualTo(InputRefusal.None), "the way back off the mod's yard");
+            Assert.That(
+                game.Screens.Screen?.ToString(),
+                Is.EqualTo(GameScreens.Workshops.ToString()),
+                "the yard's own button leads back to the screen the game opens on");
+        });
+    }
+
+    /// <summary>
     /// What a frame costs with both mods loaded and the C# mod's own screen in front of the player: nothing.
     /// A screen of a pack is refreshed through the same bindings the game's own screens are
     /// (<see cref="ScreenBindings.Refresh"/>) and takes its publication the same way, so a mod's screen may
@@ -214,6 +258,7 @@ public sealed partial class BothModsOnTheGamesScreensTests
             ViewModelType.Of<GameReadings>(GameScreens.View),
             new BoundValues<GameReadings>(readings),
             text: readings.Text,
+            truth: readings.Truth,
             rows: readings.Rows,
             gives: readings.Give,
             whole: readings.Whole,
