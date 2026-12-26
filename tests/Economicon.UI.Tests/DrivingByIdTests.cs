@@ -45,7 +45,7 @@ internal sealed class DrivingByIdTests
         Assert.Multiple(() =>
         {
             Assert.That(_tree.Click("save", At), Is.EqualTo(InputRefusal.None));
-            Assert.That(TheStateOf(button), Is.EqualTo("pressed=true"));
+            Assert.That(TheStateOf(button), Is.EqualTo("pressed=true labelFits=true"));
         });
     }
 
@@ -264,7 +264,7 @@ internal sealed class DrivingByIdTests
             Assert.That(_tree.PointAt("save", At), Is.EqualTo(InputRefusal.None));
             Assert.That(_tree.IsHovered(button), Is.True);
             Assert.That(
-                TheStateOf(button), Is.EqualTo("pressed=false"), "a pointer that rests presses nothing");
+                TheStateOf(button), Is.EqualTo("pressed=false labelFits=true"), "a pointer that rests presses nothing");
         });
     }
 

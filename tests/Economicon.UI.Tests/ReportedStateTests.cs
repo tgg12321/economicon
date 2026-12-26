@@ -42,11 +42,30 @@ internal sealed class ReportedStateTests
     private static WidgetLayout Filling => new() { Grow = 1 };
 
     [Test]
-    public void Take_AButton_ReportsWhetherItIsBeingPressed()
+    public void Take_AButton_ReportsWhetherItIsBeingPressedAndThatItHoldsItsWholeLabel()
     {
         var button = Added(WidgetTree.Button, new ButtonWidget("buy", Face, PixelSize));
 
-        Assert.That(TheStateOf(button), Is.EqualTo("pressed=false"));
+        Assert.That(TheStateOf(button), Is.EqualTo("pressed=false labelFits=true"));
+    }
+
+    /// <summary>
+    /// A button too small for its label says so, which is the one thing about a button a reader of the
+    /// screen cannot work out from the tree: the width of a label is the font's answer and not the box's
+    /// (work/idle-game-polish/goal.md, <i>Readable at a glance</i>).
+    /// </summary>
+    [Test]
+    public void Take_AButtonTooSmallForItsLabel_ReportsThatItDoesNotHoldIt()
+    {
+        var widget = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Width = RowHeight, Height = RowHeight },
+            new ButtonWidget("buy every good there is", Face, PixelSize));
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        Assert.That(TheStateOf(widget), Is.EqualTo("pressed=false labelFits=false"));
     }
 
     [Test]
@@ -57,7 +76,7 @@ internal sealed class ReportedStateTests
         _tree.ReportPointer(new PointerFrame(1, 1) { WentDown = true });
         _copy.Take(_tree, Frame);
 
-        Assert.That(TheStateOf(button), Is.EqualTo("pressed=true"));
+        Assert.That(TheStateOf(button), Is.EqualTo("pressed=true labelFits=true"));
     }
 
     [Test]
@@ -248,7 +267,7 @@ internal sealed class ReportedStateTests
         _tree.LayOut(Screen, Screen);
         _copy.Take(_tree, Frame);
 
-        Assert.That(TheStateOf(widget), Is.EqualTo("pressed=false command=warm"));
+        Assert.That(TheStateOf(widget), Is.EqualTo("pressed=false labelFits=true command=warm"));
     }
 
     [Test]

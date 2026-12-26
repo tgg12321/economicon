@@ -22,6 +22,12 @@ internal sealed class ButtonWidgetTests
     /// <summary>A point well inside the button, which grows to fill the screen.</summary>
     private const int Over = 20;
 
+    /// <summary>A label of two words, each six units wide at this pixel size, and fourteen together.</summary>
+    private const string LongLabel = "buy ore";
+
+    /// <summary>A button whose padding leaves less room than that label is wide.</summary>
+    private const int NarrowWidth = 20;
+
     private static readonly Padding Pad = new(6, 3, 6, 3);
 
     /// <summary>
@@ -129,6 +135,33 @@ internal sealed class ButtonWidgetTests
     public void TakesPointer_AButtonThatCanBePressed_IsTrue()
     {
         Assert.That(_tree.TakesPointer(_widget), Is.True);
+    }
+
+    /// <summary>
+    /// A label wider than the room inside the button's padding wraps in that room. Laid out in the whole
+    /// content box instead it stays on one line and is drawn over the button's own edge, which is what the
+    /// idle game's Workshops button showed (work/idle-game-polish/goal.md, <i>What was seen</i>).
+    /// </summary>
+    [Test]
+    public void LayOut_AButtonWhoseLabelIsWiderThanTheRoomInsideItsPadding_WrapsItInThatRoom()
+    {
+        var narrow = new ButtonWidget(LongLabel, new FixedAdvanceFontFace(), PixelSize);
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Width = NarrowWidth, Height = ScreenHeight },
+            narrow);
+
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                narrow.Label.LaidOut.Width,
+                Is.LessThanOrEqualTo(NarrowWidth - Pad.Left - Pad.Right),
+                "the widest line of the label against the room inside the padding");
+            Assert.That(narrow.Label.LaidOut.Lines, Is.GreaterThan(1), "the lines the label wrapped onto");
+        });
     }
 
     [Test]
