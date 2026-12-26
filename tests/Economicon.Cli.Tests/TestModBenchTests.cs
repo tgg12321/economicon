@@ -138,6 +138,10 @@ public class TestModBenchTests
             + $"{TickNanoseconds} ns.",
             $"        {Workshop}: the 99th percentile of {TickNanoseconds} ns is +0.0 % against its baseline "
             + $"of {TickNanoseconds} ns.",
+
+            // The mod's one scenario is the whole suite of this run, so the process it was measured in held
+            // nothing of any other scenario (goal.md, Done when, item 2).
+            $"        measured in {ScenarioReport.AProcessOfItsOwn}",
             "",
             "1 scenario: 1 passed, 0 failed.",
             "",
@@ -189,7 +193,7 @@ public class TestModBenchTests
 
         // A baseline of the other scenario of the mod's suite, and none of the workshop's: a lookup that
         // read the machine alone would find this one.
-        BaselineFile.ReadFrom(path).Record(TestBench.Machine, Other, OthersBaseline);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, Other, OthersBaseline, TestBench.BesideTheRestOfItsSuite);
 
         using var mod = new WorkshopBenchmark();
 
@@ -216,8 +220,8 @@ public class TestModBenchTests
         var baselines = BaselineFile.ReadFrom(path);
         var halfTheMedian = TickNanoseconds / 2;
         baselines.Record(
-            TestBench.Machine, Workshop, new ScenarioBaseline(halfTheMedian, TickNanoseconds, TickNanoseconds));
-        baselines.Record(TestBench.Machine, Other, OthersBaseline);
+            TestBench.Machine, Workshop, new ScenarioBaseline(halfTheMedian, TickNanoseconds, TickNanoseconds), TestBench.BesideTheRestOfItsSuite);
+        baselines.Record(TestBench.Machine, Other, OthersBaseline, TestBench.BesideTheRestOfItsSuite);
 
         using var mod = new WorkshopBenchmark();
 

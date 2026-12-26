@@ -312,3 +312,62 @@ line and in `econ help bench`, so a reader of a child's failure can run the same
 
 **Still open from T2's list.** T5 (a limit that names another scenario, read across processes) is the one gap
 left; T4 and T7 are untouched by this task.
+
+## 2026-12-26 - T4 Say which way each scenario was measured, in the report and in a baseline
+
+**What changed.** A baseline's identity now says which way the run that recorded it measured the scenario, and
+every scenario of a report says it of itself.
+
+- `BenchCommand.ShapeOf` takes whether the pass shared its process with the rest of its suite and appends
+  `beside the rest of its suite` to the shape when it did, so such a pass is stored and looked up under an
+  identity of its own (`BenchCommand.BesideTheRestOfItsSuite`). A pass measured in a process of its own - a
+  child of a suite run, or a run that selects exactly one scenario - keeps the plain identity, which is what
+  all 82 committed rows are stored under. `BesideTheRestOf` is the one place that decides it: more than one
+  scenario in the pass and no way to start a child.
+- The `--record` refusal and the per-scenario baseline list (`NoBaselineIsStoredFor`,
+  `BaselinesOfEveryScenario`) now read the baseline under the same identity the pass is judged and stored
+  under. They read the plain identity before, which was a bug this task's own first draft introduced: a suite
+  run measured in one process would have been told its baseline was missing by one of them and found by the
+  other.
+- `ScenarioReport.MeasuredIn` carries `a process of its own` or `one process with the rest of its suite`, set
+  in `PassLeft.Of` from the same fact. It is an added, optional field: an older report that does not carry it
+  reads back as none. The text report prints it as one indented line under the scenario's numbers, first of
+  the lines the pass says about itself, because it qualifies every number above it.
+- `ScenarioPass.ReportIn` sets it on the row it reads back from a child whatever the child printed: the parent
+  started that child for that one scenario, so the fact is the parent's own knowledge and does not depend on
+  the child's build being new enough to report it. A child that left no report says it in the one reason it
+  failed instead, and its row carries no number to qualify.
+- `benchmarks/README.md` gained *Which process a row was measured in*, and the bullet about measuring the
+  whole suite now says that every row below was recorded that way while a suite run no longer measures that
+  way.
+
+**The decision** is questions.md, A3 (`Owner review:`): the plain identity for a pass measured on its own,
+against marking every row. Marking every row would have taken all 82 committed rows out of reach of the run
+meant to read them, and re-recording them is the owner's alone, so it was rejected on that alone.
+
+**Evidence.**
+- `dotnet test tests/Economicon.Cli.Tests --filter "TestCategory!=Slow"`: 2306 passed, 0 failed, 8 s.
+- `BenchMeasuredInTests` (new, 2 fast): a suite of several measured in one process says it of every row, in
+  the JSON and as one line per scenario in the text; a run that selects one scenario says a process of its
+  own. Red step: swapping the two phrases fails all four of these and the two report-text tests below.
+- `ScenarioPassTests.ReportIn_AChildThatSaidNothingAboutTheProcessItMeasuredIn_IsARowSayingAProcessOfItsOwn`
+  (new, fast): a child's report with the field absent still comes back as a row that says it. This is the one
+  that catches an older base build's report, which `--against` starts.
+- `BenchChildPerScenarioProcessTests.Run_ASuiteWhoseMiddleScenarioDies_ReportsThreeWithTheOtherTwoMeasured`
+  (slow) now also reads the field off two rows measured by real children, and asserts the row of the child
+  that measured nothing carries none: 1 passed, 41 s.
+- The 22 fast tests that broke when the identity changed were the rig's own: they hand their scenarios in by
+  code, so every suite of more than one is a pass measured in one process and records its rows under the new
+  shape. `TestBench.BesideTheRestOfItsSuite` marks them, and `BenchRecordTests.WriteRuns` takes the shape to
+  write. No expectation was loosened; two report-text tests gained the new line as the task changed that text.
+
+**Looked at, not only tested.** The Release build, `econ bench engine --only engine:fixed-math --only
+engine:entity-ids --baselines <scratch>`: both rows read `measured in a process of its own`, under real
+children. The same line with `ECONOMICON_BENCH_IN_ONE_PROCESS=1`: both rows read `measured in one process with
+the rest of its suite`, and the medians differ as expected - 1.60 ms against 1.39 ms on `engine:fixed-math`,
+the isolated one the slower because it pays its own cold start. `--json` of one scenario carries
+`"measuredIn"` as `a process of its own`. The scratch folder was removed afterwards; no committed baseline was
+read or written.
+
+**Follow-up noticed.** The README's *Known to differ* and *One possible small change* paragraphs describe rows
+measured the old way; T8 is where they are measured again and the misfits are listed for the owner.

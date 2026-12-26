@@ -67,6 +67,21 @@ public class ScenarioPassTests
         Assert.That(ItFailedSaying(read), Does.Contain($"it exited {exitCode}").And.Contain("It could not measure that."));
     }
 
+    /// <summary>
+    /// A child of a build that says nothing about which process it measured in - an older econ, which
+    /// <c>--against</c> starts as the base build - still gives a row that says so: the parent started that
+    /// child for one scenario, so it knows (goal.md, <c>Done when</c>, item 2).
+    /// </summary>
+    [Test]
+    public void ReportIn_AChildThatSaidNothingAboutTheProcessItMeasuredIn_IsARowSayingAProcessOfItsOwn()
+    {
+        var printed = WhatAChildPrinted(AWholeReport() with { MeasuredIn = null });
+
+        var read = APassOfIt().ReportIn(new Printed(ExitCode.Ok, printed, string.Empty));
+
+        Assert.That(read.MeasuredIn, Is.EqualTo(ScenarioReport.AProcessOfItsOwn));
+    }
+
     [Test]
     public void ReportIn_AChildThatPrintedNoReportOnStandardOutput_IsOneFailedScenarioCarryingWhatItPrinted()
     {
@@ -195,6 +210,10 @@ public class ScenarioPassTests
             StoreHashes: [new StoreHashReport("prices", "fedcba9876543210")])
         {
             AllocatedOnTheTickThread = 24,
+
+            // What a child of this build prints, and what the parent sets on the row whatever the child
+            // printed: a child measures the one scenario it was started for and nothing else.
+            MeasuredIn = ScenarioReport.AProcessOfItsOwn,
             Judged = new ScenarioJudged(10, 100, 200, 900, 1_800, 3_600, $"{Scenario} on Fake CPU", true)
             {
                 TimeBudgetsJudged = false,

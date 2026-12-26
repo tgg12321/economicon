@@ -24,6 +24,15 @@ internal static class TestBench
         Percentile99: TimeSpan.FromMicroseconds(400),
         Maximum: TimeSpan.FromMicroseconds(2_000));
 
+    /// <summary>
+    /// What a pass of more than one scenario measured in the process it was started in says it was measured
+    /// under, which is the identity such a pass's baseline is stored and looked up under
+    /// (<see cref="BenchCommand.BesideTheRestOfItsSuite"/>). The tests of this verb hand their scenarios in by
+    /// code, and no child of any build knows those names, so every suite of more than one scenario here is
+    /// such a pass and records its rows under this shape.
+    /// </summary>
+    public const string BesideTheRestOfItsSuite = BenchCommand.BesideTheRestOfItsSuite;
+
     /// <summary>The machine these tests measure on, and store and look up their baselines under.</summary>
     public static readonly Machine Machine = new("Fake CPU 1 GHz", "x64", "linux", 4);
 

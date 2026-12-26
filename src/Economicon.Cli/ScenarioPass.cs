@@ -89,8 +89,11 @@ internal sealed record ScenarioPass(EconLaunch Launch, string Suite, string Scen
             return ItMeasuredNothing($"it reported {TheScenariosOf(report)}", printed);
         }
 
+        // Which process it was measured in is the parent's own knowledge: it started this child for this one
+        // scenario, so the row says so whatever build the child is of (goal.md, Done when, item 2). A base
+        // build of an older commit, which --against measures, says nothing of itself here.
         return string.Equals(only.Scenario, Scenario, StringComparison.Ordinal)
-            ? only
+            ? only with { MeasuredIn = ScenarioReport.AProcessOfItsOwn }
             : ItMeasuredNothing($"it reported '{only.Scenario}'", printed);
     }
 

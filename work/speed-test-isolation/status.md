@@ -1,3 +1,3 @@
-**Now:** Each speed test starts fresh under the settings you asked for; 4 of 8 steps done
+**Now:** Each speed test says whether it ran alone or in a crowd; 5 of 8 steps done
 **Health:** stuck
-**Updated:** 2026-12-26T13:15:00Z
+**Updated:** 2026-12-26T14:02:43Z

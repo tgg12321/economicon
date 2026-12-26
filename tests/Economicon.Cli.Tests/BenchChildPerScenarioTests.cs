@@ -73,8 +73,12 @@ internal sealed class BenchChildPerScenarioTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
-        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000),
+            TestBench.BesideTheRestOfItsSuite);
+        baselines.Record(
+            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000),
+            TestBench.BesideTheRestOfItsSuite);
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();

@@ -160,6 +160,12 @@ public class BenchChildPerScenarioProcessTests
         // because this machine has no baseline for them in the empty file the parent was given.
         Assert.That(report.Scenarios[0].MedianNanoseconds, Is.GreaterThan(0));
         Assert.That(report.Scenarios[2].MedianNanoseconds, Is.GreaterThan(0));
+
+        // Each measured row says which process it was measured in, as the child that measured it wrote it
+        // (goal.md, Done when, item 2). The one that measured nothing says it in its reason instead.
+        Assert.That(report.Scenarios[0].MeasuredIn, Is.EqualTo(ScenarioReport.AProcessOfItsOwn));
+        Assert.That(report.Scenarios[2].MeasuredIn, Is.EqualTo(ScenarioReport.AProcessOfItsOwn));
+        Assert.That(report.Scenarios[1].MeasuredIn, Is.Null);
     }
 
     // A scenario whose tick is never run here: every pass of this suite happens in a child, which refuses it.

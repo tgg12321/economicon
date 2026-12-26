@@ -214,8 +214,12 @@ public class BenchAddedCostTests
     {
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, Without, new ScenarioBaseline(10_000, 10_000, 100_000));
-        baselines.Record(TestBench.Machine, WithIt, new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, Without, new ScenarioBaseline(10_000, 10_000, 100_000),
+            TestBench.BesideTheRestOfItsSuite);
+        baselines.Record(
+            TestBench.Machine, WithIt, new ScenarioBaseline(50_000, 50_000, 50_000),
+            TestBench.BesideTheRestOfItsSuite);
         return path;
     }
 

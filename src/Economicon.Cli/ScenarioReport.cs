@@ -111,6 +111,29 @@ internal sealed record ScenarioReport(
     public GpuInclusiveFrames? GpuInclusiveFrames { get; init; }
 
     /// <summary>
+    /// The process the scenario was measured in: <see cref="AProcessOfItsOwn"/> for a pass that held nothing
+    /// of any other scenario, and <see cref="WithTheRestOfItsSuite"/> for one that shared its process with the
+    /// rest of its suite, whose numbers carry whatever the scenarios before it left in the runtime
+    /// (goal.md, <c>Done when</c>, item 2). None where nothing was measured at all, which a child that left
+    /// no report says in the one reason it failed (<see cref="ScenarioPass"/>), and none where the report was
+    /// not made from a scenario of this process (<see cref="BenchComparison"/>).
+    /// </summary>
+    public string? MeasuredIn { get; init; }
+
+    /// <summary>
+    /// What <see cref="MeasuredIn"/> says of a scenario measured on its own: a suite run starts one econ per
+    /// scenario, and a run that selects exactly one scenario is the run such a child is.
+    /// </summary>
+    public const string AProcessOfItsOwn = "a process of its own";
+
+    /// <summary>
+    /// What <see cref="MeasuredIn"/> says of a scenario measured in the process the run was started in,
+    /// beside the rest of its suite: a build that cannot start a child of itself, scenarios handed in by code,
+    /// or a comparison of two builds.
+    /// </summary>
+    public const string WithTheRestOfItsSuite = "one process with the rest of its suite";
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -196,6 +219,14 @@ internal sealed record ScenarioReport(
     // exactly what the JSON carries: what it produced, what its last tick reported and what it counted.
     private void WriteWhatThePassItselfSaid(TextWriter output)
     {
+        // First of them, because it qualifies every number on the line above: two rows measured different
+        // ways are not comparable with each other, and only one of them is comparable with a baseline
+        // recorded the same way (BenchCommand.BesideTheRestOfItsSuite).
+        if (MeasuredIn is { } process)
+        {
+            output.WriteLine($"{ReasonIndent}measured in {process}");
+        }
+
         if (Produced is { } made)
         {
             output.WriteLine($"{ReasonIndent}produced {made}");

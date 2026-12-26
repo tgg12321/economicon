@@ -57,7 +57,7 @@
         "No committed baseline row is rewritten by this task, and a row with no mark is what a pass measured in a child is read against."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
