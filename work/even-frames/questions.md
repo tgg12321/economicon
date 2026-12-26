@@ -106,3 +106,31 @@ build with no precompiled code, and the build a game ships was measured clean ov
 
 **To change it later:** a warm-up would be a new mechanism in the host, with its own frames and its own
 reporting. Nothing in the repo depends on the opening as it stands.
+
+## A5 (T9, 2026-12-26): Owner review: the first picture reports what it held and promises no count is zero
+
+**Question:** A test asserted that the window's first picture drew every sprite it was asked for. It held only
+on an idle PC, and even there it held for the wrong reason. Should the engine be made to owe the first picture
+the game's content, or should the reading say what it really is?
+
+**Options:**
+- *Say what it really is, and name what the engine does owe.* The first picture is reported as the run's first
+  submission with that frame's own counts, kept unchanged for the run's life, and none of those counts is
+  promised to be zero. Measured on this PC in Release: the sample's first picture draws 0 sprites and skips 0
+  on a quiet machine (the simulation has published nothing when the first frame begins) and skips the scene's
+  8 figures on a busy one (the art has not reached the GPU). The engine's own one-off work is built before any
+  frame regardless, which is pinned by two fast tests on a host with no art at all. Costs nothing and holds on
+  any machine.
+- *Make the engine owe it.* The first frame would have to wait for the game's art to reach the GPU and for the
+  first publication - a wait on the frame path, which is the wait this goal exists to remove, and a window
+  that opens later the more content a game has.
+- *Leave the test as it was.* It passes on a quiet PC and fails inside a full run of the suite, which is a
+  check that only holds on an idle machine and so is no check.
+
+**Chosen:** say what it really is. The picture also now reports how many sprites it drew, so a reader can tell
+8 of 9 skipped from 8 of 8 and from a picture that was given nothing, and the docs say in as many words what
+the count does and does not claim.
+
+**To change it later:** the engine's promise is documented and tested, not built into a mechanism, so
+narrowing or widening it again is the docs, the record's summary and the assertions in one test. Making the
+engine owe the content instead would be a new wait in the host's opening with its own reporting.

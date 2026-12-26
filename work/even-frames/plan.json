@@ -139,7 +139,7 @@
         "If the engine's promise is the narrower one, docs/formats/late-frames.md says what `firstPicture.spritesSkipped` does and does not claim."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

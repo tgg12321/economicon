@@ -960,3 +960,86 @@ three the check lists are still T1's, T2's and T6's.
 - **`HeaviestWorldLoad` lost the same warm-up and did not get it back.** Nothing reads its report after a
   single tick, so no test shows it; its pass warms up for frames of its own before anything is measured. If a
   reader is ever given one tick of that scene, it needs the same two lines.
+
+## 2026-12-26, T9: the first picture says how much it drew, and promises only what the engine can
+
+**Which of the two it is: the narrower promise.** The engine cannot owe the window's first picture every
+sprite the game asked for, and the test that said it did was wrong twice over.
+
+- **A frame never waits for an upload** (design section 4.2). Art is read and decoded on
+  `economicon:texture-loads`, staged by `economicon:texture-uploads`, and each frame records the copy of at
+  most `RendererSettings.UploadBytesPerFrame` of it (`TextureUploads`, class comment). A sprite whose texture
+  has not reached the GPU is skipped and counted, never waited for (`IRenderer`, `FrameReport.SpritesSkipped`).
+  Making the first picture hold the game's art would mean putting that wait back on the frame path, which is
+  the wait this goal exists to remove. T7 measured the cost of not waiting: the shipped build reaches its
+  first frame sooner, so it skips the scene's 8 figures where the development build does not.
+- **The old assertion was also vacuous where it passed.** Measured on this PC, Release, three runs of the
+  sample at the test's own 256x128 and one at 2560x1440, read through `econ call host:frame --run <folder>`:
+  `firstPicture` is `{"frame":1,"spritesDrawn":0,"spritesSkipped":0,"texturesStillToReachTheGpu":0,`
+  `"meshesStillToReachTheGpu":1}` every time, while a settled frame of the same run draws 9 sprites and skips
+  none. The first frame is begun before the simulation has published anything, so the picture is given **no
+  sprites at all** - `spritesSkipped` was 0 because there was nothing to skip, not because everything was
+  drawn. On a busy PC the publication lands first and the reading becomes 8 skipped. Both are races between
+  the frame thread and the threads beside it, and the engine holds the frame for neither.
+
+**What the engine does promise, and where that is tested.** That none of its *own* one-off work is what the
+first picture waits for: the pipelines, the buffers and the one texel every filled rectangle is drawn from are
+built before any frame is begun (A3). That is exact and race-free, and it is pinned where no art and no
+simulation are in play - `GameHostTests.NextFrame_TheFirstOfAHost_PutsTheRectangleItsViewDrewInThePicture` and
+`GameHostTests.FirstPicture_OfARunThatDrewOne_SaysNothingWasStillReachingTheGpuWhenItWasShown`, both in the
+fast tier on a host with one view and one rectangle.
+
+**The weaker assertion, named.** `SampleSceneControlTests.ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut`
+no longer asserts `firstPicture.spritesSkipped` is 0, nor that `texturesStillToReachTheGpu` is 0 and
+`meshesStillToReachTheGpu` is 1. None of the four counts of the first picture is asserted to a value, because
+none of them has one the engine owes. What it asserts instead, all of it race-free:
+
+- `firstPicture.frame` is 1: the reading is of the run's very first submission.
+- The reading is **kept**: read again after the run has submitted a further frame, the whole `firstPicture`
+  object is identical. This is the contract `firstPicture` exists for and it was untested.
+- The run's current frame skips no sprite and draws some: whatever the opening was missing has arrived by the
+  time a client reaches the run, so a skipped sprite in the opening is a transient and not a loss.
+
+**What the test now catches.** Reverting `Report.FirstPicture ??=` to a plain assignment in
+`GameHost.Frames.cs:191` - a first picture written over by every later frame - makes it red on two assertions
+(the frame is no longer 1, and the second reading differs). Verified in Release before the change was restored.
+
+**New: the first picture says how much it drew.** `FirstPicture.SpritesDrawn` and `firstPicture.spritesDrawn`
+in the JSON. A skipped count alone cannot be read: 8 of 9 skipped and 8 of 8 skipped are different openings,
+and 0 skipped can mean a picture that was given nothing (which is what the sample's own opening turned out to
+be). An agent reading the opening now sees how much of it was held (.claude/rules/visibility.md).
+
+**Docs.** `docs/formats/late-frames.md`, *The first picture*, gains `spritesDrawn` and a section, *What these
+counts claim, and what they do not*: `spritesSkipped` counts the sprites **that picture was given** and is no
+promise the game's content was ready, for the two reasons above; a game that wants its first picture to hold
+its content shows a loading screen or waits for its own content before opening the window. The record's own
+summary says the same for a reader in code.
+
+**Evidence.**
+- `ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut`: Release, on its own, 2 s, green; red
+  on the mutation above.
+- `GameHostTests.FirstPicture_OfARunThatDrewOne_...` and `...NextFrame_TheFirstOfAHost_...`: 2 passed, 0.7 s.
+  The first was red before `SpritesDrawn` existed (the JSON had no such property) and green after.
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 174.9s** (28 of 40 test projects, build 74.6s, fast
+  tests 94.8s, guard scan 5.5s; the 3 s fast-test limit was not judged, other programs using 26 % of this PC).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 1,280.6s** (Release, every test, slow tier
+  included, build 495.7s, tests 779.4s). This is the run the acceptance asks for: the test passes in Release
+  inside a whole full gate, with the rest of the suite and the PC's other work on the machine beside it, which
+  is where it failed before.
+
+**What was looked at, not only the tests.** `econ call host:frame --run <folder>` against four Release runs of
+the sample (three at 256x128, one at 2560x1440), reading `firstPicture` and the frame's own `render` counts.
+That is where the 0-sprite opening and the settled 9 came from; the new `spritesDrawn` field shows in that
+JSON.
+
+**Notes for review this change added.** One: `src/Economicon.Host/PublicAPI.Unshipped.txt` changed, because
+`FirstPicture.SpritesDrawn` is new public API - how a game and an agent read how much of the opening was held.
+The other notes the check lists are T1's, T2's and T6's, explained in their entries.
+
+**Follow-ups noticed, not tasks.**
+- **The sample's window shows nothing of the game in its first picture on a quiet PC**, and on a busy one
+  shows it with the figures missing. Either is allowed and neither is the engine's fault, but the sample is
+  the pattern a game copies and it has no loading screen and no wait of its own. A sample that showed one
+  would demonstrate the choice the docs now describe.
+- `HeaviestWorldLoad` lost T6's warm-up and did not get it back (T8, unchanged).
+- The renderer's constructor still has no failure path, and `IdleGame.Run` still arms no counting (T6, T7).
