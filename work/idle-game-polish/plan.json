@@ -138,6 +138,36 @@
         "T6",
         "T7"
       ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Keep a table cell's text inside the column it is drawn in",
+      "acceptance": [
+        "A table draws a cell's text clipped to that column's own width, so no cell is ever drawn over the column beside it, with a test that fails without the clip",
+        "Every table of the game and of its sample mods reports which of its shown cells do not hold their whole text, in the tree an agent reads, as a button reports whether it holds its label",
+        "The game's own upgrade, workshop and goods tables are sized so no cell is cut at 50, 100, 200 and 300 per cent, with a test that fails for 'bigger batches' in the column as it is written today",
+        "docs/formats/screen-styles.md says what a cell wider than its column does and what the tree reports about it"
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Make the text a field has selected readable against its selection",
+      "acceptance": [
+        "A text field draws the characters inside its selection in the ink the style keeps for picked text, falling back to the plain ink where a theme names none, with a test that fails without the change",
+        "A test holds the contrast of the settings screen's size field, as it opens, to the same ratio the picked-row test holds, and fails when the ink is put back as it was",
+        "The settings screen is looked at through the CLI and the picture named in progress.md",
+        "docs/formats/screen-styles.md says which ink a field's selected text is drawn in"
+      ],
+      "depends": [
+        "T8"
+      ],
       "passes": false,
       "blocked_by": null
     }

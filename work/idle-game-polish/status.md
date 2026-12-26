@@ -1,3 +1,3 @@
-**Now:** Picked rows and button labels read clearly; 7 of 8 steps done
+**Now:** All four screens looked at in every state; two readability faults found and queued
 **Health:** on-track
-**Updated:** 2026-12-26T11:31:00Z
+**Updated:** 2026-12-26T12:05:00Z

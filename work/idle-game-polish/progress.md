@@ -736,3 +736,111 @@ writes one, which is T8's to look at.
   way a button's did. Nothing in this game has one that long.
 - A pressed button's label is drawn in `foreground` over the accent its face takes while the pointer holds it
   down, which is the same unreadable pair this task fixed for rows, for as long as a press lasts.
+
+## 2026-12-26 - T8: all four screens looked at in every state, and the pack author's page read whole
+
+**How the pictures were taken.** The game serves control (`IdleGame.Run --control runs/<id> --size 480x700`),
+and `econ call --run runs/<id> world:screenshot` writes the window as it stands into the run folder, drawing
+no frame for it. `world:pause` first, so a hidden-window run that ticks as fast as it can is pictured at a
+tick the entry can name; `ui:click` walks the screens by widget ID; `ui:tree` says what each screen holds.
+The C# mod was built the way its readme tells a modder to build it: `dotnet pack Economicon.slnx` into a feed
+of its own, the two halves copied out and restored from that feed alone, and the pack the build laid out
+handed to the run with `--mod`. Everything the session wrote lives under `tmp/t8`, which is not committed.
+
+**The sixteen pictures, and the two the C# mod brings.** All at 480x700, the size the packs' own 420x620
+panels fit in.
+
+*A new game (tick 20, no mods).*
+- *Workshops.* `digsite 1 17`, `pressworks 1 172`, `toolworks 1 1725` - every row named by the content, none
+  by game code. `Coins: 0`. The carrying-on line and its stop button are `shown: false`: a new game is
+  catching nothing up. Every button reads `labelFits: true`, the three way buttons 129 units wide in one row.
+- *Market.* `ore 1 1.96`, `plate 1 12.09`, `tool 0 39.76` and `A unit sells for 1.96`: two decimal places in
+  the column and in the wording, rounded for display. The price chart is drawn with its one point.
+- *Upgrades.* `better prices 1200 0`, `better tools 500 0`, `bigger batches 200 0`.
+- *Settings.* `Interface size: 100 per cent`, the field holding `100`, `Window size: 2560x1440`,
+  `Window: windowed`, and `Act on what is chosen answers to Return` - the action read as the pack's wording
+  and not as `economicon.ui:activate`. The line saying when a change acts is `shown: false` until one is made.
+
+*Mid-game (tick 200000 to 300000, selling on its own, a workshop and an upgrade bought, a row picked).*
+- *Market.* `Coins: 99998`, the chart full of 1.8 to 2.1 prices, and row 1 picked: `plate 0 11.98` drawn dark
+  on the pale green, which is T7's ink in a picture rather than in a test.
+- *Workshops.* `Coins: 159979`, `digsite 2 20` after the buy - the next price moved with the standing.
+- *Upgrades.* `Coins: 199479`, `better tools 500 1` picked and dark on green after the buy.
+- *Settings.* Unchanged by how long the game has run, which is what it should be.
+
+*The data mod (tick 60000, `samples/IdleGameMod/pack` and `.../screens`).*
+- *Workshops.* `pressworks 1 120`, `cutter 1 480`, `digsite 1 75`: the mod's own workshop named beside the
+  game's, in the mod's order, with nothing in the game's code naming it.
+- *Market.* `plate 3 11.73`, `gem 2 59.67`, `ore 2 4.98`, brown throughout - the mod's own style class over
+  the whole screen, its picked-row ink among it.
+- *Upgrades.* `sharper saws 100 0` beside the game's own two, at the mod's prices.
+- *Settings.* The game's own, untouched: the mod restyles one screen and no other.
+
+*The C# mod (tick 40000, the pack its build laid out and its screens pack).*
+- *Workshops, market, upgrades.* The mod's `The yard` button on each, and `The salvage yard` on the
+  workshops; `scrap 0 1.01` is a fourth row of the market table. Every one of them `labelFits: true`.
+- *The mod's own salvage screen.* `The salvage yard`, the heap at `120000 0` after 40000 ticks at three a
+  tick, and its two long back buttons on a line each.
+- *The mod's yard.* Four way buttons over the drawn world and nothing else, as its goal said.
+
+**What the pictures showed that the trees did not.** Three things, none of which a tree says:
+
+1. *A table cell is drawn past its column.* On the upgrades screen `bigger batches` runs into the `Costs`
+   column: the name column is 150 units and the words are wider. The cells are clipped by nothing - a table
+   draws a cell's text from the column's left edge and the glyphs run on (`TableWidget.Drawing.cs` has no
+   clip). This is what T3 put there, so it is the goal's own content overflowing the goal's own layout: it is
+   T9 below.
+2. *The settings' size field opens with its value unreadable.* T6 has the field open holding the size in
+   force with all of it selected, so the first digit typed replaces it (`GameScreens.TakeWhatWasTypedIn`).
+   The selection is filled with the style's accent and the characters stay in `foreground`: pale on pale
+   green, the same 1.4-to-1 pair T7 fixed for a picked row and did not reach inside a field. It is T10 below.
+3. *The data mod's market panel lets the drawn world through.* Three bright squares sit under the `Market`
+   heading: they are the game's three workshops, drawn as sprites behind the screen. The mod patches
+   `idle.screens:market-panel` from the game's `panel` class to its own `market` class, and its market column
+   style names no `backdrop`, so the panel paints nothing and what the renderer draws behind shows. Nothing
+   of this goal put it there (the mod's styling is `work/m7-idle-mods`), so it is a follow-up, not a task.
+
+**The page for pack authors, read as a whole.** `docs/formats/screen-styles.md` had grown from one subject to
+seven, a section a task, under a title and an opening that still named only panels. Read end to end:
+
+- The title and the opening are now the page's own: *A screen that reads plainly: what a pack writes for its
+  look and its words*, with a table of what each section is for, so an author finds the one he wants.
+- *A number field says whether its value is refused* is new. The `refused` field T6 added to the tree an
+  agent reads was in no section, and nor was `refusedSurface`, the one mark a refusal leaves on the screen.
+- The claim under *A table's columns* that cutting a name to `CellWords.CharactersPerCell` means "a long name
+  can never be drawn over the cell beside it" is false, as the upgrades screen shows: 32 characters is a
+  bound on characters, not on pixels. It now says what a cell wider than its column does and tells an author
+  to size the column to the longest name his content can give it. T9 will make the clip true and say so.
+- Everything else the goal added is covered and reads right: the text column and `CellWords`, `places` on a
+  column and `{Name:2}` in a wording, `shownWhile`, wording an action by its own ID, `selectedForeground`
+  with the contrast numbers, and `labelFits`.
+
+**The recorded references this goal changed.** Two, both text, and no picture reference at all - the four
+committed `.verified.png` goldens are `Economicon.Core.Tests` field images and none of them moved.
+
+- `tests/Economicon.UI.Tests/ScreenCopyJson.verified.txt`: one line for T6's `"refused": false` on a text
+  field, one field for T7's `"labelFits": true` on every button.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt`: one line, from T2's change
+  to what the view model generator writes for a row carrying text.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: see the commit. The looking itself is the evidence
+for this task: the eighteen pictures above, each read, and the trees quoted beside them.
+
+**Decisions.**
+- Chose `world:screenshot` of the window over a picture of one named view: the window is what a player sees,
+  the screen's own panel and the world behind it together, and a view picture would have drawn the panel
+  without the world and hidden finding 3. One line, no trade-off worth a record.
+- Chose to picture the mid-game by driving the served run (pause, run to a tick, click, buy) over loading a
+  committed save: a save would have to be committed and would go stale with every balance change, and the
+  drive says in the entry exactly what state the picture is of.
+
+**Follow-ups.**
+- The data mod's market panel paints no backdrop, so the game's workshop sprites show through its heading
+  (finding 3). The mod is the example a modder copies, so its market class should name a backdrop of its own.
+- The price chart's own axis labels run into each other at large tick numbers: the mid-game market picture
+  reads `16000070000` and `19000200000` where two labels meet. The chart, not this goal's screens.
+- Five of the page's examples (the text column, the price column and its wording, the `shownWhile` pair, the
+  picked-row style) are not loaded by `DocumentedPanelTests`, which loads only the three panel examples. A
+  field renamed in the engine would leave the page telling an author to write something the load refuses.
+- The engine's own example settings screen (`samples/SampleScene.Presentation/SettingsScreen.cs`) still shows
+  its scale as characters and never opens its field at the size in force. Carried from T6.

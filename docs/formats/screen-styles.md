@@ -1,12 +1,23 @@
-﻿# A screen's panels: margin, backdrop and the fields a kind reads
+﻿# A screen that reads plainly: what a pack writes for its look and its words
 
-What a pack writes to make a panel readable: the margin that keeps its text off its edge, the backdrop that
-paints the world out behind it, and what happens when a widget is written with a field its kind reads none of.
-Everything here is pack content, so a mod reaches it exactly as a game's own pack does: no panel is written in
-code.
+What a pack writes to make a screen readable, section by section:
 
-This page is about the look of a container, not the whole widget format. The def files it shows are canonical
-def files (`docs/formats/canonical-def-files.md`); a pack's manifest and code are in
+| Section | What it is for |
+|---------|----------------|
+| [Where a container's look comes from](#where-a-containers-look-comes-from), [A panel](#a-panel) | The margin that keeps a panel's text off its edge and the backdrop that paints the world out behind it. |
+| [A field the widget's kind reads none of](#a-field-the-widgets-kind-reads-none-of) | What the load says when a widget is written with a field its kind never reads. |
+| [A table's columns, and a column of text](#a-tables-columns-and-a-column-of-text) | Naming a row with the words content gives it, so a mod's goods are named like the game's own. |
+| [How many decimal places a price shows](#how-many-decimal-places-a-price-shows) | Reading a fixed-point number as money, in a column and in a wording. |
+| [A widget on the screen only while a reading says so](#a-widget-on-the-screen-only-while-a-reading-says-so) | Putting a line, a button or a whole container on the screen only while it applies. |
+| [Wording an action a key answers to](#wording-an-action-a-key-answers-to) | Showing a key's action in words rather than as an ID a player cannot read. |
+| [The ink of a row a click picked](#the-ink-of-a-row-a-click-picked) | Keeping a picked row's text legible against the fill it is picked out with. |
+| [A number field says whether its value is refused](#a-number-field-says-whether-its-value-is-refused), [A button holds its label](#a-button-holds-its-label) | The two things a widget draws about itself that an agent reads out of the tree. |
+
+Everything here is pack content, so a mod reaches it exactly as a game's own pack does: no panel, wording or
+colour is written in code.
+
+This page is about the look and the wording of a screen, not the whole widget format. The def files it shows
+are canonical def files (`docs/formats/canonical-def-files.md`); a pack's manifest and code are in
 `docs/formats/pack-code.md`.
 
 ## Where a container's look comes from
@@ -185,10 +196,12 @@ rows[at] = new GoodRow { Name = CellWords.Of(good.Label), Stock = good.Stock };
 ```
 
 `CellWords.Of` cuts a name longer than `CellWords.CharactersPerCell` to that many characters, which is as many
-as a cell of a table shows, so a long name can never be drawn over the cell beside it. Two rows whose words
-differ compare as changed, so a row that was renamed between two publications shows its new name on the next
-frame. A field of any other type is refused by the build (`ECON0133`), naming the row, the field, its type and
-what to write instead.
+as a cell holds. That is a bound on the characters, not on the pixels: **a cell's text is drawn at the
+column's left edge and runs on past the column's width**, over the column beside it, where the words are wider
+than the `width` the layout gives them. Size the column to the longest name the content can give it. Two rows
+whose words differ compare as changed, so a row that was renamed between two publications shows its new name
+on the next frame. A field of any other type is refused by the build (`ECON0133`), naming the row, the field,
+its type and what to write instead.
 
 ## How many decimal places a price shows
 
@@ -358,6 +371,24 @@ What to know about it:
 - **Pick the ink against the accent, not against the panel.** A style class laid over the table's own style
   inherits whichever of the two fields it does not name, so a class that gives a picked row a new accent
   gives it an ink as well.
+
+## A number field says whether its value is refused
+
+A number field reads a number out of the text a player types and holds a range it must be inside. Text the
+range will not take is refused: the field keeps it so the player can go on typing, and the kind that draws
+the field paints its face in the style's `refusedSurface` instead of its `surface`, which is the only mark a
+refusal leaves on the screen.
+
+| Field of the style | What a number field does with it |
+|--------------------|----------------------------------|
+| `surface` | The face of a field holding a number its range takes. |
+| `refusedSurface` | The face of a field holding text the range will not take. |
+
+### Looking at it without a window
+
+The face is a colour and nothing else, so the tree an agent reads says it in words: every text field carries
+`"refused"`, true where what it holds is outside the range. A field that has only ever shown a value the game
+put in it reads `false`, so a screen drawn as a refusal before anyone has typed is told from one that is not.
 
 ## A button holds its label
 
