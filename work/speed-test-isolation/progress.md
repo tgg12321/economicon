@@ -542,3 +542,13 @@ the 3 s limit, two of them absurdly so (`ShutdownWhilePaused` and
 waits on threads and neither touches a child process). Each fixture passes in 1 to 3 s on its own. The gate
 normally leaves the 3 s limit unjudged on a busy PC; this run judged it anyway, which is a follow-up for
 whoever owns that check, not a finding about this task.
+
+## 2026-12-26 - Seven of eight tasks pass; the last waits for a quiet PC
+
+T1 to T7 all pass. T8 - the comparison on the owner's PC of at least three scenarios, alone against in-suite,
+before and after, with the whole-suite timings beside it - is the only task left, and it is blocked by the
+quiet window the orchestrator arranges: another session held this PC at 80 to 83 % through the last two gate
+runs, and a measurement taken against that would say nothing about what the change did.
+
+Nothing else is left to work. The gate is red on `work/speed-test-isolation/goal.md` alone (Q1, the owner's),
+with build and the fast tests green.
