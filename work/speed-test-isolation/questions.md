@@ -19,8 +19,10 @@ later; the second switches that watch off for the whole goal.
 `Test-OwnGoalStatement` (`scripts/check.ps1`) allows a goal branch to hold the owner's goal.md only when the
 branch's commits hold exactly one version of it. This branch holds two: `42176fd1` added it and `087dfd37`
 revised it ("docs: say what the owner approved and leave the baselines to them"). Both are already on
-`origin/goal/speed-test-isolation`. Nothing in this session touched goal.md; the commit this session made
-(`8765b009`) holds plan.json, progress.md, questions.md and status.md only.
+`origin/goal/speed-test-isolation`, and no session since has touched the file. Checked again on 2026-12-26
+after T7: the scan base is `fecb642e`, `main` holds no copy of the file there, and the branch's commits hold
+two blobs of it (`7f876f2a`, `c73b4126`), so the function still sees two versions and will until one of the
+answers below is taken.
 **Options:**
 - The function returns true when `main` already holds the file at the scan base and the branch's copy is
   identical to it: the file is then not in the changed set at all, and the guard goes on watching it for any
@@ -32,9 +34,10 @@ revised it ("docs: say what the owner approved and leave the baselines to them")
   noticing a real edit to this goal statement for the rest of the goal.
 - Squashing `42176fd1` and `087dfd37` into one commit would leave one version, but both are pushed, so it
   needs a force push: blocked outright by the workflow.
-**What is blocked:** nothing of the work itself. Tasks T1 to T7 can all be built and committed; every session
-ends with the guard red on this one line until this is answered, so no session can report green and
-`finish-goal` cannot hand over a green branch.
+**What is blocked:** nothing of the work itself. Tasks T1 to T7 are all built, committed and pushed, each
+with its own tests green; every session ends with the guard red on this one line until this is answered, so no
+session can report green and `finish-goal` cannot hand over a green branch. Only T8 is left, and it waits for
+a quiet PC rather than for this.
 **To change it later:** either answer is one commit and costs nothing to reverse.
 
 ## A2 (T3, 2026-12-26): Owner review: a speed comparison measures both builds whole, not test by test
