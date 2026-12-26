@@ -975,3 +975,9 @@ eight figures in it. The log's thirteen lines carry the run's own, with the home
   Release build of the sample, while the same command against the built `econ.dll` answered at once. Looks
   like `dotnet run`'s build step waiting on the output it had just written, not the verb; worth a look if it
   happens again.
+
+## 2026-12-25 - Orchestrator: review T1 to T9 now, the timing pass comes after
+
+Run the final review now, with T10 open: every other goal of this stretch did the same (`m5-devtools-console`,
+`m5-inspector-profiler`). The timing pass is measured with all the other waiting ones in one quiet window the
+orchestrator arranges. The summary lists T10 as open, with its command and budget. Then open the pull request.
