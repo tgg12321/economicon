@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content.Tests;
 using Economicon.Core;
@@ -104,6 +104,68 @@ internal sealed class SaidTextTests
         _bound.Fills(label, "Place", _view.Text);
 
         Assert.That(label.Text, Is.EqualTo("At Rimehold."));
+    }
+
+    /// <summary>
+    /// A screen whose reading is an ID - the action a key answers to is the one this engine has - shows what
+    /// content calls that ID, so no ID of a pack's is written where a player reads it.
+    /// </summary>
+    [Test]
+    public void FillsWithTheWordingOf_APropertyHoldingATextsId_FillsItWithWhatThePackWordsThatIdAs()
+    {
+        _view.Place = "testpack.themes:dig";
+        var label = Label();
+        _bound.Says(label, _texts, Place);
+
+        _bound.FillsWithTheWordingOf(label, "Place", _view.Text);
+
+        Assert.That(label.Text, Is.EqualTo("At Dig a hole."));
+    }
+
+    /// <summary>
+    /// A mod binding a key to an action of its own and wording none of it is read as the ID itself, which is
+    /// something a player can look up, rather than as a gap in the line.
+    /// </summary>
+    [Test]
+    public void FillsWithTheWordingOf_APropertyHoldingAnIdNoPackWords_FillsItWithThatIdItself()
+    {
+        _view.Place = "amod.keys:dig";
+        var label = Label();
+        _bound.Says(label, _texts, Place);
+
+        _bound.FillsWithTheWordingOf(label, "Place", _view.Text);
+
+        Assert.That(label.Text, Is.EqualTo("At amod.keys:dig."));
+    }
+
+    /// <summary>
+    /// A reading holding no ID at all - which is what a screen shows before anything is bound to a key - is
+    /// written as it stands instead of being refused on the frame thread.
+    /// </summary>
+    [Test]
+    public void FillsWithTheWordingOf_APropertyHoldingNoIdAtAll_FillsItWithWhatItHolds()
+    {
+        _view.Place = "";
+        var label = Label();
+        _bound.Says(label, _texts, Place);
+
+        _bound.FillsWithTheWordingOf(label, "Place", _view.Text);
+
+        Assert.That(label.Text, Is.EqualTo("At ."));
+    }
+
+    [Test]
+    public void Refresh_AfterThePropertyNamedAnotherText_SaysTheWordingOfTheNewOne()
+    {
+        _view.Place = "testpack.themes:title";
+        var label = Label();
+        _bound.Says(label, _texts, Place);
+        _bound.FillsWithTheWordingOf(label, "Place", _view.Text);
+
+        _view.Place = "testpack.themes:dig";
+        _bound.Refresh(tick: 1);
+
+        Assert.That(label.Text, Is.EqualTo("At Dig a hole."));
     }
 
     [Test]

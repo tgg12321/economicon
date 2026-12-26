@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Core;
@@ -18,6 +18,11 @@ public sealed partial class TextLibrary
 {
     // Where no language sits: what the default and the language in use are before anything is loaded.
     private const int NoLanguage = -1;
+
+    // How many characters a whole wording is written into: longer than any line a screen puts in a widget,
+    // and the same room whether the wording goes to a widget (BoundValues.CharactersPerSaidText) or is read
+    // by ID here. A wording past it is cut to fit and counted in CutTexts.
+    internal const int CharactersPerWording = 512;
 
     private readonly JsonLinesLogger _logger;
 
@@ -167,6 +172,42 @@ public sealed partial class TextLibrary
         }
 
         return number;
+    }
+
+    /// <summary>
+    /// The characters a pack worded <paramref name="text"/> with in the language in use, for code holding an
+    /// ID where a player should read a wording: the action a key answers to, say, whose name is the packs' to
+    /// give and never the game's own code. A text no pack words answers its own ID, as a widget saying it
+    /// shows, so a mod's action reads as its ID until that mod words it. A placeholder of the wording is
+    /// shown with its braces, exactly as a said text nothing fills shows it.
+    /// </summary>
+    /// <param name="text">The <c>pack:name</c> of the text, which for an action is the action's own ID.</param>
+    /// <remarks>
+    /// A plain wording - which is what a name is - is the string the load already holds, so reading one takes
+    /// nothing from the heap. Only a wording with a placeholder is written out, and only when it is read.
+    /// </remarks>
+    public string Wording(NamespacedId text)
+    {
+        var number = this.NumberOf(text);
+        if (number < 0)
+        {
+            return Volatile.Read(ref _askedForIds)[~number];
+        }
+
+        var loaded = Volatile.Read(ref _loaded);
+        var parts = WordingOf(loaded, number);
+        if (parts.IsDefault)
+        {
+            return loaded.Ids[number];
+        }
+
+        if (parts.Length == 1 && !parts[0].IsSlot)
+        {
+            return parts[0].Text;
+        }
+
+        Span<char> written = stackalloc char[CharactersPerWording];
+        return new string(written[..this.Fill(number, written)]);
     }
 
     private static int NumberOfLanguage(ImmutableArray<PackLanguage> languages, string code)

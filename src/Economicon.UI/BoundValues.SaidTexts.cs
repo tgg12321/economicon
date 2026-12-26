@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -13,11 +13,11 @@ namespace Economicon.UI;
 public sealed partial class BoundValues<TView>
 {
     /// <summary>
-    /// How many characters a said text is filled into: longer than any line a screen puts in a widget, and
-    /// one buffer serves every text of the screen, since a frame fills them one at a time. A wording past it
-    /// is cut to fit and counted in <see cref="TextLibrary.CutTexts"/>, as one too long for any buffer is.
+    /// How many characters a said text is filled into: one buffer serves every text of the screen, since a
+    /// frame fills them one at a time. The room a whole wording gets wherever it is written, so a wording
+    /// past it is cut to fit and counted in <see cref="TextLibrary.CutTexts"/> whichever way it was read.
     /// </summary>
-    internal const int CharactersPerSaidText = 512;
+    internal const int CharactersPerSaidText = TextLibrary.CharactersPerWording;
 
     private char[] _filling = [];
     private SaidText[] _said = [];
@@ -63,6 +63,24 @@ public sealed partial class BoundValues<TView>
         ArgumentNullException.ThrowIfNull(from);
         var index = PropertyOf(name, BoundKind.Text, "a placeholder");
         FilledBy(widget, index, () => new TextValue(name, from(index)));
+    }
+
+    /// <summary>
+    /// Fills the <c>{name}</c> of what <paramref name="widget"/> says with the wording content gives the
+    /// <c>pack:name</c> that text property holds, so a screen whose reading is an ID shows what the packs
+    /// call it and never the ID itself. An ID no pack words is written as it stands, and so is a value that
+    /// is no ID at all, which is what a reading holds before anything has been read into it.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The widget says no text, or the view model has no text property of that name.
+    /// </exception>
+    public void FillsWithTheWordingOf(TextWidget widget, string name, BoundText from)
+    {
+        ArgumentNullException.ThrowIfNull(widget);
+        ArgumentNullException.ThrowIfNull(from);
+        var texts = SaidBy(widget).Texts;
+        var index = PropertyOf(name, BoundKind.Text, "a placeholder");
+        FilledBy(widget, index, () => new TextValue(name, TheWordingOf(texts, from(index))));
     }
 
     /// <summary>
@@ -162,6 +180,12 @@ public sealed partial class BoundValues<TView>
         var written = said.Texts.Fill(said.Number, _filling, said.Values.AsSpan(0, said.SlotCount));
         return said.Widget.Say(_filling.AsSpan(0, written));
     }
+
+    // What an ID-valued reading reads as: the wording its pack gives that ID. A value that is no 'pack:name'
+    // is written as it stands rather than refused, because a reading is read on the frame thread and a
+    // screen must draw before a run has read anything into it.
+    private static string TheWordingOf(TextLibrary texts, string value) =>
+        NamespacedId.ReasonItIsNotAnId(value) is null ? texts.Wording(new NamespacedId(value)) : value;
 
     private void FilledBy(TextWidget widget, int index, SlotValue read)
     {
