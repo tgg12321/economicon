@@ -212,7 +212,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch on an otherwise quiet PC, and progress.md records the run."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

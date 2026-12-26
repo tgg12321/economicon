@@ -2118,3 +2118,67 @@ missing dependency, 0 for both; the control script answering 31 requests with al
 later frame, running and paused; three mutations of the window-input connection each turning tests or the
 analyzers red; and frames of 0.693 ms at full HD, 1.216 ms at 4K, 0.805 ms player-scaled with no steady-state
 allocation.
+
+## 2026-12-25 - T14 done: the build comparison names the packs the run loads today
+
+Adversary finding 1. `SampleScreenBuildsTests.cs:179` still named `"packs":["samplescreen"]`, but T12 (A11) put
+the engine's navigation pack first, so the sample reports `["economicon.ui","samplescreen"]`. The fixture
+asserts `_report` still contains what a case is about to replace, so it failed outright rather than quietly
+comparing nothing - the guard did its job. Red reproduced first: `Expected: String containing
+""packs":["samplescreen"]"` against a real report reading `["economicon.ui","samplescreen"]`.
+
+The case now names both packs in load order. Acceptance also asks that another *order* stays red, so a second
+case reorders the same two packs: `SampleScreenBuilds_WhenThePacksWereLoadedInAnotherOrder_ExitsRed`. That is
+a real assertion, not a restatement of the first: `.github/sample-screen-builds.ps1:100` puts an array's index
+in the compared path, so a reordered list is a different path set and the comparison refuses it. Both cases
+plus `WhenThePassOrderDiffers` pass (3 of 3).
+
+**The second blocker, found by running the full gate.** The gate was still red, on
+`Build_OfTheSampleScreensInterfaceCode_FailsOnlyOnceARendererCallIsAddedToIt` - the 3-minute `dotnet build`
+timeout the review had put down to a busy machine. It reproduced on a quieter run (gate RED in 1,565.3s, build
+248.7s against the review's 650.2s), so it was not an artifact, and T14's own acceptance names a green full
+gate. Measured it instead of guessing: the test takes **33 s on its own** (`Passed! 1, Duration: 33 s`), so the
+build is not slow. `quality/TestAssemblyInfo.cs:4` sets `[assembly: Parallelizable(ParallelScope.Fixtures)]`;
+20 quality fixtures start a `dotnet build`, and this is the only one that copies the whole worktree *and*
+builds a cold project chain twice, on 32 workers beside the other 19. It waited for cores, not for a build.
+
+Fixed by marking the fixture `[NonParallelizable]`, so NUnit runs it on a worker of its own after the parallel
+ones - the mechanism the repo already uses for the same reason (`src/Economicon.Testing/Allocation.cs:93`). No
+timeout, budget, assertion or golden file was touched, and the gate's notes-for-review list is byte-identical
+to the run before it.
+
+### Decision: make the heavy build fixture wait for cores, or let it wait longer (T14, 2026-12-25)
+**Options:** (a) `[NonParallelizable]` on the fixture - removes the contention, costs ~33 s of serial gate
+time, changes nothing the test asserts, one attribute to revert; (b) raise `FixtureProject.BuildTimeout` past
+3 minutes - hides a flake rather than fixing it, weakens the only guard against a genuinely stuck build, and is
+the owner's call under *Stop for the owner* (loosening a budget), so it would have parked the task.
+**Sources:** measured in this session - 33 s for the fixture alone against a >180 s wait inside the suite, 4
+in-suite reproductions (3 by the review, 1 here); `quality/TestAssemblyInfo.cs:4` for the parallel scope;
+`src/Economicon.Testing/Allocation.cs:93` for how NUnit schedules a non-parallel fixture here.
+**Chosen:** (a). The timeout exists to catch a build that is stuck, not to measure the share of a loaded PC a
+fixture was given; taking the fixture out of the race makes the timeout mean that again. It is also the
+cheaper option to reverse, which the workflow prefers when the evidence is close.
+
+**Evidence.** Fast gate **GREEN in 256.0s** (build 23.9s, fast tests 221.4s, guard scan 10.6s). The whole slow
+quality suite over the sample screen: `dotnet test tests/Economicon.Quality.Tests -c Release --filter
+"TestCategory=Slow&FullyQualifiedName~SampleScreen"` -> **93 passed, 0 failed, 56 s**. Full gate
+`scripts/check.ps1 -Full`: **GREEN in 1,718.2s** (build 283.3s, tests (all) 1,418.3s, guard scan 16.5s). That
+run started at **84 other build and test processes and 93.6% CPU** - other worktrees' agents were hammering
+all 32 cores - so the green is from a loaded PC, not an idle one, which is the stronger result.
+
+What I looked at besides the tests: the real report the sample writes, read straight off its stdout
+(`"packs":["economicon.ui","samplescreen"]`, `variant base`, `screen samplescreen:main`, `widgets 16`,
+`gpuBackend direct3d12`, 45 glyphs drawn, 24 cached), which is the field the fixed case is about.
+
+**Follow-ups noticed** (not tasks; nothing this goal built reaches them):
+- An intervening full-gate run, started while other agents used all 32 cores, failed three tests this goal
+  never touches and which pass under load otherwise: `MixerMusicTests.Render_OverSeveralMinutesOfALooping
+  Track...` (3,451,152 bytes grown against 262,144), `MusicTrackTests.Ready_OverATrackFarLongerThanItsRing...`
+  (363,952 against 262,144) and `FrameLoadScenarioTests.FrameLoad_OverItsMeasuredWindow...` (a frame waited for
+  a load once). All three passed in the gate before and the gate after. They are load-sensitive memory and
+  timing tests in the audio and CLI rendering suites, and three worktrees on this PC
+  (`economicon--engine-audio`, `economicon--steady-sound`, `economicon--steady-timing`) are working in exactly
+  those areas, so they belong to whoever owns them, not here.
+- The two red CI runs on this branch are `workflow_dispatch` runs of the stale commit `af7740f4`, which
+  predates `03cfdcbd` committing the modded reference pictures: `screen-linux-x64-modded.provenance.json` did
+  not exist at that commit. Nothing to fix on HEAD; a dispatch of the current head would be green.
