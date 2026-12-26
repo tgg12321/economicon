@@ -93,6 +93,48 @@ public class InterfaceSceneBudgetTests
         });
     }
 
+    /// <summary>
+    /// The two rows of mod-development mode: the 13.9 ms its goal states for a frame while a save lands, the
+    /// window held open until the last save is drawn, and the one row allowed its reload's bytes while the
+    /// other is held to none at all, which is that row's whole promise
+    /// (work/m5-mod-dev-mode/goal.md, <c>Performance</c>).
+    /// </summary>
+    [TestCase(PresentationSuite.ModDevModeName, true)]
+    [TestCase(PresentationSuite.ModDevModeOffName, false)]
+    public void ModDevMode_IsHeldToItsGoalsFrameTimeAndToNoByteWithTheModeOff(string row, bool modeIsOn)
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, row);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(scenario.MayAllocate, Is.EqualTo(modeIsOn), "the mode's own reload may allocate");
+            Assert.That(scenario.MoreMeasuredTicksNeeded is not null, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// The row with the mode off runs before the row with it on, so a reader of a pass sees what the screen
+    /// costs without the mode before what it costs with it, as the development tools' two rows are ordered.
+    /// </summary>
+    [Test]
+    public void ModDevMode_RunsTheRowWithTheModeOffBeforeTheRowWithItOn()
+    {
+        using var presentation = new PresentationSuite();
+
+        var names = presentation.Scenarios().Select(scenario => scenario.Name).ToList();
+
+        Assert.That(
+            names.IndexOf(PresentationSuite.ModDevModeOffName),
+            Is.LessThan(names.IndexOf(PresentationSuite.ModDevModeName)));
+    }
+
     // goal.md of work/m5-layout-tree asks for at least 10,000 frames of the drawn table.
     [Test]
     public void TableLoad_MeasuresTheTenThousandFramesItsGoalAsksFor()
