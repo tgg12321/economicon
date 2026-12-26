@@ -198,7 +198,7 @@ public sealed partial class TableWidget
     /// order the last layout laid out.
     /// </summary>
     internal WidgetRows TheRowsItShows() =>
-        new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut, _decimalPlaces);
+        new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut, _decimalPlaces, Cells);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:

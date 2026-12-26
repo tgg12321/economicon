@@ -33,7 +33,9 @@ namespace Economicon.UI;
 /// <c>rows</c>: the rows a widget whose content is rows carries, as one page of them: the same
 /// <c>total</c>, <c>from</c>, <c>limit</c> and <c>next</c> the screen itself is paged by, over the order the
 /// widget shows its rows in, and a <c>rows</c> array of <c>{ "row": &lt;the source's own row number&gt;,
-/// "cells": [&lt;one value per column&gt;] }</c>. Null for every widget whose content is not rows, so a reader
+/// "cells": [&lt;one value per column&gt;], "cellsFit": [&lt;whether each column holds its whole value&gt;] }</c>.
+/// <c>cellsFit</c> is null for a page of rows read past the ones on show, which nothing laid out and so
+/// nothing measured. <c>rows</c> itself is null for every widget whose content is not rows, so a reader
 /// finds the field on each one and needs no test for the kind.
 /// </description></item>
 /// <item><description>
@@ -138,6 +140,7 @@ public static class ScreenCopyJson
             }
 
             writer.WriteEndArray();
+            WriteWhichCellsFit(writer, copy, at, row);
             writer.WriteEndObject();
         }
 
@@ -152,6 +155,25 @@ public static class ScreenCopyJson
         }
 
         writer.WriteEndObject();
+    }
+
+    // One truth per cell of the row, saying whether the column holds its whole value: null for a page of rows
+    // read past the ones on show, which nothing laid out and so nothing measured.
+    private static void WriteWhichCellsFit(Utf8JsonWriter writer, ScreenCopy copy, int at, int row)
+    {
+        if (!copy.RowsAreTheOnesDrawn(at))
+        {
+            writer.WriteNull("cellsFit");
+            return;
+        }
+
+        writer.WriteStartArray("cellsFit");
+        for (var column = 0; column < copy.ColumnCountOf(at); column++)
+        {
+            writer.WriteBooleanValue(copy.CellHoldsItsWholeText(at, row, column));
+        }
+
+        writer.WriteEndArray();
     }
 
     private static void WriteState(Utf8JsonWriter writer, ScreenCopy copy, int at)

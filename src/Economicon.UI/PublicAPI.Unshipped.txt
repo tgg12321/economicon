@@ -931,6 +931,7 @@ Economicon.UI.ScreenBindings.Refresh(long tick) -> int
 Economicon.UI.ScreenBindings.Reword() -> int
 Economicon.UI.ScreenBindings.View.get -> Economicon.Core.NamespacedId
 Economicon.UI.ScreenCopy
+Economicon.UI.ScreenCopy.CellHoldsItsWholeText(int at, int row, int column) -> bool
 Economicon.UI.ScreenCopy.CellOf(int at, int row, int column) -> System.ReadOnlySpan<char>
 Economicon.UI.ScreenCopy.ChildCountOf(int at) -> int
 Economicon.UI.ScreenCopy.ColumnCountOf(int at) -> int
@@ -956,6 +957,7 @@ Economicon.UI.ScreenCopy.RectangleOf(int at) -> Economicon.UI.LaidOutRect
 Economicon.UI.ScreenCopy.RowLimit.get -> int
 Economicon.UI.ScreenCopy.RowNumberOf(int at, int row) -> int
 Economicon.UI.ScreenCopy.RowTotalOf(int at) -> int
+Economicon.UI.ScreenCopy.RowsAreTheOnesDrawn(int at) -> bool
 Economicon.UI.ScreenCopy.RowsHeldOf(int at) -> int
 Economicon.UI.ScreenCopy.ScreenCopy() -> void
 Economicon.UI.ScreenCopy.Take(Economicon.UI.WidgetTree! tree, long frame, int from = 0, int limit = 200, int fromRow = -1, int rowLimit = 50) -> void
@@ -1478,7 +1480,9 @@ Economicon.UI.WidgetRows.Order.get -> System.ReadOnlySpan<int>
 Economicon.UI.WidgetRows.PlacesOf(int column) -> int
 Economicon.UI.WidgetRows.Source.get -> Economicon.UI.RowSource?
 Economicon.UI.WidgetRows.WidgetRows() -> void
-Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>)) -> void
+Economicon.UI.WidgetRows.CellHoldsItsWholeText(int place, int column) -> bool
+Economicon.UI.WidgetRows.CellsWereLaidOutAt(int place) -> bool
+Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<Economicon.UI.LaidOutCell> cells = default(System.ReadOnlySpan<Economicon.UI.LaidOutCell>)) -> void
 Economicon.UI.WidgetTree
 Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? styleClass = null, string? id = null) -> int
 Economicon.UI.WidgetTree.BlocksPointer(int widget) -> bool

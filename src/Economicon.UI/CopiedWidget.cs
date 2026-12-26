@@ -54,6 +54,12 @@ internal struct CopiedWidget
     /// <summary>Whether this widget's kind holds rows at all, which a widget of no rows tells apart from one whose source is empty.</summary>
     public bool HasRows;
 
+    /// <summary>
+    /// Whether the rows this copy holds of it are the ones its last layout laid out and drew. Only those were
+    /// measured against their columns, so only they can say whether a cell holds its whole text.
+    /// </summary>
+    public bool RowsAreTheOnesDrawn;
+
     public LaidOutRect Rectangle;
     public LaidOutRect PixelRectangle;
     public bool Shown;

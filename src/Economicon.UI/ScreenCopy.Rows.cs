@@ -102,6 +102,46 @@ public sealed partial class ScreenCopy
     }
 
     /// <summary>
+    /// Whether the rows this copy holds of that widget are the ones its last layout laid out and drew, which
+    /// are the only ones <see cref="CellHoldsItsWholeText"/> can answer for. False for a page of rows read
+    /// past the ones on show and for a widget whose content is not rows.
+    /// </summary>
+    public bool RowsAreTheOnesDrawn(int at)
+    {
+        ThrowIfNotInThisCopy(at);
+        return _widgets[at].RowsAreTheOnesDrawn;
+    }
+
+    /// <summary>
+    /// Whether that cell is drawn with its whole value inside its own column. A value wider than its column is
+    /// cut at the column's edge, and how wide the text came out is the one thing about a table a reader of the
+    /// screen cannot work out for itself.
+    /// </summary>
+    /// <param name="at">The widget in this copy.</param>
+    /// <param name="row">The row of that widget's run this copy holds.</param>
+    /// <param name="column">A column of that widget's rows.</param>
+    /// <exception cref="InvalidOperationException">
+    /// This copy holds rows of that widget its last layout did not lay out, so nothing measured their text.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// This copy holds no such row of that widget, or its rows have no such column.
+    /// </exception>
+    public bool CellHoldsItsWholeText(int at, int row, int column)
+    {
+        ThrowIfNotARowOfThisCopy(at, row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, _widgets[at].ColumnCount);
+        if (!_widgets[at].RowsAreTheOnesDrawn)
+        {
+            throw new InvalidOperationException(
+                $"The rows this copy holds of widget {at} are not the ones its last layout laid out, so "
+                + "nothing measured their text against their columns.");
+        }
+
+        return _cells[_widgets[at].CellAt + (row * _widgets[at].ColumnCount) + column].Fits;
+    }
+
+    /// <summary>
     /// One cell of one row this copy holds, as the same invariant text the cell drawn on screen reads.
     /// </summary>
     /// <param name="at">The widget in this copy.</param>
@@ -133,6 +173,7 @@ public sealed partial class ScreenCopy
         copied.RowsHeld = 0;
         copied.FirstRow = 0;
         copied.ColumnCount = 0;
+        copied.RowsAreTheOnesDrawn = false;
 
         var rows = tree.RowsOf(widget);
         if (rows.Source is not { } source)
@@ -148,6 +189,12 @@ public sealed partial class ScreenCopy
         var columns = source.ColumnCount;
         EnsureRoomForRows(held, columns);
 
+        // The run of rows is one span of the widget's order, so the whole of it was laid out if its ends were.
+        var drawn = held > 0
+            && columns > 0
+            && rows.CellsWereLaidOutAt(first)
+            && rows.CellsWereLaidOutAt(first + held - 1);
+
         copied.HasRows = true;
         copied.RowTotal = total;
         copied.FirstRow = Math.Min(first, total);
@@ -155,20 +202,34 @@ public sealed partial class ScreenCopy
         copied.ColumnCount = columns;
         copied.RowAt = _rowCount;
         copied.CellAt = _cellCount;
+        copied.RowsAreTheOnesDrawn = drawn;
+        TakeTheCellsOf(rows, source, first, held, columns, drawn);
+    }
+
+    // Every cell of the run of rows the copy settled on, read straight from the source and formatted exactly
+    // as the cell on screen is, with whether its column holds the whole of it where the layout measured that.
+    private void TakeTheCellsOf(
+        in WidgetRows rows, RowSource source, int first, int held, int columns, bool drawn)
+    {
         for (var row = 0; row < held; row++)
         {
             var sourceRow = rows.Order[first + row];
             _rowNumbers[_rowCount++] = sourceRow;
             for (var column = 0; column < columns; column++)
             {
-                TakeACell(source, sourceRow, column, rows.PlacesOf(column));
+                TakeACell(
+                    source,
+                    sourceRow,
+                    column,
+                    rows.PlacesOf(column),
+                    drawn && rows.CellHoldsItsWholeText(first + row, column));
             }
         }
     }
 
     // One cell's value, formatted into the copy's own character buffer. Room is taken for the longest a cell
     // can be and given back once the value is written, so a cell costs one run and no scratch of its own.
-    private void TakeACell(RowSource source, int row, int column, int decimalPlaces)
+    private void TakeACell(RowSource source, int row, int column, int decimalPlaces, bool fits)
     {
         var at = RoomFor(CellText.CharactersPerCell);
         var written = CellText.Written(
@@ -178,6 +239,7 @@ public sealed partial class ScreenCopy
         ref var cell = ref _cells[_cellCount++];
         cell.TextAt = at;
         cell.TextLength = written;
+        cell.Fits = fits;
     }
 
     private void EnsureRoomForRows(int rows, int columns)
