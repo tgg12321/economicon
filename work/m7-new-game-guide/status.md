@@ -1,3 +1,3 @@
-**Now:** Fixed what the update page promised about saves; the goal is ready for its second review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T09:34:01Z
+**Updated:** 2026-12-26T10:02:00Z
