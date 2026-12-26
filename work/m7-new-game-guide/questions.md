@@ -100,3 +100,25 @@ the five widgets the layout declares under the IDs it gave them.
 device, so the engine's own slow test can draw a frame of a created game on every system CI runs.
 
 **To change it later:** the run's options and the report record. Nothing of the game's content or simulation.
+
+## A5 (T5, 2026-12-26): The guide's steps add a plainly named example, not game content
+
+**Question:** The guide has to add *something* to the starter to teach a def, a store, a system and a
+command. What should that something be, given the starter carries no game design and agents never make
+creative decisions?
+
+**Options:**
+- *A plainly named mechanism (chosen).* A "boost" adds to how many of one thing a tick gains. The word
+  describes the mechanism and nothing else: no theme, no balance, no fiction. It is to the guide what
+  "first thing" is to the starter.
+- *Something themed* (coins, workshops, a market). It would read better, and it would be game design nobody
+  asked for, sitting in the engine's own documentation.
+- *Four unrelated examples, one per page.* Each page would prove less: nothing would show a def reaching a
+  store, or a command reaching a system.
+
+**Chosen:** the first, as one thread across the three pages, so each page proves something the page before it
+could not. A reader deletes all of it in a minute: it is four small files and six short additions, and the
+guide says so.
+
+**To change it later:** the three pages and the tests they write. Nothing in the starter, the engine or any
+game already created.

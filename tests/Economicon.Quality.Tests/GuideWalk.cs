@@ -20,6 +20,18 @@ internal sealed class GuideWalk
     private readonly string? _econ;
     private readonly TimeSpan _timeout;
     private readonly List<string> _did = [];
+
+    // A name and address for the commits the guide tells the reader to make. A reader has their own in git's
+    // configuration; a CI runner has none, and `git commit` refuses without one. Given as environment
+    // variables to every command of the guide, which no command but git reads.
+    private static readonly IReadOnlyDictionary<string, string> AReadersGitIdentity =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["GIT_AUTHOR_NAME"] = "A reader of the guide",
+            ["GIT_AUTHOR_EMAIL"] = "reader@example.invalid",
+            ["GIT_COMMITTER_NAME"] = "A reader of the guide",
+            ["GIT_COMMITTER_EMAIL"] = "reader@example.invalid",
+        };
     private string _printed = string.Empty;
     private GuideBlock? _lastCode;
 
@@ -254,9 +266,9 @@ internal sealed class GuideWalk
                     $"{block.Where}: this guide runs '{TheEnginesTool}', and the guide test was given no "
                     + "econ to run it with.")
                 : null;
-            var ran = program is null
-                ? await Command.RunAsync(At, _timeout, words[0], words[1..])
-                : await Command.RunAsync(At, _timeout, "dotnet", [program, .. words[1..]]);
+            var ran = await RanAsync(
+                program is null ? words[0] : "dotnet",
+                program is null ? words[1..] : [program, .. words[1..]]);
 
             if (ran.ExitCode != 0)
             {
@@ -269,6 +281,12 @@ internal sealed class GuideWalk
             _printed = ran.StandardOutput;
             _did.Add($"run {line}");
         }
+    }
+
+    private async Task<CommandResult> RanAsync(string program, string[] arguments)
+    {
+        using var running = RunningCommand.Start(At, program, arguments, AReadersGitIdentity);
+        return await running.WaitAsync(_timeout);
     }
 
     // A command line as a shell reads it, with double quotes around an argument that holds spaces. The guide

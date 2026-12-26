@@ -74,7 +74,7 @@
         "A test of the harness itself shows that a code block which does not compile, or a block the guide and the compiled source disagree on, fails the guide test."
       ],
       "depends": ["T3", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

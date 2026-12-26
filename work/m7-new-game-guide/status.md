@@ -1,3 +1,3 @@
-**Now:** A new game now comes with its own checks, automatic checks and a licence note; 4 of 8 steps done
+**Now:** The guide's first four pages are written, and a test follows every one; 5 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T05:12:00Z
+**Updated:** 2026-12-26T06:05:00Z

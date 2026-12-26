@@ -499,3 +499,122 @@ file is one line and the fallback already covers every machine where git cannot 
   says to make sure it is; nothing checks it, because a created game has no remote yet to check against.
 - `CLAUDE.md` names the starter's solution and test project in its command table, so renaming the starter's
   projects means editing it too. The README's *Renaming it* section does not yet mention it.
+
+## 2026-12-26 - T5: the guide's first steps, and the test that follows them
+
+`docs/guide/` now holds four pages, and a test follows every one of them from an empty folder.
+
+- **`1-your-first-game.md`**: what a reader needs, the one command that writes the game, building it,
+  running its tests, playing it with no window, drawing its screen to a picture, making it a repository and
+  running its own gate. It ends with the three rules every later page leans on (content in the pack,
+  the game's content is a pack like a mod's, whatever you add an agent can see).
+- **`2-a-def-of-your-own.md`**: a second kind of content, `game:boost` - the record saying what fields it
+  has, the two lines registering it, one boost in a file, a test over the numbers the file gave it, and
+  `econ content def` reading it with no game running.
+- **`3-a-store-and-a-system.md`**: the store the world remembers boosts in and the system that acts on it,
+  with the one piece of plumbing a def pointing at another def needs, and why a store may not be written
+  from outside a system at all.
+- **`4-a-command.md`**: the payload, the action that validates and applies, the two lines tying them to a
+  command type, and the tests that show a boost switched on, a boost that does not exist refused, and two
+  runs given the same command ending on the same hash.
+
+**The harness.** `GuideBlock` reads a page's fenced blocks; `GuideWalk` applies them in order to a folder and
+runs what the guide tells a reader to run; `GuidePages` reads the numbered pages of `docs/guide` in order.
+Each block's info string carries its language and exactly one directive: `file=<path>` writes a whole file,
+`change=<path>` applies a diff-shaped hunk at the one place its context matches, `matches=<path>` holds the
+file to what the guide shows, `run` runs commands in the folder the guide has reached (`cd` moves it, `econ`
+is the built binary), `prints` holds the last command's output to what the guide says it printed, and `aside`
+is an illustration. A block with no directive, or with one the harness does not know, fails the test: a block
+nothing is done with is code nothing compiles, which is the one failure the harness exists to stop.
+
+**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~Guide"` 26 passed in
+5m34s. `GuideTests.EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`
+(slow) creates a game beside a copy of this engine, applies all four pages and runs every command on them,
+including the game's own gate twice. `GuideBlockTests` (20 fast tests) holds the harness to what it refuses,
+`GuidePagesTests` (4 fast tests) reads the real guide in 32 ms, and
+`GuideHarnessTests.ABlockOfCodeThatDoesNotCompile_FailsTheGuideTest_NamingTheBlockItCameFrom` (slow) proves
+the first of the two failures the goal names, with the second
+(`AMatchesBlock_OverAFileTheGuideAndTheSourceDisagreeOn_IsRefusedNamingBoth`) proven without a build.
+
+**The harness caught its first real bug on its first full run**: page 3's helper declared a
+`private readonly record struct BoostedRow`, and the game's own analyzers refused it (`MA0008`, a struct with
+no explicit layout). The page now uses `(int Row, long AddedPerTick)[]`, which needs no attribute and no
+further `using`. That is exactly the drift the guide test exists to catch, found before anyone read the page.
+
+**Looked at:** followed the guide's own first page by hand through the harness and read the walk it made -
+every block applied, every command run - and read the game's gate come back green at the end of page 4 as
+well as the end of page 1.
+
+### Decision: how the guide's code and its test share one source (T5, 2026-12-26)
+
+**Question:** goal.md leaves this to agents (*Agents decide*). Does the guide hold its own code and the test
+compile it, or does the code live in a real project the guide quotes from?
+
+**Options:**
+- *The guide is the source (chosen).* Each fenced block carries the code and one directive saying where it
+  goes; the test applies the blocks to a game it created and builds after each step. This is what
+  `mdbook test` does for a Rust book: "mdBook supports a `test` command that will run all available tests in
+  a book", the blocks going through rustdoc, with `no_run` ("the code is compiled when tested, but it is not
+  run") and `compile_fail` deciding how, and `ignore` blocks skipped. The prose is the compiled artefact.
+- *The code is the source, the guide quotes it.* mdBook's own preprocessor does this with
+  `{{#include file.rs:anchor}}`, the anchors being comment lines matching `ANCHOR:\s*[\w_-]+` and
+  `ANCHOR_END:\s*[\w_-]+` in the real file; `embedmd` does it from outside markdown with
+  `[embedmd]:# (pathOrURL language /start regexp/ /end regexp/)`, `embedmd -w` writing the snippet in and
+  `embedmd -d` showing the difference when the markdown is out of date. The check is a diff, not a build.
+- *Try .NET*, the .NET tool built for exactly this, is gone: its repository "was archived by the owner on
+  Dec 3, 2025" and says "Try .NET is **retiring on December 31st, 2025**". Its learn.microsoft.com page is a
+  404. So there is no maintained .NET-specific tool in either family to adopt.
+
+**Sources:** https://rust-lang.github.io/mdBook/cli/test.html and
+https://rust-lang.github.io/mdBook/format/mdbook.html (both read in this session: the `test` command, the
+block attributes, `{{#include}}`, `{{#rustdoc_include}}` and the anchor regexes);
+https://github.com/campoy/embedmd (the directive form and what `-w` and `-d` do);
+https://github.com/dotnet/try#readme (archived and retired). Experiment: the first full run of the chosen
+harness over the real guide failed on `MA0008` in page 3's own code, quoted above - the mechanism caught a
+block that did not compile before a reader could.
+
+**Chosen:** the guide is the source. What this guide teaches is a sequence of edits to a reader's own folder,
+not snippets of one finished file: the thing worth proving is that *creating the game and applying the steps
+in order* ends in a game that builds, and only the first option tests that. The second would need a second
+complete copy of the finished game committed in this repository, built and kept green by the engine's own
+gate - a second starter to maintain - and even then it would prove nothing about the order of the steps. The
+cost of the choice is that an edit to an existing file reads as a diff rather than a whole file, which is why
+`matches=<path>` exists: a page may show a whole file and be held to it byte for byte. It is cheap to
+reverse, because every block already names its path: turning the blocks into includes later is mechanical.
+
+### Other choices
+
+- Chose a diff-shaped `change=` over an anchor comment planted in the starter's own files: an anchor would
+  put guide scaffolding into every game anybody creates, and a reader would see it forever. The context of a
+  hunk has to match in exactly one place, so a change can never land somewhere the guide did not mean.
+- Chose to require a directive on every fenced block, with `aside` for an illustration, over ignoring blocks
+  that carry none: a misspelt directive then fails the test rather than quietly turning a checked block into
+  an unchecked one. `GuideBlockTests.ABlock_WithADirectiveTheHarnessDoesNotKnow_IsRefused` is that test.
+- Chose to let the guide's own `cd` line move the folder the walk works in, over a directive that names a
+  folder: the guide's first page really does tell a reader to step into the game it made, and a `cd` that
+  leaves the folder the walk was given is refused.
+- Chose to give every command of the walk a reader's git name and address through `GIT_AUTHOR_*` and
+  `GIT_COMMITTER_*`: page 1 tells a reader to commit, a reader has an identity in git's own configuration and
+  a CI runner has none, so without this the page would only hold on a developer's PC.
+- Chose to teach the def -> store -> system -> command thread over four separate unrelated examples: one
+  thread lets each page prove something the page before it could not, and page 3 then teaches the real rule
+  it runs into (a store is written only by a system that declared the write) instead of working around it.
+- Page 3 says a test may not switch a boost on because the engine refuses a write to a store outside a system
+  (`src/Economicon.Sim/SystemStoreAccess.cs:290`). Reads from outside are allowed, which is what
+  `GameWorld.Holdings()` already does, so the page tests the store's shape instead.
+
+### Notes for review this change adds
+
+- None. No setting, golden file, analyzer or test of anything existing was touched; every file this task
+  added is new.
+
+### Follow-ups
+
+- The guide test runs the created game's own gate twice (end of page 1, end of page 4), about two of its five
+  and a half minutes. If the slow tier gets tight, the second could become an `aside`; it is kept because it
+  is what proves the game is still green after everything the guide told the reader to change.
+- `docs/guide/` has no index page yet. T8 writes the map of the engine and links the guide; the index belongs
+  with it.
+- The guide's `prints` holds a command's output to what the guide says, line by line with spacing collapsed.
+  Nothing yet holds a `prints` block to being about the command *immediately* before it rather than any
+  earlier one in the same block - the guide writes only one command before each.
