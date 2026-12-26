@@ -70,4 +70,7 @@ internal static partial class Verbs
 
     /// <summary>The verb <c>econ settings</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Settings => Named("settings")!;
+
+    /// <summary>The verb <c>econ new-game</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb NewGame => Named("new-game")!;
 }

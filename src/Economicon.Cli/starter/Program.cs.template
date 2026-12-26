@@ -1,0 +1,18 @@
+using Economicon.Core;
+
+namespace Game;
+
+/// <summary>Where the game starts. The guide's first step grows this into a world of your own.</summary>
+public static class Program
+{
+    public static int Main()
+    {
+        Console.WriteLine(TheEngineItRunsOn);
+        return 0;
+    }
+
+    // The engine says its own name and the version of the contract it keeps with a game, so a run that
+    // starts at all has proved the game found the engine beside it.
+    private static string TheEngineItRunsOn =>
+        FormattableString.Invariant($"A game on {EngineInfo.Name}, engine contract v{EngineInfo.ContractVersion}");
+}

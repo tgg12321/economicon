@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Game</RootNamespace>
+    <AssemblyName>game</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine by path, from the checkout Directory.Build.props found. A reference the solution being
+         built does not hold is one MSBuild strips the configuration from, which is why the engine's own
+         settings - imported above - are what make a Release game compile against a Release engine. -->
+    <ProjectReference Include="$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>

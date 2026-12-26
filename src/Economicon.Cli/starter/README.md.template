@@ -1,0 +1,40 @@
+# A game on the Economicon engine
+
+Made by `econ new-game`. Rename it, then build it.
+
+## What you need
+
+The .NET 10 SDK, and the engine checked out beside this folder:
+
+```
+source/repos/
+  economicon/
+  my-game/
+```
+
+`Directory.Build.props` walks up for that `economicon` folder. To build against a checkout somewhere else,
+pass `-p:EngineRoot=<path>/` (the trailing slash matters).
+
+## Run it
+
+```
+dotnet build Game.slnx
+dotnet run --project src/Game
+```
+
+It prints the engine it found and exits. That is the whole game so far.
+
+## What is here
+
+| File | What it is |
+|------|------------|
+| `Game.slnx` | The solution, holding this game's projects and none of the engine's. |
+| `Directory.Build.props` | Finds the engine and imports its shared build and quality settings. |
+| `Directory.Packages.props` | Takes the engine's package versions. |
+| `src/Game/Game.csproj` | The game, referencing the engine by path. |
+| `src/Game/Program.cs` | Where the game starts. |
+
+## Renaming it
+
+The starter calls everything `Game`. To make it yours, rename `Game.slnx`, the `src/Game` folder and
+`Game.csproj`, and change `RootNamespace`, `AssemblyName` and the `namespace` in `Program.cs` to match.

@@ -20,7 +20,7 @@
         "A slow test runs the verb beside a copy of the engine, builds the created folder in Release, and finds the engine's assemblies beside the built game."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

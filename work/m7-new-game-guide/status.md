@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; first the one command that makes a new game folder
+**Now:** One command now makes a new game folder that builds and runs; 1 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T00:52:00Z
+**Updated:** 2026-12-26T01:49:06Z
