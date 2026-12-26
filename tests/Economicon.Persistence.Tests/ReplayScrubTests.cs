@@ -89,6 +89,40 @@ internal sealed class ReplayScrubTests
     }
 
     [Test]
+    public void LastTick_BeforeARecordingIsOpened_SaysThereIsNoneToJumpIn()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = new ReplayScrub(
+            recording => ReplayedRun.Of(recording, CoreLoadRuns.TheLoadAndTheDemo, TheServicesOf(host)));
+
+        Assert.That(scrub.LastTick, Is.EqualTo(ReplayScrub.BeforeTheFirstTick));
+    }
+
+    [Test]
+    public void Open_ARecording_PublishesTheLastTickThatRecordingHolds()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = TheScrubOf(host, _recorded);
+
+        scrub.WaitUntilItStands();
+
+        Assert.That(scrub.LastTick, Is.EqualTo(RecordedTicks - 1), "the furthest a jump may ask for");
+    }
+
+    [Test]
+    public void Open_AShorterRecordingOverAnother_PublishesTheLastTickOfTheOneNowOpen()
+    {
+        using var host = new SnapshotHost();
+        using var scrub = TheScrubOf(host, _recorded);
+        scrub.WaitUntilItStands();
+
+        scrub.Open(_recordedShorter);
+        scrub.WaitUntilItStands();
+
+        Assert.That(scrub.LastTick, Is.EqualTo(ShorterRecordedTicks - 1));
+    }
+
+    [Test]
     public void JumpTo_TheLastTickOfTheRecording_MatchesTheRecordingsHashAtEveryCheckpointItPlayedThrough()
     {
         using var host = new SnapshotHost();

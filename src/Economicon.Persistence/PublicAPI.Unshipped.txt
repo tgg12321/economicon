@@ -167,6 +167,7 @@ Economicon.Persistence.ReplayScrub.GoingTo.get -> long
 Economicon.Persistence.ReplayScrub.HashThere.get -> ulong
 Economicon.Persistence.ReplayScrub.JumpTo(long tick) -> void
 Economicon.Persistence.ReplayScrub.Jumping.get -> bool
+Economicon.Persistence.ReplayScrub.LastTick.get -> long
 Economicon.Persistence.ReplayScrub.Open(Economicon.Persistence.Replay! replay) -> void
 Economicon.Persistence.ReplayScrub.ReplayScrub(System.Func<Economicon.Persistence.Replay!, Economicon.Persistence.ReplayedRun!>! playback) -> void
 Economicon.Persistence.ReplayScrub.Tick.get -> long

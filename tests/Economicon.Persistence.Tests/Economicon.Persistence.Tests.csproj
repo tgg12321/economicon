@@ -29,6 +29,20 @@
     <Compile Include="../Economicon.Sim.Tests/RegisteringModule.cs" Link="RegisteringModule.cs" />
     <Compile Include="../Economicon.Sim.Tests/Stocking.cs" Link="Stocking.cs" />
     <Compile Include="../Economicon.Sim.Tests/StockingAction.cs" Link="StockingAction.cs" />
+    <!-- The tools' own screen loaded as a game loads it, and the six UI control methods over it, for the test
+         that drives the scrubber panel by widget ID over a real recording: the panel is the tools' and the
+         recordings are here, so the one test that needs both compiles the tools' side in rather than copying
+         it (work/m5-replay-scrubber/plan.json, T4). The engine's own control wiring comes with it, so what
+         the test drives is the wiring a game's program hands its screen to and not a copy of it. -->
+    <Compile Include="../Economicon.DevTools.Tests/LoadedTools.cs" Link="LoadedTools.cs" />
+    <Compile Include="../Economicon.DevTools.Tests/ToolsDefs.cs" Link="ToolsDefs.cs" />
+    <Compile Include="../Economicon.DevTools.Tests/ToolsDefsModule.cs" Link="ToolsDefsModule.cs" />
+    <Compile Include="../Economicon.DevTools.Tests/ToolsDrivenByWidgetId.cs" Link="ToolsDrivenByWidgetId.cs" />
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
     <!-- The sample packs that are not the base pack, so a load can be read over the base pack alone after a
          save was written over the base pack and the data mod (work/m3-save-pack-changes/goal.md). -->
     <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json" LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />

@@ -65,6 +65,7 @@ public sealed partial class ReplayScrub : IDisposable
     private long _ordered;
     private long _carried;
     private long _tick = BeforeTheFirstTick;
+    private long _lastTick = BeforeTheFirstTick;
     private long _goingTo = BeforeTheFirstTick;
     private long _trailEndsAt = BeforeTheFirstTick;
     private ulong _hashThere;
@@ -112,6 +113,14 @@ public sealed partial class ReplayScrub : IDisposable
     /// caller reading it repeatedly sees a jump's progress.
     /// </summary>
     public long Tick => Volatile.Read(ref _tick);
+
+    /// <summary>
+    /// The last tick the recording open holds, which is the furthest a jump may ask for, or
+    /// <see cref="BeforeTheFirstTick"/> while no recording is open. A caller shows how far a recording goes
+    /// and refuses a tick past it with this; the recording itself says nothing a reader can derive it from
+    /// without knowing how the playback counts its ticks.
+    /// </summary>
+    public long LastTick => Volatile.Read(ref _lastTick);
 
     /// <summary>
     /// The tick the jump in progress is heading for, readable the moment <see cref="JumpTo"/> returns, or

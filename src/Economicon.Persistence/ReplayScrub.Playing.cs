@@ -137,6 +137,7 @@ public sealed partial class ReplayScrub
             _run = rebuilt;
             TheStop(stop: null);
             Volatile.Write(ref _tick, _run.World.Tick - 1);
+            Volatile.Write(ref _lastTick, _run.Ticks - 1);
             Volatile.Write(ref _trailEndsAt, BeforeTheFirstTick);
             Volatile.Write(ref _hashThere, 0);
         }
