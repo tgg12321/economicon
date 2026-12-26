@@ -1,3 +1,3 @@
-**Now:** One command now plays the long run and names any fault it finds; 4 of 9 steps done
+**Now:** Waiting on the two proof runs of the nightly long run; 4 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-26T21:55:21Z
+**Updated:** 2026-12-26T22:43:21Z

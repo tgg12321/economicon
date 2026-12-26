@@ -443,3 +443,70 @@ handed their modules, and how the probe module is handed in to drive the broken-
   same about the two random bots on four peers.
 - No `econ` verb drives the soak: a game's long run is the game's own program, as decided above. If a later
   goal wants the engine to soak any game, the seam is a bot the CLI can name.
+
+## 2026-12-26 - T5: the million-tick soak runs every night, four seeds to a job
+
+`.github/workflows/nightly.yml` gained a `soak` job: the idle game played for **1,000,000 ticks on each of
+sixteen seeds** by both of its bots, with every rule the world holds itself to checked on **every** tick,
+split four ways by seed range. The soak program gained the one thing a job needs that a developer does not,
+`--reports <folder>`, so the report and anything else a failed seed leaves are written into one folder the job
+uploads whether the soak passed or failed.
+
+### Decision: how the nightly soak is split across jobs (T5, 2026-12-26)
+
+goal.md leaves this to the agent (*Agents decide*: "how the soak is split").
+
+**Options:**
+- *One job, all sixteen seeds.* Simplest, and the cheapest in runner minutes: one checkout and one build. But
+  a red night says only "the soak failed" until somebody opens the report, every seed after the first fault
+  still has to be played inside one step's limit, and there is nothing to read while it runs.
+- *Four jobs, four seeds each.* The job name carries the seeds (`soak (4-7)`), so a red night names the four
+  seeds to look at on the run's own page. Four checkouts and four builds, which the measurement below shows
+  cost more than the play itself.
+- *Sixteen jobs, one seed each.* The finest grain: a red job is one seed. Sixteen checkouts and sixteen
+  builds for 2,000,000 ticks of play each, which is about 16 times the setup for the same ticks; the run page
+  becomes sixteen rows of mostly build.
+
+**Sources:** the ticks-a-second table in this file (T4), measured in Release on the owner's PC; the two proof
+runs below, which are the only measurement of what a hosted runner really takes; GitHub's own matrix
+documentation for how a strategy shards a job.
+
+**Chosen:** four jobs of four seeds. The proof runs put a whole shard at **57 to 89 seconds**, of which the
+build is most: 8,000,000 ticks of play is a fraction of a minute on the runner, so going finer buys nothing
+but build time and going coarser costs the naming. Four is also the split that keeps every shard far inside
+the 20 minutes its step is given, with the 30 minutes its job is given above that, so a shard that hangs is
+killed by the step and still prints and uploads what it had.
+
+### Decision: what the job says and what it leaves the soak to say (T5, 2026-12-26)
+
+The shard's command line is `--seeds <range> --reports <folder>` and **nothing else**. The million ticks and
+the two bots are the soak's own defaults, which its command line already calls the nightly's: said in one
+place, so a line in the workflow cannot quietly shrink what the night plays.
+`NightlyWorkflow_LetsTheSoaksOwnDefaultsSayHowLongAndWithWhichBots` fails if a shard names `--ticks` or
+`--bots`, and `SoakArgumentsTests` holds the defaults to a million ticks and both bots.
+
+Chose `--reports <folder>` over a shell redirect of the program's output: a redirect can only ever hand back
+the report, and the artifact has to be able to carry the failure bundle a broken seed leaves beside it
+(T6's *Done when*). Giving the soak the folder makes the upload path and the folder the soak writes into the
+same string, which is what `NightlyWorkflow_UploadsTheFolderTheSoakWritesInto_WhetherItPassedOrFailed`
+checks. The soak makes the folder itself, so the job needs no step for it.
+
+### What the tests hold
+
+- **The split covers the nightly exactly once.** `NightlyWorkflow_SoaksEverySeedOfTheNightlyOnceBetweenItsShards`
+  reads the matrix's seed ranges out of the workflow and parses each one **with the soak's own command line**,
+  so a shard is read here exactly as the program reads it on the runner, then holds the seeds they name
+  between them to the nightly's sixteen. Proved to bite by four mutations of the workflow, each run and each
+  red: `12-14` for the last shard (a seed nothing soaks), `3-7` for the second (a seed two shards soak),
+  the second shard deleted, and a fifth shard `16-19` added.
+- **The job leaves the length and the bots to the soak**, as above.
+- **The folder the soak writes into is the folder the job uploads**, with `if: ${{ !cancelled() }}` and
+  `if-no-files-found: error`, so a shard that wrote nothing reddens its own job instead of handing back an
+  empty download.
+- **A line a reader can judge each seed by** is printed from that same report, by the one name the soak writes
+  it under, and on a failed shard too.
+- **A shard's step is given less time than its job** (`NightlyWorkflow_GivesTheSoakStepATighterLimitThanItsJob`),
+  which is what leaves the report behind to be printed and uploaded when a shard is killed.
+- **The report folder itself**: `SoakReportFolderTests` - the report lands in the folder and not on the
+  output, a folder that is not there yet is made, no folder still writes to the output as before, a line that
+  was wrong writes nothing into the folder, and `--reports` with nothing but spaces is refused.
