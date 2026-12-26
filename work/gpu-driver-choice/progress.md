@@ -145,8 +145,10 @@ Which of those a build compiles comes from `CMakeLists.txt` at the same commit: 
 is found (Windows), Vulkan wherever SDL has a video driver it supports (Windows, Linux, macOS - `SDL_VULKAN`
 defaults on), Metal on Apple only, and `SDL_GPU_PRIVATE` is set by no public build. That gives
 direct3d12 then vulkan on Windows, vulkan on Linux, metal then vulkan on macOS, which is what
-`SdlGpu.BackendsOfThisSystem` holds; the Windows row is confirmed by the run above, and CI confirms the Linux
-rows (macOS does not run this test project - `.github/ci-machines.ps1` and `.github/macos-gate.slnf`).
+`SdlGpu.BackendsOfThisSystem` holds. The Windows row is confirmed by the run above; the Linux rows rest on the
+CMake source until the goal's pull request runs CI, which is where this test project meets Linux x64 and ARM64
+(no CI run starts on a pushed branch). macOS never runs this test project, so its row is source only
+(`.github/ci-machines.ps1`, `.github/macos-gate.slnf`).
 
 **Sources** (all opened in this session; the SDL that the repo loads is pinned to this revision):
 - https://raw.githubusercontent.com/libsdl-org/SDL/ea7a2da/src/gpu/SDL_gpu.c - the selection loop, the single
