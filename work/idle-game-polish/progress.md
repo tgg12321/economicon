@@ -8,3 +8,36 @@
 - Pass `-m:8` to every build and test you start; up to five other agents share this PC. Commit before running tests that
   copy the repository. Before deleting a folder recursively, resolve it to an absolute path, list what is in it, and
   delete only what you made.
+
+## 2026-12-25 - Planned 8 tasks
+Read goal.md, the idle game's packs (`samples/IdleGameScreens/defs`, `samples/SettingsScreenPack`), its
+presentation (`samples/IdleGame.Presentation`), and the engine pieces each fault touches: `UiScale`,
+`WidgetTree.Layout`, `RowSource`/`RowsOf`/`CellText`, `ColumnKind`, `TableTints`, `WidgetDef` and the view
+model generator (`src/Economicon.Analyzers/ViewModelMembers.cs`, `ViewModelSource.Rows.cs`).
+
+What the plan is shaped by, found while reading:
+
+- **The cut-off is first (T1), because every other task's screenshots are taken at a scale.** The reading
+  points at a double conversion: `GameScreens.Draw` hands `WidgetTree.LayOut` logical units
+  (`scale.LogicalAt(width)`) where that method takes pixels and converts again (`WidgetTree.Layout.cs:114`),
+  which at 200 per cent gives a quarter of the window and at 100 per cent gives exactly the right answer, so
+  nothing caught it. T1 confirms or disproves that with the tree's own pixel bounds before it fixes anything,
+  and checks the engine side of the call rather than only the sample's.
+- **A row cannot carry text today**, so the name column is engine work before it is content work (T2 before
+  T3). `RowsOf<TRow>` takes an unmanaged struct and `ViewModelMembers.ColumnsOf` refuses any field that is
+  not `long` or `Fixed64`, while `ColumnKind.Text`, `RowSource.Text` and `CellText` already read, lay out and
+  sort a text column: the gap is only how a view model's rows publish one. Each def already carries a
+  `Label`, so the wording is there to read. The mechanism has a real trade-off (text in the row against an
+  identity the source words), so T2's first criterion is the decision record.
+- **Three faults need the same kind of new field in a layout file**: places for a number (T4), a reading that
+  says whether a widget is shown (T5), and the selected row's two colours (T7). `turnedOff` is the nearest
+  thing that exists and is a value a file sets once, not a reading, so T5 is a new field rather than a reuse.
+  Each of those tasks updates `docs/formats/screen-styles.md` with its own field; T8 reads the result through
+  once, which is what the goal's documentation item asks for.
+- **The yard is content, not code**: the sample code mod already adds its own button to another pack's screen
+  (`idle.code:workshops-to-salvage`), so moving the yard screen and its four buttons into a sample mod needs
+  no engine change. Recorded as an assumption for the owner, since it leaves a game with no mod loaded
+  showing four screens, which is what the goal's own picture item counts.
+- Eight tasks, inside the six-to-eight range. T5 carries the carrying-on line and the yard together because
+  the yard is content-only and short; T8 is the goal's own "looked at, not only tested" item, which is real
+  work in four states rather than a doc record.

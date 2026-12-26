@@ -1,0 +1,126 @@
+{
+  "goal": "idle-game-polish",
+  "outcomes": [
+    "**The enlarged interface is whole.** The cause of the cut-off is found and fixed where it is, in the engine if it is the engine's, with a test that fails without the fix. Started at 50, 100, 200 and 300 per cent, and changed while running, every shown widget that fits the window is drawn and can be clicked.",
+    "**Every table row names what it is**, in the wording the content gives it, so a good, workshop or upgrade a mod adds is named too with no game code knowing it.",
+    "**Numbers read as money**: prices are rounded for display only. The simulation, saves and hashes are unchanged.",
+    "**Nothing shows that does not apply**: the carrying-on line and its button only while a game is catching up, and the yard's button only when a loaded mod provides that screen.",
+    "**The settings read plainly**: actions have wordings, and the size field starts with the size in use.",
+    "**Readable at a glance**: a selected row's text stands out from its highlight in every theme the game ships, and every label fits its button at every size above.",
+    "**Looked at, not only tested**: pictures of all four screens, new game, mid-game and with each sample mod.",
+    "Gates green, review passed, documentation for pack authors updated, summary written."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Find and fix the interface the enlarged screen is cut off at",
+      "acceptance": [
+        "progress.md holds a decision record naming where the cut-off comes from, with the pixel bounds of the screen's own tree at 200 per cent before and after the fix as the evidence, and says whether the fault was the engine's or the sample's",
+        "A test over the running game's widget tree fails without the fix: started with economicon:interface-scale 200 and a window of 840x1240, the screen's root covers the whole window rather than a quarter of it",
+        "Started at 50, 100, 200 and 300 per cent, every widget of each of the game's screens lies inside the window, is drawn, and answers a click by its ID rather than 'covered'",
+        "A scale typed into the settings field of a running game lays the screen out over the whole window too, with a test",
+        "Every other call of the same shape in src/ and samples/ is listed in progress.md as checked, so no second screen is cut off the same way"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Let a table's bound rows carry a cell of text from content",
+      "acceptance": [
+        "progress.md holds a decision record for how a text cell reaches a table's rows: at least two real options (text carried in the row itself, and the row carrying an identity the source words) compared against zero allocation per frame, determinism and what a mod must write, with sources or measurements and the choice",
+        "A view model can publish rows one of whose columns is text, and a table bound to them shows, sorts and reports that column; text longer than a cell's slot is cut rather than overrunning it",
+        "The build refuses a row the chosen mechanism cannot read, with a message naming the row, the field and what to write instead, and the analyzer test covers it",
+        "An allocation test over a screen whose table has a text column reports zero bytes a frame after warm-up",
+        "docs/formats/screen-styles.md (or the def-file doc the field belongs in) says how a pack writes such a column"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Name every row of the goods, workshop-kind and upgrade tables",
+      "acceptance": [
+        "The goods, workshop-kind and upgrade tables each show a column naming the row, worded from the label the content gives that good, kind or upgrade, with the header and the widths written in the layout file",
+        "A test pack that adds a good, a workshop kind and an upgrade shows all three names with no change to the game's own code or packs",
+        "A good, kind or upgrade whose label is longer than a cell holds is cut at the column, not drawn over its neighbour, with a test",
+        "The three screens still fit their panels at 50, 100, 200 and 300 per cent",
+        "The three screens are looked at through the CLI and what was seen is written in progress.md"
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Show prices as money, rounded for display only",
+      "acceptance": [
+        "progress.md holds a decision record for where the rounding is written and to how many places, comparing at least two options (the places written in the pack's own text and column, against a rounding the engine applies to every fixed-point value) against moddability and the zero-allocation budget",
+        "A pack can write how many places a fixed-point value shows, in a text's placeholder and in a table column, and the market screen's price and price column show that many",
+        "A value is rounded, never cut: the nearest place is shown, ties the same way on every machine, with a test over the edges",
+        "The simulation is untouched: an existing save, replay and hash test over a run with the rounding in place matches what it matched before",
+        "Nothing allocates per frame while a rounded number is formatted, with an allocation test, and the pack-author doc says how to write the places"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Show the carrying-on line and the yard's button only when they apply",
+      "acceptance": [
+        "progress.md holds a decision record for how a layout file says a widget is on screen only while a reading says so, against at least one other option (a pack opening a different screen while a game catches up)",
+        "The carrying-on line and its button are on screen only while a game is catching up on the time it was away: a new game shows neither, a game loaded from a save shows both until it has caught up, with a test over the tree for each",
+        "A widget the reading hides takes no click and no keyboard, with a test",
+        "The yard screen and the buttons that open it come from a sample mod, so a base game with no mod loaded shows its four screens and no yard button, and the same game with that mod loaded opens the yard from the mod's own button",
+        "The pack-author doc says how a pack writes the new field"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Make the settings screen read plainly",
+      "acceptance": [
+        "An action's wording comes from content, looked up by the action's own ID, so the settings screen reads a wording instead of economicon.ui:activate; an action no pack words still shows its ID rather than nothing",
+        "A mod that binds a key to an action of its own is worded from that mod's pack, with a mod test, and no action ID is written in the game's own code",
+        "The interface-size field starts with the size in force and is not drawn as a refusal before anyone types in it, with a test over the tree of a freshly opened settings screen",
+        "The settings screen is looked at through the CLI, new and after a change, and what was seen is written in progress.md",
+        "The pack-author doc says how a pack words an action"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Make a selected row and every button label readable at every size",
+      "acceptance": [
+        "A theme says both the fill behind a selected row and the ink its text is drawn in, and the engine's own neutral look does too; a table draws the selected row in them",
+        "A test asserts the selected row's ink stands against its fill in every theme the game ships, by a contrast the test names, and fails when the theme is put back as it was",
+        "Every button on every screen of the game and of its sample mods holds its whole label inside its box at 50, 100, 200 and 300 per cent, with a test over the tree that fails for the Workshops button as it is written today",
+        "The screens whose look changed are looked at through the CLI and the pictures named in progress.md",
+        "docs/formats/screen-styles.md lists the new style fields"
+      ],
+      "depends": ["T1", "T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Look at all four screens in every state and finish the pack-author documentation",
+      "acceptance": [
+        "A picture of each of the four screens is taken through the CLI as a new game, mid-game, with the data mod loaded and with the code mod loaded, every one of them looked at, and what was seen written in progress.md",
+        "Every existing picture reference this goal changed is named in progress.md with the fix that changed it, and nothing else was re-recorded",
+        "The pack-author documentation covers every field and style this goal added, read through once as a whole rather than field by field",
+        "What was found but left out is listed in progress.md as follow-ups"
+      ],
+      "depends": ["T3", "T4", "T5", "T6", "T7"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
