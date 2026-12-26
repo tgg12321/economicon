@@ -115,6 +115,56 @@ public class ContentValidateScreenTests
     }
 
     /// <summary>
+    /// A field written on a widget whose kind reads none of it: the tool names the pack, the file, the line,
+    /// the screen, the widget and the field, in the text run a modder reads and in the <c>--json</c> run a
+    /// tool reads (goal.md of work/panel-look, <i>How the owner will check it</i>).
+    /// </summary>
+    [Test]
+    public void ContentValidate_AColumnGivenAPadding_NamesThePackTheScreenTheWidgetAndTheFieldBothWays()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, AColumnGivenAPadding);
+
+        var (asJson, written, _) = Validate(packs);
+        var (asText, output, _) = Text(packs);
+
+        Assert.That(asJson, Is.EqualTo(ContentFaults));
+        Assert.That(asText, Is.EqualTo(ContentFaults));
+        var fault = JsonDocument.Parse(written).RootElement.GetProperty("errors")
+            .GetProperty("shown").EnumerateArray().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.GetProperty("kind").GetString(), Is.EqualTo("field-the-widget-kind-has-not"));
+            Assert.That(fault.GetProperty("pack").GetString(), Is.EqualTo(Pack));
+            Assert.That(fault.GetProperty("path").GetString(), Is.EqualTo(Screens));
+            Assert.That(fault.GetProperty("line").GetInt32(), Is.EqualTo(5), "the line 'padding' is on");
+            Assert.That(
+                fault.GetProperty("ids").EnumerateArray().Single().GetString(),
+                Is.EqualTo("screens:body"),
+                "the widget the field was written on");
+            Assert.That(
+                fault.GetProperty("message").GetString(),
+                Does.Contain("padding").And.Contain("screens:body").And.Contain("screens:main")
+                    .And.Contain("engine:column"));
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:5"), "and the text run says it all too");
+            Assert.That(output, Does.Contain("field-the-widget-kind-has-not"));
+            Assert.That(
+                output,
+                Does.Contain("padding").And.Contain("screens:body").And.Contain("screens:main"));
+        });
+    }
+
+    // A column given the margin only a theme's style gives a container: a field engine:column reads none of.
+    private const string AColumnGivenAPadding = """
+        [
+          { "type": "engine:screen", "id": "screens:main" },
+          { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+            "kind": "engine:column",
+            "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } }
+        ]
+        """;
+
+    /// <summary>
     /// A pack says in data what its screens read, so the one tool that reads content checks the bindings of
     /// a pack whose game is not running: no view model is registered in a run of the verb, and the screen
     /// still binds to the value its own pack declared (goal.md of work/m5-layout-files, T15).

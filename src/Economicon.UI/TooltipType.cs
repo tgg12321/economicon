@@ -109,6 +109,9 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         tree.Types.TypeOf(tree.KindOf(another))?.Noted(tree, another, note);
     }
 
+    protected internal override WidgetFields FieldsItReads =>
+        WidgetFields.Text | WidgetFields.WidestLine | WidgetFields.Padding;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         var note = written.Written;

@@ -196,6 +196,9 @@ public class ScreenLoadThreadTests
             _frameDrawn.Dispose();
         }
 
+        // The arriving screen's widgets are written with a run of text, so this kind says it reads one.
+        protected internal override WidgetFields FieldsItReads => WidgetFields.Text;
+
         protected internal override void ReportWhatItCannotUse(WrittenWidget written)
         {
             _checking.Set();

@@ -62,6 +62,8 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
 
+    protected internal override WidgetFields FieldsItReads => WidgetFields.Text | WidgetFields.Says;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         if (written.Written is { Text: null, Binding: null, Says: null })

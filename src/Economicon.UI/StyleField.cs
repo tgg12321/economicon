@@ -77,4 +77,7 @@ public enum StyleField
 
     /// <summary>The grid a chart draws across its plot.</summary>
     Grid,
+
+    /// <summary>The fill a container paints across its whole box.</summary>
+    Backdrop,
 }

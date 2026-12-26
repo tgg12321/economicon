@@ -18,6 +18,14 @@ public readonly record struct ResolvedStyle
     /// <summary>The fill behind the whole widget, premultiplied as every colour of the engine is.</summary>
     public Rgba? Background { get; init; }
 
+    /// <summary>
+    /// The fill a container paints across its whole box, under its children and inside the clip of the
+    /// scroll containers above it, or nothing for a container that paints none. Apart from
+    /// <see cref="Background"/>, which a widget kind draws its own box over: a container has no kind, so
+    /// naming this is how a pack asks the tree to paint one at all (<see cref="WidgetTree.WriteDrawList"/>).
+    /// </summary>
+    public Rgba? Backdrop { get; init; }
+
     /// <summary>The fill of a box drawn over that background.</summary>
     public Rgba? Surface { get; init; }
 
