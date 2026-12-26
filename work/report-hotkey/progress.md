@@ -1084,3 +1084,58 @@ called the page "the crash reports a folder holds" and now names both kinds.
 **Notes for review added by this change:** none - no setting, golden, public API or CI file was touched.
 
 **Follow-ups noticed:** none new.
+
+## 2026-12-26 - T12: a copy of the world belongs to the request it was asked for
+
+**What changed.** Three fixes, all on the goal's own use (adversary round 1, F2).
+
+- `MomentReporting` holds the request the one copy in flight was asked for (`_theCopyWasAskedForBy`) instead
+  of a bare flag, and `TakeTheCopyOfTheWorldIfItCameBack` hands the copy to that request and to no other. It
+  used to hand it to whoever was collecting on the frame it came back, so a copy taken for a request given up
+  while it was still coming became the next report's save.
+- `MomentBeingCollected.StateCopied` answers the state's stage once: a telling after the stage was answered is
+  dropped where it arrives, retaining nothing of it. The second telling used to overwrite a stage already
+  answered, which is how the stale copy reached the manifest with `notWritten: null`.
+- `MomentBeingCollected.CollectTheEvidence` refuses a copy whose tick stands before the publication the
+  picture drew: no save is written and the manifest says why. With it, no manifest can name a save older than
+  its picture whatever a game's own copy callback hands over, and `ticksAfterThePicture` is written only
+  where a save was written, so it can never run backwards.
+
+Chose tracking the request over a generation number or a queue of outstanding copies: one copy is in flight at
+a time by design (the host keeps one slot), the request is the identity already at hand, and it reads as what
+the rule is. No trade-off beyond that, so no decision record.
+
+**The run-long flag is no worse than before (acceptance 6).** A copy that never comes back still leaves
+`_theCopyWasAskedForBy` set for the rest of the run, exactly as the flag was, and every later report publishes
+without a save and with the reason - which is what the new end-to-end test holds. The reference is to a
+request whose `Dispose` has already let go of its copy, so no world is retained by it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN twice, before and after the commit (the second: GREEN in 424.1s on a PC 60% busy).
+Three tests, each run red first:
+- `MomentReportingTests.Submit_AfterTheCopyOfAGivenUpRequestCameBack_PublishesWithNoSaveAndSaysWhy` - the
+  end-to-end probe: hold the copy back, press, cancel, let the copy be taken, press again, submit. Red against
+  the old code with `save.esav` in the second bundle and `notWritten: null`, which is F2 exactly; green three
+  runs in a row after the fix. Either of the first two fixes closes this scenario on its own, because the
+  second press is told no copy is coming exactly when one is in flight; the unit test below pins the second.
+- `MomentBeingCollectedTests.StateCopied_AfterTheStageWasAnswered_WritesNoSaveAndKeepsTheReasonItWasAnsweredWith`.
+- `MomentBeingCollectedTests.CollectTheEvidence_WithACopyTakenBeforeThePictureWasDrawn_WritesNoSaveAndNamesNoDistance`.
+
+`GameThatReportsAMoment` gained `LetTheWorldBeCopied()` beside `HoldTheWorldCopyBack()`, which lets the held
+copy through and answers once the simulation has taken it, so the test's next press is a statement and not a
+race. `WorldsCopied` is now counted with `Interlocked` and read with `Volatile`, because that release waits on
+it across the two threads.
+
+**What I looked at.** Ran the sample and read the bundle back with the built `econ`:
+`--variant base --seed 1 --tick 5 --report-a-moment "..."`, then `econ report list --json` (`"total":1`,
+`pictureTick` 5, `saveTick` 6) and `econ report read ... --json`: `picture` at frame 7 with shown tick 5, and
+`save` 790 bytes at tick 6 with `ticksAfterThePicture` 1 - the ordinary path names its save and measures one
+tick ahead, as it did before the change.
+
+**Wording that follows the fix.** `docs/formats/moment-report-file.md` now says `ticksAfterThePicture` is
+never negative, that a copy taken before the picture's publication is refused with `notWritten`, and that the
+field is null where there is nothing to measure - the picture drew no publication, or no save was written.
+
+**Notes for review added by this change:** none. The ten lines the check still prints are earlier tasks' and
+have their reasons above.
+
+**Follow-ups noticed:** none new.

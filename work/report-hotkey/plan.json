@@ -171,7 +171,7 @@
         "The run-long stuck flag the review noted is no worse than before: a copy that never comes back still leaves later reports able to publish without a save, with the reason"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -1,3 +1,3 @@
-**Now:** Fixed the order your reports are listed and kept in; 2 problems left to fix
-**Health:** slowed
-**Updated:** 2026-12-26T02:26:53Z
+**Now:** The world copy now stays with the report it was taken for; one test fix left
+**Health:** on-track
+**Updated:** 2026-12-26T03:02:00Z
