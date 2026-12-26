@@ -2,6 +2,7 @@
 
 using NUnit.Framework;
 using SDL;
+using static Economicon.Platform.Tests.SdlEnvironment;
 
 namespace Economicon.Platform.Tests;
 
@@ -354,16 +355,4 @@ public class AppLifetimeTests
         }
     }
 
-    // SDL reads its hints from its own copy of the process's environment, not from .NET's.
-    private static unsafe string? SdlEnvironmentVariable(string name) =>
-        SDL3.SDL_GetEnvironmentVariable(SDL3.SDL_GetEnvironment(), name);
-
-    private static unsafe void SetSdlEnvironmentVariable(string name, string? value)
-    {
-        var environment = SDL3.SDL_GetEnvironment();
-        bool changed = value is null
-            ? SDL3.SDL_UnsetEnvironmentVariable(environment, name)
-            : SDL3.SDL_SetEnvironmentVariable(environment, name, value, overwrite: true);
-        Assert.That(changed, Is.True, SDL3.SDL_GetError());
-    }
 }
