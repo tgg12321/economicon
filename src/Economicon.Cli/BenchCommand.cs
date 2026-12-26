@@ -23,17 +23,19 @@ internal static partial class BenchCommand
     // is a mistyped option and not a suite nothing belongs to.
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
-        ReadOnlySpan<BenchmarkScenario> scenarios)
+        ReadOnlySpan<BenchmarkScenario> scenarios, EconLaunch? childLaunch)
     {
         if (options is not [var suite, .. var afterTheSuite] || suite.StartsWith('-'))
         {
             return Usage(error, options);
         }
 
-        if (BenchOptions.Of(suite, afterTheSuite) is not { } asked)
+        if (BenchOptions.Of(suite, afterTheSuite) is not { } read)
         {
             return Usage(error, options);
         }
+
+        var asked = read with { ChildLaunch = childLaunch };
 
         // --against judges this build against another build of the code in builds of its own and reads no
         // stored baseline at all (questions.md, A2), so an option about a stored baseline or about what a
@@ -177,10 +179,23 @@ internal static partial class BenchCommand
         var text = options.Json ? TextWriter.Null : output;
         ReportWhereItRan(text, options, host);
 
+        var inAChildOfItsOwn = HowAChildOfThisRunIsStarted(options, ofTheSuite);
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
+            // One child at a time and one scenario each, in the suite's order: what an earlier scenario left
+            // in the runtime is then in no later scenario's numbers, and the report reads as it did because
+            // the child did everything this process does below and the parent keeps what it said.
+            if (inAChildOfItsOwn is { } launch)
+            {
+                var measuredInAChild = new ScenarioPass(
+                    launch, options.Suite, scenario.Name, PassTimeLimit.OfAPassOf([scenario])).Report();
+                scenarios.Add(measuredInAChild);
+                measuredInAChild.WriteTo(text, recording is not null);
+                continue;
+            }
+
             if (Measured(scenario, time, error, options.HitchOverMicroseconds, options.Nightly)
                     is not { } measurement
                 || !ScenarioPictures.Written(scenario, options.Pictures, error))
@@ -205,6 +220,13 @@ internal static partial class BenchCommand
 
         return ReportTheSuite(options, host, scenarios, output, text);
     }
+
+    // How a child that measures one scenario of this run is started, or none when this run measures its
+    // scenarios in the process it was started in. A run that selects exactly one scenario is the run a child
+    // itself is, so it measures here and a child never starts a child of its own.
+    private static EconLaunch? HowAChildOfThisRunIsStarted(
+        BenchOptions options, List<BenchmarkScenario> ofTheSuite) =>
+        ofTheSuite.Count > 1 ? options.ChildLaunch : null;
 
     // What the pass leaves in the report, with whatever --record stored for it and whatever picture it saved,
     // or none when a file it had to write could not be written: both were checked before the first tick, so

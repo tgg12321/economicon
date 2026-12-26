@@ -5,7 +5,11 @@ using Economicon.Render;
 
 namespace Economicon.Cli;
 
-/// <summary>What one command line of <c>bench</c> asked for, read from the words after the verb.</summary>
+/// <summary>
+/// What one command line of <c>bench</c> asked for, read from the words after the verb, and beside it how
+/// this run starts a child to measure one scenario in (<see cref="ChildLaunch"/>), which is not asked for on
+/// a command line but is what the run measures with.
+/// </summary>
 internal readonly record struct BenchOptions(
     string Suite,
     string BaselineFilePath,
@@ -43,6 +47,14 @@ internal readonly record struct BenchOptions(
     }
 
     internal string[] Only { get; init; } = [];
+
+    /// <summary>
+    /// How a child that measures one scenario of this suite is started, or none when this run measures every
+    /// scenario in the process it was started in: a build with no assembly to point a <c>dotnet</c> at, or a
+    /// suite whose scenarios were handed in by code and which no child would know the names of
+    /// (<see cref="EconLaunch"/>, goal.md, <c>Done when</c>, item 2).
+    /// </summary>
+    internal EconLaunch? ChildLaunch { get; init; }
 
     /// <summary>
     /// What a completed frame must pass for its CPU zones to be kept, where the run names one: how a hitch

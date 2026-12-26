@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Cli;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// A suite of several scenarios measured one real child econ per scenario: that a child is really started for
+/// each of them, in the suite's own order, and that what each child came back with is in the report where
+/// that scenario's own pass used to be (goal.md, <c>Done when</c>, item 1). Which process a scenario is
+/// measured in at all is read without starting one in <c>BenchChildPerScenarioTests</c>.
+/// </summary>
+[Category("Slow")]
+public class BenchChildPerScenarioProcessTests
+{
+    /// <summary>
+    /// The suite the children below are asked for is one no econ has, so every child refuses the command line
+    /// before it reads its host: the one answer a child of any build gives, in a build of any configuration. A
+    /// scenario of the suite's own code could not be measured in a Debug build, and what is read here is that
+    /// there was a child for each scenario, in the suite's order, each asked for its own scenario alone.
+    /// </summary>
+    private const string ASuiteNoEconHas = "no-such-suite-8c4d21";
+
+    private static readonly string[] ThreeScenarios =
+        [$"{ASuiteNoEconHas}:one", $"{ASuiteNoEconHas}:two", $"{ASuiteNoEconHas}:three"];
+
+    /// <summary>The machine the pass is reported on; no baseline of it is read, because no child measures.</summary>
+    private static readonly Machine AMachine = new("Fake CPU 1 GHz", "x64", "linux", 4);
+
+    // econ.dll is beside these tests because the project references Economicon.Cli, so it is the one the
+    // solution build produced in this configuration. A child of it is started the way a run started through
+    // the dotnet on the path starts one: that dotnet, pointed at the assembly.
+    private static readonly EconLaunch TheBuild =
+        new("dotnet", [Path.Combine(AppContext.BaseDirectory, "econ.dll")]);
+
+    [Test]
+    public void Run_ASuiteOfThreeScenarios_WritesEachChildsLinesAsItComesBack()
+    {
+        var (exitCode, output, error) = ThePassOfThreeScenarios(asJson: []);
+
+        Assert.That(exitCode, Is.EqualTo(1), error);
+        Assert.That(
+            output,
+            Does.Contain($"{ThreeScenarios[0]}:")
+                .And.Contain($"{ThreeScenarios[1]}:")
+                .And.Contain($"{ThreeScenarios[2]}:")
+                .And.Contain("3 scenarios: 0 passed, 3 failed."));
+        Assert.That(TheScenariosWhoseChildWasAsked(output), Is.EqualTo(ThreeScenarios));
+        Assert.That(output.IndexOf(ThreeScenarios[0], StringComparison.Ordinal),
+            Is.LessThan(output.IndexOf(ThreeScenarios[2], StringComparison.Ordinal)));
+    }
+
+    [Test]
+    public void Run_ASuiteOfThreeScenariosAsJson_PrintsOneObjectHoldingAllThreeInTheSuitesOrder()
+    {
+        var (exitCode, output, error) = ThePassOfThreeScenarios(asJson: ["--json"]);
+
+        Assert.That(exitCode, Is.EqualTo(1), error);
+        var report = JsonSerializer.Deserialize(output, EconJsonContext.Default.BenchReport)!;
+        Assert.That(report.Suite, Is.EqualTo(ASuiteNoEconHas));
+        Assert.That(
+            report.Scenarios.Select(static scenario => scenario.Scenario), Is.EqualTo(ThreeScenarios));
+        Assert.That(report.Failed, Is.EqualTo(3));
+        Assert.That(report.Passed, Is.Zero);
+        Assert.That(
+            TheScenariosWhoseChildWasAsked(
+                string.Join(
+                    Environment.NewLine, report.Scenarios.SelectMany(static scenario => scenario.Failures))),
+            Is.EqualTo(ThreeScenarios));
+    }
+
+    // One pass of the three scenarios, each measured in a child of this build, and what it wrote to each
+    // stream.
+    private static (int ExitCode, string Output, string Error) ThePassOfThreeScenarios(string[] asJson)
+    {
+        using var folder = ScratchFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = BenchCommand.Run(
+            [ASuiteNoEconHas, "--baselines", folder.PathOf("baselines.jsonl"), .. asJson],
+            output,
+            error,
+            TimeProvider.System,
+            static () => new BenchmarkHost(AMachine, "0-3 (mask 0xF)", UnoptimisedAssembly: null),
+            [.. ThreeScenarios.Select(MeasuredNowhere)],
+            TheBuild);
+
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    // The scenarios whose own child was really started, in the order the text says so: each child's command
+    // line is carried into the failure its scenario is left with, and it names the one scenario it was asked
+    // for.
+    private static string[] TheScenariosWhoseChildWasAsked(string said) =>
+        [.. ThreeScenarios
+            .Where(name => said.Contains(
+                $"bench {ASuiteNoEconHas} --json --only {name}", StringComparison.Ordinal))
+            .OrderBy(name => said.IndexOf(name, StringComparison.Ordinal))];
+
+    // A scenario whose tick is never run here: every pass of this suite happens in a child, which refuses it.
+    private static BenchmarkScenario MeasuredNowhere(string name) =>
+        new(
+            name,
+            warmUpTicks: 1,
+            measuredTicks: 1,
+            new TickBudget(
+                TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)),
+            static _ => static _ => { });
+}

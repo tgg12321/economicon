@@ -42,7 +42,10 @@ internal static partial class Verbs
                 VerbExit.EngineError("a scenario or the build it was judged against could not be run"),
             ],
             (options, host) => host.Machine is { } machine
-                ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
+                // Scenarios handed in by code until the mod loader exists (VerbHost.BenchScenarios): no econ
+                // declares them, so no child could be asked for one and every one of them is measured here.
+                ? BenchCommand.Run(
+                    options, host.Output, host.Error, host.Time, machine, host.BenchScenarios, childLaunch: null)
                 : BenchSuites.Bench(
                     options,
                     host.Output,

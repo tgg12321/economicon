@@ -25,7 +25,7 @@ internal static class BenchSuites
         // verb itself reports as the usage error it is.
         if (options is not [var suite, ..] || suite.StartsWith('-'))
         {
-            return BenchCommand.Run(options, output, error, time, host, scenarios: default);
+            return BenchCommand.Run(options, output, error, time, host, scenarios: default, childLaunch: null);
         }
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
@@ -49,7 +49,7 @@ internal static class BenchSuites
         if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
         {
             using var idle = new IdleGameSuite();
-            return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
+            return BenchTheBuildsOwn(options, output, error, time, host, idle.Scenarios());
         }
 
         // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
@@ -59,7 +59,7 @@ internal static class BenchSuites
             || string.Equals(suite, EngineSuite.RenderSuiteName, StringComparison.Ordinal))
         {
             using var engine = new EngineSuite { AloneInItsProcess = true };
-            return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
+            return BenchTheBuildsOwn(options, output, error, time, host, engine.Scenarios());
         }
 
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
@@ -70,6 +70,15 @@ internal static class BenchSuites
             $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
             + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
     }
+
+    // A suite econ itself brings, declared in this build: a child of this build knows each of its scenarios
+    // by name, so a pass over several of them measures each in a child of its own (ScenarioPass). None when
+    // there is no assembly beside this build to start a child from, which is an ahead-of-time or single-file
+    // published econ (EconLaunch).
+    private static int BenchTheBuildsOwn(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        ReadOnlySpan<BenchmarkScenario> scenarios) =>
+        BenchCommand.Run(options, output, error, time, host, scenarios, EconLaunch.OfThisBuild());
 
     // The host rows' queue depth and fence trace are read here, because a scenario is declared before the
     // verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will refuse
@@ -84,7 +93,7 @@ internal static class BenchSuites
             FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
             TraceFences = asked?.TraceFences ?? false,
         };
-        return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+        return BenchTheBuildsOwn(options, output, error, time, host, presentation.Scenarios());
     }
 
     // The acceptance holds both suites for the life of its pass, so a scene of either goes before a scene of
@@ -114,6 +123,11 @@ internal static class BenchSuites
             return ExitCode.UsageError;
         }
 
-        return BenchCommand.Run(options, output, error, time, host, scenarios);
+        // The one suite of the build whose scenes are still measured in the process the run was started in.
+        // A child is asked for one scene with --only, and this suite refuses such a line above: it is an
+        // acceptance run only while it measures the whole drawn inventory. What a child of it is asked for
+        // instead is settled where every option a child is given is (work/speed-test-isolation/plan.json, T3).
+        // A scene the caller handed in has no child to be asked of at all: it is in no econ's own suites.
+        return BenchCommand.Run(options, output, error, time, host, scenarios, childLaunch: null);
     }
 }
