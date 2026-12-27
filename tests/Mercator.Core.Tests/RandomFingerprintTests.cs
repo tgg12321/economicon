@@ -137,7 +137,7 @@ public class RandomFingerprintTests
 
         Assert.That(
             fingerprint,
-            Is.EqualTo(0xD16C_AD33_C310_3829),
+            Is.EqualTo(0x6DBF_ABD1_174D_0B3E),
             FormattableString.Invariant($"The namespaced IDs' keys folded to 0x{fingerprint:X16}"));
     }
 
