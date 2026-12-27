@@ -80,6 +80,18 @@ public sealed partial class MomentReporting
             return;
         }
 
+        // Not while a box is over the game. Each piece puts back what it walked, which is right for a box no
+        // one is looking at and wrong for the one a player is typing in: the walk of the focus path leaves
+        // the keyboard on nothing (NoteBox.GiveTheFieldTheKeyboardAhead), and that takes it off his field,
+        // after which the window is no longer told text is being typed and the letters the system sends are
+        // dropped. A press that opened a box built ahead leaves the box's own pieces unmade - the build that
+        // the other way round would have ended them did not run (NoteBox.PutItOnView) - so the frames of that
+        // box are exactly where this had to be stopped. What is left is made again once the box has closed.
+        if (_box.IsOpen)
+        {
+            return;
+        }
+
         // The clock is read only while there is something left to prepare, so a warmed frame reads none. It
         // is the one number that says whether preparing ahead traded a press's hitch for another frame's,
         // which the time of the frame it lands in cannot: a run's first frames make the content's own GPU

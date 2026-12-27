@@ -308,6 +308,23 @@ internal sealed class GameThatReportsAMoment : IDisposable
             Is.True,
             "every piece of a capture was made before any picture was taken");
 
+    /// <summary>
+    /// Pumps frames until <paramref name="pieces"/> of the preparation have been made, or fails the test:
+    /// one is made a frame, so this is how a test presses the key on a frame of its choosing in the middle of
+    /// the preparation (<see cref="MomentReporting.OneTimePiecesMade"/>).
+    /// </summary>
+    internal void FramesUntilThePiecesMadeAre(int pieces) =>
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    this.Frame();
+                    return this.Reporting.OneTimePiecesMade >= pieces;
+                },
+                HowLongAReportMayTake),
+            Is.True,
+            $"{pieces} pieces of the preparation were made");
+
     /// <summary>Pumps frames until the request that was collecting has ended, or fails the test.</summary>
     /// <remarks>
     /// A report is collected on a thread of its own, below normal priority and off the cores the owner's game

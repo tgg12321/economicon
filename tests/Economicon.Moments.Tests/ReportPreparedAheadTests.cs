@@ -29,6 +29,14 @@ public class ReportPreparedAheadTests
     // (MomentReporting.TheWarmUpPicturesOwnSlot).
     private const int PiecesBeforeAPress = 12;
 
+    // The box's pointer path and its focus path, the two pieces after its layout: a press landing between
+    // the layout and these walks is the press this file's last test is about.
+    private const int PathsLeftToWalk = 2;
+
+    // The note a player types into the box, which a press landing before the preparation has finished has to
+    // keep as surely as one landing after it.
+    private const string Typed = "the figures went backwards";
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -221,4 +229,39 @@ public class ReportPreparedAheadTests
     // Whether one of the box's controls answers the player, which is what a box that can be used has.
     private static bool ThatControlIsLive(GameThatReportsAMoment game, string control) =>
         game.Box.Tree.StateOf<ButtonWidget>(game.Box.Tree.WidgetOf(control)).Enabled;
+
+    /// <summary>
+    /// A press that lands after the box has been laid out ahead but before its paths have been walked still
+    /// keeps the note the player types, and no piece is made over the frames of the box it opened. Every
+    /// piece is there to pay for the first press, and that press has now paid for whatever was left - but a
+    /// piece made on a frame after it reaches into a box the player is already typing in. The box's own
+    /// pieces walk its paths and put them back as they found them, leaving the keyboard on nothing
+    /// (NoteBox.GiveTheFieldTheKeyboardAhead), which takes it off the field the note goes in; the window is
+    /// then no longer told that text is being typed and the system's text is dropped at the next pump. The
+    /// bug this catches: a press in those two frames - which a run pressing the key within its first dozen
+    /// frames can land in, as every capture of the sample scene does - carried an empty note.
+    /// </summary>
+    [Test]
+    public void AskForAReport_WithTheBoxsOwnPathsLeftToWalk_KeepsTheNoteAndMakesNoPieceAfterThePress()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+        game.FramesUntilThePiecesMadeAre(PiecesBeforeAPress - PathsLeftToWalk - 1);
+        var madeByThePress = game.Reporting.OneTimePiecesMade;
+
+        game.Press(game.TheReportKey);
+        game.Type(Typed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                madeByThePress,
+                Is.LessThan(PiecesBeforeAPress),
+                "the press landed with the box's own paths still to walk");
+            Assert.That(game.Box.Tree.KeyboardIsTaken, Is.True, "the field still holds the keyboard");
+            Assert.That(game.Box.TheNote(), Is.EqualTo(Typed), "the note the player typed");
+        });
+
+        game.Reporting.Cancel();
+        game.FramesUntilTheReportEnds();
+    }
 }
