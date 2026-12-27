@@ -794,3 +794,143 @@ acceptance needs so the new scenario travels with the binary.
   world shortly before the break and record from there.
 - `econ replay` says the rule and the tick in words and the module and source only in `--json`. A reader of the
   plain line who wants the module has to ask for JSON.
+
+## T7 (2026-12-26): catching up eight hours away is a benchmark scenario, and its budget is proposed
+
+`econ bench idle` gained a second scenario, `idle:catch-up`: a normal game of a thousand workshops put down
+for eight hours and caught up through the game's own bounded slices. Eight hours at the rate this game plays
+at is 576,000 ticks, which the game's slice of 200 cuts into 2,880 slices; a pass runs one of them as its
+warm-up and measures the other 2,879, so it catches up the whole absence and not one tick more, and reports
+the ticks missed, the ticks run and the slices it took beside its times.
+
+`IdleGameLoad`, the world the game's bench scenarios run, now takes the crowd it opens the game at
+(`IdleGameCrowd`: the large save's hundred thousand, or a normal game's thousand) instead of holding the
+hundred thousand itself, so both scenarios reach their size through the same generated pack and the same
+patch of the base pack's defs. The two sizes keep separate pack folders, so neither overwrites the other's
+files between passes.
+
+The slice size and the game's tick rate moved onto `CatchUp`, which both sides now read: the host asks for
+its slices there (`IdleGame.Run.CatchingUp`) and the arithmetic that turns an absence into ticks
+(`IdleGame.Run.TimeAway`) counts at the same rate. Chose one definition read from two assemblies over
+restating 200 and 20 in the benchmark: a game that changed either number would otherwise have left the
+benchmark measuring an absence the game no longer has.
+
+### Decision: what a pass of the catch-up scenario measures (T7, 2026-12-26)
+
+**Options:** *A tick.* `econ bench` budgets one unit of work per measured tick, so a tick would put the budget
+on the thing the engine already budgets at the large save. But a catch-up does not run loose ticks: the
+simulation runs a whole slice and the thread that draws collects it a frame later
+(`samples/IdleGame.Run/CatchingUp.cs`), so a per-tick window would measure something the game never does and
+would lose the slice's own cost. *A slice.* The unit the game really catches up in, and the only unit at which
+"it never runs a tick more than was missed" and "a stopped catch-up leaves the world on a tick boundary" are
+visible at all. Its drawback is that the budget's number is not comparable with `idle:game-load`'s, which is
+per tick.
+
+**Sources:** the repository, read in this session: `src/Economicon.Core/BenchmarkScenario.cs` (a scenario is a
+tick run a stated number of times, with `Counts`, `Faults` and `StateHashes` read once after the pass),
+`samples/IdleGame/CatchUp.cs` and `samples/IdleGame.Run/CatchingUp.cs` (the slice is the unit the host asks
+for), and `src/Economicon.Cli/IdleGameSuite.cs` for how `idle:game-load` states its window.
+
+**Chosen:** a slice. The report carries the arithmetic that makes it comparable anyway - a slice is 200 ticks,
+so the median divided by 200 is the tick - and the number a player feels is the whole wait, which is the
+median times 2,880. A pass that stopped short of the absence is a `Faults` line naming the ticks it ran, so a
+shorter window cannot be read as a catch-up that finished.
+
+### Decision: the budget proposed for catching up eight hours away (T7, 2026-12-26)
+
+**The measurement.** Owner's PC, AMD Ryzen 9 9950X3D, 32 logical processors the run may use, Release,
+`econ bench idle --only idle:catch-up`, eight passes on 2026-12-26. No baseline was recorded (T7's acceptance;
+`--record` was never passed) and the PC was not quiet: other lanes of this repo built beside the first four.
+
+| pass | beside | median | 99th percentile | maximum | hitches | bytes |
+|------|--------|--------|-----------------|---------|---------|-------|
+| 1 | a build | 2.681 ms | 6.822 ms | 48.27 ms | 0 | 0 |
+| 2 | a build | 2.573 ms | 12.873 ms | 131.30 ms | 0 | 0 |
+| 3 | a build | 2.880 ms | 7.974 ms | 62.34 ms | 0 | 0 |
+| 4 | a build | 2.462 ms | 4.397 ms | 39.88 ms | 0 | 0 |
+| 5 | quieter | 1.463 ms | 1.726 ms | 2.65 ms | 0 | 0 |
+| 6 | quieter | 2.199 ms | 4.632 ms | 7.82 ms | 0 | 0 |
+| 7 | quieter | 2.128 ms | 2.920 ms | 3.46 ms | 0 | 0 |
+| 8 | quieter | 2.229 ms | 3.030 ms | 3.58 ms | 0 | 0 |
+
+Every pass ran all 576,000 ticks in 2,880 slices, allocated 0 bytes on the tick thread and on the eight
+workers alike, and ended on the same final state hash `0x4178E10EBB6B971A` over 12 stores.
+
+**The arithmetic.** A slice is 200 ticks, so a median of 1.463 to 2.880 ms is **7.3 to 14.4 us a tick** at a
+thousand workshops (against 121 to 223 us a tick at a hundred thousand, `work/m7-idle-rules/progress.md`, T9:
+a hundredth of the crowd costs about a tenth of the tick, because what is not the workshops' work is the same
+at either size). Eight hours is 2,880 slices, so the **wait measured is 4.2 to 8.3 seconds**. The game's own
+default cap on an absence is one hour (`TimeAway.DefaultCapSeconds`), an eighth of this, so an ordinary load
+waits about a second.
+
+**The budget proposed:** median **6 ms** a slice, 99th percentile **30 ms**, maximum **250 ms**.
+- The median is 2.1x the slowest median of the eight passes, the kind of headroom `idle:game-load`'s 350 us
+  carries over its own 121 to 223 us, and it holds the eight-hour wait under 2,880 x 6 ms = **17.3 seconds**.
+- The 99th percentile is 2.3x the worst tail seen. A percentile of a pass is 29 slices, so even at the limit
+  the tail adds 29 x 30 ms = under a second to that wait.
+- The maximum is not the frame budget `idle:game-load`'s 6.9 ms is. The thread that draws asks for a slice and
+  collects it a frame later, so a frame never waits for one; what a long slice costs is a progress line that
+  looks frozen. A quarter of a second is where a player would see that, and about twice the 131.30 ms worst
+  slice measured beside another build.
+
+**Where it is written:** `IdleGameSuite.CatchUpBudget`, with this derivation in the comment beside it.
+
+**Not recorded here:** the timing on the owner's quiet PC and the first baseline. They are T9's, whose
+acceptance now names the command (`econ bench idle --only idle:catch-up --record`) and this proposed budget,
+and which is blocked on the owner's 2026-12-22 pause. T9's acceptance item for the catch-up was the one
+existing task entry this task changed, because T7's own acceptance asks for the command and the budget to be
+listed there. A miss measured beside other lanes is timed again on a quiet machine before it is treated as a
+fault, and the budget is never loosened (goal.md, *Performance*).
+
+The budget is logged for the owner as `A3` in questions.md, headed `Owner review:`.
+
+### Evidence
+
+**Looked at it, not only the tests.** Read the whole report through `econ bench idle --only idle:catch-up
+--json`: `ticksMissed` 576000, `ticksRun` 576000, `slicesRun` 2880, `produced` `103199383 units of goods
+made`, `allocatedBytes` 0, `allocatedOnTheTickThread` 0, `parallelWork` of 8 threads x 1,024 x 1 chunk (a
+thousand workshops is one chunk), the nine systems each with their own three times - `idle:working` the
+slowest at 3.9 us a tick - the final state hash `0x4178E10EBB6B971A` over 12 stores, and `judged` carrying
+the window (1 warm-up slice, 2,879 measured) and the three budget numbers. Then ran the whole suite,
+`econ bench idle`: `idle:game-load` still stands its hundred thousand workshops and makes its 19,646,666
+units after the crowd moved into `IdleGameCrowd`, and both rows report only the one failure there is - no
+baseline on this machine yet, which is T9's to record.
+
+**Tests.**
+- `Scenarios_TheIdleGamesSuite_HoldEightHoursOfTimeAwayInTheGamesOwnSlices`: the suite's second scenario is
+  `idle:catch-up` over 576,000 ticks and 2,880 slices, one warm-up and 2,879 measured, with no byte allowed.
+- `Bench_TheCatchUpScenario_RunsEveryTickTheGameMissed_InTheGamesOwnSlicesWithNoByteAllocated` (slow): a whole
+  pass in-process against a standing clock, green at 0 bytes with all 576,000 ticks run in 2,880 slices.
+- `CatchUpAllocationTests.RunOneSlice_OverANormalGame_AllocatesNothingPerTick` (fast): slices of one tick over
+  a thousand workshops allocate nothing, which covers what the tick costs and what the catch-up records around
+  it.
+- `CatchUp_OfEightHoursAwayInANormalGame_GivesTheSameHashAsPlayingThoseTicksLive` (slow): 576,000 ticks caught
+  up in the game's own slices land on the state hash of a world that played them live, at a thousand
+  workshops, with every rule checked every tick in both.
+
+**Watched them fail.** With the measured window shortened by one slice, so a pass stops 200 ticks short of
+the absence, the declaration test failed on the measured count and the bench test failed three ways at once -
+`counted ticksRun 575800`, `counted slicesRun 2879`, and the scenario's own fault line, `The catch-up ran
+575800 of the 576000 ticks the game missed, in 2879 slices.` - which is the fault that stops a shortened
+window being read as a catch-up that finished. The window was put back and both went green.
+
+**Gate:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 100.9s` (build 12.3s, fast tests 77.5s, guard
+scan 11.1s). The slow tests this task added were run on their own and passed: `IdleGame.Tests` filtered to
+`CatchUp` (12 tests, 2m 14s on a busy PC) and `Economicon.Cli.Tests` filtered to `IdleGameBenchTests`
+(4 tests, 21s).
+
+### Notes for review
+
+This task added no new line to the check's "Notes for review": the seven it lists are earlier tasks', already
+reasoned about above.
+
+### Follow-ups noticed
+
+- `CatchUp_OfEightHoursAwayInANormalGame_GivesTheSameHashAsPlayingThoseTicksLive` plays 1,152,000 ticks with
+  every rule checked every tick, which is about a minute on a quiet PC and over two on a busy one. It is the
+  longest test in `IdleGame.Tests`. If the slow tier ever needs to come down, turning the rule checks off for
+  that one world would cut most of it, and the nightly soak already checks every invariant over a million
+  ticks.
+- A slice's budget is in milliseconds and a tick's in microseconds, so the two scenarios of `econ bench idle`
+  cannot be read against each other without dividing by 200. A later goal could report a scenario's unit
+  beside its times.

@@ -33,3 +33,25 @@ the sample's own account of what it exercises; the test is what stops either goi
 item actually asks for.
 
 **What it would cost to change.** Folding the two later is a move of one table and a change to one test.
+
+## A3 (T7, 2026-12-26): Owner review: eight hours away is caught up in under 17 seconds at the limit set
+
+**The question.** The epic left the limit for catching up on time away to be set here from a measurement. What
+should it be, and at what unit?
+
+**The options.** Set the limit on one tick, which is what the engine already limits the large save at, but a
+catch-up never runs loose ticks: the game runs a batch of 200 and the picture on screen picks it up a frame
+later. Or set it on a batch, which is what the game really does and the only place "it never runs a tick more
+than you were away" can be seen. A batch is also where a stop lands, so it is the number that decides how
+quickly the stop button answers.
+
+**The choice.** A batch, limited to 6 milliseconds in the middle, 30 at the slow end and a quarter of a second
+at the worst. Eight hours away is 2,880 batches, so the limit holds the whole wait under 17 seconds; measured
+on your PC it came in at 4 to 8 seconds, and the game only carries on an hour of absence unless it is told
+otherwise, so an ordinary load waits about a second. Every pass ran all of the missed time, used no extra
+memory and left the game in exactly the state it would have been in had it been played through, which is the
+promise that matters here.
+
+**What it would cost to change.** One line of three numbers. Nothing is recorded against them yet: the timing
+on your quiet PC and the first record of it are in the task that waits for you, so a tighter limit costs
+nothing but a re-run.

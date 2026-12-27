@@ -33,7 +33,9 @@
         "The same test holds every file the table names to existing and to naming the assembly it is listed against.",
         "A probe proves both teeth: dropping a row and dropping one project reference each turn the test red, with the two messages in progress.md."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -46,7 +48,9 @@
         "A drift planted in one peer's store is caught and named - the tick, the peer and the store - so the agreement above is a result and not a test that cannot fail.",
         "The test holds the fast tier's time limit, or is marked slow with its measured time and the reason in progress.md."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -60,7 +64,9 @@
         "A short version of the same soak runs with the slow tests and is green, and the existing 100,000-tick bot soak stays green beside it.",
         "A seed whose world breaks an invariant fails the command with the seed, the tick and the rule named, and every other seed of the range still runs - proved by a planted break."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -74,7 +80,9 @@
         "The jobs are proved on a `nightly-try/**` push: progress.md records the run, the minutes each job took and the seeds it covered.",
         "A planted invariant break on that try branch turns the soak job red and names the seed, and the green run after it is recorded with both run links."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -88,7 +96,9 @@
         "The soak's own failure leaves the same bundle, so a red nightly seed hands back something that reproduces; a test or a recorded run shows it.",
         "progress.md names the one command exactly as the owner will read it in the summary."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -102,8 +112,10 @@
         "A budget is proposed from a measurement, with the number, where it was measured, the arithmetic and what it was derived from in progress.md, and logged in questions.md as an assumption headed `Owner review:`.",
         "No baseline is recorded here: the timing on the owner's PC and the first baseline are listed in the held task with the command and the proposed budget."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -115,7 +127,13 @@
         "`tradegame-game`'s gate is run against this branch unchanged and is green, with the result in progress.md, or progress.md records the evidence that nothing this goal changed can reach it.",
         "progress.md lists every follow-up this goal found, so the summary can carry them to the owner."
       ],
-      "depends": ["T2", "T3", "T5", "T6", "T7"],
+      "depends": [
+        "T2",
+        "T3",
+        "T5",
+        "T6",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -125,10 +143,13 @@
       "acceptance": [
         "The 1,000,000-tick soak over all 16 seeds passes with every invariant on, with the command, the minutes and the per-seed numbers in progress.md.",
         "A normal game of up to 1,000 workshops at 2560x1440 holds 144 fps with no hitch, and the large save of 100,000 workshops holds design section 9's tick budget at 0 bytes per tick and per frame, measured in Release on the quiet PC.",
-        "Catching up eight hours away is measured on that PC against the budget T7 proposed, and either meets it or is reported as missed with a breakdown, the budget left as it is.",
+        "Catching up eight hours away is measured on that PC against the budget T7 proposed - `econ bench idle --only idle:catch-up --record`, median 6 ms a slice, 99th percentile 30 ms, maximum 250 ms over 2,880 slices - and either meets it or is reported as missed with a breakdown, the budget left as it is.",
         "The first baseline of each new scenario is recorded from quiet passes and committed (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md)."
       ],
-      "depends": ["T5", "T7"],
+      "depends": [
+        "T5",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": "the owner's pause of 2026-12-22 on heavy performance runs on his PC; never run early"
     }
