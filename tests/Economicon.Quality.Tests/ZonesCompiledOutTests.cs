@@ -12,34 +12,47 @@ namespace Economicon.Quality.Tests;
 /// assembly at all, so nothing a player's build holds names a stage of a frame.
 /// </summary>
 /// <remarks>
-/// The test builds the host itself, because the names are the host's own. A build of its own is given an
-/// artifacts path outside the checkout's, so it never writes into src/ beside the gate's build.
+/// The test builds each assembly that opens zones itself, because the names are that assembly's own. A build
+/// of its own is given an artifacts path outside the checkout's, so it never writes into src/ beside the
+/// gate's build.
 /// </remarks>
 [Category("Slow")]
 public sealed class ZonesCompiledOutTests
 {
-    // The host and everything it references, built cold, takes about 20 s on a busy PC.
+    // An assembly and everything it references, built cold, takes about 20 s on a busy PC.
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(5));
 
     // The names the host opens its frame zones under (Economicon.Host.FrameZones), written out rather than
     // named: what is under test is whether these bytes are in the assembly at all.
-    private static readonly string[] ZoneNames = ["frame:pump", "frame:views", "frame:submit"];
+    private static readonly string[] FrameZoneNames = ["frame:pump", "frame:views", "frame:submit"];
 
-    [TestCase("true", true)]
-    [TestCase("false", false)]
-    public async Task Build_OfTheHost_HoldsTheFramesZoneNamesOnlyWhereZonesAreCompiledIn(
-        string zones, bool held)
+    // The names the report surface opens its press zones under (Economicon.Moments.ReportZones), which go out
+    // of a shipped build with the host's own.
+    private static readonly string[] PressZoneNames =
+        ["report:picture", "report:capture", "report:box", "report:layout", "report:copy"];
+
+    public static IEnumerable<TestCaseData> TheAssembliesThatOpenZones()
+    {
+        yield return new TestCaseData("Economicon.Host", FrameZoneNames, "true", true);
+        yield return new TestCaseData("Economicon.Host", FrameZoneNames, "false", false);
+        yield return new TestCaseData("Economicon.Moments", PressZoneNames, "true", true);
+        yield return new TestCaseData("Economicon.Moments", PressZoneNames, "false", false);
+    }
+
+    [TestCaseSource(nameof(TheAssembliesThatOpenZones))]
+    public async Task Build_OfAnAssemblyThatOpensZones_HoldsItsZoneNamesOnlyWhereZonesAreCompiledIn(
+        string assemblyName, string[] zoneNames, string zones, bool held)
     {
         using var scratch = ScratchFolder.Create();
 
-        var built = await BuildTheHostAsync(scratch, zones);
+        var built = await BuildAsync(scratch, assemblyName, zones);
 
         Assert.That(built.Errors, Is.Empty, built.Output);
         var assembly = File.ReadAllBytes(
-            Path.Combine(scratch.Root, "bin", "Economicon.Host", "debug", "Economicon.Host.dll"));
+            Path.Combine(scratch.Root, "bin", assemblyName, "debug", $"{assemblyName}.dll"));
         Assert.Multiple(() =>
         {
-            foreach (var name in ZoneNames)
+            foreach (var name in zoneNames)
             {
                 Assert.That(
                     Holds(assembly, name),
@@ -49,9 +62,9 @@ public sealed class ZonesCompiledOutTests
         });
     }
 
-    private static Task<BuildResult> BuildTheHostAsync(ScratchFolder scratch, string zones) =>
+    private static Task<BuildResult> BuildAsync(ScratchFolder scratch, string assemblyName, string zones) =>
         DotnetBuild.RunAsync(
-            Path.Combine(Worktree.Root, "src", "Economicon.Host", "Economicon.Host.csproj"),
+            Path.Combine(Worktree.Root, "src", assemblyName, $"{assemblyName}.csproj"),
             BuildTimeout,
             "-c",
             "Debug",
