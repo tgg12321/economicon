@@ -17,8 +17,14 @@ namespace Economicon.Cli.Rendering.Tests;
 /// panel out differently from the measured row; what keeps the fixture in the fast tier is the world and the
 /// frames, not the pixels.
 /// </remarks>
+// Slow: the pass the whole fixture shares records 3,000 ticks of a 4,000-entity world and draws its frames
+// through a GPU, which NUnit charges to whichever test it runs first. That one reads 2.6 s on an idle PC and
+// 3.1 s while the check tests the rest of the checkout beside it, over the 3 s the fast tier allows
+// (.claude/rules/tests.md). Every assertion stands and the whole fixture still runs in the full check and on
+// CI (work/moment-report-frame/progress.md, T5).
 [TestFixture]
 [NonParallelizable]
+[Category("Slow")]
 public sealed class ReplayScrubLoadTests
 {
     // A shorter recording and an earlier tick than the row's 10,000 and 9,000: long enough that the jump

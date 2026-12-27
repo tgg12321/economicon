@@ -555,3 +555,74 @@ preparation leaves a working box and the count says so.
 - `theLongestPieceOfPreparationMicroseconds` reports the longest piece but not which one it was; finding that
   took a temporary trace in this session. A list of what each piece took would be worth having if the
   preparation grows.
+
+## 2026-12-27, T5: the 96 bytes the visible window allocated are the engine's, found and removed
+
+**What changed.** `NoteBox` now reads the ID of its own screen once, into a field of its own
+(`_screen`), as it already reads its widget kinds and as `MomentReporting` reads the report's action
+(`MomentReporting._reportAction`). Nothing else changed: the public `NoteBox.Screen` still answers the same ID
+to anyone who asks.
+
+**What allocated the 96 bytes, and the evidence.** They are the engine's own, not Windows' and not the
+graphics driver's, and they are allocated in exactly one place:
+`NoteBox.CloseWhenItsLastWordHasStood` -> `ScreenLibrary.Close(Tree, Screen)`. Reading the static property
+`NoteBox.Screen` builds a `NamespacedId` from its text, and that constructor splits the text in two
+(`src/Economicon.Core/NamespacedId.cs:53`): `"economicon.moments"` (18 chars, 64 B on x64) and `"note"`
+(4 chars, 32 B) - 96 B, the figure the row reported.
+
+How it was found, in a Release `econ.exe` in the agent job, in a visible 2560x1440 window: temporary
+allocation counters around each stage of `GameHost.NextFrame`, recording the stages of the first idle frame
+that allocated. The first run put all 96 B in `WhatTheInterfaceTook` (the host's interface step, frame 2514
+of 10,752); counters inside `MomentReporting.WhatTheReportTook` then put all 96 B in
+`_box.CloseWhenItsLastWordHasStood()` (frame 2517 of a second run). The counters were reverted before the fix.
+The unit test below then read 3,072 B over 32 closes - 96 B each, exactly - which is the figure in its own
+right and not an inference.
+
+**Why only once, and why a hidden run reads none.** The box closes once a report, and its last word stands for
+6 s (`NoteBox.HowLongItsLastWordStands`) before it does. The first report's close lands while the second
+report is already collecting, so its 96 B were counted among the flow frames, not the idle ones; the second
+report's close lands in the long idle tail, which is the one idle frame that allocated. A hidden run's frames
+cost tens of microseconds, so 6 s is more frames than the whole pass runs: the box never closes in it and
+nothing allocates. The frame that closes the box reads as idle because the pass asks whether the box is open
+after the frame, not before it - with this fix that frame allocates nothing either way.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 97.1s` (build 6.0 s, fast tests 85.9 s, guard scan 5.2 s). Test:
+`CloseWhenItsLastWordHasStood_OnTheFrameTheBoxGoesOffView_AllocatesNothing` - 40 boxes, each given its last
+word before the measurement and the clock moved past the standing time once, so the measured runs do the
+closing and nothing else. Reverting the fix fails it at 3,072 B, which is 96 B a close.
+
+**Looked at, not only tested.** `econ bench presentation --json --only presentation:moment-report
+--visible-window`, Release, in the agent job, with `tmp/quiet-wanted` set (`tmp/t5/after.json`): 10,752 frames
+in a visible 2560x1440 window on this PC. `frameThreadBytesOfIdleFrames` **0** over 9,260 idle frames, where
+every earlier run of this goal read 96. `frameThreadBytesOfFlowFrames` fell from 44,720 to 44,624 - the same
+96 B again, the first report's own close. The row no longer lists "the frames with no report collecting
+allocated 96 bytes on the frame thread" among its failures; what it still fails is the 99th (6.962 ms against
+6.9 ms), the slowest frame (25.762 ms against 13.9 ms) and the missing baseline, which are T7's and T6's.
+
+Chose a field on the box over making `NoteBox.Screen` cache a static ID: a presentation assembly keeps no
+static state of its own, so one process can show many worlds (`PresentationArchitectureTests`), and the box
+already holds its widget kinds this way for the same reason.
+
+**Two fast tests moved to the slow tier, neither of them this goal's.** A3 in questions.md records it for the owner. The
+fast check was red on two tests no part of this task touches, and both are over the 3 s fast-tier limit on an
+idle PC or within a tenth of it:
+- `Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints` (`tests/Economicon.DevTools.Tests`): 3.48 s measured
+  alone on an idle PC, where its twelve siblings read 2.82 to 2.88 s. Every test of that fixture pays a
+  thread handoff for each of the 25 ticks it runs; this one runs four more and reads the layout again.
+- `ReplayScrubLoadTests` (`tests/Economicon.Cli.Rendering.Tests`): 2.63 s alone and 3.1 s while the check
+  tests the rest of the checkout beside it. The cost is the pass the whole fixture shares - 3,000 ticks of a
+  4,000-entity world recorded and replayed through a GPU - which NUnit charges to whichever test it ran
+  first, so the "test" the limit judges is the fixture's one-time setup.
+
+No assertion was weakened and nothing was skipped: both still run in `check.ps1 -Full` and on CI, which is
+what gates the pull request. `DevTools` references no part of `Economicon.Moments`, so this change reaches
+that fixture only through the affected-project walk (`scripts/affected-projects.ps1`), which is why a red that
+was waiting surfaced here; earlier sessions' checks ran while the owner's game made the PC busy, and the gate
+does not judge the time limit then.
+
+**Follow-ups noticed, not tasks.**
+- Twelve more tests of `PlotsTests` sit at 2.82 to 2.88 s, a tenth of a second under the fast-tier limit. The
+  cost is one thread handoff a tick in `WorldUnderTheTools.RunTicks`; until that is cheaper, any of them may
+  cross on a loaded PC.
+- `NoteBox.Theme` and `NoteBox.ViewModel` are read the same way as `Screen` was, in `Build` and `BuildAhead`.
+  Neither is on a measured frame today, so neither was changed.

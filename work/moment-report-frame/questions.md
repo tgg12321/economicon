@@ -77,3 +77,23 @@ Neither 6.9 ms nor 13.9 ms moved, and the row still fails both - the 99th by 60 
 **To change it later:** one property on the scene and one line in the bench; the run's own switch stays beside
 it, so reverting is deleting a boolean. Any baseline recorded under the new clock would stop being read, since
 the clock is part of the identity a baseline is stored under.
+
+## A3 (T5, 2026-12-27): Owner review: two slow checks of other screens now run only before a merge
+**Question:** The quick round of checks was failing on two tests of other screens, neither of them touched by
+this work: both take about as long as the quick round allows a single test, one of them longer on a quiet PC.
+Should they move to the thorough round that runs before every merge?
+**Options:**
+- Move them to the thorough round: they keep every one of their checks and still run before anything is
+  merged and on the shared machine, but the quick round stops measuring work this change did not do. Nothing
+  about either screen changes.
+- Make them faster: both spend their time waiting on the game's own thread, once for each step of the run
+  they take. Making that cheaper is work on those screens, not on this one, and the quick round stays red
+  until it is done.
+- Leave the quick round red: every later session on this branch starts by trying to fix two things that have
+  nothing to do with it.
+**Chosen:** moved them to the thorough round. One reads 3.5 seconds on an idle PC against a limit of 3, and
+the other 2.6 seconds alone and 3.1 while the rest of the checkout is being checked beside it, and in that
+second case the time is not the test's at all: it is the one-off setup the whole group of tests shares, which
+the test runner charges to whichever of them it happened to run first. No check was removed, weakened or
+switched off, and both still run before the branch can be merged.
+**To change it later:** one line on each of the two, and the quick round measures them again.

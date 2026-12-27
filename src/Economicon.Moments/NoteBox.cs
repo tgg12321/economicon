@@ -61,6 +61,7 @@ public sealed partial class NoteBox
     private readonly int _textKind;
     private readonly int _fieldKind;
     private readonly int _buttonKind;
+    private readonly NamespacedId _screen = Screen;
 
     private BoundValues<NoteView> _bound;
 
@@ -202,7 +203,7 @@ public sealed partial class NoteBox
         if (this.IsOpen && _standingSince is { } since
             && _clock.GetElapsedTime(since) >= HowLongItsLastWordStands)
         {
-            ScreenLibrary.Close(Tree, Screen);
+            ScreenLibrary.Close(Tree, _screen);
             _itIsOverTheGame = false;
             _standingSince = null;
         }
@@ -273,7 +274,7 @@ public sealed partial class NoteBox
         _builtAhead = null;
         _nothingMoreToPrepare = true;
         _bound = new BoundValues<NoteView>(_view);
-        _screens.Open(Tree, Screen, _face, _pixelSize, Bindings());
+        _screens.Open(Tree, _screen, _face, _pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));
     }
 

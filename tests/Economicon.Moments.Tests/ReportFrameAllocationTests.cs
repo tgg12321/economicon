@@ -25,6 +25,11 @@ public class ReportFrameAllocationTests
     private const int WarmUpFrames = 40;
     private const int MeasuredFrames = 200;
 
+    // A box closes once, so each of these runs needs a box of its own: enough warm-up runs that the closing
+    // path has been walked, and enough measured ones that a byte allocated per close cannot read as noise.
+    private const int WarmUpCloses = 8;
+    private const int MeasuredCloses = 32;
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -76,6 +81,41 @@ public class ReportFrameAllocationTests
                 Is.True,
                 "the game's own action was pressed on those frames, so the walk had a key to read");
             Assert.That(Directory.GetDirectories(_reports), Is.Empty, "and none of them started a report");
+        });
+    }
+
+    /// <summary>
+    /// The frame the box closes itself on, once its last word has stood its time. It is an ordinary frame of
+    /// a game whose player has finished reporting, and the box is taken off view in it, so it may touch the
+    /// heap no more than the frames either side of it (work/moment-report-frame/goal.md, "Done when").
+    /// </summary>
+    /// <remarks>
+    /// Each run closes a box of its own, because a box closes once: they are all built and given their last
+    /// word before the measurement, and the clock is moved past the standing time once, so what the measured
+    /// runs do is the closing and nothing else.
+    /// </remarks>
+    [Test]
+    public void CloseWhenItsLastWordHasStood_OnTheFrameTheBoxGoesOffView_AllocatesNothing()
+    {
+        var pack = LoadedReportPack.Read();
+        Assert.That(pack.Load.Errors, Is.Empty, pack.Faults());
+        var clock = new MovingClock();
+        var boxes = new NoteBox[WarmUpCloses + MeasuredCloses];
+        for (var box = 0; box < boxes.Length; box++)
+        {
+            boxes[box] = pack.Box(clock);
+            boxes[box].ItsLastWord("Your report is in moments/moment-1.");
+        }
+
+        clock.Move(NoteBox.HowLongItsLastWordStands);
+
+        var allocated = Allocation.Measure(
+            WarmUpCloses, MeasuredCloses, at => boxes[at].CloseWhenItsLastWordHasStood());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(boxes[^1].IsOpen, Is.False, "the measured runs closed the boxes they were given");
         });
     }
 

@@ -83,7 +83,7 @@ public sealed partial class NoteBox
     {
         _view.Said = WhatItAsksFor;
         _bound = new BoundValues<NoteView>(_view);
-        _builtAhead = _screens.Build(Tree, Screen, _face, _pixelSize);
+        _builtAhead = _screens.Build(Tree, _screen, _face, _pixelSize);
     }
 
     // The last piece, after which the box is a box a press can show. The window may be another size by the

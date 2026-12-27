@@ -61,7 +61,13 @@ public class PlotsTests
 
     // A layout file saved while a plot is drawing puts another chart on view, which the plot has to draw into
     // from then on: one still filling the chart of the tree before it would stand still for good.
+    //
+    // Slow: every test of this fixture costs a thread handoff a tick, so the 25 ticks they all run take
+    // 2.8 s on an idle PC, and this one runs four more and reads the layout again, which takes it to 3.5 s -
+    // over the 3 s the fast tier allows (.claude/rules/tests.md). It asserts the same as before and still
+    // runs in the full check and on CI (work/moment-report-frame/progress.md, T5).
     [Test]
+    [Category("Slow")]
     public void Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
