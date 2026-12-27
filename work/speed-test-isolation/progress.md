@@ -1032,3 +1032,74 @@ missed. `--record` was not used and `benchmarks/baselines.jsonl` is unchanged. E
 | `presentation-acceptance:text-load-refill` | 722.7 us | 773.2 us | 1.07 | 2,013.5 us | 1,295.6 us | 0.64 | passed |
 | `presentation-acceptance:frame-load` | 4,312.9 us | 3,665.4 us | 0.85 | 5,273.0 us | 4,522.6 us | 0.86 | passed |
 
+
+## 2026-12-26 - Adversary round 2
+
+**Verdict: SHIP.** The second round confirmed round 1's three fixes and swept nothing new, as the rules for a
+second round ask. Each fix was reverted in the adversary's own throwaway worktree of `86d7289e` and shown to
+take a test down with it; no finding survived.
+
+- **Finding 1 (the refilling text scene drew nothing) holds.** Putting the old atlas gate back
+  (`if (!_refilling && !_atlasFilled)`) fails `RunTick_TheFirstFrameOfARunStartedOnItsOwn_AlreadyDrawsFromItsAtlas`
+  in 3 of 3 consecutive runs ("Expected: greater than 0, But was: 0"), and 6 of 6 pass with the fix back.
+  Mutating the scenario's fault condition (`TextLoadGlyphsDrawn > 0` to `>= 0`) fails
+  `TextLoadRefill_WhoseFramesDrewNoGlyphs_FailsThePassSayingWhatItDrew`; deleting the `Faults` wiring does not
+  compile. Five fresh Release `--only presentation:text-load-refill` runs drew 3,203,322 / 3,132,386 /
+  3,199,822 / 3,112,012 / 3,085,342 glyphs, 5 of 5, where round 1 saw 0 glyphs in 4 of 6; the frame report
+  still shows the refill itself (456 refills, ~19,782 glyphs evicted), so the scene is still the refill scene.
+- **Finding 2 (a handed-in suite could not find its committed rows) holds.** Putting
+  `&& options.ChildLaunch is null` back fails 9 fast CLI tests of 28 in the touched files, among them both
+  probes of `BenchHandedInSuiteBaselineTests`, all three `TestModBenchTests` mod-suite tests and four
+  `BenchRecordTests` - including `--record`'s early refusal, the test round 1 said that line was missing.
+  Dropping the `AskedForOneProcess` conjunct outright no longer compiles (IDE0060, `options` unused), so round
+  1's surviving mutation is dead both ways.
+- **Finding 3 (only one of five suites read against its baselines) holds.**
+  `git diff origin/main...HEAD -- benchmarks/baselines.jsonl` is empty, so no baseline was re-recorded; the
+  only change under `benchmarks/` is `README.md`. Checked by script against the committed file: engine-render
+  2 of 2 rows compared, idle 1 of 1, presentation 19 of 19 stored rows, presentation-acceptance 8 of 9. The
+  one stored row not compared is `presentation-acceptance:testmod-floor-frame`, which Q4 names and explains
+  (no `econ bench <suite>` run reaches it; only a caller handing the scene in by code does, and T11's entry
+  reads it against its row anyway at 43.4 us against 44.9 us). Of the 30 rows compared, the set more than a
+  tenth off on its median or its 99th percentile is exactly the 23 rows Q4 lists - nothing missing, nothing
+  listed that fits.
+
+The round's own gate in a throwaway worktree of `86d7289e` was `GREEN in 351.3s` with **no "Notes for review"
+entries**, and the Release slow tiers of what the fixes touch passed whole: `Economicon.Quality.Tests` 583 of
+583 (10 m 48 s) and `Economicon.Cli.Tests` 263 of 263 (10 m 34 s). No test was removed, skipped or loosened in
+the round-2 diff: it adds 6 `[Test]` methods and no `Ignore` or `Explicit`, and the 15 test files whose
+baseline setup moved from the mark to the plain identity are T11's behaviour change, not a weakening.
+
+**Round 2's non-blocking notes** (for the summary, not tasks):
+- A baseline's identity carries the machine's logical-processor count, so an `econ bench` run outside the
+  16-processor agent job reports "the baseline for this machine is missing" for every row - the committed rows
+  carry `logicalProcessors: 16`. Already warned about in `benchmarks/README.md`; worth a line to the owner.
+- The acceptance fails every row whose stored baseline differs, so on a busy machine it still reports nine
+  failures. Pre-existing, and the reason T12 had to wait for a quiet PC.
+- `presentation-acceptance:testmod-floor-frame` and the `testmod:*` rows are reachable only through code that
+  hands scenarios in, so their identity is guarded by tests rather than by any command line in this repo.
+
+## 2026-12-26 - Finish: the gates, and a full check that was red on a crowded PC
+
+Fast check on `86d7289e`: `GREEN in 71.0s`, no "Notes for review" entries. The goal changed a presentation
+bench (`TextLoad.cs`, `PresentationSuite.TextLoad.cs`), so the full check ran here too, as the workflow doc
+asks when a goal changes what the graphics card draws.
+
+The first full run was **RED in 2,871.5s** with about sixteen failures, every one of them the same cause: a
+`dotnet build ... was stopped after 00:06:00` in a test's own setup (`Economicon.Quality.Tests` release-build
+tests, `BaseBuildCache`'s base-build tests, and the two slow tests of this goal that build a base econ). Three
+other agent lanes (`economicon--m7-acceptance`, `economicon--m5-acceptance`, `economicon--tool-speed-scenes`)
+were running Release test suites in their own worktrees at the time and the PC sat at 57 to 90 %; that run's
+own build step took 604 s against 329 s on the re-run, so the 6-minute build timeout inside those tests could
+not be met. Not one failure was in a drawing test - the thing the local full check exists to cover - and the
+adversary's independent Release slow tiers passed whole at the same commit (`Economicon.Quality.Tests` 583 of
+583, `Economicon.Cli.Tests` 263 of 263). Those lanes are not this session's processes and were left alone.
+
+The re-run with the machine quieter: **`GREEN in 1,625.3s`** (build 329.4s, all tests 1,290.1s, guard scan
+5.7s), no "Notes for review" entries. Nothing was changed between the two runs.
+
+**Follow-up noticed** (not a task): the 6-minute build timeout those tests use is the whole margin on this PC -
+a full check that happens to run beside two or three other lanes' Release suites fails in setup rather than
+reporting slowness. Worth either a longer timeout or a clearer message that names contention.
+
+No CI run exists on the branch: `gh run list --branch goal/speed-test-isolation` is empty, since a push without
+a pull request starts nothing. The pull request this skill opens gets the first one.
