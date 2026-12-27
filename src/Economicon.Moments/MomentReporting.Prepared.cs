@@ -6,9 +6,9 @@ namespace Economicon.Moments;
 
 /// <summary>
 /// What a press would otherwise make in the one frame it is read in, made over the frames before it instead:
-/// the thread a picture is written on and the buffer a whole window of pixels comes back through. The first
-/// press of a run used to make both where the player was watching
-/// (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// the thread a picture is written on, the buffer a whole window of pixels comes back through, and the note
+/// box built, bound in its theme and laid out. The first press of a run used to make all of it where the
+/// player was watching (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
 /// A piece a frame, so no frame of the preparation costs what the press used to, and counted rather than
@@ -24,12 +24,18 @@ public sealed partial class MomentReporting
 
     /// <summary>
     /// How many pieces of the work a report needs only once have had to be made: the thread a picture is
-    /// written on and the buffer its pixels come back through. A frame that raises this did one-time work,
-    /// and a press frame that raises it did that work where the player is watching, which is the hitch
-    /// <see cref="WhatTheReportTook"/> prepares against over the frames before a press
-    /// (.claude/rules/performance.md, .claude/rules/visibility.md).
+    /// written on, the buffer its pixels come back through, and the note box built, bound and laid out. A
+    /// frame that raises this did one-time work, and a press frame that raises it did that work where the
+    /// player is watching, which is the hitch <see cref="WhatTheReportTook"/> prepares against over the
+    /// frames before a press (.claude/rules/performance.md, .claude/rules/visibility.md).
     /// </summary>
-    public int OneTimePiecesMade => _host.PiecesOfACaptureMade;
+    public int OneTimePiecesMade => _host.PiecesOfACaptureMade + _box.PiecesOfTheBoxMade;
+
+    /// <summary>
+    /// Whether everything a press would otherwise make in its own frame has been made, so the next press
+    /// makes none of it. False until the frames before a press have made the last piece.
+    /// </summary>
+    public bool ThePressIsPreparedFor => _thePressIsPreparedFor;
 
     /// <summary>
     /// The longest one of those pieces took to make, which is what preparing them ahead costs the frame each
@@ -57,11 +63,25 @@ public sealed partial class MomentReporting
         // which the time of the frame it lands in cannot: a run's first frames make the content's own GPU
         // resources too.
         var at = Stopwatch.GetTimestamp();
-        _thePressIsPreparedFor = !_host.PrepareOnePieceOfACapture();
+        var onePieceWasMade = MakeOnePieceOfWhatAPressNeeds();
         var took = Stopwatch.GetElapsedTime(at);
-        if (!_thePressIsPreparedFor && took > this.TheLongestPieceTookToMake)
+        _thePressIsPreparedFor = !onePieceWasMade;
+        if (onePieceWasMade && took > this.TheLongestPieceTookToMake)
         {
             this.TheLongestPieceTookToMake = took;
         }
+    }
+
+    // The picture's pieces first and the box's after them, one of them a frame: a press takes the picture
+    // before it opens the box, so the picture is what is ready first (WhatThePressItselfDoes).
+    private bool MakeOnePieceOfWhatAPressNeeds()
+    {
+        if (_host.PrepareOnePieceOfACapture())
+        {
+            return true;
+        }
+
+        var (width, height) = _host.Size;
+        return _box.PrepareOnePiece(width, height);
     }
 }

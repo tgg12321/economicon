@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.UI;
 using NUnit.Framework;
 
 namespace Economicon.Moments.Tests;
 
 /// <summary>
 /// What a press would otherwise make in its own frame, made over the frames before it instead: the thread a
-/// picture is written on and the buffer a whole window of pixels comes back through. The first press of a run
-/// used to make both where the player was watching, which is the hitch this goal removes
-/// (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// picture is written on, the buffer a whole window of pixels comes back through, and the note box built,
+/// bound in its theme and laid out. The first press of a run used to make all of it where the player was
+/// watching, which is the hitch this goal removes (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
 /// Judged by what a frame made and never by a clock: a count is the same on a quiet PC and on one the owner
@@ -19,6 +20,10 @@ public class ReportPreparedAheadTests
     // Many more than the pieces there are to make, so the preparation is finished well before the press and
     // the count the press is judged by is about the press and not about frames it ran out of.
     private const int FramesBeforeThePress = 16;
+
+    // The capture's thread and its download buffer, and the box built, bound in its theme and laid out: what
+    // a press used to make in the one frame it was read in.
+    private const int PiecesBeforeAPress = 5;
 
     private string _reports = string.Empty;
 
@@ -47,7 +52,10 @@ public class ReportPreparedAheadTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(prepared, Is.EqualTo(2), "the picture's thread and its download buffer");
+            Assert.That(
+                prepared,
+                Is.EqualTo(PiecesBeforeAPress),
+                "the picture's thread and buffer, and the box built, bound and laid out");
             Assert.That(madeByThePress, Is.Zero, "pieces the press frame made for the first time");
             Assert.That(game.Reporting.Collecting, Is.Not.Null, "the press began a report");
         });
@@ -71,13 +79,80 @@ public class ReportPreparedAheadTests
 
         game.Frame();
         var afterOneMore = game.Reporting.OneTimePiecesMade;
+        game.Frames(PiecesBeforeAPress - 2);
+        var afterTheRestOfThem = game.Reporting.OneTimePiecesMade;
         game.Frame();
 
         Assert.Multiple(() =>
         {
             Assert.That(afterTheFrameItWasBuiltWith, Is.EqualTo(1), "the first frame made one piece");
-            Assert.That(afterOneMore, Is.EqualTo(2), "and the next frame the other");
-            Assert.That(game.Reporting.OneTimePiecesMade, Is.EqualTo(2), "with nothing left to make");
+            Assert.That(afterOneMore, Is.EqualTo(2), "and the next frame the second");
+            Assert.That(
+                afterTheRestOfThem, Is.EqualTo(PiecesBeforeAPress), "a piece a frame down to the last of them");
+            Assert.That(
+                game.Reporting.OneTimePiecesMade,
+                Is.EqualTo(PiecesBeforeAPress),
+                "and the frame after that made nothing, there being nothing left");
         });
     }
+
+    /// <summary>
+    /// The box a press shows is the one built before it, and it is a box a note can be typed in: the field
+    /// comes up empty and holding the keyboard, and both controls come up live. A preparation that bound the
+    /// box with the words of a report already written, or left its controls dead as a box standing down
+    /// leaves them, would show the player a box he cannot use.
+    /// </summary>
+    [Test]
+    public void AskForAReport_ShowingTheBoxBuiltBeforeIt_ComesUpEmptyWithBothControlsLive()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+        game.Frames(FramesBeforeThePress);
+
+        game.Press(game.TheReportKey);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Box.IsOpen, Is.True, "the box is over the game");
+            Assert.That(game.Box.TheNoteIsBeingTyped, Is.True, "and a note is being typed in it");
+            Assert.That(game.Box.TheNote(), Is.Empty, "the field came up empty");
+            Assert.That(
+                game.Box.Tree.Focused,
+                Is.EqualTo(game.Box.Tree.WidgetOf(NoteBox.Field)),
+                "and holding the keyboard");
+            Assert.That(ThatControlIsLive(game, NoteBox.Submit), Is.True, "submit is live");
+            Assert.That(ThatControlIsLive(game, NoteBox.Cancel), Is.True, "cancel is live");
+        });
+
+        game.Reporting.Cancel();
+        game.FramesUntilTheReportEnds();
+    }
+
+    /// <summary>
+    /// A box shown before the whole of it was built is built by the press itself, as one that was never
+    /// prepared is, and nothing is prepared after that: the pieces a box makes once were made in that press,
+    /// so a frame of the warmed path that went on making them would be preparing what is already there.
+    /// </summary>
+    [Test]
+    public void AskForAReport_BeforeThePreparationWasDone_MakesTheRestItselfAndPreparesNoMoreAfterIt()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+
+        game.Press(game.TheReportKey);
+        var madeByThePressFrame = game.Reporting.OneTimePiecesMade;
+        game.Reporting.Cancel();
+        game.FramesUntilTheReportEnds();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Box.IsOpen, Is.True, "the press built and showed a box of its own");
+            Assert.That(
+                game.Reporting.OneTimePiecesMade,
+                Is.EqualTo(madeByThePressFrame),
+                "and the frames after it made no piece of the box the press had already built");
+        });
+    }
+
+    // Whether one of the box's controls answers the player, which is what a box that can be used has.
+    private static bool ThatControlIsLive(GameThatReportsAMoment game, string control) =>
+        game.Box.Tree.StateOf<ButtonWidget>(game.Box.Tree.WidgetOf(control)).Enabled;
 }

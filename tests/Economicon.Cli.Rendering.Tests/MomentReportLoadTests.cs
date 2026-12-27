@@ -50,6 +50,10 @@ public sealed class MomentReportLoadTests
     // thousand: enough that the byte count is a number about something, few enough for the fast tier.
     private const int FramesBeforeTheFirstPress = 8;
 
+    // The capture's thread and its download buffer, and the box built, bound in its theme and laid out: the
+    // pieces a press used to make in the one frame it was read in (Economicon.Moments.NoteBox.PrepareOnePiece).
+    private const int PiecesBeforeAPress = 5;
+
     // The parts of a press the scene reports, named as the report surface opens its zones for them
     // (Economicon.Moments.ReportZones): written out here, so a part the scene stopped reporting, or a zone the
     // press path renamed, is a change this test shows rather than one it follows.
@@ -253,8 +257,8 @@ public sealed class MomentReportLoadTests
         {
             Assert.That(
                 counts["oneTimePiecesBeforeTheFirstPress"],
-                Is.EqualTo(2),
-                "the picture's thread and its download buffer, made before the press");
+                Is.EqualTo(PiecesBeforeAPress),
+                "the picture's thread and buffer and the box built, bound and laid out, before the press");
             Assert.That(
                 counts["thePressMadeForTheFirstTime.plain"], Is.Zero, "pieces the press frame made");
             Assert.That(
@@ -272,7 +276,7 @@ public sealed class MomentReportLoadTests
     public void PreparingFrames_OfTheScene_AreOneFrameAPieceAndTimed() =>
         Assert.Multiple(() =>
         {
-            Assert.That(_load.FramesThatPrepared, Is.EqualTo(2), "one frame a piece");
+            Assert.That(_load.FramesThatPrepared, Is.EqualTo(PiecesBeforeAPress), "one frame a piece");
             Assert.That(_load.TheLongestPreparingFrame, Is.GreaterThan(TimeSpan.Zero), "and each was timed");
         });
 

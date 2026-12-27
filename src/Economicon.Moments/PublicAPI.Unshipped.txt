@@ -20,6 +20,7 @@ Economicon.Moments.MomentReporting
 Economicon.Moments.MomentReporting.AskForAReport() -> void
 Economicon.Moments.MomentReporting.Cancel() -> void
 Economicon.Moments.MomentReporting.Collecting.get -> Economicon.Reports.MomentBeingCollected?
+Economicon.Moments.MomentReporting.ThePressIsPreparedFor.get -> bool
 Economicon.Moments.MomentReporting.OneTimePiecesMade.get -> int
 Economicon.Moments.MomentReporting.TheLongestPieceTookToMake.get -> System.TimeSpan
 Economicon.Moments.MomentReporting.MomentReporting(Economicon.Host.GameHost! host, Economicon.Reports.MomentRequests! requests, Economicon.Moments.NoteBox! box, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Host.CopyTheState! copyTheWorld, Economicon.Core.JsonLinesLogger! log) -> void

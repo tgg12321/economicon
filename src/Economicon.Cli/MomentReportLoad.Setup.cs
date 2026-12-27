@@ -288,10 +288,18 @@ internal sealed partial class MomentReportLoad
     // the whole scene.
     private string WhatTheSceneIsMissing(FrameReport report)
     {
-        var missing = new List<string>(3);
+        var missing = new List<string>(4);
         if (_view.Readiness is { Ready: false } readiness)
         {
             missing.Add($"the sample's scene was unfinished: {readiness.Unfinished()}");
+        }
+
+        // The frame step makes one piece of what a press needs a frame, so the scene stands up over as many
+        // frames as there are pieces: a run that began measuring before the last of them would be measuring
+        // the preparation instead of the warmed path (MomentReporting.PrepareOnePieceOfWhatAPressNeeds).
+        if (!_moments.ThePressIsPreparedFor)
+        {
+            missing.Add("the one-time work the report's first press needs was still being prepared");
         }
 
         if (_host.Report.PublicationTick is null)

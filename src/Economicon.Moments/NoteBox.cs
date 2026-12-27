@@ -28,7 +28,7 @@ namespace Economicon.Moments;
 /// saying where the report went, so the player reads that without the game's controls staying locked for it.
 /// </para>
 /// </remarks>
-public sealed class NoteBox
+public sealed partial class NoteBox
 {
     /// <summary>The widget the note is typed on, which the box reads the note off.</summary>
     public const string Field = "economicon.moments:note-field";
@@ -58,12 +58,14 @@ public sealed class NoteBox
     // Read once, in this instance's own fields: a presentation assembly keeps no static state of its own, so
     // one process can show many worlds (PresentationArchitectureTests). Looking a kind up takes an ID, and
     // making one from its text splits the text in two.
-    private readonly NamespacedId _screen = Screen;
     private readonly int _textKind;
     private readonly int _fieldKind;
     private readonly int _buttonKind;
 
     private BoundValues<NoteView> _bound;
+
+    // Whether the box is over the game, which a box built ahead of a press is not until that press shows it.
+    private bool _itIsOverTheGame;
 
     // When the box's last word was said, and nothing while it is being typed in or while what it says has
     // something still coming after it: only a last word stands its time and then closes the box.
@@ -121,7 +123,11 @@ public sealed class NoteBox
     public WidgetTree Tree { get; } = new();
 
     /// <summary>Whether the box is over whatever the game is drawing, typed in or only standing.</summary>
-    public bool IsOpen => Tree.Screen == _screen;
+    /// <remarks>
+    /// Not the same as the tree holding the box's widgets: a box built before a press holds them and is over
+    /// nothing until that press puts it on view (<see cref="PrepareOnePiece"/>).
+    /// </remarks>
+    public bool IsOpen => _itIsOverTheGame;
 
     /// <summary>
     /// Whether a note is being typed, which is when the box holds the keyboard and the pointer. False while
@@ -150,7 +156,7 @@ public sealed class NoteBox
     internal void AskForANote()
     {
         _view.Said = WhatItAsksFor;
-        Build();
+        PutItOnView();
         Tree.Focus(Field);
         TheNoteIsBeingTyped = true;
         _standingSince = null;
@@ -180,7 +186,7 @@ public sealed class NoteBox
     {
         if (!this.IsOpen)
         {
-            Build();
+            PutItOnView();
         }
 
         SaysAndAsksNoMore(said);
@@ -197,6 +203,7 @@ public sealed class NoteBox
             && _clock.GetElapsedTime(since) >= HowLongItsLastWordStands)
         {
             ScreenLibrary.Close(Tree, Screen);
+            _itIsOverTheGame = false;
             _standingSince = null;
         }
     }
@@ -260,6 +267,11 @@ public sealed class NoteBox
     // comes back empty and both controls come back live.
     private void Build()
     {
+        // The end of the preparation, whether it had finished or a press got here first: a bind of a screen
+        // this call has emptied the tree of would throw, and the pieces a box makes once are made here
+        // (NoteBox.Prepared.cs).
+        _builtAhead = null;
+        _nothingMoreToPrepare = true;
         _bound = new BoundValues<NoteView>(_view);
         _screens.Open(Tree, Screen, _face, _pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));

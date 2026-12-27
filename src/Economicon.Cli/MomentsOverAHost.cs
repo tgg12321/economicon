@@ -165,6 +165,12 @@ internal sealed class MomentsOverAHost : IDisposable
     /// </summary>
     internal TakenInput WhatTheReportTook(InputState input) => _reporting.WhatTheReportTook(input);
 
+    /// <summary>
+    /// Whether every piece of the work a press needs only once has been made, which the frame step makes one
+    /// of a frame. A scene draws until this is true before it measures anything.
+    /// </summary>
+    internal bool ThePressIsPreparedFor => _reporting.ThePressIsPreparedFor;
+
     /// <summary>Draws the box over whatever <paramref name="host"/> is already showing.</summary>
     internal void DrawOverWhateverIsShowing(GameHost host)
     {
