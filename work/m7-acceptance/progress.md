@@ -1694,3 +1694,73 @@ may name it (`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`,
 fingerprint names that pack, but nothing on the replay side takes a pack folder, so playing such a bundle back
 needs the mod installed where the game's own loader finds it. Nothing this goal does reaches that case: the
 planted-failure work (T6) plays the base game. It joins the follow-ups under T8.
+
+## 2026-12-27 - Adversary round 2: SHIP, every round 1 fix confirmed
+
+Ran the `adversary` agent a second time over `goal/m7-acceptance` at `c5a7744c`, told it this was round 2 and
+given round 1's findings and the commit round 1 reviewed (`d2f3cc04`). It confirmed round 1's fixes only and
+swept nothing new, as the round 2 rule asks. It worked in a detached worktree of its own and changed nothing
+here.
+
+**Verdict: SHIP.** No findings. Its own fast gate in that worktree was `GREEN in 219.4s`; `IdleGame.Soak.Tests`
+49/49 and its slow pair 2/2; the three readme and pack-name fixtures of `Economicon.Quality.Tests` 50/50.
+`git diff d2f3cc04..HEAD -- .github/ quality/` is empty, and the diff adds no suppression, no `Ignore` or
+`Explicit`, removes no `[Test]` and no assertion, and touches no CI, quality or budget file.
+
+### The five reverting probes on T11
+
+Each one was reverted and the named test went red, then put back and green:
+
+| What was reverted | What went red |
+|-------------------|---------------|
+| `Program.cs:49` back to `GameContent.Of(built, [])` | `Run_GivenTheDataModsPack_PlaysADifferentGameFromTheSameSeedUnmodded_AndNeitherBreaksARule`: "the mod's pack changed nothing about the game the soak played" |
+| `GameContent.Of(built)` with no folders at all | **build error** CS7036, the required `folders` parameter - the `params` really is gone, so no caller can quietly drop back to the base game |
+| the `Directory.Exists` guard in `ReadAModsPackFolder` | `Run_GivenAPackFolderThatIsNotThere_IsRefusedWithThatFolder_AndPlaysNothing` (exit 1 where 2 is wanted) and `Parse_GivenAPackFolderThatIsNotThere_IsRefused` |
+| the lone-trailing-option guard in `Parse` | `Run_GivenTheModOptionWithNothingAfterIt_SaysItNeedsAValue_AndPlaysNothing` and `Parse_GivenAnOptionWithNoValue_SaysItNeedsOne` |
+| `Mods.Add(value)` to `Mods.Insert(0, value)` | `Parse_GivenTwoModPackFolders_LoadsThemInTheOrderTheLineNamedThem` |
+
+It also found all four `GameContent.Of` call sites name their folders (`samples/IdleGame.Soak/Program.cs:49`,
+`tests/IdleGame.Soak.Tests/SoakAllocationTests.cs:34`, `SoakFailureBundleTests.cs:145`, the declaration itself)
+and reproduced every line of T11's evidence table exactly from the Release binary, including the unmodded
+hash `7eea608b0be75b26` this file recorded at line 1573 before T11 and the modded `f1d2460f2009b346`, with the
+report's shape (`firstSeed/lastSeed/ticks/broke/seeds[...]`) identical in both. Round 1's complaint that T4's
+decision record promised a module seam nothing fed is answered: the doc comment on `Program.Run`'s `modules`
+parameter now says a command line names folders only and that the soak's own tests are that seam's caller.
+
+**Fix 2 and status.md confirmed** by reading: the readme opens "It is four projects and four packs" with four
+bullets matching the four project folders and four packs on disk, the subsystem table that the *Done when* item
+is about still passes its tests, and `status.md` holds exactly the three owner lines with no path, identifier,
+id or test jargon in them.
+
+### Round 2's own notes, all non-blocking, all follow-ups
+
+None is reached by this goal's own use, so none earns a task. They join the list as 23 to 25.
+
+23. The readme's "four projects" prose sentence is guarded by no test - the parts *table* is - so a fifth
+    project would leave the count stale again, which is how round 1 found it wrong.
+24. Soaking a mod pack that depends on a pack the headless soak does not load fails clearly but by a message a
+    modder has to decode (`missing-dependency: pack 'idle.mod.screens' depends on pack 'idle.screens', which is
+    not among the packs being loaded`, exit 1). Correct engine behaviour - a soak draws nothing, so it loads no
+    screens pack - and the two-folder path itself works for two simulation packs.
+25. `Parse_GivenTwoModPackFolders_LoadsThemInTheOrderTheLineNamedThem` tests the reader only; no test plays two
+    loadable packs end to end, so the second folder's *load* order is unproven past the parse.
+
+Its probes that held, for the record: the same `--mod` folder twice, and the game's own pack passed as a mod,
+are both refused as a duplicate pack id with exit 1 and a clean message; a code-carrying mod with no pack
+folder is refused as a folder that is not there with exit 2, which is the documented boundary; `--mod` with
+`--reports` writes the report in the named folder; `--mod` pointing at a file is caught by the same guard; and
+the `Mods` default never leaks a default array.
+
+### The full gate, re-run as round 1 asked
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on this branch at `c5a7744c`: **GREEN in 1,039.3s.** The test
+that came back red in round 1's pass - `EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`,
+through the starter template's own allocation test - **passed here**, which supports round 1's reading that it
+was machine load against the template's thin 50-tick warm-up and not this goal. The follow-up against the
+engine stands. The check's "Notes for review" lists the same seven files and no new one; all seven are reasoned
+in this file (lines 431 and 582, and the T5 and T8 entries).
+
+### No disagreement
+
+Round 2 raised nothing to disagree with. Round 1's one blocking finding was agreed and taken as T11; its
+follow-ups 14 to 21 are recorded above and carried to the summary.
