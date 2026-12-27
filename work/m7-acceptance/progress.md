@@ -510,3 +510,15 @@ checks. The soak makes the folder itself, so the job needs no step for it.
 - **The report folder itself**: `SoakReportFolderTests` - the report lands in the folder and not on the
   output, a folder that is not there yet is made, no folder still writes to the output as before, a line that
   was wrong writes nothing into the folder, and `--reports` with nothing but spaces is refused.
+
+## T5's proof is already in: do not wait for the runs (orchestrator, 2026-12-26)
+
+The last session waited about 90 minutes for two whole nightly runs. T5 needs only their `soak` jobs, and those ended
+by 22:38 UTC; what kept the runs open was `bench`, which this goal does not touch.
+
+- Planted break: run 52018930854, head `abe5d6d3`. All four `soak` jobs are red within a minute. Read a job's log and
+  record that it names the seed and the rule (a job red for another reason proves nothing).
+- Green: run 52019144445, head `2fc16403`. All four `soak` jobs passed, in about 1 to 2 minutes each.
+
+Record those with their links, finish T5 and go on. The owner's rule from today: **nobody waits on online runs.** Push,
+go on with the next task, and read the result when it is there. Read the one job that matters, not the whole run.
