@@ -461,3 +461,82 @@ baseline for this machine) because up to four agents share this PC; that is T7's
 on anywhere near this path, and nothing measures it. If the owner ever wants a frame-wait number again, that
 is where one would go — a count of the times a frame found it held, which a test can make non-zero by holding
 it from another thread while a frame changes a mesh. Outside this goal.
+## 2026-12-27 - T7: the frame-load scenario soaked under a busy PC
+
+**What ran.** No source changed in this task. A soak harness in `tmp/t7-soak/soak.ps1` (scratch, not
+committed; `scripts/` is the owner's) runs the acceptance test N times in a row and records, per run, the
+seconds it took, whether it passed, the share of all 32 processors that were busy while it ran
+(`scripts/machine-load.ps1`'s job accounting plus `GetSystemTimes`), the average of the `GPU Engine`
+utilization counters, how many load generators were still alive, and the test's own printed frame counts. The
+load is N `pwsh` processes spinning at below-normal priority, stopped by the harness when it ends; the owner's
+game and the other three agents keep their priority over them. The command:
+
+```
+pwsh -NoProfile -File tmp/t7-soak/soak.ps1 -Runs 50 -Spinners 48
+# each run: dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --no-build \
+#   --filter FullyQualifiedName~FrameLoad_OverItsMeasuredWindow_LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting \
+#   --logger 'console;verbosity=detailed'
+```
+
+**The acceptance run.** 50 runs in a row, all passed, with 48 spinners holding the processors at **100 % for
+every one of the 50** (gpu 0-93 %, the other agents' own drawn tests): 28.0 s least, 43.0 s median, 114.0 s
+most, 2,402 s in all. The art took 359 to 3,871 frames to arrive depending on how starved the loading threads
+were, and every run still ended with its hundred textures on the GPU, its font read, its atlas refilled and
+the composition whole. A second 50 in a row passed at 55-58 % busy (16 spinners), 5.4 s median, before the
+heavy one. `tmp/t7-soak/soak-acceptance-heavy.log` and `soak-acceptance.log` hold both.
+
+**Two failures earlier in the night, in 190 runs in all, both recorded here.**
+
+- *Run 27 of the first soak, 4,540 s, the wait gave up.* 73 of the 100 art textures had reached the GPU after
+  315 frames in the wait's 20 minutes, and the test's own fault line said so. The art arrived at the rate it
+  always does per frame (1 per 4.3 frames there, 1 per 4.9 in a healthy run): what was wrong is that a frame
+  of this small scene took 3.8 s instead of 2 ms, about 2,000 times its normal cost, for 69 minutes, while the
+  processors averaged 13 % and no display-driver or power event appears in the Windows system log for that
+  window. The run after it took 440 s and passed, then 20 s, then 4.4 s: something outside this process held
+  the machine or the GPU for about an hour and let go. Nothing in the handoff is implicated: the loading kept
+  exactly the pace the frames gave it.
+- *Run 28 of the second soak, the teardown threw.* Every assertion passed; disposing the scene threw
+  `InvalidOperationException: Run frames until the mesh replacement completes before disposing it.` from
+  `Mesh.Dispose` (`src/Economicon.Render/Mesh.cs:119`) under `FrameLoad.Dispose`
+  (`src/Economicon.Cli/FrameLoad.cs:242`). So a mesh still had a replacement pending after
+  `DrawUntilTheGpuHasEverything` (`FrameLoad.Setup.cs:279`) judged that nothing was still being carried.
+  `tmp/t7-soak/run-28-failed.log` keeps it.
+
+**What I did to find the teardown fault, and what it cost.** A build that threw whenever the drain loop was
+entered at all, with the frame count and what was still pending, ran 53 times and never threw: on a healthy
+run `DrawUntilTheGpuHasEverything` returns at its first check and the loop never runs. A second build that
+caught the disposal and reported the field mesh's `IsReady`/`IsPending`, the upload run's worker status and
+each of its sixteen meshes ran 40 times at 100 % busy with 48 spinners and never fired. Both diagnostic builds
+were reverted (`git checkout --`); nothing of them is committed. Reading the code did not settle it either:
+`Mesh.Publish` and `Mesh.FinishReplacement` both run on the frame thread (`Renderer.Frames.cs:187`
+`FrameFinished` under `Retire`), the only other writer of `_pending` is the upload run's worker thread calling
+`original.UpdateAsync`, and `UploadRun.Pending` reports true while that worker has not completed - so on paper
+the early return cannot be taken while a mesh is pending. One thing is plainly loose and is the first place to
+look next: `UploadRun.Pending` (`src/Economicon.Cli/UploadRun.cs:75`) tests `mesh.IsReady` for its sixteen
+meshes, while the condition `Mesh.Dispose` actually enforces is `mesh.IsPending`, and it says nothing at all
+about the seventeenth mesh it replaces (the field's own), leaving that to `MeshField.Pending`. I did not change
+it: with no failing test to show the window is reachable there is nothing to prove a fix by, and a guess in
+teardown code is worth less than the note. See A4.
+
+**The scenario's own report, read after the soak.** `dotnet run --project src/Economicon.Cli -c Release
+--no-build -- bench presentation --only presentation:frame-load --json`, on this PC quiet (direct3d12, RTX
+3090, Ryzen 9 9950X3D, 2560x1440, 10,240 measured frames). `resourceWorkInTheMeasuredWindow` reports
+`texturesCarriedOffTheFrameThread` **123** beside `artTexturesOnTheGpu` 100 of 100, `artTexturesFailed` 0,
+`framesWhileTheArtArrived` 131, `fontsRead` 3, `atlasRefills` 1, `newMeshesDrawn` 16, `meshUpdateFinished`
+true, `mostUploadBytesAFrame` 2,097,152 of 2,097,152 allowed, and `bytesTheLoadingThreadsAllocated`
+435,108,880; `everyMeasuredFrameDrew` reports `framesShortOfTheWholeScene` 0 and
+`allocatedOnTheTickThread` 0. The handoff carried the hundred art textures, the scene's own eight and the
+atlas pages - 123 in all - every one of them away from the thread the frames run on, and the count is a
+positive measurement that the scenario faults on when it falls below the art textures on the GPU: no count in
+this report can only be zero. The times of this quiet pass were median 3.56 ms, 99th percentile 3.77 ms,
+maximum 6.84 ms and 0 hitches, inside the row's 6.9/6.9/13.9 ms budget; the pass still reports `failed: 1`,
+and its only failure is "the baseline for this machine is missing, so nothing says whether it got slower" -
+recording a baseline is the owner's, so it stays missing.
+
+**Follow-ups noticed (not tasks).**
+- `UploadRun.Pending` should test `IsPending`, not `IsReady`, and should cover the mesh it replaces as well as
+  the sixteen it makes; the drain in `FrameLoad.Setup.cs:279` gives its 4,096 frames up silently and then
+  disposes anyway, which is what turned the teardown fault into a confusing message instead of a clear one.
+  Both belong to whoever reproduces the run-28 failure.
+- The frame-load row has no baseline for this machine, so `econ bench presentation` can never report "passed"
+  here until the owner records one on a quiet PC.

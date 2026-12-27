@@ -70,3 +70,26 @@ that carried none count none, and a texture copied by the thread the frames run 
 **To change it later:** The two public properties and the two scenario fields would be renamed back, and a
 wait would have to exist again for the old count to mean anything; the frame-reachable locks are listed in
 progress.md (T6), and today there are none inside the handoff.
+## A4 (T7, 2026-12-27): Owner review: one teardown failure in 190 soak runs is recorded, not patched
+
+**Question:** The acceptance test passed 50 runs in a row twice, but one earlier run in 190 threw while
+tearing the scene down, and 93 further runs under heavier load never reproduced it. Fix it by inspection, or
+record it and leave the code alone?
+**Options:**
+- *Record it, change nothing* (chosen): the one loose thing found by reading is
+  `UploadRun.Pending` (`src/Economicon.Cli/UploadRun.cs:75`), which tests `mesh.IsReady` where the condition
+  `Mesh.Dispose` enforces is `mesh.IsPending`. Tightening it is one line, but no test can be written that
+  fails before it and passes after, because 93 runs at 100 % processor load would not reproduce the window.
+  The repo's rule is that a change is driven by a failing test; a teardown change nothing can prove is a guess
+  in the one place a wrong guess hides a real fault.
+- *Tighten `UploadRun.Pending` anyway*: cheap and probably right, but it would land untested, and if the real
+  cause is elsewhere it would read as fixed while the failure is still there.
+- *Keep digging until it reproduces*: two diagnostic builds and 93 runs over about four hours of this PC
+  already failed to; the next attempt would be an in-process loop over the whole scene, which is a task of its
+  own.
+**Chosen:** The first. The failure, its full message, both diagnostic builds and everything reading the code
+ruled out are written up in progress.md (T7) so whoever reproduces it starts where this left off. Nothing is
+in the goal's own subject: the assertions about the handoff all passed in that run, and the throw came from
+releasing a mesh after the scene's drain said nothing was still being carried.
+**To change it later:** Nothing to undo. The one-line tightening and the silent 4,096-frame give-up in
+`FrameLoad.Setup.cs:279` are listed as follow-ups; a reproduction would make them a task.

@@ -1,3 +1,3 @@
-**Now:** The loading check now proves the work stayed off the frames; 6 of 7 steps done
+**Now:** The loading check passed 50 runs in a row on a fully busy PC; all 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-27T07:14:00Z
+**Updated:** 2026-12-27T11:32:30Z

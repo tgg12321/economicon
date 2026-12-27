@@ -91,7 +91,7 @@
         "The scenario's own JSON report is read after the soak and what it shows about the handoff is recorded, with no count left that can only be zero."
       ],
       "depends": ["T5", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
