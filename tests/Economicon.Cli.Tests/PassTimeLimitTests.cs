@@ -87,6 +87,26 @@ public class PassTimeLimitTests
         Assert.That(limit, Is.EqualTo(TimeSpan.FromHours(1)));
     }
 
+    // A nightly pass runs where there is no GPU, and the acceptance's composed frame took 1.44 s there at the
+    // median: every scene of the inventory is allowed longer than its frames took on the slowest hosted runner.
+    [Test]
+    public void OfAPassOf_AnyNightlyAcceptanceScene_AllowsTheFramesAMachineWithoutAGpuDrew()
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+        var slowestFrameMeasured = TimeSpan.FromMilliseconds(1_440);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var scene in acceptance.Scenarios())
+            {
+                Assert.That(
+                    PassTimeLimit.OfAPassOf([scene], nightly: true),
+                    Is.GreaterThan((scene.WarmUpTicks + scene.MeasuredTicks) * slowestFrameMeasured * 1.5),
+                    scene.Name);
+            }
+        });
+    }
+
     // The regression itself: the engine's own suite is allowed more than the two minutes that stopped a
     // healthy pass of it twice on a hosted runner.
     [Test]

@@ -50,9 +50,18 @@ public sealed partial record ScenarioJudgement(
     /// Whether the pass is within the scenario's own budget and allocated nothing, and the only thing wrong
     /// with it is that this machine has no baseline for the scenario yet: what a run must be before its times
     /// may be stored towards one (<see cref="BaselineRecording"/>). A missing baseline is one failure, so it
-    /// is the only one when there is one failure.
+    /// is the only one when there is one failure, or one note of a nightly run.
     /// </summary>
-    public bool OnlyTheBaselineIsMissing => Baseline is null && Failures.Count == 1;
+    public bool OnlyTheBaselineIsMissing => Baseline is null && Failures.Count + Notes.Count == 1;
+
+    /// <summary>
+    /// What a nightly run says about the pass's speed without failing on it: a baseline this runner does not
+    /// have, a time beyond the share of the one it has, and a cost or a median past what another scenario of
+    /// the pass allows it. Empty for every other run, which fails on them. A hosted runner is another
+    /// processor from one night to the next, so speed is judged on the owner's PC and a night only points at
+    /// it (the owner, 2026-12-27).
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 
     /// <summary>
     /// Judges one pass of <paramref name="scenario"/> against its own budget and the zero-byte rule, and reads
@@ -64,8 +73,9 @@ public sealed partial record ScenarioJudgement(
     /// by the nightly policy: the scenario's three absolute time budgets are the owner's own frame budgets
     /// and a hosted software driver is not held to them, so they are reported and not judged, while every
     /// row is read against its own runner baseline by the looser nightly shares
-    /// (<see cref="NightlyMedianPercentOfBaseline"/>). The zero-byte rule, the scenario's own faults and
-    /// whatever it says about another scenario of the pass are judged as they always are.
+    /// (<see cref="NightlyMedianPercentOfBaseline"/>) and whatever that finds is a note
+    /// (<see cref="Notes"/>), as a time past what another scenario of the pass allows is. The zero-byte rule,
+    /// the scenario's own faults and a scenario that did not run are judged as they always are.
     /// </summary>
     public static ScenarioJudgement Of(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
@@ -80,6 +90,8 @@ public sealed partial record ScenarioJudgement(
         // because an A/B comparison says whose run it was instead (ScenarioComparison). The plain verb fails
         // on both halves, which is what it is for.
         var failures = new List<string>();
+        var notes = new List<string>();
+        var aboutItsSpeed = nightly ? notes : failures;
         if (!nightly)
         {
             foreach (var brokenBudget in WhatItsTimeBudgetsSay(scenario, measurement))
@@ -95,10 +107,10 @@ public sealed partial record ScenarioJudgement(
 
         AddWhatTheScenarioFoundWrongWithItself(failures, scenario);
 
-        var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures);
-        var addedCost = ReadItsAddedCost(scenario, measurement, addedCostOver, failures);
+        var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures, aboutItsSpeed);
+        var addedCost = ReadItsAddedCost(scenario, measurement, addedCostOver, failures, aboutItsSpeed);
 
-        var againstTheBaseline = WhatTheBaselineSays(scenario, measurement, baseline, shape, failures, nightly);
+        var againstTheBaseline = WhatTheBaselineSays(scenario, measurement, baseline, shape, aboutItsSpeed, nightly);
 
         return new ScenarioJudgement(
             name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
@@ -106,6 +118,7 @@ public sealed partial record ScenarioJudgement(
             MedianLimit = medianLimit,
             AddedCost = addedCost,
             TimeBudgetsJudged = !nightly,
+            Notes = notes,
         };
     }
 
@@ -125,7 +138,7 @@ public sealed partial record ScenarioJudgement(
     // are reported and judged by nothing (AddedCost; questions.md, Q1 and A41).
     private static AddedCost? ReadItsAddedCost(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioMeasurement? over,
-        List<string> failures)
+        List<string> failures, List<string> aboutItsSpeed)
     {
         if (scenario.AddedCostLimit is not { } limit)
         {
@@ -145,13 +158,13 @@ public sealed partial record ScenarioJudgement(
         // double: a share rounded down fails at the same nanosecond as the share taken in 128 bits would.
         if (added.MedianNanoseconds > added.AllowedMedianNanoseconds)
         {
-            failures.Add(
+            aboutItsSpeed.Add(
                 $"{scenario.Name}: its median adds {added.MedianNanoseconds} ns over {limit.OfScenario}'s "
                 + $"median of {over.MedianNanoseconds} ns, more than "
                 + $"{TheAllowanceItIsOver(limit, added.AllowedMedianNanoseconds)}.");
         }
 
-        AddWhatItsPercentile99Allowance(limit, added, over, scenario.Name, failures);
+        AddWhatItsPercentile99Allowance(limit, added, over, scenario.Name, aboutItsSpeed);
         return added;
     }
 
@@ -159,7 +172,7 @@ public sealed partial record ScenarioJudgement(
     // where the two passes are the same work over the same ticks; otherwise it is reported and nothing else
     // (AddedCostLimit).
     private static void AddWhatItsPercentile99Allowance(
-        AddedCostLimit limit, AddedCost added, ScenarioMeasurement over, string name, List<string> failures)
+        AddedCostLimit limit, AddedCost added, ScenarioMeasurement over, string name, List<string> aboutItsSpeed)
     {
         if (limit.PercentOfItsPercentile99 == 0)
         {
@@ -172,7 +185,7 @@ public sealed partial record ScenarioJudgement(
         var allowed = (Int128)over.Percentile99Nanoseconds * limit.PercentOfItsPercentile99 / 100;
         if (added.Percentile99Nanoseconds > allowed)
         {
-            failures.Add(
+            aboutItsSpeed.Add(
                 $"{name}: its 99th percentile adds {added.Percentile99Nanoseconds} ns over "
                 + $"{limit.OfScenario}'s 99th percentile of {over.Percentile99Nanoseconds} ns, more than the "
                 + $"{limit.PercentOfItsPercentile99} % of it that it may add, which is {allowed} ns.");
@@ -199,7 +212,7 @@ public sealed partial record ScenarioJudgement(
     // was quietly not checked would read as one that held.
     private static MedianLimitReading? ReadItsMedianLimit(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioMeasurement? limitedBy,
-        List<string> failures)
+        List<string> failures, List<string> aboutItsSpeed)
     {
         if (scenario.MedianLimit is not { } limit)
         {
@@ -218,7 +231,7 @@ public sealed partial record ScenarioJudgement(
         // a rounded double. Through 128 bits because a time times a percent can pass 64.
         if ((Int128)measurement.MedianNanoseconds * 100 > (Int128)limitedBy.MedianNanoseconds * limit.Percent)
         {
-            failures.Add(
+            aboutItsSpeed.Add(
                 $"{scenario.Name}: the median of {measurement.MedianNanoseconds} ns is over its limit of "
                 + $"{limit.Percent} % of {limit.OfScenario}'s median of {limitedBy.MedianNanoseconds} ns.");
         }

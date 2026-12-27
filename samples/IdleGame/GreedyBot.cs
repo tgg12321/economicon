@@ -32,11 +32,24 @@ public sealed class GreedyBot
     /// <param name="world">The world the bot sends its commands to.</param>
     /// <param name="defs">The content that world holds, whose costs, caps and recipes the bot plays by.</param>
     public GreedyBot(World world, DefDatabase defs)
+        : this(world, defs, new PlayerControls(world))
+    {
+    }
+
+    /// <summary>
+    /// Hands the bot a world to read, the content it was loaded with, and the controls it plays through:
+    /// a peer's own in a shared game, where a command goes to the session rather than into the world.
+    /// </summary>
+    /// <param name="world">The world the bot reads its state from.</param>
+    /// <param name="defs">The content that world holds, whose costs, caps and recipes the bot plays by.</param>
+    /// <param name="controls">The player the bot plays as.</param>
+    public GreedyBot(World world, DefDatabase defs, PlayerControls controls)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(defs);
+        ArgumentNullException.ThrowIfNull(controls);
 
-        _controls = new PlayerControls(world);
+        _controls = controls;
         _coins = (TableStore)world.GetStore(IdleModule.Coins);
         _sales = (TableStore)world.GetStore(IdleModule.Sales);
         _kinds = (TableStore)world.GetStore(IdleModule.Kinds);

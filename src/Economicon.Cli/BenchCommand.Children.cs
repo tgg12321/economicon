@@ -19,7 +19,7 @@ internal static partial class BenchCommand
         Machine machine, bool recording, Dictionary<string, ScenarioMeasurement> measured)
     {
         var inAChild = new ScenarioPass(
-            launch, options.Suite, scenario.Name, PassTimeLimit.OfAPassOf([scenario]))
+            launch, options.Suite, scenario.Name, PassTimeLimit.OfAPassOf([scenario], options.Nightly))
         {
             Options = options.WhatAChildIsGiven(
                 recording && NoBaselineIsStoredFor(

@@ -29,6 +29,8 @@ internal sealed record ComparisonReport(
     /// What <paramref name="runs"/> pairs of runs of two builds say about every scenario they measured.
     /// <paramref name="ofTheSuite"/> is the suite as this build declares it, which is where each scenario's
     /// own budget comes from: the builds report the times, and only the parent knows what they may be.
+    /// Under <paramref name="nightly"/> a slowdown is reported and fails nothing
+    /// (<see cref="ScenarioComparison.ASlowdownIsANote"/>).
     /// </summary>
     /// <exception cref="ArgumentException">
     /// A scenario's pairs cannot be judged (<see cref="ScenarioComparison.Of"/>), or the builds measured a
@@ -40,13 +42,14 @@ internal sealed record ComparisonReport(
         string allowedProcessors,
         BaseBuild baseBuild,
         PairedRuns runs,
-        IReadOnlyList<BenchmarkScenario> ofTheSuite)
+        IReadOnlyList<BenchmarkScenario> ofTheSuite,
+        bool nightly = false)
     {
         ArgumentNullException.ThrowIfNull(baseBuild);
         ArgumentNullException.ThrowIfNull(runs);
         ArgumentNullException.ThrowIfNull(ofTheSuite);
 
-        var scenarios = Compared(runs.Scenarios, ofTheSuite);
+        var scenarios = Compared(runs.Scenarios, ofTheSuite, nightly);
         var notCompared = NotComparable(runs.OnlyOneBuildMeasured, ofTheSuite);
         var failed = scenarios.Count(static compared => !compared.Passes)
             + notCompared.Count(static only => !only.Passes);
@@ -67,12 +70,16 @@ internal sealed record ComparisonReport(
     }
 
     private static List<ScenarioComparison> Compared(
-        IReadOnlyList<ScenarioPairs> pairedScenarios, IReadOnlyList<BenchmarkScenario> ofTheSuite)
+        IReadOnlyList<ScenarioPairs> pairedScenarios, IReadOnlyList<BenchmarkScenario> ofTheSuite,
+        bool nightly)
     {
         var scenarios = new List<ScenarioComparison>(pairedScenarios.Count);
         foreach (var pairs in pairedScenarios)
         {
-            scenarios.Add(ScenarioComparison.Of(pairs, Declaring(ofTheSuite, pairs.Scenario)));
+            scenarios.Add(ScenarioComparison.Of(pairs, Declaring(ofTheSuite, pairs.Scenario)) with
+            {
+                ASlowdownIsANote = nightly,
+            });
         }
 
         return scenarios;

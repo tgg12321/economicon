@@ -102,6 +102,16 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Restarted"/> naming the restart its row stands for.</summary>
     public const int TheRestart = 2;
 
+    /// <summary>
+    /// The column of <see cref="Planted"/> holding which good the fault armed by
+    /// <see cref="PlantAFault"/> is on, as its row among the goods plus one. A store opens at nought and
+    /// nought is the first good's own row, so nought is <see cref="NothingPlanted"/> instead.
+    /// </summary>
+    public const int PlantedGood = 0;
+
+    /// <summary>What <see cref="PlantedGood"/> holds while no fault is armed, which is how a run starts.</summary>
+    public const long NothingPlanted = 0;
+
     /// <summary>The number of ticks a run of a workshop kind's recipe takes, which an upgrade may change.</summary>
     public const string WorkTicksValue = "idle.work.ticks";
 
@@ -162,6 +172,21 @@ public sealed class IdleModule : IModule
 
     /// <summary>The action, and the command, that switches a good's auto-sell on or off.</summary>
     public static readonly NamespacedId SwitchAutoSell = new("idle:switch-auto-sell");
+
+    /// <summary>
+    /// The action, and the command, that arms the one fault the game can be asked to plant in itself: the
+    /// tick it arrives on closes with one good's price a coin under its floor, which breaks
+    /// <see cref="PricesInBand"/>. It is there so that a failure can be planted on purpose and the bundle
+    /// the run leaves can be shown to reproduce it (design section 9). Nothing of the game's own content or
+    /// play sends it: a run that never carries this command plants nothing.
+    /// </summary>
+    public static readonly NamespacedId PlantAFault = new("idle:plant-a-fault");
+
+    /// <summary>The store a planted fault is armed in, in its one row.</summary>
+    public static readonly NamespacedId Planted = new("idle:planted");
+
+    /// <summary>The system that breaks the armed good's price at the close of the tick.</summary>
+    public static readonly NamespacedId Planting = new("idle:planting");
 
     /// <summary>Why a sale of a good the loaded content does not hold is refused.</summary>
     public static readonly NamespacedId NoSuchGood = new("idle:no-such-good");
@@ -309,6 +334,7 @@ public sealed class IdleModule : IModule
             new Reporting(builder, stock, coins, workshops, goods));
         AddCommands(builder, selling, workshops, upgrades, coins, orders);
         AddRestart(builder, new RestartAction(restarts, workshops, upgrades, stock, coins, sales));
+        AddThePlant(builder, builder.AddTableStore(Planted, rowCount: 1, typeof(long)), market, goods.Length);
         AddRules(builder, market, workshops, stock, coins, sales, kinds, goods);
         builder.AddPublication(
             new PublicationDeclaration(StandingWorkshops)
@@ -486,6 +512,25 @@ public sealed class IdleModule : IModule
         builder.AddCommandType(Restart, restart, ReadPurchase);
     }
 
+    // The one fault the game can be asked to plant in itself, declared apart from the player's commands
+    // because planting one is nothing a player may do: PlayerControls carries no plant, so a bot, a screen
+    // and a script cannot send one. A scenario file and a test can, which is what a planted failure is for.
+    private void AddThePlant(ModuleBuilder builder, TableStore planted, Market market, int goods)
+    {
+        var plant = builder.AddAction(
+            new ActionDeclaration<PlantedFault>(PlantAFault, new PlantFaultAction(planted, goods))
+            {
+                Writes = [Planted],
+            });
+        builder.AddCommandType(PlantAFault, plant, ReadPlantedFault);
+        builder.AddSystem(
+            new SystemDeclaration(Planting, SystemPhase.Publish, new PlantingSystem(planted, market))
+            {
+                Reads = [Planted],
+                Writes = [Planted, Prices],
+            });
+    }
+
     // The rules a tick of the game must leave standing, each naming the good whose numbers went wrong.
     private static void AddRules(
         ModuleBuilder builder,
@@ -529,6 +574,8 @@ public sealed class IdleModule : IModule
     private Purchase ReadPurchase(ref ByteReader reader) => Purchase.Read(ref reader);
 
     private StandingOrder ReadStandingOrder(ref ByteReader reader) => StandingOrder.Read(ref reader);
+
+    private PlantedFault ReadPlantedFault(ref ByteReader reader) => PlantedFault.Read(ref reader);
 
     /// <inheritdoc />
     public void RegisterDefTypes(DefTypeRegistry defTypes) => IdlePack.Register(defTypes);
@@ -649,6 +696,27 @@ public sealed class IdleModule : IModule
     private sealed class ReportingSystem(Reporting reporting) : ISystem
     {
         public void Run(in SystemContext context) => reporting.Report();
+    }
+
+    // Breaking the armed good's price, at the close of the tick whose commands armed it. In Publish and not
+    // in the action itself because everything that moves a price clamps it to the good's band and the
+    // market's own drift runs in PostUpdate: a price written earlier in the tick would be back inside the
+    // band before the rules are checked. Publish is a tick's last phase and the rules are checked after it
+    // (design section 4.4), so what this writes is what the rule sees. A tick nothing armed reads one number
+    // and writes nothing, so the store is not hashed again and nothing is paid for a fault nobody planted.
+    private sealed class PlantingSystem(TableStore planted, Market market) : ISystem
+    {
+        public void Run(in SystemContext context)
+        {
+            var armed = planted.Read<long>(PlantedGood)[0];
+            if (armed == NothingPlanted)
+            {
+                return;
+            }
+
+            market.PlantAFaultIn((int)(armed - 1));
+            planted.Write<long>(PlantedGood)[0] = NothingPlanted;
+        }
     }
 
     // The rule that a price stays inside the band its good's def gives. Everything that moves a price clamps

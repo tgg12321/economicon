@@ -86,14 +86,16 @@ public sealed partial class TableWidget
 
     /// <summary>
     /// One run per cell that has glyphs, placed from the cell's top left corner, because a glyph's own y
-    /// already holds the baseline it sits on inside its cell. Every cell of a column is written under a clip
-    /// of that column alone, so a value wider than its column is cut at the column's edge instead of being
+    /// already holds the baseline it sits on inside its cell. A column holding a value wider than itself is
+    /// written under a clip of that column alone, so the value is cut at the column's edge instead of being
     /// drawn over the column beside it: the table never shortens a value to its column
-    /// (<see cref="LaidOutCell.TextWidth"/>), so the clip is what keeps it in.
+    /// (<see cref="LaidOutCell.TextWidth"/>), so the clip is what keeps it in. A column whose values all fit
+    /// is written under the table's own clip, which costs no batch of its own: a clip for every column of
+    /// every table made the 2,000 widgets of <c>presentation:widgets-load</c> 17 % slower to draw.
     ///
     /// <para>
     /// The runs go column by column rather than row by row because a renderer starts a batch wherever the
-    /// clip moves (<see cref="UiDrawer"/>): grouped this way a table costs one clip change per column
+    /// clip moves (<see cref="UiDrawer"/>): grouped this way a table costs at most one clip change per column
     /// whatever its rows, where a run per cell under its own cell's clip would cost one per cell.
     /// </para>
     /// </summary>
@@ -107,7 +109,7 @@ public sealed partial class TableWidget
         var x = _rowsBox.X;
         for (var column = 0; column < columns; column++)
         {
-            list.ClipTo(ColumnClipOf(x, _columnWidths[column]));
+            list.ClipTo(HoldsAValueWiderThanItself(column, columns) ? ColumnClipOf(x, _columnWidths[column]) : _clip);
             x += _columnWidths[column];
             for (var row = 0; row < RowsLaidOut; row++)
             {
@@ -129,6 +131,20 @@ public sealed partial class TableWidget
         // The table leaves the list under the clip it was handed, so whatever writes next is not cut down to
         // the last column: a tree sets the clip per widget, but a caller writing two widgets itself does not.
         list.ClipTo(_clip);
+    }
+
+    private bool HoldsAValueWiderThanItself(int column, int columns)
+    {
+        for (var row = 0; row < RowsLaidOut; row++)
+        {
+            ref readonly var cell = ref _cells[(row * columns) + column];
+            if (cell.TextWidth > cell.Rectangle.Width)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

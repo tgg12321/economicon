@@ -62,9 +62,10 @@ public class TextureLoadTests
             SpritesPerFrame,
             RendererSettings.DefaultUploadBytesPerFrame);
 
-    // Long enough that a thread already at the handoff gate is seen waiting there, and short enough to keep
-    // the test in the fast tier. It bounds how long the test looks, never how long the engine may take.
-    private static readonly TimeSpan ABlockedThreadsWait = TimeSpan.FromMilliseconds(100);
+    // How long a frame that must not wait for the handoff is given to finish. Only a frame locked out pays
+    // it, and a frame locked out never finishes on its own, so this is the bound that turns a hang into a
+    // failed test rather than a limit on how long a frame may take.
+    private static readonly TimeSpan ALockedOutFramesWait = TimeSpan.FromSeconds(10);
 
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
@@ -347,10 +348,12 @@ public class TextureLoadTests
         });
     }
 
-    // Frames that carry a texture to the GPU take the handoff gate every frame, and a count that rose with
-    // them would report contention that never happened.
+    // What a scenario reads in place of the frames' waits, now that a frame waits nowhere in this handoff
+    // (work/frame-handoff/goal.md, T6): a texture is counted only where the thread that copied its pixels was
+    // not the one the frames ran on, so copying moved into a frame would leave the count behind the textures
+    // that reached the GPU.
     [Test]
-    public void TimesAFrameBlockedOnTheTextureHandoff_AfterFramesCarriedATextureToTheGpu_CountsNone()
+    public void TexturesCarriedOffTheFrameThread_AfterAFramesTextureReachedTheGpu_CountsThatTexture()
     {
         using var renderer = Reading(FileOf(PictureOf(FileWidth, FileHeight, Numbered())));
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
@@ -359,15 +362,31 @@ public class TextureLoadTests
         renderer.WaitForEveryTexture();
         Uploads.Finish(renderer, target, art.Loaded!);
 
-        Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
+        Assert.That(renderer.TexturesCarriedOffTheFrameThread, Is.EqualTo(1));
     }
 
-    // Only the frame thread can make a frame wait: a thread of the caller's own that creates a texture while
-    // a frame is open blocks on the handoff gate itself, and counting that as a frame's wait made the
-    // combined scene report "a frame waited for a load" on runs where no frame waited at all
+    // The count can fail: frames that carried nothing leave it at zero, which is what makes a scenario's check
+    // on it a measurement of the handoff rather than a number that is always right.
+    [Test]
+    public void TexturesCarriedOffTheFrameThread_AfterFramesThatCarriedNoTexture_CountsNone()
+    {
+        using var renderer = new Renderer(_app, Settings, _log);
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.EndFrame();
+        renderer.WaitForSubmittedFrames();
+
+        Assert.That(renderer.TexturesCarriedOffTheFrameThread, Is.Zero);
+    }
+
+    // A thread of the caller's own may create a texture while a frame is open: the scene that refills its
+    // glyph atlas does it on the thread it rasterizes on. It no longer waits for the handoff at all, even with
+    // the upload thread's lock held throughout. While it did wait there, counting that wait as a frame's made
+    // the combined scene report "a frame waited for a load" on runs where no frame waited at all
     // (work/m4-frame-bench/progress.md, T16).
     [Test]
-    public void TimesAFrameBlockedOnTheTextureHandoff_WhenAnotherThreadCreatesATextureWhileAFrameIsOpen_CountsNone()
+    public void CreateTexture_OnAnotherThreadWhileAFrameIsOpen_DoesNotWaitForTheHandoff()
     {
         using var renderer = new Renderer(_app, Settings, _log);
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
@@ -395,7 +414,7 @@ public class TextureLoadTests
         handoffHeld.Wait();
         asking.Start();
         askingNow.Wait();
-        var blocked = !asking.Join(ABlockedThreadsWait);
+        var finished = asking.Join(ALockedOutFramesWait);
         letGo.Set();
         asking.Join();
         holder.Join();
@@ -403,8 +422,53 @@ public class TextureLoadTests
         Uploads.Finish(renderer, target, made!);
         made!.Dispose();
 
-        Assert.That(blocked, Is.True, "the thread never waited for the handoff, so nothing was counted either way.");
-        Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
+        Assert.That(finished, Is.True, "the thread was still waiting for the upload thread's lock.");
+    }
+
+    // The handoff from the frame thread to the upload thread takes no lock the upload thread, or any other
+    // thread, can hold: a frame that creates a texture and writes rows of another finishes while the upload
+    // thread's own lock is held for the whole of it (work/frame-handoff/goal.md, T1). A thread put aside while
+    // holding that lock used to make the frame wait as long as it was aside, which is what made
+    // timesAFrameWaitedForALoad read 1 on CI.
+    [Test]
+    public void Frame_WhileTheUploadThreadsLockIsHeld_CreatesAndWritesATextureAndFinishes()
+    {
+        using var renderer = new Renderer(_app, Settings, _log);
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+        var pixels = new byte[FileWidth * FileHeight * OffscreenTarget.BytesPerPixel];
+        var written = renderer.CreateTexture(FileWidth, FileHeight, pixels);
+        Uploads.Finish(renderer, target, written);
+        using var handoffHeld = new ManualResetEventSlim();
+        using var letGo = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            lock (renderer.Uploads.WorkerGate)
+            {
+                handoffHeld.Set();
+                letGo.Wait();
+            }
+        });
+        Texture? made = null;
+        var running = new Thread(() =>
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            made = renderer.CreateTexture(FileWidth, FileHeight, pixels);
+            renderer.WriteTexture(written, 0, FileHeight, pixels);
+            renderer.EndFrame();
+        });
+
+        holder.Start();
+        handoffHeld.Wait();
+        running.Start();
+        var finished = running.Join(ALockedOutFramesWait);
+        letGo.Set();
+        holder.Join();
+        running.Join();
+        Uploads.Finish(renderer, target, written, made!);
+        made!.Dispose();
+        written.Dispose();
+
+        Assert.That(finished, Is.True, "the frame was still waiting for the upload thread's lock.");
     }
 
     private Renderer Reading(ArtSource source) => new(_app, Settings, _log, source);

@@ -1,0 +1,188 @@
+{
+  "goal": "m7-acceptance",
+  "outcomes": [
+    "**Every subsystem is used:** the table in the sample's readme names each engine subsystem of design section 3 with the place the game uses it, and a test fails when a public engine assembly is neither referenced nor listed with a reason.",
+    "**Several players' machines agree:** four in-process peers play the idle game with bots and end on one hash, with and without the mods.",
+    "**The nightly run exists:** 1,000,000 ticks over 16 seeds with every invariant on, split across jobs. A short version runs with the slow tests.",
+    "**Failures are useful:** a planted invariant failure in the idle game gives a bundle that reproduces it with one command.",
+    "**The epic's list is answered:** each item with its test or report, or \"open\" with the reason; the summary ends with what a game author still lacks.",
+    "[held] The 1,000,000-tick soak passes, and the epic's budgets are met on the owner's PC with baselines recorded.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Answer the epic's list with an evidence table, and find the gaps",
+      "acceptance": [
+        "`work/m7-acceptance/acceptance.md` holds a row for every *Done when* item of `work/m7-sample-game/goal.md`, each with the test, report or command that proves it and the result of running it in this session, or `open` with the reason and the task of this plan that closes it.",
+        "Each item is proved by running it, not by reading a sibling goal's summary: progress.md records the command and its result for every item that can be proved today (the release build's artifacts, the data mod and the C# mod, the public-API probe, the three-system CI run on `main`).",
+        "A test reads the table and fails when it names an `econ` verb this econ does not have, a test method no test project declares, or a path that does not exist.",
+        "Every gap found that breaks an epic item is named in progress.md against the task that closes it; everything else is listed there as a follow-up."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Name every subsystem in the sample's readme and fail when one is neither used nor excused",
+      "acceptance": [
+        "progress.md records where the usage table lives and how it is checked: a table of the sample's own against the engine map page already held to the projects (`docs/guide/parts-of-the-engine.md`, `EngineMapTests`), the duplication that choice costs, and the decision.",
+        "`samples/IdleGame/README.md` holds a table naming each engine subsystem of design section 3 - the presentation, session, network, persistence, simulation, content, foundation and tooling rows - with the file of the idle game, its packs or its mods that uses it, or the reason it is not used.",
+        "A test fails when a public engine assembly (a project of `src` declaring `PublicAPI.Shipped.txt`) is neither referenced by one of the sample's projects nor listed in that table with a reason, and fails when the table names an assembly `src` no longer has.",
+        "The same test holds every file the table names to existing and to naming the assembly it is listed against.",
+        "A probe proves both teeth: dropping a row and dropping one project reference each turn the test red, with the two messages in progress.md."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Play the idle game on four peers with bots, with and without the mods",
+      "acceptance": [
+        "Four in-process peers each load the idle game and are driven by the game's own bots through the player's commands alone; every peer ends the run on one state hash, the group reports no mismatch, and the checkpoints it compared are counted.",
+        "The same run with both example mods loaded - `samples/IdleGameMod` and the C# mod - ends on one hash across the four peers, and that hash differs from the unmodded run's.",
+        "A drift planted in one peer's store is caught and named - the tick, the peer and the store - so the agreement above is a result and not a test that cannot fail.",
+        "The test holds the fast tier's time limit, or is marked slow with its measured time and the reason in progress.md."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Soak the idle game under every invariant, with a short version in the slow tests",
+      "acceptance": [
+        "progress.md holds the decision record on what runs the soak and how it is split: the options compared (a test fixture, an `econ` verb, a program of the sample's own), the ticks a second a pass measured, the minutes a full nightly soak would cost, and the choice.",
+        "One command plays a named seed range of the idle game for a named number of ticks with every invariant checked every tick, and reports as JSON per seed: the seed, the bot, the ticks played, the restarts, the commands refused, the invariant checks, the peak coins and stock, and the final state hash.",
+        "The soak reaches the engine only through its public API, and a pass of it allocates nothing per tick (allocation test).",
+        "A short version of the same soak runs with the slow tests and is green, and the existing 100,000-tick bot soak stays green beside it.",
+        "A seed whose world breaks an invariant fails the command with the seed, the tick and the rule named, and every other seed of the range still runs - proved by a planted break."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Run the million-tick soak over sixteen seeds in nightly jobs",
+      "acceptance": [
+        "`.github/workflows/nightly.yml` gains the soak: 1,000,000 ticks for each of 16 seeds with every invariant on, split across jobs so no job outlasts the limit the workflow sets it (the workflow file is this task's to change, with its reason in progress.md).",
+        "A test over the workflow file fails when the jobs together do not cover all 16 seeds, or cover one twice.",
+        "Every job prints a line a reader can judge each seed by and uploads its per-seed JSON report whether it passed or failed, with a failed seed's bundle among the artifacts.",
+        "The jobs are proved on a `nightly-try/**` push: progress.md records the run, the minutes each job took and the seeds it covered.",
+        "A planted invariant break on that try branch turns the soak job red and names the seed, and the green run after it is recorded with both run links."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Plant a failure in the idle game and reproduce it from its bundle with one command",
+      "acceptance": [
+        "A planted break of one of the idle game's four invariants makes `econ run` fail at a named tick and leave `failure.ebun` in the run folder, with `report.json` naming the bundle and the rule.",
+        "One command reproduces it: `econ replay <the bundle>` reaches the same tick and names the same rule, module and where it was registered, and reports the checkpoints it compared; progress.md holds the command and its output.",
+        "The break is reachable only where a test or a reader asks for it: a test proves the shipped pack and an ordinary run of the game plant nothing.",
+        "The soak's own failure leaves the same bundle, so a red nightly seed hands back something that reproduces; a test or a recorded run shows it.",
+        "progress.md names the one command exactly as the owner will read it in the summary."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Measure catching up eight hours away and propose its budget",
+      "acceptance": [
+        "`econ bench idle` gains a catch-up scenario: a normal game eight hours away, caught up through the game's own bounded slices, reporting the ticks missed, the ticks run and the slices it took.",
+        "A small functional run of the scenario is in the test suite and green, and an allocation test holds the catch-up to 0 bytes per tick.",
+        "Catching up eight hours' worth of ticks lands on the state hash of a world that played those ticks live, at the scenario's own size.",
+        "A budget is proposed from a measurement, with the number, where it was measured, the arithmetic and what it was derived from in progress.md, and logged in questions.md as an assumption headed `Owner review:`.",
+        "No baseline is recorded here: the timing on the owner's PC and the first baseline are listed in the held task with the command and the proposed budget."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Say plainly what is ready and what is not, and leave tradegame-game's gate unchanged",
+      "acceptance": [
+        "Every row of `work/m7-acceptance/acceptance.md` is refreshed against the finished work: each epic item with the test, report or command that proves it and its result, or `open` with the reason and what it waits on.",
+        "The table ends with what a game author still lacks, each entry one line a reader who does not read code understands.",
+        "`tradegame-game`'s gate is run against this branch unchanged and is green, with the result in progress.md, or progress.md records the evidence that nothing this goal changed can reach it.",
+        "progress.md lists every follow-up this goal found, so the summary can carry them to the owner."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T5",
+        "T6",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Pass the million-tick soak and meet the epic's budgets on the owner's quiet PC",
+      "acceptance": [
+        "The 1,000,000-tick soak over all 16 seeds passes with every invariant on, with the command, the minutes and the per-seed numbers in progress.md.",
+        "A normal game of up to 1,000 workshops at 2560x1440 holds 144 fps with no hitch, and the large save of 100,000 workshops holds design section 9's tick budget at 0 bytes per tick and per frame, measured in Release on the quiet PC.",
+        "Catching up eight hours away is measured on that PC against the budget T7 proposed, and either meets it or is reported as missed with a breakdown, the budget left as it is.",
+        "The first baseline of each new scenario is recorded from quiet passes and committed (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md)."
+      ],
+      "depends": [
+        "T5",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Draw a normal game at 2560x1440 and measure its frame against the frame budget",
+      "acceptance": [
+        "`econ bench idle` gains a drawn scenario that opens the sample game's real screens over a normal crowd of 1,000 workshops at 2560x1440 and reports the median, 99th percentile and maximum frame time with hitches and bytes, judged against a 99th percentile of 6.9 ms and no frame over 13.9 ms (design section 9).",
+        "The scenario allocates 0 bytes a frame in steady state, proved by the pass's own byte count, and arms the hitch capture so a frame over the budget says which zones it was in.",
+        "A mod's screens and a game in a repo of its own reach the scenario the same way the sample does: it uses only the public module and host API, with a test that names the seam.",
+        "The budget is met on the owner's quiet PC in Release with the command and the numbers in progress.md, and the scenario's first baseline is recorded from five quiet passes (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md); nothing already stored is re-recorded."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Let the soak play a mod's packs, and say what a code-carrying mod still needs",
+      "acceptance": [
+        "The soak takes a repeatable pack-folder option, the way the game's own program already does, and passes the folders to the pack-folder parameter its content helper already declares; no caller is left passing none.",
+        "A test soaks a few hundred ticks of one seed with the data mod's pack and holds the final state hash to differ from the unmodded run of the same seed, ticks and bot, with both reporting no broken rule.",
+        "A bad pack folder, and the option given with nothing after it, are each refused with a message naming what was wrong, exit code 2, and a test for each.",
+        "progress.md records in one line what a mod whose pack carries code still needs - a module seam no command line can express - and either keeps the module parameter with that reason or drops it as unused.",
+        "The soak's report and the nightly job are unchanged for a run with no mod: the existing soak tests and the nightly workflow test stay green, and a no-mod run of a seed lands on the hash progress.md already records for it."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

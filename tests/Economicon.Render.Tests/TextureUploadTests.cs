@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
@@ -37,6 +38,11 @@ public class TextureUploadTests
     private const int ManyFramesSide = 1024;
 
     private const int SpritesPerFrame = 2;
+
+    // How long an unlink outside the gate is given to show itself while the gate is held. The window the
+    // reviewer needed to break the suite was 1 ms (work/frame-handoff/progress.md, adversary round 1); this
+    // is fifty times that and still a fast test.
+    private static readonly TimeSpan LongEnoughForAnUnlinkToShow = TimeSpan.FromMilliseconds(50);
 
     // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
     // that the largest texture is still uploading when the last one ends.
@@ -134,37 +140,199 @@ public class TextureUploadTests
     private static int FramesForManyFrames =>
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
 
+    // The count that replaced the frames' waits says where the copying happened, so a texture copied by the
+    // thread the frames run on is not in it. Telling the handoff that frames run on the very thread that
+    // copies is the only way to reach that from outside, and it is what a change that copied inside a frame
+    // would amount to (work/frame-handoff/questions.md, A3).
     [Test]
-    public void TextureRequest_DuringAFrame_CountsAnActualQueueWait()
+    public void TextureCarried_ByTheThreadTheFramesRunOn_IsNotCounted()
+    {
+        var first = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        var second = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(first);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            var carried = uploads.TexturesCarriedOffTheFrameThread;
+            uploads.FramesRunOn(uploads.ThreadThatStagedTheLastTexture);
+
+            uploads.Add(second);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3), chunks: 2), Is.True);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(carried, Is.EqualTo(1));
+                Assert.That(uploads.TexturesCarriedOffTheFrameThread, Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            first.Release();
+            second.Release();
+        }
+    }
+
+    // Handing a texture over takes no lock at all, so the thread holding the worker's gate does not delay it
+    // (T1). Before T1 this call blocked until the gate was let go.
+    [Test]
+    public void TextureHandedOver_WhileTheWorkerGateIsHeld_IsTakenAtOnce()
     {
         var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
         try
         {
             using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
             using var held = new ManualResetEventSlim();
+            using var handedOver = new ManualResetEventSlim();
             var worker = new Thread(() =>
             {
                 lock (uploads.WorkerGate)
                 {
                     held.Set();
-                    SpinWait.SpinUntil(() => uploads.TimesAFrameBlockedOnTheHandoff != 0, TimeSpan.FromSeconds(3));
+                    handedOver.Wait(TimeSpan.FromSeconds(60));
                 }
             });
             worker.Start();
             try
             {
                 Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
-                uploads.Add(texture, duringFrame: true);
-                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.EqualTo(1));
+                uploads.Add(texture);
+                handedOver.Set();
+
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                Assert.That(uploads.ThreadThatStagedTheLastTexture, Is.Not.Zero);
             }
             finally
             {
+                handedOver.Set();
                 worker.Join();
             }
         }
         finally
         {
             texture.Release();
+        }
+    }
+
+    // Unlinking a finished texture from the handoff and publishing its chunk are one step. In between, the
+    // handoff would say nothing is left to stage while no frame can yet carry the chunk, so every wait for a
+    // chunk - this suite's own and a scenario's - would be told yes with nothing to show for it (T8).
+    [Test]
+    public void TextureFinished_WhileItsChunkCannotBePublished_IsStillWaitingToStage()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            bool saidNothingWasLeftToStage;
+
+            // Holding the gate stops the chunk being published and nothing else: the hand-over takes no lock
+            // and the rows are copied outside the gate, so the upload thread runs right up to the publish.
+            lock (uploads.WorkerGate)
+            {
+                uploads.Add(texture);
+                Assert.That(
+                    CameTrueWithin(() => uploads.ThreadThatStagedTheLastTexture != 0, TimeSpan.FromSeconds(60)),
+                    Is.True, "the upload thread never copied the texture's rows.");
+                saidNothingWasLeftToStage =
+                    CameTrueWithin(() => !uploads.AnythingWaitingToStage, LongEnoughForAnUnlinkToShow);
+            }
+
+            Assert.That(saidNothingWasLeftToStage, Is.False,
+                "the handoff said nothing was left to stage while its last chunk could not be published yet.");
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True,
+                "the chunk was never published once the gate was let go.");
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    // The upload thread waits while nothing is waiting for it, and a texture handed over in the moment it has
+    // found nothing and is about to wait is still staged: the event it waits on remembers the handoff
+    // (T1). A handoff that woke the thread only while it was already waiting would lose this one.
+    [Test]
+    public void TextureHandedOver_AsTheUploadThreadGoesToWait_IsStillStaged()
+    {
+        var first = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        var asItWaits = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            using var wentToWait = new ManualResetEventSlim();
+            uploads.BeforeTheUploadThreadWaits = () =>
+            {
+                if (!wentToWait.IsSet)
+                {
+                    uploads.Add(asItWaits);
+                    wentToWait.Set();
+                }
+            };
+            uploads.Add(first);
+
+            Assert.That(wentToWait.Wait(TimeSpan.FromSeconds(60)), Is.True,
+                "the upload thread never ran out of work to wait for.");
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3), chunks: 2), Is.True,
+                "the texture handed over as the upload thread went to wait was never staged.");
+        }
+        finally
+        {
+            first.Release();
+            asItWaits.Release();
+        }
+    }
+
+    // Textures reach the GPU in the order they were asked for, across the batches the upload thread takes
+    // them in: the handoff holds them newest first, and taking a batch has to put them back in order behind
+    // whatever the thread is already working through (T1).
+    [Test]
+    public unsafe void TexturesHandedOverInSeveralBatches_AreStagedInTheOrderTheyWereAskedFor()
+    {
+        var pixels = RowAndColumnNumbered();
+        var split = new Texture(_app, SplitWidth, SplitHeight, pixels);
+        var second = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, pixels);
+        var third = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, pixels);
+        try
+        {
+            // Every chunk here is exactly one frame's share, so a frame carries one of them and the order the
+            // textures become ready in is the order they were staged in. The first is still being staged
+            // chunk by chunk when the other two are handed over, so they have to go behind its remaining rows.
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(split);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            uploads.Add(second);
+            uploads.Add(third);
+
+            for (var chunk = 0; chunk < ChunksForTheSplitTexture; chunk++)
+            {
+                Assert.That(second.IsReady || third.IsReady, Is.False);
+                Carry();
+            }
+
+            Assert.That(split.IsReady, Is.True);
+            Assert.That(second.IsReady || third.IsReady, Is.False);
+            Carry();
+            Assert.That(second.IsReady, Is.True);
+            Assert.That(third.IsReady, Is.False);
+            Carry();
+            Assert.That(third.IsReady, Is.True);
+
+            void Carry()
+            {
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                var commands = GpuCommands.Acquire(_app);
+                Assert.That(uploads.UploadedBytesOf(commands, 0), Is.EqualTo(SmallestUploadBytesPerFrame));
+                var fence = GpuCommands.SubmitWithFence(commands, "texture rows in order");
+                GpuCommands.WaitForAndRelease(_app, fence, "texture rows in order");
+                uploads.FrameFinished(0);
+            }
+        }
+        finally
+        {
+            split.Release();
+            second.Release();
+            third.Release();
         }
     }
 
@@ -201,7 +369,6 @@ public class TextureUploadTests
                 GpuCommands.WaitForAndRelease(_app, fence, "retry");
                 uploads.FrameFinished(0);
 
-                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
                 Assert.That(worker.IsAlive, Is.True);
                 Assert.That(cancelled, Is.EqualTo(_pixels.Length));
                 Assert.That(retried, Is.EqualTo(cancelled));
@@ -620,6 +787,25 @@ public class TextureUploadTests
     {
         renderer.BeginFrame(_target, ClearColour, clears: 1);
         renderer.EndFrame();
+    }
+
+    // Whether a condition came true inside the patience given, so the caller asserts on the answer rather
+    // than a wait giving up quietly.
+    private static bool CameTrueWithin(Func<bool> condition, TimeSpan patience)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var spin = new SpinWait();
+        while (!condition())
+        {
+            if (Stopwatch.GetElapsedTime(started) > patience)
+            {
+                return false;
+            }
+
+            spin.SpinOnce();
+        }
+
+        return true;
     }
 
     // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's

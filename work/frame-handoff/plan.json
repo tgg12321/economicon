@@ -1,0 +1,111 @@
+{
+  "goal": "frame-handoff",
+  "outcomes": [
+    "The frame thread hands a texture or a mesh to the upload thread without taking a lock the upload thread, or any other thread, can hold. A test holds that lock across a whole frame that creates a texture, writes one and changes a mesh, and the frame finishes while it is still held; it fails on today's code.",
+    "What is handed over is staged in the order it was asked for within each kind, nothing is lost or staged twice, and a renderer disposed with work still waiting ends cleanly. Tests cover each, with other threads asking at the same time.",
+    "No allocation per frame, and none on the upload thread beyond today's.",
+    "`timesAFrameWaitedForALoad` stays a true measurement: it counts every lock a frame can still wait on in this handoff. If none is left, say so in questions.md headed \"Owner review:\" with what replaces the check, and do not leave a count that can only be zero.",
+    "The failing test passes 50 times in a row while the PC is kept busy.",
+    "`scripts/check.ps1 -Full` and CI are green; no budget or limit is loosened."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Hand textures over without the upload thread's lock",
+      "acceptance": [
+        "progress.md records the handoff structure chosen: at least two real options compared against this repo's constraints (no allocation, no frame wait, single consumer, order within a kind), with the sources opened this session and any experiment run.",
+        "A frame that creates a texture and writes rows of it finishes while another thread holds the upload thread's lock for the whole frame; the test fails on today's code.",
+        "Textures are staged in the order they were asked for, the chunks of one texture still arrive in row order, and the existing texture upload and texture load tests stay green.",
+        "The upload thread still sleeps while nothing is waiting, and a texture added just as it goes to sleep is still staged (no missed wake), proven by a test rather than a delay."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Hand meshes over the same way",
+      "acceptance": [
+        "Changing a mesh hands its version over without taking a lock the upload thread can hold; a frame that changes a mesh finishes while that lock is held across it, and the test fails on today's code.",
+        "Meshes are staged in the order they were asked for, and one mesh's vertex and index chunks still arrive in order.",
+        "A texture and a mesh waiting at the same time still take whole blocks in turn, so neither shuts the other out; the existing alternation test and a test over the new path both pass.",
+        "The wait helper the tests use (`WaitUntilAChunkIsStaged`) reads the new structures, so 'nothing left to stage' is still true when and only when both kinds are empty."
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Prove nothing is lost or staged twice while many threads ask at once",
+      "acceptance": [
+        "A test has several threads create textures, write rows and change meshes while frames run, and every item handed over is staged exactly once, in the order that thread asked within each kind.",
+        "The same test accounts for every byte: the bytes staged and the chunks recorded match what was asked for, and no texture or mesh is left waiting at the end.",
+        "The test holds on a busy machine without timing assumptions: it waits on the handoff's own state, never on a sleep."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "End cleanly when disposed with work still waiting",
+      "acceptance": [
+        "Disposing the renderer with textures and meshes still waiting returns without hanging, releases every GPU resource it owns and stages nothing afterwards; a test covers both kinds.",
+        "Disposal while another thread is in the middle of handing work over ends cleanly on both threads: no throw, no item released twice, no block left held.",
+        "A failure on the upload thread with work still waiting still reaches the next frame as an exception, as it does today."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Keep the frame and the upload thread free of allocation",
+      "acceptance": [
+        "An allocation test shows that creating a texture, writing rows of one and changing a mesh during a frame allocate zero bytes after warm-up, in the fast tier.",
+        "The bytes the upload thread allocates over the same work are no higher than before the change; progress.md records both numbers and the machine."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Make the frame-wait count a true measurement, or say what replaces it",
+      "acceptance": [
+        "progress.md records every lock and wait a frame can still reach in this handoff, read off the code as it now stands.",
+        "Either the count counts a wait a frame can still take, with a test that makes it non-zero, or it is gone and the frame-load scenario checks something in its place that can fail; questions.md holds an assumption headed 'Owner review:' with the choice, what replaces the check and what reversing it would cost.",
+        "The declared public API files (`src/Economicon.Host/PublicAPI.Unshipped.txt` and the render project's, as the choice requires) and the frame report JSON match the choice, with a one-line reason in progress.md.",
+        "The handoff's state is still visible from the CLI as JSON: the scenario report says what a frame met in the handoff, and an agent can read it without a window."
+      ],
+      "depends": ["T3", "T4"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Soak the frame-load scenario under a busy PC",
+      "acceptance": [
+        "`FrameLoad_OverItsMeasuredWindow_LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting` passes 50 runs in a row while the PC is kept busy; progress.md records the command, the load and the result.",
+        "The scenario's own JSON report is read after the soak and what it shows about the handoff is recorded, with no count left that can only be zero."
+      ],
+      "depends": ["T5", "T6"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Publish a staged chunk and unlink the item it finished as one step",
+      "acceptance": [
+        "A test fails on the code as it stands and passes after the fix: while the upload thread sits between unlinking a finished item (`_textures.Finished` / `_meshes.Finished` in `TryStage`) and publishing its chunk under `_gate`, the handoff reports nothing left to stage although the last chunk is not visible yet, so `AnythingWaitingToStage` is false with `_stagedCount` still 0 and `WaitUntilAChunkIsStaged` returns true having waited for a chunk no frame can carry.",
+        "The unlink and the publish happen as one step under `_gate`, the unlink still first (the existing comment's requirement: a frame may start another write as soon as the last chunk is visible), and no frame path takes `_gate` - the table in progress.md (T6) stays true.",
+        "The whole `tests/Economicon.Render.Tests` suite is green with a 1 ms busy-wait inserted between the unlink and the lock, the widening that makes it `Failed: 7, Passed: 329` on today's code (adversary round 1); progress.md records both numbers and that the widening was reverted.",
+        "Disposal's store of `_stopping` under the lock and its read of `_handingOver` in the spin get a full fence on the disposal side, with a one-line comment saying why (a producer increments `_handingOver` with a full fence and then reads `_stopping`; without one on the other side `_wake.Set()` can run after `_wake.Dispose()` on a weaker memory model than x64). The shutdown tests stay green; no test can provoke it, which the entry says."
+      ],
+      "depends": ["T7"],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

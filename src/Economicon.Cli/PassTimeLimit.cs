@@ -53,8 +53,19 @@ public static class PassTimeLimit
     /// </summary>
     private static readonly TimeSpan Longest = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The least a tick is allowed on a nightly pass (<c>econ bench --nightly</c>), whose machines have no GPU:
+    /// the processor draws the frame there, and a frame no budget can speak for takes 0.5 to 1.44 s at the
+    /// median (GPU-inclusive medians of CI run 51970097027). Read off the budgets alone, the limit was
+    /// 2 minutes 24 for 572 such frames and stopped six healthy scenes on hosted Windows and Linux
+    /// (CI run 52062082077).
+    /// </summary>
+    private static readonly TimeSpan AFrameDrawnWithoutAGpu = TimeSpan.FromSeconds(1);
+
     /// <summary>The limit for one pass of <paramref name="scenarios"/>, the suite it was handed.</summary>
-    public static TimeSpan OfAPassOf(IReadOnlyList<BenchmarkScenario> scenarios)
+    /// <param name="scenarios">The scenarios the pass measures.</param>
+    /// <param name="nightly">Whether it is a nightly pass, whose machines draw without a GPU.</param>
+    public static TimeSpan OfAPassOf(IReadOnlyList<BenchmarkScenario> scenarios, bool nightly = false)
     {
         ArgumentNullException.ThrowIfNull(scenarios);
 
@@ -66,6 +77,11 @@ public static class PassTimeLimit
             var tick = scenario.Budget.Maximum == TimeSpan.MaxValue
                 ? ATickNoBudgetDeclares
                 : scenario.Budget.Maximum;
+            if (nightly && tick < AFrameDrawnWithoutAGpu)
+            {
+                tick = AFrameDrawnWithoutAGpu;
+            }
+
             declared += ((double)scenario.WarmUpTicks + scenario.MeasuredTicks) * tick.TotalSeconds;
         }
 

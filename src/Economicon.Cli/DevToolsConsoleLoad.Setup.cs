@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.DevTools;
+using Economicon.Render;
 using Economicon.UI;
 
 namespace Economicon.Cli;
@@ -12,6 +13,11 @@ namespace Economicon.Cli;
 /// </summary>
 internal sealed partial class DevToolsConsoleLoad
 {
+    private const char FirstPrintable = ' ';
+    private const char LastPrintable = '~';
+
+    private static readonly Rgba SeenByNobody = new(0, 0, 0, 0);
+
     // The most quads and glyphs one frame of this scene puts on the GPU: the table's own, and the tools' on
     // top of them.
     private static int SpritesAFrame(TableLoadSize size) =>
@@ -37,6 +43,20 @@ internal sealed partial class DevToolsConsoleLoad
         var written = shown[..Math.Min(shown.Length, answer.Length)];
         written.CopyTo(answer);
         return written.Length;
+    }
+
+    // Every character the table and the tools can show, one glyph each. Sorted by name
+    // the table shows one good's name alone, so the letters of the other first appear at a later sort, where
+    // waiting for quiet frames never sees them: rasterizing those three read as 19 KB in some passes.
+    private static LaidOutGlyph[] EveryCharacterOf(IFontFace face)
+    {
+        var glyphs = new LaidOutGlyph[LastPrintable - FirstPrintable + 1];
+        for (var at = 0; at < glyphs.Length; at++)
+        {
+            glyphs[at] = new LaidOutGlyph(face.GlyphFor((char)(FirstPrintable + at)), 0, ToolsPixelSize);
+        }
+
+        return glyphs;
     }
 
     // Everything between a built host and the first frame a caller runs: the views opened, the tools
@@ -72,6 +92,7 @@ internal sealed partial class DevToolsConsoleLoad
     // something it has not seen. The frames this takes are the scene's own and are forgotten afterwards.
     private void FillTheAtlasAndTheTranscript()
     {
+        _drawsEveryCharacter = true;
         var quiet = 0;
         var frames = 0;
         while (quiet < QuietFramesThatFillTheAtlas || frames < FramesThatFillTheTranscript)
@@ -95,9 +116,11 @@ internal sealed partial class DevToolsConsoleLoad
             frames++;
         }
 
+        _drawsEveryCharacter = false;
         _table.Restart();
         _frame = 0;
         _framesRun = 0;
+        _glyphsAtTheStart = GlyphsCached;
         _linesRun = 0;
         _linesRefused = 0;
     }

@@ -24,6 +24,9 @@
          in scenarios/ is also played as peers and replayed by the NativeAOT build, which a world of decimal
          numbers cannot be (scenarios/single-machine/README.md). -->
     <Content Include="../../scenarios/single-machine/*.json" Link="scenarios/single-machine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the planted faults, in a folder of their own for the same reason: a run of one is meant to fail,
+         which both of those sweeps of scenarios/ itself would redden (scenarios/planted-faults/README.md). -->
+    <Content Include="../../scenarios/planted-faults/*.json" Link="scenarios/planted-faults/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every other sample pack ships the same way, under the path it has in the repository, so the
          relative paths a scenario names reach it in a checkout and beside the binaries alike. A sample pack
          that brings no def types has no project of its own to arrive through, and this line names none of
@@ -183,6 +186,13 @@
          which is where the scenario loads its content from. econ is not one of the headless projects the
          presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <!-- The idle game's own drawing side, which the idle suite's game-frame scenario draws the real game
+         with: its yard view, its screens and the look and wording they are read out of. The scenario
+         composes the game rather than starting its program, exactly as the frame-load scene above composes
+         the sample scene (src/Economicon.Cli/IdleGameFrameLoad.cs). The reference brings the game's look,
+         screens and keys packs and the font its theme names beside econ too, which is where the scenario
+         loads its content from. -->
+    <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
     <!-- The engine's moment reports, which the presentation suite's report-flow scene composes over a host
          the way a game's own program composes them, and whose pack - the key a moment is collected on and the
          note box's own layout and theme - travels beside econ with the reference (MomentsOverAHost). -->

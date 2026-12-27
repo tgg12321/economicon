@@ -5,6 +5,11 @@
          (SnapshotBytesRefusalTests, SnapshotBytesFuzzTests, TestHostTests; Allocation.Measure refuses to measure
          in such a host). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- A playback under a game host opens a GPU device, which macOS makes only on a program's main thread,
+         where no test runs: there these tests are not built, as the macOS gate leaves out the projects that
+         need one (.github/macos-gate.slnf). A test that skips itself is no way out, because the gate fails on
+         a skipped test. To build it here as the Mac does: -p:WithoutAGpuDevice=true. -->
+    <WithoutAGpuDevice Condition="'$(WithoutAGpuDevice)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">true</WithoutAGpuDevice>
   </PropertyGroup>
   <ItemGroup>
     <!-- xxHash3, so a test hashes a snapshot's store bytes itself and compares with the hash trail, rather
@@ -47,6 +52,11 @@
     <!-- The sample packs that are not the base pack, so a load can be read over the base pack alone after a
          save was written over the base pack and the data mod (work/m3-save-pack-changes/goal.md). -->
     <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json" LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WithoutAGpuDevice)' == 'true'">
+    <Compile Remove="PlaybackUnderAHost.cs;ReplayScrubUnderAHostTests.cs;ScrubberInTheTools.cs" />
+    <Compile Remove="ScrubbedRecordingInTheToolsTests.cs;ToolsFollowingAScrubbedWorldTests.cs" />
+    <Compile Remove="../Economicon.DevTools.Tests/*.cs;../../src/DrivenHost/*.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />

@@ -90,14 +90,8 @@ internal sealed class ScrolledTableTests
 
         Assert.Multiple(() =>
         {
-            // The quads under the container's own clip, then each column's cells under that clip cut down to
-            // the column: the second column reaches past the container, so its clip stops where the container does.
-            Assert.That(ClipsTheEntriesCarry(), Is.EqualTo(new[]
-            {
-                ContainerClip,
-                new LaidOutRect(0, 0, ColumnWidths[0], ContainerHeight),
-                new LaidOutRect(ColumnWidths[0], 0, ContainerWidth - ColumnWidths[0], ContainerHeight),
-            }));
+            // Every value fits its column, so nothing is cut down further than the container already cuts it.
+            Assert.That(ClipsTheEntriesCarry(), Is.EqualTo(new[] { ContainerClip }));
             Assert.That(_list.Quads.Length, Is.EqualTo(VisibleRows * (1 + Columns)));
             Assert.That(_list.Quads.Length, Is.LessThanOrEqualTo(MostRowsShown * (1 + Columns)));
             Assert.That(_list.GlyphRuns.Length, Is.EqualTo(VisibleRows * Columns));

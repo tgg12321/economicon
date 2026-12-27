@@ -72,12 +72,15 @@ public class PublicApiGateTests
     }
 
     // Last, over the build output the changes left behind. Every case puts back the same files, so checking after
-    // each one ran every fast test of the repo three times on one tree, 2 to 3 minutes each on a hosted runner.
+    // each one ran every fast test of the repo three times on one tree. Over the values part of the repo, which
+    // builds the whole engine and runs Core's own tests: with every fast test of the repo in it this one check
+    // passed 15 minutes on a hosted Windows runner (CI runs 52057189554 and 52062035633), and the other jobs of
+    // the same run have run every one of those tests already.
     [Test]
     [DependsOnTest(nameof(Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbol))]
     public async Task Check_AfterEveryPublicApiChangeIsReverted_IsGreen()
     {
-        var reverted = await _repo.CheckAsync();
+        var reverted = await _repo.CheckAsync(".github/gate-values.slnf");
 
         Assert.That(reverted.ExitCode, Is.Zero, reverted.Output);
     }

@@ -28,25 +28,21 @@ itself, scenarios handed in by code, a comparison of two builds - stores its row
 read against one that does not. Each scenario of a report says which of the two it was: `measured in a process
 of its own` in the text report, `measuredIn` in `--json`.
 
-**Read on 2026-12-26, nothing re-recorded.** A quiet run of the engine suite with one econ per scenario
-passed 52 of its 53 rows against the baselines below; the 53rd was a defect, since fixed. Thirty-two of the
-53 read more than a tenth away from the row stored for them, thirty of them faster -
-`engine:content-load` at half its row, `engine:defs-lookup` at half, the core-load family at about three
-quarters - which is engine work merged to `main` in December rather than anything about how they are now
-measured. Whether to record them again is parked for the owner
-(`work/speed-test-isolation/questions.md`, Q4). The same suite measured in one process matches none of
-these rows at all, by design: it is stored under a shape of its own.
+**All re-recorded on 2026-12-27 (the owner approved replacing the whole set).** Each 16-processor row for this
+PC is five quiet runs of the Release `econ.exe`, one econ per scenario, with nothing else working on the PC. No
+budget changed. Of the 97 rows that had an earlier number, 46 read more than a tenth faster and one slower:
+`engine:schedule-load`, 11.5 us to 13.5 us, which has timed each system since its old row was recorded and is far
+inside its budget. Eleven scenes got their first row. The scenes that draw tables were measured after a fix this
+work found: `presentation:widgets-load` had gone from 670 us to 790 us when a table began cutting every column's
+text at the column's edge, and now cuts only a column holding a value too wide for it.
 
-**Re-recorded 2026-12-22 (the owner approved these rows only).** `autosave-load`, `core-load-in-session`,
-`core-load-run-report`, `sweep-load`, `sweep-load-solo`, `jobs-load-1-thread`, `peers-load` and
-`core-load-4-worlds` had been recorded through `dotnet econ.dll`. Each now holds the middle of three full-suite
-`econ.exe` runs. No budget changed.
+Not from that day:
 
-**Known to differ for the second reason, and left as they were:** `jobs-load-8-threads`, `snapshot-query`,
-`core-load-served` and `save-remap` read 1.35 to 1.95 times their stored medians in today's full suite. Timed in
-the same small group of rows, the current build agrees within about 5 % with an older one (1fe6eda9 for the first,
-7a9caa2d for the rest), so the code did not slow down.
-`table-load` and `live-query` are a few microseconds and vary by more than half between runs.
-
-**One possible small change:** `schedule-load` alone takes 13.4 us, against 11.0 us in the short suite of the commit
-that recorded it (9610077e). It is far inside its budget.
+- `presentation-acceptance:testmod-floor-frame` and the three `testmod:` rows, which `econ bench <suite>` does not
+  reach, keep their older numbers;
+- `presentation:devtools-console` is from the round before the table fix. In the round after it, its times read the
+  same (185 us), but three of five runs allocated 19,088 bytes where its budget is zero, so they recorded nothing:
+  three letters of the table were first drawn after the setup. The setup now draws every character, and five
+  quiet runs since allocated nothing;
+- `presentation:moment-report` was recorded later the same day, by five quiet runs in a visible window, once its
+  first press was inside its budget (`work/moment-report-frame/`).

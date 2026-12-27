@@ -197,7 +197,7 @@ internal sealed partial class FrameLoad
         json.WriteBoolean("meshUpdateFinished", _meshUpload?.Finished ?? false);
         json.WriteNumber("mostUploadBytesAFrame", _mostUploadBytesAFrame);
         json.WriteNumber("uploadBytesAFrameAllowed", _buffers.UploadBytesAFrame);
-        json.WriteNumber("timesAFrameWaitedForALoad", _host.TimesAFrameWaitedForALoad);
+        json.WriteNumber("texturesCarriedOffTheFrameThread", _host.TexturesCarriedOffTheFrameThread);
         json.WriteNumber("bytesTheLoadingThreadsAllocated", this.BytesTheLoadingThreadsAllocated);
         json.WriteEndObject();
     }

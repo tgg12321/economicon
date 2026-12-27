@@ -26,7 +26,7 @@ internal sealed record ScenarioJudged(
 {
     /// <summary>
     /// Whether the three budgets above were judged, which every run but a nightly one does. A nightly run
-    /// reports them and holds the row to its own runner baseline instead, because the budgets are the
+    /// reports them and notes how the row reads against its own runner baseline, because the budgets are the
     /// owner's GPU's and a hosted software driver is not held to them
     /// (<see cref="ScenarioJudgement.TimeBudgetsJudged"/>).
     /// </summary>
@@ -41,13 +41,14 @@ internal sealed record ScenarioJudged(
     /// <paramref name="machine"/>. <paramref name="judgedAgainstABuild"/> says whether the run judges this
     /// build against another one, which is one of the two modes where a difference from a stored measurement
     /// fails it (<c>BenchCommand</c>, <c>--against</c>); the other is a scenario that declares its own
-    /// baseline judges it (<see cref="BenchmarkScenario.JudgedAgainstItsBaseline"/>).
+    /// baseline judges it (<see cref="BenchmarkScenario.JudgedAgainstItsBaseline"/>), outside a nightly run,
+    /// which notes a difference and fails on none.
     /// <paramref name="measuredUnder"/> is the shape the pass measured it under, which is part of the
     /// identity its baseline is stored under, and none for a scenario that declares no shape.
     /// </summary>
     public static ScenarioJudged Of(
         BenchmarkScenario scenario, Machine machine, bool judgedAgainstABuild, string? measuredUnder = null,
-        bool timeBudgetsJudged = true, bool aBaselineDifferenceFailsTheRun = false)
+        bool timeBudgetsJudged = true)
     {
         ArgumentNullException.ThrowIfNull(scenario);
 
@@ -61,7 +62,7 @@ internal sealed record ScenarioJudged(
             measuredUnder is { } shape
                 ? $"{scenario.Name} on {machine} measured under {shape}"
                 : $"{scenario.Name} on {machine}",
-            judgedAgainstABuild || aBaselineDifferenceFailsTheRun || scenario.JudgedAgainstItsBaseline)
+            judgedAgainstABuild || (timeBudgetsJudged && scenario.JudgedAgainstItsBaseline))
         {
             TimeBudgetsJudged = timeBudgetsJudged,
         };

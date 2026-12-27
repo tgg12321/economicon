@@ -16,8 +16,11 @@ public sealed partial class IdleGameSuite
     /// <summary>The row that plays the game while its own timer writes a save.</summary>
     public const string SavingName = $"{Name}:frame-saving";
 
-    /// <summary>The row that carries a game put down for eight hours on.</summary>
-    public const string CatchUpName = $"{Name}:catch-up";
+    /// <summary>
+    /// The row that carries a game put down for eight hours on, a frame at a time. <see cref="CatchUpName"/>
+    /// measures the same absence by the slice the simulation runs, and is the one a budget judges.
+    /// </summary>
+    public const string CatchUpFramesName = $"{Name}:frame-catch-up";
 
     /// <summary>
     /// How long the catch-up row's game was put down for: eight hours, a night away, which the measurement
@@ -91,7 +94,7 @@ public sealed partial class IdleGameSuite
         }
 
         yield return SavingScenario();
-        yield return CatchUpScenario();
+        yield return CatchUpFramesScenario();
     }
 
     private BenchmarkScenario FrameScenario(string screen) =>
@@ -110,13 +113,23 @@ public sealed partial class IdleGameSuite
             FrameMeasuredFrames + SavingMostExtraFrames,
             IdleFrameLoad.SavingItself);
 
-    private BenchmarkScenario CatchUpScenario() =>
+    private BenchmarkScenario CatchUpFramesScenario() =>
         DrawnScenario(
-            CatchUpName,
+            CatchUpFramesName,
             FrameMeasuredFrames,
             NothingJudgesTheCatchUp,
             FrameMeasuredFrames + CatchUpMostExtraFrames,
             () => IdleFrameLoad.CatchingUpOn(TheAbsenceCarriedOn));
+
+    // The rows of this file and the frame of a normal game (GameFrameScenario) both open SDL, so whichever ran
+    // last is closed before the next one starts, when a run measures the whole suite in one process.
+    private void ReleaseTheLatestDrawnPass()
+    {
+        _drawn?.Dispose();
+        _drawn = null;
+        _frame?.Dispose();
+        _frame = null;
+    }
 
     /// <summary>
     /// One drawn row over a scene of the caller's, which is how a test runs the rows' wiring over a short
@@ -133,8 +146,7 @@ public sealed partial class IdleGameSuite
             budget,
             time =>
             {
-                _drawn?.Dispose();
-                _drawn = null;
+                ReleaseTheLatestDrawnPass();
                 drawn = scene();
                 _drawn = drawn;
                 return drawn.FrameTick(time);

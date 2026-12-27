@@ -157,7 +157,7 @@ public sealed record BenchComparison(
             PassOf(baseBuild.Econ).Measure, PassOf(HeadEcon).Measure, Pairs, Seed);
         try
         {
-            return ComparisonReport.Of(Suite, Machine, AllowedProcessors, baseBuild, runs, Scenarios);
+            return ComparisonReport.Of(Suite, Machine, AllowedProcessors, baseBuild, runs, Scenarios, Nightly);
         }
         catch (ArgumentException cannotBeJudged)
         {
@@ -169,6 +169,11 @@ public sealed record BenchComparison(
     }
 
     internal IReadOnlyList<string> Only { get; init; } = [];
+
+    /// <summary>
+    /// Whether a slowdown is reported and fails nothing (<see cref="ScenarioComparison.ASlowdownIsANote"/>).
+    /// </summary>
+    internal bool Nightly { get; init; }
 
     private BenchPass PassOf(string econ) => new(econ, Suite, PassTimeout) { Only = Only };
 

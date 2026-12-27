@@ -95,9 +95,9 @@ internal sealed partial class FrameLoad
 
     /// <summary>
     /// What the pass found wrong with its resource work, one line each, every one of which fails the
-    /// scenario: work that never happened inside the measured window, a texture that would not load, a frame
-    /// that waited for a load, a frame that carried more bytes of upload than it was allowed, or a refill
-    /// that left the readouts short of their glyphs for longer than a refill may cost.
+    /// scenario: work that never happened inside the measured window, a texture that would not load, a
+    /// texture a frame copied to the GPU itself, a frame that carried more bytes of upload than it was
+    /// allowed, or a refill that left the readouts short of their glyphs for longer than a refill may cost.
     /// </summary>
     private List<string> WhatTheResourceWorkSays()
     {
@@ -138,10 +138,10 @@ internal sealed partial class FrameLoad
                 $"a measured frame carried {_mostUploadBytesAFrame} bytes of upload where it is allowed {_buffers.UploadBytesAFrame}."));
         }
 
-        if (_host.TimesAFrameWaitedForALoad != 0)
+        if (_host.TexturesCarriedOffTheFrameThread < this.ArtTexturesOnTheGpu)
         {
             faults.Add(FormattableString.Invariant(
-                $"a frame waited for a load {_host.TimesAFrameWaitedForALoad} times, where the frame never waits for one."));
+                $"{_host.TexturesCarriedOffTheFrameThread} textures were copied to the GPU away from the frames and {this.ArtTexturesOnTheGpu} art textures reached it, where a frame copies none of them itself."));
         }
 
         return faults;

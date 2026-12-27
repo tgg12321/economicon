@@ -11,6 +11,10 @@ internal sealed unsafe partial class TextureUploads
 {
     internal Action? AfterMeshChunk { get; set; }
 
+    // Called when the upload thread has found nothing to do and is about to wait, so a test can hand a
+    // texture over at exactly that moment and show the wake is not lost.
+    internal Action? BeforeTheUploadThreadWaits { get; set; }
+
     // The upload thread: one texture's rows into one free block at a time, until the renderer is disposed.
     private void Stage()
     {
@@ -23,23 +27,22 @@ internal sealed unsafe partial class TextureUploads
 
         while (true)
         {
-            Texture? texture;
-            MeshVersion? mesh;
-            int block;
-            lock (_gate)
-            {
-                if (_stopping)
-                {
-                    return;
-                }
+            _textures.Take();
+            _meshes.Take();
 
-                texture = _waitingHead;
-                mesh = (_preferMesh || texture is null) && _meshes.Count > 0 ? _meshes.Peek() : null;
-                block = FirstFreeBlock();
+            if (Volatile.Read(ref _stopping))
+            {
+                return;
             }
 
+            var texture = _textures.Next;
+            var mesh = _preferMesh || texture is null ? _meshes.Next : null;
+            var block = FirstFreeBlock();
             if ((texture is null && mesh is null) || block < 0)
             {
+                // Anything handed over from here on sets the event, and an event already set returns from
+                // the wait at once, so a texture that arrives in this moment is still staged.
+                BeforeTheUploadThreadWaits?.Invoke();
                 _wake.WaitOne();
                 continue;
             }
@@ -56,6 +59,17 @@ internal sealed unsafe partial class TextureUploads
             }
 
             CountWhatThisThreadAllocated();
+        }
+    }
+
+    // Counted where the last of a texture's rows was copied, and only where the copying thread is not the one
+    // the frames run on: a scenario reads this where it used to read the frames' waits, so it must say where
+    // the work happened and not merely that it happened (work/frame-handoff/progress.md, T6).
+    private void CountTheTextureCarried()
+    {
+        if (Environment.CurrentManagedThreadId != Volatile.Read(ref _frameThread))
+        {
+            Volatile.Write(ref _carriedOffTheFrameThread, _carriedOffTheFrameThread + 1);
         }
     }
 
@@ -80,26 +94,25 @@ internal sealed unsafe partial class TextureUploads
             : new Chunk(block, null, 0, 0, mesh, mesh.Stage(memory));
         SDL_UnmapGPUTransferBuffer(_app.Device, buffer);
 
+        // Alternate whole blocks when both handoffs are busy. Neither a full-width texture row nor a large
+        // mesh can exclude the other from the shared allowance.
+        _preferMesh = mesh is null;
+
         lock (_gate)
         {
-            // Alternate whole blocks when both queues are busy. Neither a full-width texture row
-            // nor a large mesh can exclude the other from the shared allowance.
-            _preferMesh = mesh is null;
+            // Unlink and publish as one step, the unlink first: the frame may finish the texture and start
+            // another write as soon as the last chunk is visible, and between the two the handoff would say
+            // nothing is left to stage while no frame can carry the chunk yet (T8). No frame takes this gate.
             if (mesh is { Staged: true })
             {
-                _meshes.Dequeue();
+                _meshes.Finished(mesh);
             }
             else if (mesh is null && texture!.RowsLeftToStage == 0)
             {
-                _waitingHead = texture.TakeTheNextWaitingToUpload();
-                if (_waitingHead is null)
-                {
-                    _waitingTail = null;
-                }
+                _textures.Finished(texture);
+                CountTheTextureCarried();
             }
 
-            // Publish only after unlinking. The frame may finish the texture and start another
-            // write as soon as the last chunk is visible.
             _staged[_stagedNext] = chunk;
             _stagedNext = (_stagedNext + 1) % Blocks;
             Interlocked.Increment(ref _stagedCount);
@@ -126,7 +139,7 @@ internal sealed unsafe partial class TextureUploads
         Volatile.Write(ref _failure, GpuCommands.Failure(action).Message);
         lock (_gate)
         {
-            _stopping = true;
+            Volatile.Write(ref _stopping, true);
             Monitor.PulseAll(_gate);
         }
     }

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Soak.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The soak program, whose command line, report and failures these tests drive. The game's pack arrives
+         beside these binaries through its own references, so a soak here finds content as the program does. -->
+    <ProjectReference Include="../../samples/IdleGame.Soak/IdleGame.Soak.csproj" />
+    <!-- The allocation counter a pass of the soak is measured with. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- NightlySoakJobTests reads the nightly workflow's soak job through the same reader the engine's own
+         workflow tests use, rather than a second reader of the same files. The shards it checks are read
+         through the soak's own command line, which lives here and not beside those tests. -->
+    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+    <Compile Include="../Economicon.Quality.Tests/CiWorkflow.cs" Link="CiWorkflow.cs" />
+  </ItemGroup>
+</Project>

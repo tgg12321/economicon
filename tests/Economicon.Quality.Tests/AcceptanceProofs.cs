@@ -1,13 +1,15 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
 
 /// <summary>
 /// What a milestone's acceptance record is read against: the test classes, CI jobs, binary verbs and planned
 /// tasks its rows name. Each milestone has a record of its own (<c>work/m3-acceptance/acceptance.md</c>,
-/// <c>work/m5-acceptance/acceptance.md</c>), and every one of them has to tell a name still in the repository
+/// <c>work/m5-acceptance/acceptance.md</c>, <c>work/m7-acceptance/acceptance.md</c>), and every one of them has to tell a name still in the repository
 /// from one that has left it, which is what these lookups answer.
 /// </summary>
 internal static class AcceptanceProofs
@@ -30,15 +32,36 @@ internal static class AcceptanceProofs
     public static IEnumerable<string> Backticked(string line) =>
         line.Split('`').Where((_, part) => part % 2 == 1);
 
+    /// <summary>The lines under a goal file's <c>## Done when</c>, as the file holds them.</summary>
+    public static IEnumerable<string> DoneWhen(IEnumerable<string> goal) => goal
+        .SkipWhile(line => !line.Equals("## Done when", StringComparison.Ordinal))
+        .Skip(1)
+        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
+
     /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
     public static bool DeclaresTheClass(string name) => SourcesOfTheClass(name).Count > 0;
 
-    /// <summary>Whether the class a test is named with declares a test method of that name.</summary>
+    /// <summary>
+    /// Whether the repository declares a test named <c>&lt;class&gt;.&lt;method&gt;</c>, where the class may
+    /// be a nested one named through its outer class. A fixture is often a part of a partial class or a class
+    /// nested in one, so every source file of the outermost class is read, not only the file of its own name.
+    /// </summary>
     public static bool DeclaresTheTest(string test)
     {
-        var method = test[(ClassOf(test).Length + 1)..] + "(";
-        return SourcesOfTheClass(ClassOf(test))
-            .Any(source => File.ReadAllText(source).Contains(method, StringComparison.Ordinal));
+        var cut = test.LastIndexOf('.');
+        if (cut < 0)
+        {
+            return false;
+        }
+
+        var declaring = test[..cut];
+        var innermost = declaring[(declaring.LastIndexOf('.') + 1)..];
+        var method = test[(cut + 1)..];
+        return SourcesOfTheClass(declaring.Split('.')[0])
+            .Select(File.ReadAllText)
+            .Any(source =>
+                source.Contains("class " + innermost, StringComparison.Ordinal)
+                && source.Contains(method + "(", StringComparison.Ordinal));
     }
 
     public static string ClassOf(string test) => test[..test.LastIndexOf('.')];
@@ -103,6 +126,19 @@ internal static class AcceptanceProofs
             .Where(line => line.StartsWith('"') && line.EndsWith("\",", StringComparison.Ordinal))
             .Select(line => line[1..^2])
             .Where(verb => verb.Length > 0 && verb.All(char.IsAsciiLetterLower))];
+
+    /// <summary>What econ's own help says it can do: the one list the binary dispatches on.</summary>
+    [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
+    public static IReadOnlyList<string> VerbsOfThisEcon()
+    {
+        var econ = new EconOfItsOwn();
+        var help = new StringWriter();
+        Assert.That(econ.Run(["help"], help, TextWriter.Null), Is.Zero, help.ToString());
+
+        var line = help.ToString().Split('\n')
+            .Single(said => said.StartsWith("Verbs: ", StringComparison.Ordinal));
+        return [.. line["Verbs: ".Length..].TrimEnd('\r', '.', ' ').Split(", ")];
+    }
 
     /// <summary>The ids of the tasks a goal was planned with.</summary>
     public static IReadOnlyList<string> PlannedTasks(string goal)

@@ -117,8 +117,8 @@
         "A row that misses its budget is reported as missed with a breakdown of where its frame went, with no budget loosened and no baseline re-recorded to get green (goal.md, *Risks and unknowns*)."
       ],
       "depends": ["T3"],
-      "passes": false,
-      "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window on his PC the orchestrator arranges"
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T9",

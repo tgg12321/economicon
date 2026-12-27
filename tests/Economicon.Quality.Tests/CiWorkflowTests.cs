@@ -11,9 +11,9 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 public class CiWorkflowTests
 {
-    // The whole of what the nightly benchmark may say after the suite: a comparison and a machine-readable
-    // report, and nothing that narrows what is measured.
-    private static readonly string[] NightlyBenchOptions = ["--against", "--json"];
+    // The whole of what the nightly benchmark may say after the suite: a comparison, the policy that makes a
+    // slowdown a note (the owner, 2026-12-27) and a machine-readable report, and nothing that narrows what is measured.
+    private static readonly string[] NightlyBenchOptions = ["--against", "--nightly", "--json"];
 
     // The comparison waits for as many files as the script that chose the machines says, never a number of its own.
     private const string TrailsOfTheRun = "${{ needs.machines.outputs.trails }}";

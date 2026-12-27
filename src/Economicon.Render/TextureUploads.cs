@@ -36,18 +36,18 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _stagedNext;
     private readonly Batch _retry;
 
-    // The gate protects the input queue and startup/shutdown. The event remembers a returned block
+    // The gate protects the staged ring's pulses and startup/shutdown. The event remembers a returned block
     // even if the worker hasn't begun waiting yet. On every wake the worker checks all blocks.
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
     private readonly Thread? _thread;
 
-    private readonly Queue<MeshVersion> _meshes = new();
+    // Which kind gets the next free block when both are waiting. The upload thread's own, read and written
+    // only there, so neither kind can take every block in a row.
     private bool _preferMesh;
 
     internal int MeshUploadedBytes { get; private set; }
-    private Texture? _waitingHead;
-    private Texture? _waitingTail;
+
     private int _stagedFirst;
     private int _stagedCount;
     private bool _stopping;
@@ -61,8 +61,12 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // Only explicit texture requests during a frame still need the input queue lock.
-    private long _framesBlocked;
+    // The textures carried to the GPU by a thread that was not the one running frames, and which thread that
+    // is. A frame waits nowhere in this handoff since T1 and T2, so a count of its waits could only ever be
+    // zero; this is what a scenario reads in its place, and it stays behind the textures that reached the GPU
+    // if ever a frame copies one itself (work/frame-handoff/goal.md, T6).
+    private int _frameThread;
+    private long _carriedOffTheFrameThread;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
@@ -132,8 +136,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// </summary>
     internal int ThreadThatStagedTheLastTexture => Volatile.Read(ref _threadThatStaged);
 
-    /// <summary>The times a frame found the handoff gate held and waited for the index work under it.</summary>
-    internal long TimesAFrameBlockedOnTheHandoff => Volatile.Read(ref _framesBlocked);
+    /// <summary>
+    /// How many textures this handoff carried to the GPU on a thread other than the one running frames.
+    /// </summary>
+    internal long TexturesCarriedOffTheFrameThread => Volatile.Read(ref _carriedOffTheFrameThread);
+
+    /// <summary>Tells the handoff which thread is running frames, as each frame begins.</summary>
+    internal void FramesRunOn(int thread) => Volatile.Write(ref _frameThread, thread);
 
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;
@@ -148,50 +157,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
-    internal void Add(MeshVersion version)
-    {
-        lock (_gate)
-        {
-            _meshes.Enqueue(version);
-        }
-
-        _wake.Set();
-    }
-
-    /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
-    internal void Add(Texture texture, bool duringFrame = false)
-    {
-        texture.QueuedToUpload();
-        if (duringFrame)
-        {
-            TakeTheGateForAFrame();
-        }
-        else
-        {
-            Monitor.Enter(_gate);
-        }
-
-        try
-        {
-            if (_waitingTail is null)
-            {
-                _waitingHead = texture;
-            }
-            else
-            {
-                _waitingTail.NextWaitingToUpload = texture;
-            }
-
-            _waitingTail = texture;
-        }
-        finally
-        {
-            Monitor.Exit(_gate);
-        }
-
-        _wake.Set();
-    }
-
     /// <summary>
     /// Waits until a chunk is staged for the next frame, nothing is left to stage, or the upload thread has
     /// stopped, and says false if the time ran out first. Run between frames, when no frame holds a block, it
@@ -203,7 +168,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (_waitingHead is not null || _meshes.Count > 0) && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && AnythingWaitingToStage && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)
@@ -331,14 +296,29 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
 
         _disposed = true;
+        lock (_gate)
+        {
+            Volatile.Write(ref _stopping, true);
+            Monitor.PulseAll(_gate);
+        }
+
+        // Every thread that read the flag as false before it was written is already inside a hand-over and
+        // about to set the wake-up event, so the event cannot be freed until they are all out.
+        //
+        // The fence pairs the store of the flag with the read of the count below. A thread handing work over
+        // does the mirror image - it raises the count with an interlocked increment and then reads the flag -
+        // and without a full fence on this side too, a processor with a weaker memory model than x64 (the
+        // engine targets ARM64 as well) may let this read of the count run before the store of the flag is
+        // visible, so a hand-over neither side sees would set the event after it has been freed.
+        Interlocked.MemoryBarrier();
+        var spin = new SpinWait();
+        while (Volatile.Read(ref _handingOver) > 0)
+        {
+            spin.SpinOnce();
+        }
+
         if (_thread is not null)
         {
-            lock (_gate)
-            {
-                _stopping = true;
-                Monitor.PulseAll(_gate);
-            }
-
             _wake.Set();
             _thread.Join();
         }
@@ -353,16 +333,5 @@ internal sealed unsafe partial class TextureUploads : IDisposable
                 _blocks[block] = 0;
             }
         }
-    }
-
-    private void TakeTheGateForAFrame()
-    {
-        if (Monitor.TryEnter(_gate))
-        {
-            return;
-        }
-
-        Interlocked.Increment(ref _framesBlocked);
-        Monitor.Enter(_gate);
     }
 }

@@ -23,7 +23,7 @@ internal sealed class TimeAwayTests
         Assert.Multiple(() =>
         {
             Assert.That(away.Away, Is.EqualTo(TimeSpan.FromMinutes(1)));
-            Assert.That(away.TicksMissed, Is.EqualTo(60 * TimeAway.TicksPerSecond));
+            Assert.That(away.TicksMissed, Is.EqualTo(60 * CatchUp.TicksPerSecond));
         });
     }
 
@@ -50,7 +50,7 @@ internal sealed class TimeAwayTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(away.TicksMissed, Is.EqualTo(90 * TimeAway.TicksPerSecond));
+            Assert.That(away.TicksMissed, Is.EqualTo(90 * CatchUp.TicksPerSecond));
             Assert.That(away.Away, Is.EqualTo(TimeSpan.FromDays(7)), "what the clock really said is still reported");
         });
     }

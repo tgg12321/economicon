@@ -95,8 +95,9 @@ internal readonly record struct BenchOptions(
     /// Whether the run is measured and judged by the nightly policy (<c>--nightly</c>): a drawn scene timed
     /// on the CPU frame rather than on the intervals between its completions, its GPU-inclusive frames
     /// reported beside and judged by nothing, the scenario's absolute time budgets reported and not judged,
-    /// and every row read against this runner's own baseline by the looser nightly shares
-    /// (<see cref="ScenarioJudgement"/>). The policy a hosted runner on a software driver is measured under
+    /// and every row read against this runner's own baseline by the looser nightly shares, which only notes
+    /// what it finds (<see cref="ScenarioJudgement.Notes"/>). Beside <c>--against</c> a slowdown is a note
+    /// too (<see cref="ScenarioComparison.ASlowdownIsANote"/>). The policy a hosted runner on a software driver is measured under
     /// (work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a separate timing
     /// policy").
     /// </summary>

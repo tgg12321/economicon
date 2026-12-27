@@ -50,10 +50,10 @@ public sealed partial class SpritesLoad
     public IReadOnlyList<ArtTexture> ArtTextures => _art.AskedFor;
 
     /// <summary>
-    /// The times a frame of this scene found the handoff of staged texture rows held by another thread, which
-    /// the scene reports as evidence that the frame path never waits for a load.
+    /// How many textures this scene carried to the GPU on a thread that was not running its frames, which the
+    /// scene reports as evidence that the frame path does the copying for no load of its own.
     /// </summary>
-    public long TimesAFrameBlockedOnTheTextureHandoff => _renderer.TimesAFrameBlockedOnTheTextureHandoff;
+    public long TexturesCarriedOffTheFrameThread => _renderer.TexturesCarriedOffTheFrameThread;
 
     /// <summary>
     /// The slowest frame drawn while a texture was still on its way, by the renderer's own frame time; zero

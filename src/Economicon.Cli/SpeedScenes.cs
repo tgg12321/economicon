@@ -55,7 +55,7 @@ internal static class SpeedScenes
             [
                 .. IdleGameSuite.Screens.Select(IdleGameSuite.FrameRowOf),
                 IdleGameSuite.SavingName,
-                IdleGameSuite.CatchUpName,
+                IdleGameSuite.CatchUpFramesName,
             ]),
     ];
 }
