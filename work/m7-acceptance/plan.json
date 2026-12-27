@@ -151,7 +151,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on T10: the frame at 2560x1440 has no instrument in this repo yet, so its other three acceptance items are measured and recorded and this one is not"
+      "blocked_by": null
     },
     {
       "id": "T10",

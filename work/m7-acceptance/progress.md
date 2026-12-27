@@ -1457,3 +1457,13 @@ in a file of its own.
 - A pass of the whole `idle` suite now needs a GPU for its last row. Every machine that runs `econ bench
   idle` here has one, and `--only` reaches either of the other two without a device, but a hosted runner
   asked for the whole suite would fail on `idle:game-frame` rather than skipping it.
+
+### T9 is unblocked
+
+T9 waited on this task for one thing: *the frame at 2560x1440 has no instrument in this repo yet*. It has one
+now, and the measurement and the first baseline are above, so T9's `blocked_by` is cleared. What is left of
+T9 is reading its four acceptance items against the record - three of them measured in its own session on
+2026-12-26, the fourth here - and refreshing the rows of `work/m7-acceptance/acceptance.md` that waited on it
+(row 5, the section 9 targets). No measuring is left: the quiet window this task used gave back every number
+T9 was missing. It is a task of its own and not this session's, which built and measured a drawn scene and
+should not also close the task that waited on it.
