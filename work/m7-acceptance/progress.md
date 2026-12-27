@@ -1090,3 +1090,146 @@ reasoned about in T5's entry. No settings, CI, golden or public-API file was tou
 ### Follow-ups noticed
 
 None new beyond number 13 above, which is itself the follow-up this task found.
+
+## 2026-12-26 T9: the million-tick soak and the two simulation budgets, measured on the quiet PC
+
+The owner's PC, AMD Ryzen 9 9950X3D, Release, in a quiet window the orchestrator granted at 02:15:01Z and
+that this task released at 02:18:13Z, three minutes later: every other lane of the repo was frozen for it and
+nothing was built or tested inside it. Every run below is a Release binary built before the window opened.
+
+**What the runs may use.** `econ bench` prints it: *processors this run may use: 16-31 (mask 0xFFFF0000)*. The
+agent job keeps every agent process off the cores the owner games on (`scripts/agent-job.ps1`), and a quiet
+window freezes the other lanes rather than lifting that mask. So these numbers are 16 of the machine's 32
+logical processors, which is what every row of `benchmarks/baselines.jsonl` on this PC was recorded under -
+the stored rows say `logicalProcessors: 16` - and the new row is read beside them on the same footing.
+
+### The 1,000,000-tick soak over all sixteen seeds
+
+```
+samples/IdleGame.Soak/bin/Release/net10.0/IdleGame.Soak.exe --reports tmp/t9/soak
+```
+
+the program's own defaults, which are the nightly's: seeds 0 to 15, both bots, 1,000,000 ticks each
+(`SoakArguments.TicksOfTheNightly`). **73.9 seconds**, exit 0, `broke: 0`.
+
+Thirty-two rows, every one of them 1,000,000 ticks played and **1,000,000 invariant checks** - a check on
+every tick - and no `brokenRule` anywhere: **32,000,000 ticks under every invariant in 1.2 minutes.**
+
+| seed | greedy: peak coins | greedy: final hash | random: restarts | random: peak coins | random: peak stock | random: final hash |
+|------|--------------------|--------------------|------------------|--------------------|--------------------|--------------------|
+| 0 | 1,565,509 | `11ac72164fc70783` | 44,254 | 79,368,341 | 7,797,865 | `0ffe3ce906767107` |
+| 1 | 1,549,337 | `8a4f03c1650ee594` | 44,200 | 88,338,262 | 4,042,356 | `c1102b12737889b5` |
+| 2 | 1,539,085 | `7d2847ec646f3121` | 44,302 | 113,738,803 | 6,878,158 | `0facfe3eb128968d` |
+| 3 | 1,576,464 | `74cddb59ff851648` | 44,541 | 95,106,805 | 5,049,022 | `3f9c3c26ca336035` |
+| 4 | 1,532,974 | `49b99f6d3870c692` | 44,397 | 104,150,286 | 5,691,429 | `63df0f682018799c` |
+| 5 | 1,552,435 | `6b112047c00d3ac7` | 44,446 | 103,551,081 | 4,583,860 | `9c644be39f1f8d0d` |
+| 6 | 1,556,588 | `921182b44353a4c1` | 44,283 | 152,868,248 | 3,513,567 | `2011a3410962d5ae` |
+| 7 | 1,560,738 | `5c13678311ce6381` | 44,375 | 95,652,666 | 5,054,163 | `130d575e42f1f3ef` |
+| 8 | 1,543,101 | `1ad2773596eb494a` | 44,178 | 145,403,152 | 4,091,657 | `4c02f8f1d4dea5cc` |
+| 9 | 1,554,785 | `ae3149bbefa7175c` | 44,003 | 113,563,082 | 3,662,205 | `526efc1b0e380bba` |
+| 10 | 1,559,779 | `ba2090e2b0c5c221` | 44,279 | 115,486,120 | 4,356,367 | `09eef60134b1217a` |
+| 11 | 1,561,144 | `8eefa68d12fa83a1` | 44,412 | 175,654,641 | 3,676,381 | `b2e03f3017f7c76b` |
+| 12 | 1,560,973 | `269158319a35be38` | 44,155 | 80,255,951 | 4,621,130 | `eee768001cfb5198` |
+| 13 | 1,550,779 | `876f1cc3ea224e50` | 44,264 | 88,921,805 | 4,383,553 | `98ff3c125699e642` |
+| 14 | 1,546,063 | `efac21d01990b592` | 44,120 | 95,051,095 | 4,326,742 | `c09f736f14718275` |
+| 15 | 1,558,557 | `914feb599232121f` | 44,401 | 94,731,530 | 4,431,002 | `82aad88c2c949393` |
+
+The greedy bot's 43,468 restarts and 217,331 peak stock are the same on every seed, which is T4's follow-up 6
+seen again at a million ticks: that bot plays one course and only the market's price drift moves its coins.
+The random bot had 10,800,409 commands refused over the sixteen seeds and the greedy bot none - a random bot
+offers moves the rules decline, which is the point of running it, and a refusal is not a fault: the fault
+signal is `brokenRule`, and there is none.
+
+### `idle:game-load`: the large save of a hundred thousand workshops
+
+```
+src/Economicon.Cli/bin/Release/net10.0/econ.exe bench idle --record
+```
+
+five passes, then a sixth judged against the baselines. 100,000 workshops standing, 19,646,666 units made and
+the final state hash `0xF4CE1C33D237D983` over 12 stores on every pass.
+
+| pass | median | 99th percentile | maximum | hitches | bytes | against its stored baseline |
+|------|--------|-----------------|---------|---------|-------|-----------------------------|
+| 1 | 116.3 us | 149.8 us | 232.8 us | 0 | 0 | median -5.7 %, 99th -4.0 % |
+| 2 | 116.3 us | 147.7 us | 160.8 us | 0 | 0 | median -5.7 %, 99th -5.4 % |
+| 3 | 120.4 us | 149.1 us | 157.8 us | 0 | 0 | median -2.4 %, 99th -4.5 % |
+| 4 | 119.6 us | 149.3 us | 159.6 us | 0 | 0 | median -3.0 %, 99th -4.4 % |
+| 5 | 132.4 us | 162.5 us | 217.1 us | 0 | 0 | median +7.4 %, 99th +4.1 % |
+| judged | 120.1 us | 149.4 us | 154.4 us | 0 | 0 | median -2.6 %, 99th -4.3 % |
+
+`ok` on all six: inside its budget, **0 bytes on the tick thread and on the workers**, no hitch. Its baseline
+was already stored and **was not re-recorded**; the percentages above are this build read against it.
+
+### `idle:catch-up`: eight hours away in a normal game, against T7's proposed budget
+
+The same six passes, the same command. 576,000 ticks missed, 576,000 run, 2,880 slices, 103,199,383 units made
+and the final state hash `0x4178E10EBB6B971A` over 12 stores on every pass - the same hash T7 measured, so a
+quiet machine plays the absence to the identical state.
+
+| pass | median | 99th percentile | maximum | hitches | bytes |
+|------|--------|-----------------|---------|---------|-------|
+| 1 | 1.3288 ms | 1.6921 ms | 1.9515 ms | 0 | 0 |
+| 2 | 1.2932 ms | 1.6413 ms | 2.0785 ms | 0 | 0 |
+| 3 | 1.2323 ms | 1.7679 ms | 1.9795 ms | 0 | 0 |
+| 4 | 1.4176 ms | 1.7291 ms | 2.0316 ms | 0 | 0 |
+| 5 | 1.3074 ms | 1.7037 ms | 1.8875 ms | 0 | 0 |
+| judged | 1.2811 ms | 1.6387 ms | 2.0525 ms | 0 | 0 |
+
+**It meets the budget `A3` proposed, with room to spare.** Against median 6 ms, 99th percentile 30 ms and
+maximum 250 ms a slice: the worst median of the six is **1.418 ms, 4.2x inside** the median limit; the worst
+99th percentile is **1.768 ms, 17x inside**; the worst maximum is **2.079 ms, 120x inside**. The budget is
+left exactly as T7 set it (goal.md, *Scope*: nothing is loosened, and nothing here asks to tighten it either -
+tightening would be a change the owner has not read yet, and `A3` is still his to reverse).
+
+**What the wait really is.** 2,880 slices at the judged median of 1.2811 ms is **3.7 seconds** for the whole
+eight hours, against the 17.3 seconds the budget allows. T7 measured 4.2 to 8.3 seconds on a PC that was not
+quiet, so a quiet machine is at the fast end of that range and the budget's headroom is what T7 said it was.
+The game's own default cap on an absence is one hour, an eighth of this, so an ordinary load waits under half
+a second.
+
+### The first baseline recorded
+
+`benchmarks/baselines.jsonl` gained **one line and only one** (this task's file to change, as its acceptance
+says; the reason is this entry):
+
+```
+{"scenario":"idle:catch-up", ... "medianNanoseconds":1307400,"percentile99Nanoseconds":1703700,"maximumNanoseconds":1979500}
+```
+
+`econ bench --record` forms a baseline from **five quiet passes and takes the median of each column** - the
+recorded 1,307,400 / 1,703,700 / 1,979,500 ns are the medians of the five passes' medians, 99th percentiles and
+maximums above - and it stores a row **only where the baseline is missing** (`BenchCommand.Reported`, guarded
+by `OnlyTheBaselineIsMissing`). So the five `--record` passes left `idle:game-load` and all 80 other rows
+untouched by construction, which the one-line diff shows.
+
+Before the five passes `idle:catch-up` reported `FAILED` with *recorded run n of 5 of the baseline*: a missing
+baseline is the only thing it was failing on. The sixth pass, with no `--record`, is the proof: `econ bench
+idle` now exits **0**, *2 scenarios: 2 passed, 0 failed*.
+
+### What is not measured yet: the frame at 2560x1440
+
+The other half of this task's second acceptance item - *a normal game of up to 1,000 workshops at 2560x1440
+holds 144 fps with no hitch* - **has no instrument in this repo yet**, which the plan did not foresee. What
+exists and what does not:
+
+- `econ bench presentation-acceptance` draws at 2560x1440 against exactly this budget (a 99th percentile of
+  6.9 ms and no frame over 13.9 ms, `PresentationSuite.HeaviestWorld.cs:17-22`), but every one of its scenes
+  is an engine scene: `FrameLoad` draws `SampleScene` and `SampleBasePack` content
+  (`FrameLoad.cs:10-11`), and no presentation scenario touches the idle game.
+- `econ bench idle` is a simulation suite: its two scenarios measure a tick and a catch-up slice, not a frame.
+- `samples/IdleGame.Run` opens the real game at any `--size` with its real screens and writes a report, but
+  the report has `frames`, `tick`, `width`, `height` and `visible` and **no frame times**
+  (`IdleGameReport.cs:50-127`); the engine's per-frame `FrameReport` holds the latest frame only
+  (`FrameReport.cs:164-171`), and the run **arms no hitch capture** - `GameHost.CaptureHitchesOver` is armed
+  in `samples/SampleScene.Run/WatchedFrames.cs:38` and nowhere in `samples/IdleGame.Run`, so
+  `HostFrameReport.Hitches` is null there (`HostFrameReport.cs:82`).
+- `work/m7-idle-game` left this same measurement open as its own T10, blocked on the pause; its summary says
+  the one shown-window start it made "ran 18 frames in six seconds, which is no measurement". So nothing
+  upstream of this goal built the instrument either.
+
+The engine's own rows show a hidden window renders for real at that size - `HostLoad` opens
+`new GameHost(log, settings, 2560, 1440)` with no window shown (`HostLoad.cs:44-45,118-122`) - so the
+measurement does not need a window on the owner's screen. The instrument is the next commit of this task:
+`samples/IdleGame.Run` keeps its own frame times and arms the hitch capture, so the game measures its own
+frame the way a game shipping on this engine would. Then one more quiet window takes the numbers.
