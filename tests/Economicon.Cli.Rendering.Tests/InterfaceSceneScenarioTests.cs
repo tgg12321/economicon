@@ -23,6 +23,13 @@ public class InterfaceSceneScenarioTests
     // The scenes' small sizes, as each scene's own tests have them (WidgetsLoadTests and the rest).
     private const int Widgets = 100;
 
+    // How many asks apart the tree-read scene's inputs are here, and the answered frames the test runs after
+    // the measured window: one for whatever ask the window left in flight and a full round of asks and one
+    // after it, each frame waiting for its own answer. The pass then holds a read of the whole tree and an
+    // input however this PC scheduled the agent's thread during the window itself (TreeReadFrames).
+    private const int TreeReadInputEveryAsks = 7;
+    private const int AnsweredFramesAfterTheTreeReadRun = TreeReadInputEveryAsks + 2;
+
     [Test]
     public void WidgetsLoad_AtASmallSize_MeasuresEveryFrame()
     {
@@ -139,6 +146,77 @@ public class InterfaceSceneScenarioTests
         });
     }
 
+    /// <summary>
+    /// Every measured frame of <c>tree-read</c> serves an agent asking for the whole widget tree, and every
+    /// so many asks an input by widget ID instead: the answers hold the screen's widgets, each input reaches
+    /// its widget at the frame after it was asked, and the scene faults on either
+    /// (goal.md of work/m5-ui-control, <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void TreeRead_AtASmallSize_AnswersTheWholeTreeFrameAfterFrame()
+    {
+        using var suite = new PresentationSuite();
+        TreeReadLoad? load = null;
+        var scenario = suite.TreeReadScenarioOf(
+            time => load = TreeReadLoad.AtSize(
+                time, Widgets, Width, Height, TreeReadLoad.ReadEveryFrame, TreeReadInputEveryAsks),
+            WarmUpFrames,
+            MeasuredFrames);
+
+        var frame = MeasuredReportOf(
+            scenario,
+            onceTheFramesAreRun: () =>
+                TreeReadFrames.RunAnsweredFrames(load!, AnsweredFramesAfterTheTreeReadRun),
+
+            // The time an answer took is left out of what is judged here: that span is as much the agent's
+            // thread being scheduled as it is the screen being copied, so the measured row judges it on a
+            // quiet PC and a fast test does not (TreeReadAnswerLimitTests).
+            faults: () => load!.Faults()
+                .Where(fault => !fault.StartsWith("an answer took", StringComparison.Ordinal))
+                .ToList());
+
+        var counts = scenario.Counts!();
+        TestContext.Out.WriteLine(string.Join(", ", counts));
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                counts["framesRun"],
+                Is.EqualTo(WarmUpFrames + MeasuredFrames + AnsweredFramesAfterTheTreeReadRun));
+            Assert.That(counts["answersWritten"], Is.GreaterThan(0), "the whole-tree answers the pass wrote");
+            Assert.That(counts["inputsApplied"], Is.GreaterThan(0), "the inputs the pass applied at a frame");
+            Assert.That(counts["framesAnInputWaitedAtMost"], Is.LessThanOrEqualTo(1));
+            Assert.That(frame.GetProperty("widgets").GetInt32(), Is.EqualTo(Widgets));
+            Assert.That(frame.GetProperty("mostWidgetsInAnAnswer").GetInt32(), Is.EqualTo(Widgets));
+        });
+    }
+
+    /// <summary>
+    /// The suite's own release of a tree-read pass: the scene after it in the same process is measurable. The
+    /// pass runs with an agent of its own on a thread of its own, and a release that waited out its patience
+    /// for an answer that agent was never going to write would throw with SDL still held, taking the other six
+    /// scenes of <c>econ bench presentation</c> down with it (TreeReadLoadReleaseTests).
+    /// </summary>
+    [Test]
+    public void TreeRead_FollowedByAnotherInterfaceScene_LeavesTheSceneAfterItMeasurable()
+    {
+        using var suite = new PresentationSuite();
+        _ = ScenarioMeasurement.Of(
+            suite.TreeReadScenarioOf(
+                time => TreeReadLoad.AtSize(
+                    time, Widgets, Width, Height, TreeReadLoad.ReadEveryFrame, inputEveryAsks: 7),
+                WarmUpFrames,
+                MeasuredFrames),
+            TimeProvider.System);
+
+        var frame = MeasuredReportOf(suite.WidgetsLoadScenarioOf(
+            () => WidgetsLoad.AtSize(Widgets, Width, Height, tooltipEveryFrames: 4), WarmUpFrames, MeasuredFrames));
+
+        Assert.That(
+            frame.GetProperty("frame").GetInt32(),
+            Is.EqualTo(WarmUpFrames + MeasuredFrames - 1),
+            "the frames the scene after it measured");
+    }
+
     // The layout row times the layout and draw list on the host clock and the frame row the drawn frame on its
     // completions: the same scene on the wrong clock would hold a budget about another number.
     [TestCase(true, ScenarioMeasurement.TheHostClock)]
@@ -188,10 +266,18 @@ public class InterfaceSceneScenarioTests
         });
     }
 
+    // The row measured and then read. onceTheFramesAreRun runs on the pass once its measured window is over
+    // and before it is read, for a scene whose own counts arrive on a thread of its own (TreeReadFrames);
+    // faults is what is judged of the pass, where a fast test leaves something to the row. Neither given,
+    // the pass is read where it stopped and judged by the row's own faults.
     private static JsonElement MeasuredReportOf(
-        BenchmarkScenario scenario, string clock = ScenarioMeasurement.FrameCompletionIntervals)
+        BenchmarkScenario scenario,
+        string clock = ScenarioMeasurement.FrameCompletionIntervals,
+        Action? onceTheFramesAreRun = null,
+        Func<IReadOnlyList<string>>? faults = null)
     {
         var measurement = ScenarioMeasurement.Of(scenario, TimeProvider.System);
+        onceTheFramesAreRun?.Invoke();
         var report = scenario.LastTickJson!();
         TestContext.Out.WriteLine(report);
 
@@ -200,7 +286,7 @@ public class InterfaceSceneScenarioTests
             Assert.That(measurement.AllocatedBytes, scenario.MayAllocate ? Is.Not.Negative : Is.Zero);
             Assert.That(measurement.MedianNanoseconds, Is.Positive);
             Assert.That(measurement.TimingMetric, Is.EqualTo(clock));
-            Assert.That(scenario.Faults?.Invoke() ?? [], Is.Empty);
+            Assert.That((faults ?? scenario.Faults)?.Invoke() ?? [], Is.Empty);
             Assert.That(scenario.MeasuredUnder!(), Does.Contain($"{Width}x{Height}"));
         });
 

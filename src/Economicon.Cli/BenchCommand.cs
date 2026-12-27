@@ -23,17 +23,19 @@ internal static partial class BenchCommand
     // is a mistyped option and not a suite nothing belongs to.
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
-        ReadOnlySpan<BenchmarkScenario> scenarios)
+        ReadOnlySpan<BenchmarkScenario> scenarios, EconLaunch? childLaunch, bool askedForOneProcess)
     {
         if (options is not [var suite, .. var afterTheSuite] || suite.StartsWith('-'))
         {
             return Usage(error, options);
         }
 
-        if (BenchOptions.Of(suite, afterTheSuite) is not { } asked)
+        if (BenchOptions.Of(suite, afterTheSuite) is not { } read)
         {
             return Usage(error, options);
         }
+
+        var asked = read with { ChildLaunch = childLaunch, AskedForOneProcess = askedForOneProcess };
 
         // --against judges this build against another build of the code in builds of its own and reads no
         // stored baseline at all (questions.md, A2), so an option about a stored baseline or about what a
@@ -79,7 +81,8 @@ internal static partial class BenchCommand
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
             + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
-            + "[--nightly]. "
+            + "[--nightly] [--visible-window] [--for-a-suite-run] "
+            + "[--measured-earlier <scenario>=<median>,<99th>,<maximum>] (repeatable). "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -177,10 +180,24 @@ internal static partial class BenchCommand
         var text = options.Json ? TextWriter.Null : output;
         ReportWhereItRan(text, options, host);
 
+        var inAChildOfItsOwn = HowAChildOfThisRunIsStarted(options, ofTheSuite);
+        var sharedItsProcess = SharedItsProcessWithTheRestOf(options, ofTheSuite);
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
-        var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
+        var measured = WhatThePassHasMeasuredAlready(options, ofTheSuite.Count);
+
         foreach (var scenario in ofTheSuite)
         {
+            // One child at a time and one scenario each, in the suite's order: what an earlier scenario left
+            // in the runtime is then in no later scenario's numbers, and the parent keeps what the child said.
+            if (inAChildOfItsOwn is { } launch)
+            {
+                var inAChild = MeasuredInAChild(
+                    launch, options, scenario, baselines, host.Machine, recording is not null, measured);
+                scenarios.Add(inAChild);
+                inAChild.WriteTo(text, recording is not null);
+                continue;
+            }
+
             if (Measured(scenario, time, error, options.HitchOverMicroseconds, options.Nightly)
                     is not { } measurement
                 || !ScenarioPictures.Written(scenario, options.Pictures, error))
@@ -190,10 +207,12 @@ internal static partial class BenchCommand
 
             // The shape is read after the pass, where every other thing a scenario says about its pass is
             // read: a scene knows the backend it drew on only once its device exists (T8).
-            var measuredUnder = ShapeOf(scenario, measurement);
+            var measuredUnder = ShapeOf(scenario, measurement, BesideTheRestOf(options, ofTheSuite));
             var judgement = JudgementOf(
                 scenario, measurement, baselines, host.Machine, measuredUnder, measured, options.Nightly);
-            if (Reported(scenario, judgement, measuredUnder, options, recording, host, time, text, error)
+            if (Reported(
+                    scenario, judgement, measuredUnder, sharedItsProcess, options, recording, host, time,
+                    text, error)
                 is not { } reported)
             {
                 return ExitCode.EngineError;
@@ -210,8 +229,9 @@ internal static partial class BenchCommand
     // or none when a file it had to write could not be written: both were checked before the first tick, so
     // only something that happened since can bring that about.
     private static ScenarioReport? Reported(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, string? measuredUnder, BenchOptions options,
-        BaselineRecording? recording, BenchmarkHost host, TimeProvider time, TextWriter text, TextWriter error)
+        BenchmarkScenario scenario, ScenarioJudgement judgement, string? measuredUnder,
+        bool sharedItsProcessWithTheRest, BenchOptions options, BaselineRecording? recording,
+        BenchmarkHost host, TimeProvider time, TextWriter text, TextWriter error)
     {
         RecordedRun? recorded = null;
         try
@@ -225,14 +245,18 @@ internal static partial class BenchCommand
             // Saved after the pass, as everything else the pass left is read, so nothing it costs is
             // measured; a scenario that draws nothing saves none.
             var picture = options.Pictures is { } folder ? PictureFiles.SavedBy(scenario, folder) : null;
-            return PassLeft.Of(scenario, judgement, recorded, time, host.Machine, measuredUnder) with
+            return PassLeft.Of(
+                scenario, judgement, recorded, time, host.Machine, measuredUnder,
+                sharedItsProcessWithTheRest) with
             { Picture = picture };
         }
         catch (InvalidOperationException cannotWrite)
         {
             // What the scenario measured is printed before the error all the same: it cost the whole pass and
             // nothing is left of it otherwise.
-            PassLeft.Of(scenario, judgement, recorded, time, host.Machine, measuredUnder)
+            PassLeft.Of(
+                    scenario, judgement, recorded, time, host.Machine, measuredUnder,
+                    sharedItsProcessWithTheRest)
                 .WriteTo(text, recorded is not null);
             AnEngineError(error, cannotWrite.Message);
             return null;

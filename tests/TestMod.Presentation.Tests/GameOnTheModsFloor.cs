@@ -319,12 +319,4 @@ internal sealed class GameOnTheModsFloor : IDisposable
 
         return new StateOfTheMoment(tick, to => SaveWriter.Write(to, contents), NotCopied: null);
     }
-
-    // A clock whose time never passes, so the simulation's pacing never fires a tick of its own.
-    private sealed class AClockThatStandsStill : TimeProvider
-    {
-        public override long TimestampFrequency => 1000;
-
-        public override long GetTimestamp() => 0;
-    }
 }

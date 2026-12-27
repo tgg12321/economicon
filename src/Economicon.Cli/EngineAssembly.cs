@@ -18,6 +18,21 @@ internal sealed record EngineAssembly(string Name, SimTier? Tier)
     public bool Presentation { get; init; }
 
     /// <summary>
+    /// The files beside the assembly's project that declare its public API (design section 12), which a game
+    /// or a mod compiles against: an agent reading this JSON finds that surface without being told where to
+    /// look. Every engine library declares one; <c>econ</c> is a program and declares none, and leaves the
+    /// field out rather than writing it empty.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PublicApi { get; init; } = TheFilesAnApiIsDeclaredIn;
+
+    // One pair of names for every library, because section 12 gives every public engine assembly the same
+    // two files and the analyzer package reads them from beside the project by those names. One array, so
+    // two assemblies' lines are equal where their names and tiers are.
+    private static readonly string[] TheFilesAnApiIsDeclaredIn =
+        ["PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"];
+
+    /// <summary>
     /// Describes the assembly that holds <paramref name="anchor"/>. Engine assemblies are reached through a type
     /// they define, never looked up by name: trimming and NativeAOT keep only what the compiler can see used.
     /// </summary>

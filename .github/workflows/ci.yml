@@ -282,6 +282,35 @@ jobs:
           -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Into "$env:RUNNER_TEMP/sample-reload"
           -RunFolder "$env:RUNNER_TEMP/sample-reload-runs/modded"
+      # The milestone's one driven run of everything a game shows (.github/ui-acceptance.ps1): the sample
+      # screen's five inputs, and over the sample scene's own running screen every development tool of the
+      # epic's list - the console, the inspector, the plots, the profiler view, the tunables panel, the time
+      # controls and, over a third run that scrubs a recording of itself, the replay scrubber - each reached
+      # by widget ID over the control API with the client that ships (work/m5-acceptance/goal.md, "End to end
+      # by widget ID"). Run on every machine that renders the samples, which is the three systems the
+      # milestone is accepted on, and out of run folders of its own.
+      - name: Drive every screen and development tool by widget ID
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 30
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/ui-acceptance.ps1
+          -Screen dotnet -ScreenAssembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Scene dotnet -SceneAssembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/ui-acceptance"
+          -RunFolder "$env:RUNNER_TEMP/ui-acceptance-runs"
+      # Every reply, every tree and both streams of all three runs, in one artifact named for the system and
+      # architecture they came from, so the downloads of the three machines sit side by side and a failure on
+      # a machine the owner does not have is read from what that machine kept. `error` because an upload that
+      # found nothing only warns by default, and a run that drove nothing would say so where nobody reads it.
+      - name: Upload what the driven run of every screen and tool kept
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-acceptance-${{ matrix.trail }}
+          path: ${{ runner.temp }}/ui-acceptance/ui-${{ matrix.trail }}-*
+          if-no-files-found: error
       # Both pictures a client took of the held frame against this machine's one committed reference for that
       # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
       # never named by a step and never written, so a changed picture is a red step here and a reference
@@ -821,9 +850,11 @@ jobs:
       # "Listed by econ"). The step fails on the first grep that finds nothing.
       - name: The native binary reports the tiers
         run: |
-          grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
-          grep -F '{"name":"Economicon.Sim","tier":"L"}' "$RUNNER_TEMP/aot.json"
-          grep -F '{"name":"Economicon.UI","tier":null,"presentation":true}' "$RUNNER_TEMP/aot.json"
+          api='"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]'
+          grep -F "{\"name\":\"Economicon.Core\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.Sim\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.UI\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.DevTools\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
       # The compressed sound format is decoded by an adopted pure-managed library, so the native binary must

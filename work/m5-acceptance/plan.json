@@ -1,0 +1,137 @@
+{
+  "goal": "m5-acceptance",
+  "outcomes": [
+    "**`ui-frame-load` exists** in the presentation suite with the shape the epic gives it, and a small functional run completes with 0 bytes per frame and only visible rows laid out and drawn.",
+    "**End to end by widget ID** on all three systems: the sample screen and each developer tool (console, inspector, plots, profiler view, tunables, time controls, replay scrubber) driven through the control API in one CI test.",
+    "**A mod end to end:** `TestMod.Presentation`'s view model, widget, screen, tools panel, style class and bench scene all work together with no engine file naming it.",
+    "**Nightly rows:** every UI scene completes with 0 bytes per frame, CPU time judged against the runner's own baselines, GPU time reported only.",
+    "**The epic's list is answered:** a table in the summary gives each *Done when* item of the epic with its test or report, or \"open\" with the reason.",
+    "[held] **144 fps with a 10,000-row table** on the owner's PC: 99th percentile <= 6.9 ms, no frame over 13.9 ms, hitch count 0, at least 10,000 frames, with its baseline recorded.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Open the milestone's acceptance record and make it check itself",
+      "acceptance": [
+        "progress.md records how the evidence table is produced (goal.md, *Agents decide*): a record file a test reads, as `work/m3-acceptance/acceptance.md` and `tests/Economicon.Quality.Tests/AcceptanceRecordTests.cs` already do it, weighed against a prose summary alone and a table generated from the tests, with what it would cost to change later.",
+        "`work/m5-acceptance/acceptance.md` holds a row for every *Done when* item of `work/m5-game-ui-tools/goal.md`, each naming the test class, CI job, script file or report that proves it or marked as a gap with its reason, and pointing at the task of this goal that answers it.",
+        "A test in `tests/Economicon.Quality.Tests` reads the record and fails when an epic item has no row, when a row names a test class, CI job or repository file that is no longer there, or when a row calls an item met while resting on a gap.",
+        "The record accounts for each M5 child's mod proof and its `econ --json` surface, one row a child, and the test fails when a name in either section leaves the repository.",
+        "progress.md lists every gap the record found and which task of this goal closes it, beside the merge commit on `main` of each other M5 child and the wall-clock time of the fast and full checks before this goal's work."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Compose the ui-frame-load scene and prove its frame functionally",
+      "acceptance": [
+        "A scene in `src/Economicon.Cli` draws the shape the epic gives `ui-frame-load`: the sample screen's 10,000-row table bound to published simulation data with 1,000 rows changing per tick, the view scrolling continuously and re-sorted once a second, a line chart appending a point per tick, tabs and a tooltip on screen and the developer tools closed.",
+        "A test runs a small functional window of the scene and proves the frame thread allocates exactly 0 bytes per frame after warm-up, with the bytes the loading threads allocate reported beside it and judged by no rule.",
+        "Over that window the scene's counts show rows laid out and drawn no greater than the visible rows plus two on every frame, and report widgets laid out, glyph runs rebuilt and view-model changes applied per frame.",
+        "The scene reports one JSON object a run can be read from without a window: the publication tick it took, the table's row total and visible rows, the chart's points, the tabs and tooltip on screen, and that the tools were closed.",
+        "progress.md records what the scene reuses from the drawn table, chart and binding scenes over a scene written from scratch, and why."
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Put every UI scene in the acceptance inventory and the nightly rows",
+      "acceptance": [
+        "`presentation:ui-frame-load` is a scenario of the presentation suite measured beside the heaviest world, and a short `econ bench presentation --only presentation:ui-frame-load --json` run exits 0 with its counts and its 0 bytes in the report.",
+        "Every UI scene - `ui-frame-load`, the drawn table, layout, widgets, typing, the theme switch, the chart and the binding frame - is in `presentation-acceptance`'s required inventory, so a pass that would leave one out is refused naming it, and each row carries the epic's 6.9 ms and 13.9 ms frame and the 10 % / 25 % regression rule.",
+        "Tests in `tests/Economicon.Cli.Tests` prove, without measuring a frame, that a nightly pass judges each of those rows against the runner's own baseline under the nightly allowance, reports the GPU-inclusive times without judging them, and holds every row to 0 bytes on its frame thread.",
+        "A test in `tests/Economicon.Quality.Tests` reads `.github/workflows/nightly.yml` and fails when a UI scene is outside what the nightly job measures; progress.md gives the nightly window and job limit the enlarged inventory needs, with a one-line reason for any change to that workflow.",
+        "The task carries questions.md's assumption A1: the new nightly rows report a missing runner baseline until the recording dispatch is run once and `benchmarks/runner-baselines.jsonl` is committed, which summary.md states under *Before you merge*."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Drive the sample screen and the reading tools by widget ID in one run",
+      "acceptance": [
+        "One script under `.github/` drives a single run of each sample through the control API by widget ID and keeps every request, reply and tree on disk: on the sample screen a button, a table header, focus, an arrow key and typed text; over the running screen the developer tools opened by their bound key.",
+        "In that run the console runs a module-registered command and a control API method and shows each result in the tree; the inspector pages a store and shows a def with the pack each field came from; a metric plot shows a live series; the profiler view lists systems by module with their tick times and the frame's passes with theirs.",
+        "Each input's answer names the frame it was applied at and the tree read after it comes from a later frame; the script exits 0 only when every step held, and exits 1 naming each one that did not.",
+        "A slow test in the test suite runs the script against builds of the samples on this machine and fails when any step does not hold.",
+        "progress.md records the test structure chosen for \"one CI test\" (goal.md, *Agents decide*): what one script driving the samples over the control API was weighed against, and why."
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Drive the tools that change the run, and put the drive on all three systems in CI",
+      "acceptance": [
+        "The same script drives, by widget ID, the tunables panel setting a tunable that arrives as a command at the next tick and is in the command log, time controls pausing, stepping one tick and changing speed, and the replay scrubber opening a recorded run and jumping to a tick whose world hash equals the recording's.",
+        "`.github/workflows/ci.yml` runs the script in the check job on Windows x64, Linux x64 and macOS ARM64, uploading its replies, trees and streams as artifacts named for the system they came from; progress.md gives the one-line reason for the workflow change.",
+        "A test in `tests/Economicon.Quality.Tests` reads the workflow and fails when that step leaves it or stops running on one of the three systems.",
+        "The script names every tool of the epic's list and which widget it drove on each, so a tool left undriven is a failure rather than a silence, and says so in one line a reader of a CI log can act on.",
+        "`work/m5-acceptance/acceptance.md`'s row for the end-to-end item names the script and the CI job, and the record's test holds both."
+      ],
+      "depends": ["T4"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Prove TestMod.Presentation's six pieces work together end to end",
+      "acceptance": [
+        "One test runs the mod's pieces together in a single game: its generated view model over the store `testmods/TestMod` publishes, its own widget type used by ID from a layout file, its screen in its own test pack, its developer tools panel, its theme style class, and its bench scene in an `econ bench` report.",
+        "In the same run the mod's screen and its tools panel are read and driven by widget ID through the control API, so every piece is visible without a window.",
+        "An architecture test fails when any file under `src/` names `TestMod` or `TestMod.Presentation`.",
+        "progress.md records what the end-to-end test adds over the mod's existing per-piece tests, and names any piece it could not reach in one run with the reason."
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Answer every row of the record and account for the game's gate",
+      "acceptance": [
+        "Every row of `work/m5-acceptance/acceptance.md` carries a verdict, no row calling an item met rests on a gap, and the record's own test proves both.",
+        "summary.md's Details hold the table the goal asks for: each *Done when* item of the epic with the test, CI job, script or report that proves it, or \"open\" with the reason; the held items are listed as open with their command and budget.",
+        "progress.md records the `tradegame-game` run of `pwsh scripts/check.ps1 -Full` against engine `main` by repository, run id, result and the engine commit it tested, read from the run itself and not from the game's pinned version, with no file in that repository changed.",
+        "progress.md gives the full check's wall-clock time before and after this goal, and names the CI jobs on Windows x64, Linux x64 and macOS ARM64 the record rests the last item on.",
+        "Every gap T1 found is either closed and its row answered, or named in the summary as a follow-up with the reason it does not break an item of the epic."
+      ],
+      "depends": ["T2", "T3", "T4", "T5", "T6"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure the UI inventory on the owner's PC and record its first baselines",
+      "acceptance": [
+        "`dotnet run -c Release --project src/Economicon.Cli -- bench presentation-acceptance --json` in a quiet window on the owner's PC exits 0, with every row of the inventory reported with its frame times, hitch count and baseline.",
+        "`ui-frame-load` reads a 99th percentile of 6.9 ms or less, no frame over 13.9 ms and a hitch count of 0 over at least 10,000 measured frames, and its first baseline is recorded in `benchmarks/baselines.jsonl` under its own shape.",
+        "Each other UI scene's first acceptance baseline is recorded in the same quiet window, and progress.md gives every row's median, 99th percentile, maximum and bytes with the machine and the window they were measured in.",
+        "A row that misses its budget is reported as missed with a breakdown of where its frame went, with no budget loosened and no baseline re-recorded to get green (goal.md, *Risks and unknowns*)."
+      ],
+      "depends": ["T3"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Make the scene fail when its view stops scrolling",
+      "acceptance": [
+        "`UiFrameLoad.Faults()` names a pass whose table never scrolled, so a scene that stopped scrolling fails its row in every bench run (the acceptance pass, the nightly pass and the owner's held run) rather than measuring a lighter frame in silence.",
+        "A test in `tests/Economicon.Cli.Rendering.Tests` proves the fault: it is red when `src/Economicon.Cli/UiFrameLoad.cs:270`'s `table.ScrollOffset = (int)(_frame % rows) * table.RowHeight;` is replaced by `_ = rows;` (the adversary's round-1 mutation, which left all four `UiFrameLoad` tests green and reported `\"scrollOffset\":0`), and green when it is restored.",
+        "`UiFrameLoadScenarioTests` asserts the scene's reported `scrollOffset` moved over a pass of more than one frame, so the JSON a run is read from carries the proof too.",
+        "progress.md records the round-1 finding, the fix and that the other six elements of the shape goal.md gives the scene were already pinned by `Faults()` or by a test."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

@@ -24,7 +24,8 @@ public class BenchCommandTests
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
         + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
-        + "[--nightly]. "
+        + "[--nightly] [--visible-window] [--for-a-suite-run] "
+        + "[--measured-earlier <scenario>=<median>,<99th>,<maximum>] (repeatable). "
         + "Got: econ bench ";
 
     /// <summary>
@@ -70,8 +71,10 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
-        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
         string[] faults = hasFault ? ["the scenario's claim did not hold"] : [];
         string[] options = json ? ["--json"] : [];
 
@@ -118,8 +121,10 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
-        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        baselines.Record(
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -144,9 +149,11 @@ public class BenchCommandTests
             "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
             "        test:two: the median of 10000 ns is +0.0 % against its baseline of 10000 ns.",
             "        test:two: the 99th percentile of 10000 ns is +0.0 % against its baseline of 10000 ns.",
+            $"        measured in {ScenarioReport.WithTheRestOfItsSuite}",
             "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0",
             "        test:one: the median of 50000 ns is +0.0 % against its baseline of 50000 ns.",
             "        test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
+            $"        measured in {ScenarioReport.WithTheRestOfItsSuite}",
             "",
             "2 scenarios: 2 passed, 0 failed.",
             "",
@@ -189,8 +196,10 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
-        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        baselines.Record(
+            TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -375,8 +384,10 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
-        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(
+            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
         var askedFor = new List<string>();
 
         var (exitCode, output, error) = TestBench.Run(

@@ -319,6 +319,23 @@ internal sealed class IdleWorld : IDisposable
             new Purchase(restart),
             Purchase.Write);
 
+    /// <summary>Asks the next tick to plant the game's one fault on <paramref name="good"/>.</summary>
+    internal void Plant(NamespacedId good) => PlantRow(RowOf(Defs, good));
+
+    /// <summary>Asks the next tick to plant it on a row of the goods, whether a good holds that row or not.</summary>
+    internal void PlantRow(int good) =>
+        World.Submit(
+            IdleModule.PlantAFault,
+            playerSlot: 0,
+            World.Tick,
+            sequence: _purchases++,
+            new PlantedFault(good),
+            PlantedFault.Write);
+
+    /// <summary>Which good a fault is armed on, as the game writes it, or nothing where none is.</summary>
+    internal long ArmedPlant() =>
+        ((TableStore)World.GetStore(IdleModule.Planted)).Read<long>(IdleModule.PlantedGood)[0];
+
     /// <summary>Why the last tick that ran refused the one command it refused.</summary>
     internal NamespacedId Refusal() =>
         World.RejectedCommandCount == 1

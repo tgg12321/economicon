@@ -113,7 +113,10 @@ jobs:
     # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
     # that hangs, and the step below has a tighter one of its own so its reports still upload. A recording
     # dispatch measures the inventory once per run of a baseline, so it is given room for all of them.
-    timeout-minutes: ${{ inputs.record-presentation-baselines && 350 || 150 }}
+    # The inventory doubled when the interface scenes joined it, so both limits grew with it; a recording
+    # dispatch is held just under the six hours a hosted job may run at all
+    # (work/m5-acceptance/progress.md, T3).
+    timeout-minutes: ${{ inputs.record-presentation-baselines && 355 || 210 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -152,7 +155,7 @@ jobs:
         id: measure
         # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind. A recording
         # dispatch measures the inventory as many times as a baseline takes, so it is given room for them.
-        timeout-minutes: ${{ inputs.record-presentation-baselines && 330 || 120 }}
+        timeout-minutes: ${{ inputs.record-presentation-baselines && 345 || 180 }}
         shell: pwsh
         env:
           RECORD: ${{ inputs.record-presentation-baselines }}
@@ -185,9 +188,10 @@ jobs:
           Copy-Item benchmarks/runner-baselines.jsonl $directory -ErrorAction SilentlyContinue
           # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
           # scene of the inventory came out of it with a baseline written: each of its passes reports the
-          # baseline it is recording as still missing, so their exit codes say nothing about recording.
+          # baseline it is recording as still missing, so their exit codes say nothing about recording. A
+          # scene this machine already had a baseline for is not recorded again and is not missing one.
           if (-not $recording -or $null -eq $report) { exit $measured }
-          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline })
+          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline -and $null -eq $_.baseline })
           if ($unrecorded.Count -gt 0) {
             Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
             exit 1
@@ -228,4 +232,95 @@ jobs:
         with:
           name: nightly-presentation-${{ matrix.os }}
           path: ${{ runner.temp }}/nightly-presentation
+          if-no-files-found: error
+
+  # The idle game soaked for a million ticks a seed, over the sixteen seeds the epic asks for, with every
+  # rule the world holds itself to checked on every tick (work/m7-acceptance/goal.md, *Done when*, "The
+  # nightly run exists"). It plays the game's two bots in a world of its own per seed and draws nothing, so
+  # it costs a hosted runner the ticks it plays and no more.
+  #
+  # Split four ways by seed range, four seeds a shard, so one shard's red says which seeds to look at and no
+  # shard's play comes near the limit its step is given: the measurements in work/m7-acceptance/progress.md
+  # (T4) put 8,000,000 ticks at about 20 seconds on the owner's PC, and the decision record for this job
+  # holds what a shard really took here. The ranges are the job's one piece of arithmetic, so a shard that
+  # missed a seed or played one twice would soak fifteen worlds and stay green: NightlySoakJobTests reads
+  # these ranges with the soak's own command line and fails on either.
+  #
+  # Skipped where the engine comparison is skipped, and for the same reasons: a branch pushed to try the
+  # presentation jobs alone, and a dispatch asked for a runner's presentation baselines.
+  soak:
+    if: >-
+      ${{ !startsWith(github.ref, 'refs/heads/presentation-try/')
+      && !inputs.record-presentation-baselines }}
+    strategy:
+      # Every shard is soaked whatever another shard did: a seed that breaks must not hide the twelve seeds
+      # the other shards would have played.
+      fail-fast: false
+      matrix:
+        seeds: ['0-3', '4-7', '8-11', '12-15']
+    runs-on: ubuntu-latest
+    # Plays 8,000,000 ticks after a build of under a minute; the limit only stops a shard that hangs, and the
+    # step below has a tighter one of its own so its report is still printed and uploaded.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The way a game ships: a million ticks a seed through a build the JIT did not optimise would cost the
+      # night several times what it costs here (progress.md, T4: about 110,000 ticks a second unoptimised
+      # against about 310,000 optimised).
+      - name: Build the soak
+        run: dotnet build samples/IdleGame.Soak -c Release --nologo
+      # No --ticks and no --bots: the soak's own defaults are the nightly run (SoakArguments), so the number
+      # of ticks and the bots that play them are said in one place and a line here cannot quietly shrink
+      # either. --reports gives it the folder the job uploads, and a seed that breaks a rule leaves its
+      # failure bundle there beside the report. The step is the program's own exit code: no pipe after it, so
+      # a broken rule reddens the shard.
+      - name: Soak seeds ${{ matrix.seeds }}
+        # Tighter than the job's, so a shard that hangs still leaves behind whatever its soak had written.
+        timeout-minutes: 20
+        run: >
+          dotnet samples/IdleGame.Soak/bin/Release/net10.0/IdleGame.Soak.dll
+          --seeds ${{ matrix.seeds }} --reports "${{ runner.temp }}/nightly-soak"
+      # One line a seed and bot in the log as well as in the download, whether the shard passed or failed:
+      # whoever opens a red night came to see which seed broke and on which tick, and whoever opens a green
+      # one came to judge what the sixteen worlds actually did.
+      - name: What each seed came to
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP/nightly-soak/report.json"
+          if (-not (Test-Path $file)) {
+            Write-Host 'the soak wrote no report; it was killed or died before it could'
+            exit 0
+          }
+          # A soak killed mid-write leaves a file that is not an object yet. Whatever it holds is printed as
+          # it stands: it is the only thing left of a shard that cost the whole job.
+          $text = Get-Content $file -Raw
+          $report = try { $text | ConvertFrom-Json } catch { $null }
+          if ($null -eq $report) {
+            Write-Host 'this report is not readable as one object; what it holds follows'
+            Write-Host $text
+            exit 0
+          }
+          foreach ($row in $report.seeds) {
+            Write-Host ("{0,-8}seed {1} by the {2,-6} bot: {3} ticks, {4} restarts, {5} commands refused, {6} rule checks, peak {7} coins and {8} of one good, ending on {9}" -f `
+              $(if ($null -eq $row.brokenRule) { 'ok' } else { 'BROKE' }), $row.seed, $row.bot,
+              $row.ticksPlayed, $row.restarts, $row.commandsRefused, $row.invariantChecks,
+              $row.peakCoins, $row.peakStock, $row.finalStateHash)
+            if ($null -ne $row.brokenRule) {
+              Write-Host ("        broke '{0}' from {1} in {2} on tick {3}: {4}" -f `
+                $row.brokenRule.invariant, $row.brokenRule.source, $row.brokenRule.module,
+                $row.brokenRule.tick, $row.brokenRule.message)
+            }
+          }
+          Write-Host "$($report.seeds.Count) passes of seeds $($report.firstSeed) to $($report.lastSeed), $($report.broke) of them broke a rule"
+      - name: Upload what the seeds came to
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-soak-${{ matrix.seeds }}
+          # The folder the soak wrote into: the report, and the failure bundle of any seed that broke a rule.
+          path: ${{ runner.temp }}/nightly-soak
           if-no-files-found: error

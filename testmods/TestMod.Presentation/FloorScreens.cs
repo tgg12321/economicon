@@ -21,6 +21,12 @@ public sealed class FloorScreens : IPackScreens
     /// <summary>The view model this mod registers, which its layout files name as their screen's view.</summary>
     public static NamespacedId FloorView => new("testmod:floor-view");
 
+    /// <summary>
+    /// The view model itself, which the mod fills from the publication its simulation side registers and a
+    /// game's own program holds the same way: what the mod's screens show is read from here.
+    /// </summary>
+    public WarmthReadings Readings => _readings;
+
     /// <inheritdoc />
     public NamespacedId Id { get; } = new("testmod:floor-screens");
 

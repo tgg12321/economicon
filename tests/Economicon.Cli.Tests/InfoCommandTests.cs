@@ -11,6 +11,12 @@ public class InfoCommandTests
     // Design section 9: 0 ok, 2 usage error.
     private const int UsageError = 2;
 
+    /// <summary>The one assembly on the list that nothing compiles against: econ is run, not referenced.</summary>
+    private const string TheProgram = "econ";
+
+    private static readonly string[] TheFilesAnApiIsDeclaredIn =
+        ["PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"];
+
     [Test]
     public void InfoJson_ExitsZero_AndWritesTheEngineAndItsAssembliesAsOneJsonObject()
     {
@@ -26,8 +32,11 @@ public class InfoCommandTests
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
+        var declared = """
+            "publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]
+            """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"Economicon.Audio","tier":null,"presentation":true},{"name":"econ","tier":null}],"logicalProcessors":{{Environment.ProcessorCount}},"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L",{{declared}}},{"name":"Economicon.Sim","tier":"L",{{declared}}},{"name":"Economicon.Platform","tier":null,"presentation":true,{{declared}}},{"name":"Economicon.UI","tier":null,"presentation":true,{{declared}}},{"name":"Economicon.DevTools","tier":null,"presentation":true,{{declared}}},{"name":"Economicon.Host","tier":null,"presentation":true,{{declared}}},{"name":"Economicon.Audio","tier":null,"presentation":true,{{declared}}},{"name":"econ","tier":null}],"logicalProcessors":{{Environment.ProcessorCount}},"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>
@@ -40,23 +49,59 @@ public class InfoCommandTests
 
     // Design section 3 keeps presentation apart from the headless engine, so a reader of this JSON - an agent,
     // a game's build script - has to be able to tell which assemblies are which without a list of its own
-    // (work/m4-text/goal.md, *Listed by econ*).
-    [Test]
-    public void InfoJson_ParsedBack_NamesEconomiconUiAsAPresentationAssemblyWithNoSimTier()
+    // (work/m4-text/goal.md, *Listed by econ*). The interface and the development tools are the two the UI
+    // milestone is accepted on by name (work/m5-game-ui-tools/goal.md, *Done when*, "Visibility").
+    [TestCase("Economicon.UI")]
+    [TestCase("Economicon.DevTools")]
+    [TestCase("Economicon.Host")]
+    public void InfoJson_ParsedBack_NamesThatAssemblyAsAPresentationOneWithNoSimTier(string assembly)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
         Program.Run(["info", "--json"], output, error);
 
         var described = JsonSerializer.Deserialize(
-            output.ToString(), EconJsonContext.Default.EngineDescription);
+            output.ToString(), EconJsonContext.Default.EngineDescription)!;
 
-        Assert.That(
-            described!.Assemblies,
-            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.UI", null) { Presentation = true }));
-        Assert.That(
-            described.Assemblies,
-            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Host", null) { Presentation = true }));
+        var named = described.Assemblies.Single(
+            each => string.Equals(each.Name, assembly, StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(named.Tier, Is.Null);
+            Assert.That(named.Presentation, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Each assembly whose public surface a game or a mod compiles against says which files declare it
+    /// (design section 12), so an agent reading this JSON can find that surface without being told where to
+    /// look. econ itself is a program and declares none, which is why the field is left out rather than
+    /// written empty.
+    /// </summary>
+    [Test]
+    public void InfoJson_ParsedBack_GivesEveryLibraryItsDeclaredApiFilesAndTheProgramNone()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info", "--json"], output, error);
+
+        var described = JsonSerializer.Deserialize(
+            output.ToString(), EconJsonContext.Default.EngineDescription)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                described.Assemblies.Where(assembly => assembly.PublicApi is not null)
+                    .Select(assembly => assembly.Name),
+                Is.EqualTo(
+                    described.Assemblies.Select(assembly => assembly.Name)
+                        .Where(name => !string.Equals(name, TheProgram, StringComparison.Ordinal))));
+            Assert.That(
+                described.Assemblies.Where(assembly => assembly.PublicApi is not null)
+                    .Select(assembly => assembly.PublicApi),
+                Has.All.EqualTo(TheFilesAnApiIsDeclaredIn));
+        });
     }
 
     [Test]
@@ -67,11 +112,16 @@ public class InfoCommandTests
         Program.Run(["info", "--json"], output, error);
 
         var described = JsonSerializer.Deserialize(
-            output.ToString(), EconJsonContext.Default.EngineDescription);
+            output.ToString(), EconJsonContext.Default.EngineDescription)!;
 
-        Assert.That(
-            described!.Assemblies,
-            Has.Exactly(1).EqualTo(new EngineAssembly("Economicon.Sim", SimTier.L)));
+        var sim = described.Assemblies.Single(
+            each => string.Equals(each.Name, "Economicon.Sim", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sim.Tier, Is.EqualTo(SimTier.L));
+            Assert.That(sim.Presentation, Is.False);
+        });
     }
 
     // The M0 gap this goal closes (work/m0-build-guarantees/summary.md): the line ended with the newline the

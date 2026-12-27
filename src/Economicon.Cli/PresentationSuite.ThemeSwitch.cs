@@ -53,7 +53,7 @@ public sealed partial class PresentationSuite
             LastTickJson = () => load?.LastFrameJson ?? "null",
             MeasuredUnder = () => load!.MeasuredUnder,
             SavePicture = path => load!.SavePicture(path),
-            Faults = () => load!.Faults(),
+            Faults = () => load?.Faults() ?? [],
 
             // A load allocates on its own thread, and the frames that start a switch or put its set in use
             // allocate a little on the frame thread. The goal holds the other frames to no byte, and the bench

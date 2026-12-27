@@ -633,7 +633,8 @@ public class EngineSuiteTests
         var baselines = BaselineFile.ReadFrom(path);
         foreach (var scenario in engine.Scenarios())
         {
-            baselines.Record(TestBench.Machine, scenario.Name, new ScenarioBaseline(0, 0, 0));
+            baselines.Record(
+                TestBench.Machine, scenario.Name, new ScenarioBaseline(0, 0, 0));
         }
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
@@ -987,8 +988,10 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
 
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2554,8 +2557,10 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2647,8 +2652,10 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadServed, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoadServed, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2734,9 +2741,12 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2792,6 +2802,53 @@ public class EngineSuiteTests
         Assert.That(
             scenario.GetProperty("medianLimit").GetProperty("ofScenario").GetString(),
             Is.EqualTo(CoreLoadRunReport));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The replay scenario measured in a process that measures nothing else, which is what a suite run gives
+    // it now that each scenario is measured in a child of its own: no other scenario ran here, so there is no
+    // recording of another pass to play back and the scenario records the run it plays itself
+    // (work/speed-test-isolation/progress.md, T9).
+    // Slow: the pass records some 1,300 ticks of a world of 100,000 entities and then plays them back.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheReplayScenarioAloneInItsProcess_RecordsTheRunItPlaysBackItself()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var scenarios = engine.Scenarios();
+
+        // The three times a child is handed for the run its limit is read against, as the parent hands them
+        // over when that run was measured in a child before it (BenchCommand.Children).
+        var exitCode = Program.Run(
+            [
+                "bench", "engine", "--json", "--baselines", path,
+                "--measured-earlier", $"{CoreLoadRunReport}=100000000,100000000,100000000",
+            ],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [Named(scenarios, CoreLoadReplay)]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            scenario.GetProperty("failures").EnumerateArray().Select(failure => failure.GetString()),
+            Is.Empty);
+
+        // Every tick of the recording it made was played back, which is what says the recording is its own
+        // and whole: a pass that found none would have thrown instead.
+        Assert.That(
+            scenario.GetProperty("counts").GetProperty(TicksPlayed).GetInt64(),
+            Is.EqualTo(CoreLoadWarmUpTicks + CoreLoadMeasuredTicks));
         Assert.That(exitCode, Is.Zero);
     }
 
@@ -2858,9 +2915,12 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -3086,8 +3146,10 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -3211,8 +3273,10 @@ public class EngineSuiteTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();

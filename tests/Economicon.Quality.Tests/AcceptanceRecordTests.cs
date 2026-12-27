@@ -1,7 +1,8 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using NUnit.Framework;
+using static Economicon.Quality.Tests.AcceptanceProofs;
 
 namespace Economicon.Quality.Tests;
 
@@ -39,9 +40,6 @@ public class AcceptanceRecordTests
 
     private static readonly string[] Epic = System.IO.File.ReadAllLines(
         Path.Combine(Worktree.Root, "work", "m3-content-data-mods", "goal.md"));
-
-    private static readonly string[] Solution =
-        System.IO.File.ReadAllLines(Path.Combine(Worktree.Root, "Economicon.slnx"));
 
     /// <summary>
     /// Every row of the record's main table, in the order it stands in the file. The tables under it are read
@@ -187,7 +185,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_PointsEveryRowAtATaskOfThisGoal()
     {
-        var tasks = PlannedTasks();
+        var tasks = PlannedTasks(ThisGoal);
 
         Assert.Multiple(() =>
         {
@@ -260,7 +258,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor()
     {
-        var requirements = DoneWhen().Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var requirements = DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
         var verdict = VerdictForTheOwner();
 
         Assert.Multiple(() =>
@@ -437,9 +435,10 @@ public class AcceptanceRecordTests
     }
 
     [Test]
+    [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void Record_ReadsEveryChildsSurfaceThroughAJsonCommandTheBinaryHas()
     {
-        var verbs = BinaryVerbs();
+        var verbs = VerbsOfThisEcon();
 
         Assert.Multiple(() =>
         {
@@ -520,20 +519,6 @@ public class AcceptanceRecordTests
         .Where(key => key.StartsWith(item + ".", StringComparison.Ordinal))
         .Select(key => key[(item.Length + 1)..]);
 
-    /// <summary>
-    /// Every verb the binary has, read off the table <c>Program</c> looks a verb up in: each entry opens with
-    /// the verb alone on its line, and nothing else there is one lowercase word. The table is declared in one
-    /// file per group of verbs, so every file of the partial class is read.
-    /// </summary>
-    private static IReadOnlyList<string> BinaryVerbs() =>
-        [.. System.IO.Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, "src", "Economicon.Cli"), "Verbs*.cs")
-            .SelectMany(System.IO.File.ReadAllLines)
-            .Select(line => line.Trim())
-            .Where(line => line.StartsWith('"') && line.EndsWith("\",", StringComparison.Ordinal))
-            .Select(line => line[1..^2])
-            .Where(verb => verb.Length > 0 && verb.All(char.IsAsciiLetterLower))];
-
     /// <summary>Both seeded-fault tests of every stage.</summary>
     private static IEnumerable<string> SeededFaultTests() =>
         Stages.SelectMany(stage => new[] { stage.OneFault, stage.EveryFault });
@@ -557,7 +542,7 @@ public class AcceptanceRecordTests
         List<string> keys = [];
         var item = 0;
         var childrenOfTheItem = 0;
-        foreach (var line in DoneWhen())
+        foreach (var line in DoneWhen(Epic))
         {
             if (line.StartsWith("- [ ] ", StringComparison.Ordinal))
             {
@@ -594,19 +579,10 @@ public class AcceptanceRecordTests
         }
     }
 
-    private static IEnumerable<string> DoneWhen() => Epic
-        .SkipWhile(line => !line.Equals("## Done when", StringComparison.Ordinal))
-        .Skip(1)
-        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
-
     /// <summary>The child goal folders a bullet names in backticks, such as <c>m3-fingerprint</c>.</summary>
     private static IEnumerable<string> Children(string bullet) => Backticked(bullet)
         .Where(text => text.StartsWith("m3-", StringComparison.Ordinal))
         .Where(text => text.All(letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-'));
-
-    /// <summary>The parts of a line between backticks: every second part of the split is one.</summary>
-    private static IEnumerable<string> Backticked(string line) =>
-        line.Split('`').Where((_, part) => part % 2 == 1);
 
     private static bool IsRow(string line) => line.StartsWith("| `", StringComparison.Ordinal);
 
@@ -664,46 +640,18 @@ public class AcceptanceRecordTests
             Backticked(cells[1]).Single(), command, [.. Backticked(cells[3])], [.. Backticked(cells[4])]);
     }
 
-    /// <summary>Whether a file under <c>tests</c> declares the class, found by its own file name.</summary>
-    private static bool DeclaresTheClass(string name) => SourceOfTheClass(name) is not null;
-
-    /// <summary>Whether the class a test is named with declares a test method of that name.</summary>
-    private static bool DeclaresTheTest(string test) =>
-        SourceOfTheClass(ClassOf(test)) is { } source
-        && System.IO.File.ReadAllText(source).Contains(test[(ClassOf(test).Length + 1)..] + "(", StringComparison.Ordinal);
-
-    /// <summary>
-    /// Whether <c>check.ps1 -Full</c> runs a test: it tests the solution, so the project holding the test has
-    /// to be one of the solution's projects.
-    /// </summary>
-    private static bool TheFullCheckRuns(string test)
-    {
-        if (SourceOfTheClass(ClassOf(test)) is not { } source)
-        {
-            return false;
-        }
-
-        var project = Path
-            .GetRelativePath(Path.Combine(Worktree.Root, "tests"), source)
-            .Split(['/', '\\'])[0];
-        var entry = $"<Project Path=\"tests/{project}/{project}.csproj\" />";
-        return Solution.Any(line => line.Trim().Equals(entry, StringComparison.Ordinal));
-    }
-
     /// <summary>
     /// Whether only <c>check.ps1 -Full</c> runs a test: the fast check filters the slow category out, which a
     /// test carries on its own declaration or on its class's.
     /// </summary>
     private static bool OnlyTheFullCheckRuns(string test)
     {
-        if (SourceOfTheClass(ClassOf(test)) is not { } source)
-        {
-            return false;
-        }
-
-        var lines = System.IO.File.ReadAllLines(source);
-        return CarriesTheSlowCategory(lines, "class " + ClassOf(test))
-            || CarriesTheSlowCategory(lines, test[(ClassOf(test).Length + 1)..] + "(");
+        var declaration = test[(ClassOf(test).Length + 1)..] + "(";
+        return SourcesOfTheClass(ClassOf(test))
+            .Select(System.IO.File.ReadAllLines)
+            .Any(lines =>
+                CarriesTheSlowCategory(lines, "class " + ClassOf(test))
+                || CarriesTheSlowCategory(lines, declaration));
     }
 
     /// <summary>
@@ -729,43 +677,6 @@ public class AcceptanceRecordTests
         }
 
         return false;
-    }
-
-    private static string ClassOf(string test) => test[..test.LastIndexOf('.')];
-
-    /// <summary>The source file under <c>tests</c> declaring the class, found by its own file name.</summary>
-    private static string? SourceOfTheClass(string name)
-    {
-        var tests = Path.Combine(Worktree.Root, "tests");
-        return Directory
-            .EnumerateFiles(tests, name + ".cs", SearchOption.AllDirectories)
-            .Where(found => IsSourceOfItsProject(Path.GetRelativePath(tests, found)))
-            .FirstOrDefault(found =>
-                System.IO.File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal));
-    }
-
-    /// <summary>Whether a path under <c>tests</c> is a project's source rather than its build output.</summary>
-    private static bool IsSourceOfItsProject(string relativePath) =>
-        EngineSources.IsSource(string.Join('/', relativePath.Split(['/', '\\']).Skip(1)));
-
-    /// <summary>Every job of every workflow: a key indented under the <c>jobs:</c> mapping.</summary>
-    private static IReadOnlyList<string> WorkflowJobs() =>
-        [.. from path in Directory
-                .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")
-                .Order(StringComparer.Ordinal)
-            from line in System.IO.File
-                .ReadAllLines(path)
-                .SkipWhile(line => !line.Equals("jobs:", StringComparison.Ordinal))
-                .Skip(1)
-            where line.StartsWith("  ", StringComparison.Ordinal) && line.EndsWith(':')
-            select line.Trim().TrimEnd(':')];
-
-    private static IReadOnlyList<string> PlannedTasks()
-    {
-        using var plan = JsonDocument.Parse(
-            System.IO.File.ReadAllText(Path.Combine(Worktree.Root, "work", "m3-acceptance", "plan.json")));
-        return [.. plan.RootElement.GetProperty("tasks").EnumerateArray()
-            .Select(task => task.GetProperty("id").GetString() ?? string.Empty)];
     }
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);

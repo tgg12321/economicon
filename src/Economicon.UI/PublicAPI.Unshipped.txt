@@ -989,6 +989,7 @@ Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Econ
 Economicon.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackScreen!>
 Economicon.UI.ScreenLibrary.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.ScreenReads
+Economicon.UI.ScreenReads.AnAskIsWaitingForAFrame.get -> bool
 Economicon.UI.ScreenReads.AnswersWritten.get -> int
 Economicon.UI.ScreenReads.Dispose() -> void
 Economicon.UI.ScreenReads.Drive(Economicon.UI.DrivenInput! input) -> Economicon.UI.InputAnswer

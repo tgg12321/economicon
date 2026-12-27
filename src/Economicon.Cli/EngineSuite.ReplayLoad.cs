@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -77,12 +77,33 @@ public sealed partial class EngineSuite
             [WorldBuiltNanosecondsCountName] = _replayWorldBuiltNanoseconds,
         };
 
+    // The recording the pass plays: the run core-load-run-report left in this process when it was measured
+    // earlier in the same pass, or one this pass records itself when nothing else has been measured here. A
+    // suite run measures every scenario in a child of its own, so a scenario that could only play back what
+    // another left in its process could not be measured at all; recording it here is the recorded run's own
+    // setup, done over the same ticks, and so no tick this pass measures
+    // (work/speed-test-isolation/progress.md, T9).
+    private ScenarioRun TheRecordedRunToPlay(TimeProvider time)
+    {
+        if (_runReport is { } measuredEarlier)
+        {
+            return measuredEarlier;
+        }
+
+        var record = StartCoreLoadRunReport(time);
+        for (var tick = 0; tick < CoreLoadWarmUpTicks + CoreLoadMeasuredTicks; tick++)
+        {
+            record(tick);
+        }
+
+        return _runReport!;
+    }
+
     // A pass of its own for every start, as the suite's other world scenarios have: the recording is read
     // and its world rebuilt and filled here, which is the pass's setup and no tick it measures.
     private Action<long> StartCoreLoadReplay(TimeProvider time)
     {
-        var recorded = _runReport ?? throw new InvalidOperationException(
-            $"{CoreLoadReplayName} plays back the recording of {CoreLoadRunReportName}, which has not run.");
+        var recorded = TheRecordedRunToPlay(time);
 
         // Flushed and not finished: every command and checkpoint of every tick the run advanced reaches the
         // file, while the run keeps its report open so its own numbers stay readable after this pass.

@@ -1,3 +1,3 @@
-**Now:** The guide to starting a game and the downloads are finished; the last checks are next
+**Now:** The long runs and the full proof are finished; the sample game is ready for you to merge
 **Health:** on-track
-**Updated:** 2026-12-26T09:56:22Z
+**Updated:** 2026-12-27T07:35:00Z

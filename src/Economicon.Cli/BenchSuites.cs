@@ -25,7 +25,9 @@ internal static class BenchSuites
         // verb itself reports as the usage error it is.
         if (options is not [var suite, ..] || suite.StartsWith('-'))
         {
-            return BenchCommand.Run(options, output, error, time, host, scenarios: default);
+            return BenchCommand.Run(
+                options, output, error, time, host, scenarios: default, childLaunch: null,
+                askedForOneProcess: false);
         }
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
@@ -43,33 +45,50 @@ internal static class BenchSuites
                 options, output, error, time, host, suite, drawnScenesFromTheCaller);
         }
 
-        // The sample game's own suite, which the binary holds because it holds the game's module
-        // (ModuleCatalog): a game in a repo of its own declares its suite the same way and hands it to the
-        // verb the same way (IdleGameSuite).
+        // The inventory of speed scenes, which builds no suite of its own: its scenes belong to two suites and
+        // each pass of them runs in a process of its own (SpeedScenesRun).
+        if (string.Equals(suite, SpeedScenesRun.Name, StringComparison.Ordinal))
+        {
+            return SpeedScenesRun.Run(options[1..], output, error);
+        }
+
         if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
         {
             using var idle = new IdleGameSuite();
-            return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
+            return BenchTheBuildsOwn(options, output, error, time, host, idle.Scenarios());
         }
 
-        // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
-        // together, and the verb keeps whichever the asked-for name belongs to, so the scene that needs a GPU
-        // is reached only by asking for the rendering suite (questions.md, A5).
         if (string.Equals(suite, EngineSuite.Name, StringComparison.Ordinal)
             || string.Equals(suite, EngineSuite.RenderSuiteName, StringComparison.Ordinal))
         {
             using var engine = new EngineSuite { AloneInItsProcess = true };
-            return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
+            return BenchTheBuildsOwn(options, output, error, time, host, engine.Scenarios());
         }
 
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
         // was built could only name its own.
-        return BenchCommand.UnknownSuite(
-            error,
-            suite,
-            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
-            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
+        return BenchCommand.UnknownSuite(error, suite, EverySuiteOfTheEngine);
     }
+
+    // Every suite econ itself brings, in the order they are looked for above.
+    private static string EverySuiteOfTheEngine =>
+        $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
+        + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}, {SpeedScenesRun.Name}";
+
+    // A suite econ itself brings, declared in this build: a child of this build knows each of its scenarios
+    // by name, so a pass over several of them measures each in a child of its own (ScenarioPass). None when
+    // there is no assembly beside this build to start a child from, which is an ahead-of-time or single-file
+    // published econ (EconLaunch).
+    //
+    // A parent that asked for the whole suite in one process is the one run that shares a process because it
+    // was told to, which is also what its rows are stored and looked up under (BenchInOneProcess,
+    // BenchCommand.BesideTheRestOf).
+    private static int BenchTheBuildsOwn(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        ReadOnlySpan<BenchmarkScenario> scenarios) =>
+        BenchCommand.Run(
+            options, output, error, time, host, scenarios, EconLaunch.OfThisBuild(),
+            BenchInOneProcess.Asked());
 
     // The host rows' queue depth and fence trace are read here, because a scenario is declared before the
     // verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will refuse
@@ -83,8 +102,9 @@ internal static class BenchSuites
         {
             FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
             TraceFences = asked?.TraceFences ?? false,
+            VisibleWindow = asked?.VisibleWindow ?? false,
         };
-        return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+        return BenchTheBuildsOwn(options, output, error, time, host, presentation.Scenarios());
     }
 
     // The acceptance holds both suites for the life of its pass, so a scene of either goes before a scene of
@@ -103,7 +123,10 @@ internal static class BenchSuites
 
         // A line the verb will refuse has no --only to read, and it is the verb that reports it as the usage
         // error it is; what is checked here is a line that holds up and would still leave the inventory short.
-        if (asked is { } line && acceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
+        // A child measuring one scene for a parent that is measuring every one of them is not such a line:
+        // the parent has already been held to the whole inventory (--for-a-suite-run).
+        if (asked is { ForASuiteRun: false } line
+            && acceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
         {
             error.WriteLine(
                 $"econ bench {suite} measures every drawn scene of the engine's presentation and rendering "
@@ -114,6 +137,11 @@ internal static class BenchSuites
             return ExitCode.UsageError;
         }
 
-        return BenchCommand.Run(options, output, error, time, host, scenarios);
+        // A scene the caller handed in is in no econ's own suites, so no child could be asked for it: an
+        // acceptance run that holds one measures every scene in the process it was started in.
+        return drawnScenesFromTheCaller.Count == 0
+            ? BenchTheBuildsOwn(options, output, error, time, host, scenarios)
+            : BenchCommand.Run(
+                options, output, error, time, host, scenarios, childLaunch: null, askedForOneProcess: false);
     }
 }

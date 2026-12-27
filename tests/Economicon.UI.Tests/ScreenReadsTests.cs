@@ -191,6 +191,30 @@ internal sealed class ScreenReadsTests : IDisposable
         Assert.That(_reads.WidgetsAnswered, Is.EqualTo(2 * WidgetsOfTheScreen));
     }
 
+    /// <summary>
+    /// What a frame loop reads to know the screen owes an answer before it runs the frame that gives it: no
+    /// ask waiting before an agent asks, one waiting once it has, and none again once a frame has served it.
+    /// A loop that could not see a lodged ask would have to guess which of its frames answered one.
+    /// </summary>
+    [Test]
+    public void AnAskIsWaitingForAFrame_FromNoAskToOneLodgedToOneServed_SaysWhichOfTheThreeItIs()
+    {
+        var screen = AScreenWithAButton();
+        var nothingLodged = _reads.AnAskIsWaitingForAFrame;
+
+        var agent = new ThreadOfItsOwn(() => _reads.Read(Stream.Null));
+        var lodged = SpinWait.SpinUntil(() => _reads.AnAskIsWaitingForAFrame, (int)GiveUpAfterMilliseconds);
+        ServeUntil(screen, () => _reads.AnswersWritten == 1);
+        agent.Join();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nothingLodged, Is.False, "before an agent asked");
+            Assert.That(lodged, Is.True, "once the agent had asked and no frame had served it");
+            Assert.That(_reads.AnAskIsWaitingForAFrame, Is.False, "once a frame had served it");
+        });
+    }
+
     private static DrivenInput Clicking(string id) =>
         screen => screen.Click(id, AtMilliseconds);
 

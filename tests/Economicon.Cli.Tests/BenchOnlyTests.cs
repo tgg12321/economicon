@@ -59,6 +59,9 @@ internal sealed class BenchOnlyTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
+        // One row per scenario, stored under the plain identity, and both runs read it: how many scenarios
+        // one command line selected is not part of a mod's identity, so the row a suite run reads is the row
+        // --only reads (BenchCommand.BesideTheRestOf, T11).
         foreach (var name in new[] { "test:one", "test:two", "test:skipped" })
         {
             baselines.Record(TestBench.Machine, name, new ScenarioBaseline(50_000, 50_000, 50_000));

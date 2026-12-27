@@ -101,6 +101,13 @@ internal sealed class FixtureEcon : IDisposable
     /// </summary>
     public string[] ArgumentsOf(string suite) => File.ReadAllLines(Beside(suite + ".args"));
 
+    /// <summary>
+    /// What the last run of <paramref name="suite"/> was given for the variable that asks a build to measure
+    /// the whole suite in the process it was started in, or empty where it was given none
+    /// (<c>BenchInOneProcess</c>).
+    /// </summary>
+    public string InOneProcessAskedOf(string suite) => File.ReadAllText(Beside(suite + ".env"));
+
     /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> named itself in.</summary>
     public string ProcessIdFile(string suite) => Beside(suite + ".pid");
 
@@ -215,8 +222,13 @@ internal sealed class FixtureEcon : IDisposable
                 }
 
                 // Written down before anything is measured, so a test can read what a pass asks a build for
-                // whatever the run then does - a run that never ends included.
+                // whatever the run then does - a run that never ends included. The variable beside them is
+                // the one a parent sets to ask for the whole suite in one process: an econ of any commit is
+                // started the same way, so what tells them apart is what each reads.
                 File.WriteAllLines(Beside(script + ".args"), arguments);
+                File.WriteAllText(
+                    Beside(script + ".env"),
+                    Environment.GetEnvironmentVariable("ECONOMICON_BENCH_IN_ONE_PROCESS") ?? string.Empty);
                 return Do(script, baselines, TheLineOfThisRun(script));
             }
 

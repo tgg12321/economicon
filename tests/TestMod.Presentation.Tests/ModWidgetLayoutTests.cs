@@ -6,6 +6,7 @@ using Economicon.Core;
 using Economicon.Sim;
 using Economicon.UI;
 using Economicon.UI.Tests;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace TestMod.Presentation.Tests;
@@ -39,6 +40,9 @@ public class ModWidgetLayoutTests
     private WidgetTypes _types = null!;
     private WidgetTree _tree = null!;
     private FixedAdvanceFontFace _face = null!;
+    private FloorScreens _floor = null!;
+    private ThemeLibrary _themes = null!;
+    private JsonLinesLog _log = null!;
 
     [SetUp]
     public void SetUp()
@@ -46,7 +50,13 @@ public class ModWidgetLayoutTests
         _types = WarmthBarType.RegisteredBesideTheEngineKinds();
         _tree = new WidgetTree(_types);
         _face = new FixedAdvanceFontFace();
+        _floor = new FloorScreens();
+        _themes = new ThemeLibrary();
+        _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
     }
+
+    [TearDown]
+    public void TearDown() => _log.Dispose();
 
     [Test]
     public void Load_TheModsOwnPackNamingItsOwnWidgetKind_BuildsThatKindOnTheScreenItDeclares()
@@ -56,7 +66,7 @@ public class ModWidgetLayoutTests
         var load = Load(screens);
 
         Assert.That(load.Errors, Is.Empty, Faults(load));
-        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize);
+        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize, this.Bound());
         var bar = TheBar();
         Assert.Multiple(() =>
         {
@@ -87,7 +97,7 @@ public class ModWidgetLayoutTests
         loading.Join();
         var bar = _tree.StateOf<WarmthBar>(TheBar());
 
-        built!.Bind();
+        built!.Bind(this.Bound());
         _tree.LayOut(400, 200);
 
         Assert.Multiple(() =>
@@ -108,7 +118,7 @@ public class ModWidgetLayoutTests
         var screens = Library();
         Assert.That(Load(screens).Errors, Is.Empty);
 
-        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize);
+        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize, this.Bound());
 
         var bar = _tree.StateOf<WarmthBar>(TheBar());
         bar.WarmTo(BarWidth, BarWidth);
@@ -120,7 +130,7 @@ public class ModWidgetLayoutTests
     {
         var screens = Library();
         Assert.That(Load(screens).Errors, Is.Empty);
-        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize);
+        screens.Open(_tree, new NamespacedId(Screen), _face, PixelSize, this.Bound());
 
         _tree.LayOut(400, 200);
 
@@ -235,7 +245,17 @@ public class ModWidgetLayoutTests
     /// <summary>The pack a written layout of these tests is read from.</summary>
     private const string WrittenPack = "testpack.bars";
 
-    private ScreenLibrary Library() => new(_types, new ViewModelTypes());
+    // The library a game's own load hands the mod: the mod's view model registered before the load, because
+    // the screen its pack declares is written against it, and its own widget kinds beside the engine's.
+    private ScreenLibrary Library()
+    {
+        var views = new ViewModelTypes();
+        _floor.Register(views);
+        return new ScreenLibrary(_types, views);
+    }
+
+    /// <summary>What the widgets of the mod's own screen are bound through, of the mod's own view model.</summary>
+    private ScreenBindings Bound() => _floor.Bindings(new TextLibrary(_log.CreateLogger("testmod.floor")));
 
     /// <summary>The widget the mod's own pack writes last, which is the bar of the mod's own kind.</summary>
     private int TheBar()
@@ -245,12 +265,14 @@ public class ModWidgetLayoutTests
     }
 
     // The mod's committed pack, opened through PackSet.Open and loaded with the mod's own def-type module
-    // beside the engine's, exactly as a game loads a player's code mod.
-    private static ContentLoad Load(ScreenLibrary screens)
+    // beside the engine's, exactly as a game loads a player's code mod. Its theme travels in the same pack,
+    // so the theme library's own stage is attached to the load as a game attaches it.
+    private ContentLoad Load(ScreenLibrary screens)
     {
         using var opened = PackSet.Open(
             [Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-mod-screens")]);
-        return ContentLoad.Of(opened, DefTypes(), new RuleValueCatalogue([]), screens.Load);
+        return ContentLoad.Of(
+            opened, DefTypes(), new RuleValueCatalogue([]), _themes.Load, screens.Load);
     }
 
     private static ContentLoad Written(ScreenLibrary screens, TestFolder folder, string defs)
