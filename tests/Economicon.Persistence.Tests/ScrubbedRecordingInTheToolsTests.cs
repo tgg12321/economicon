@@ -17,7 +17,6 @@ namespace Economicon.Persistence.Tests;
 /// what is proved here is that the panel reaches the playback and shows it, not how long a jump takes.
 /// </remarks>
 [TestFixture]
-[Platform(Exclude = "MacOsX", Reason = "macOS makes a GPU device only on a program's main thread, where no test runs.")]
 [NonParallelizable]
 internal sealed class ScrubbedRecordingInTheToolsTests
 {
