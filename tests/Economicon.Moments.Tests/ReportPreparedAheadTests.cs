@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Reports;
 using Economicon.UI;
 using NUnit.Framework;
 
@@ -21,10 +22,12 @@ public class ReportPreparedAheadTests
     // the count the press is judged by is about the press and not about frames it ran out of.
     private const int FramesBeforeThePress = 16;
 
-    // The folder the reports go in, the capture's thread, its download buffer and one picture taken and let
-    // go, the box built, bound, restyled, laid out and its pointer and focus paths walked, and the window told text is
-    // being typed: what a press used to make in the one frame it was read in.
-    private const int PiecesBeforeAPress = 11;
+    // The folder the reports go in, the capture's thread, a download buffer for each of its two slots and one
+    // picture taken and let go, the box built, bound, restyled, laid out and its pointer and focus paths
+    // walked, and the window told text is being typed: what a press used to make in the one frame it was
+    // read in. Two slots because the warm-up picture holds one of its own
+    // (MomentReporting.TheWarmUpPicturesOwnSlot).
+    private const int PiecesBeforeAPress = 12;
 
     private string _reports = string.Empty;
 
@@ -184,6 +187,34 @@ public class ReportPreparedAheadTests
                 Is.EqualTo(WidgetTree.NoWidget),
                 "the keyboard is on nothing: no field a player cannot see is waiting for his letters");
             Assert.That(game.Box.Tree.KeyboardIsTaken, Is.False, "and the keyboard is still the game's");
+        });
+    }
+
+    /// <summary>
+    /// A press read on the very frame the preparation takes its warm-up picture still gets a picture of its
+    /// own. The preparation runs first in a frame and the press is read after it, so that one frame holds
+    /// both captures at once; a run whose reports keep one slot and lent it to the warm-up picture would
+    /// have had none left for the press, and the report a player asked for would carry no picture of the
+    /// moment he asked about - which is the whole of what a report is for
+    /// (work/moment-report-frame/goal.md, "Done when").
+    /// </summary>
+    [Test]
+    public void AskForAReport_OnTheFrameTheWarmUpPictureIsTaken_StillTakesAPictureOfItsOwn()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+
+        // The picture is the piece after the last of the capture's own, so the next frame takes it.
+        game.FramesUntilEveryPieceOfACaptureIsMade();
+        game.Press(game.TheReportKey);
+        game.Reporting.Submit("the figures went backwards");
+        game.FramesUntilTheReportEnds();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                File.Exists(Path.Combine(game.Reporting.TheReport!.Value.Folder, MomentReport.PictureFileName)),
+                Is.True,
+                "the picture of the frame he pressed on is in his report");
         });
     }
 

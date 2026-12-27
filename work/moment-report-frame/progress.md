@@ -955,3 +955,64 @@ the first run of this scene in the whole of `report-hotkey` and this goal to com
   submission. Nothing is wrong with it, but it means the two waits and the submission's span trade places
   between a busy PC and a quiet one, and only their sum is stable.
 
+### The warm-up picture was taking the slot a press needed (T6, 2026-12-27)
+
+The thorough round found it, in a test of the report flow this goal must leave passing: a second game's whole
+bundle, missing its `picture.png` (`TestMod.Presentation.Tests.ModsMomentTests.TheBundle_OfAMomentASecondGameReported_HoldsEveryArtifactItsManifestNames`).
+That game's mod asks for a report on about the fifth frame of its run, which is while the preparation's own
+warm-up picture is still being written, and T7 had left that picture holding the one capture slot a run keeps
+for its reports: the press was told no capture was free and the player's report carried no picture of his
+moment. T7 wrote the case down and judged no player could press that early; a test does, the goal's *Done
+when* says the report still holds the picture and the existing tests of the flow pass unchanged, so it is a
+defect and not a follow-up. It passed alone and failed in the thorough round, because what decides it is how
+long the write takes.
+
+**Fixed** by giving the warm-up picture a capture slot of its own
+(`MomentReporting.TheWarmUpPicturesOwnSlot`): the host keeps the slots a run's report limits ask for plus that
+one, so a press landing in those frames still finds a capture free. It costs one more download buffer - a
+window's worth of pixels, 14.7 MB at 2560x1440 - made before the first press like every other piece, which is
+why the pieces a press no longer makes went from 11 to 12. Chose it over dropping the warm-up picture
+(which T7 measured as 2.4 ms of the press frame, and the press frame has 1.8 ms of room under its 13.9 ms
+limit) and over cancelling the warm-up capture when a press arrives (nothing can interrupt a download in
+flight).
+
+The test that holds it: `AskForAReport_OnTheFrameTheWarmUpPictureIsTaken_StillTakesAPictureOfItsOwn`. It
+presses on the one frame that certainly holds both captures - the preparation runs first in a frame and the
+press is read after it - and it fails, with no picture in the report, the moment the extra slot is taken back
+out, which is how it was checked.
+
+**After the fix**, five visible-window runs of the same build read medians of 48.0 to 53.5 us, 99th
+percentiles of 80.0 to 114.0 us and slowest frames of 11.71 to 12.28 ms, with `hitches` 0,
+`frameThreadBytesOfIdleFrames` 0, 12 pieces before the first press, 12 frames that prepared and nothing made
+in the press frame (`tmp/t6-afterslot.json`, `tmp/t6-afterslot2.json`, `tmp/t6-afterslot3.json`,
+`tmp/t6-pinned.json`, `tmp/t6-pinned2.json`). Every number is inside the limits and in line with the stored
+baseline of 49.1 / 103.1 / 11,932.4 us, so nothing was re-recorded: a baseline is the owner's to replace and
+there is nothing here to replace it for.
+
+Those five runs could not be compared against that baseline automatically, because the shared Windows job
+agents run in stopped applying its processor limit partway through this session: the runs the baseline was
+recorded from report 16 logical processors and these report 32, and the processor count is part of the
+identity a baseline is stored under. That is a machine condition and a script only the owner may change, so it
+is parked as questions.md Q2 with the evidence. The baseline itself is right as recorded - in the job, on the
+quiet PC, under the same 16-processor identity every other baseline in `benchmarks/baselines.jsonl` carries.
+
+**Notes for review added by this task, with their reasons.**
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: one line, `FrameReport.SpentInsideTheSubmission`, the
+  number a judging run takes out of the frame.
+- Two tests' expected counts changed from 11 to 12 (`ReportPreparedAheadTests.PiecesBeforeAPress`,
+  `MomentReportLoadTests.PiecesBeforeAPress`), because the warm-up picture's own capture slot is one more
+  piece made before a press. No assertion was weakened: each still fails when a piece it names is not made
+  ahead.
+- Six tests of the plots screen marked `[Category("Slow")]`
+  (`Economicon.DevTools.Tests.PlotsTests`), because each runs 25 ticks of a fixture whose tick costs about
+  80 ms whatever it does, which is 2 s on a quiet PC against the quick round's 3 s limit; the quick round went
+  red on a different pair of them twice in a row. Recorded for the owner as questions.md A5.
+
+**Follow-ups noticed, not tasks.**
+- A press that lands while a *report's own* picture is still being written is still told no capture was free,
+  which is the run's own `PicturesHeldAtOnce` limit and what a second press inside a first report's write has
+  always met.
+- A tick of `Economicon.DevTools.Tests.WorldUnderTheTools` costs about 80 ms because `HeldClock.Settle` waits
+  for the simulation thread to read the clock four times and the thread polls slowly while it idles. Every
+  test of that fixture pays it; making the idle poll cheaper would speed up a good part of the quick round.
+

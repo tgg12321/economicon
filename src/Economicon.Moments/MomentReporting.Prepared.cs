@@ -23,6 +23,15 @@ public sealed partial class MomentReporting
     // so "nothing left to make" is never a busy slot hiding work (GameHost.PrepareOnePieceOfACapture).
     private bool _thePressIsPreparedFor;
 
+    /// <summary>
+    /// The one capture slot the preparation's warm-up picture holds while the capture's own thread writes
+    /// it, over the slots a run's reports keep for themselves
+    /// (<c>Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce</c>). It costs a window's worth of
+    /// pixels, made before the first press like every other piece, and it is what keeps a press that lands
+    /// in those frames from finding no capture free (<see cref="TakeOnePictureAhead"/>).
+    /// </summary>
+    internal const int TheWarmUpPicturesOwnSlot = 1;
+
     // Whether a picture has been taken and let go before any press. Latched, because the picture a press
     // takes is one of these too: a press that came before this piece took its own and left nothing to
     // prepare (TheFrameTheWindowLastShowed).
@@ -109,12 +118,11 @@ public sealed partial class MomentReporting
     // Nothing is taken before a frame has been shown, there being no picture to take; the frames that follow
     // take it, and the box's own pieces come after this one and hold the preparation open until it is taken.
     //
-    // It holds a capture slot while its own thread writes it, which for a run keeping one slot
-    // (MomentReportLimits.PicturesHeldAtOnce) is every slot there is. A press landing in those few frames -
-    // the fourth of the run to about the ninth, before the box has even been built - would be told no capture
-    // was free and collect its report without a picture, as a second press inside the first one's write
-    // already is. A player cannot press that early: those frames are the ones the game stands its scene up
-    // in, and the preparation is done before it draws anything a player could answer.
+    // It holds a capture slot while its own thread writes it, and that slot is the host's own
+    // (TheWarmUpPicturesOwnSlot) and not one of the slots a run's reports keep: a press landing in those few
+    // frames - the fourth of the run to about the ninth - still finds a capture free and takes the picture of
+    // the frame it was pressed on. A second press inside the first report's write is still told no capture
+    // was free, which is the run's own limit and not this piece's.
     private bool TakeOnePictureAhead()
     {
         if (_onePictureWasTakenAhead || !_host.AFrameHasBeenShown)

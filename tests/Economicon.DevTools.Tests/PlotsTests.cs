@@ -26,6 +26,13 @@ public class PlotsTests
 
     // Ticks enough for the world's eight-sample ring to have overflowed and its oldest samples to have
     // merged into the level above, and frames enough for every plot to have been answered more than once.
+    //
+    // Every test that runs them is marked slow. A tick of this fixture costs the simulation thread reading
+    // the held clock four times, which it does about 80 ms apart however little the tick itself does
+    // (HeldClock.Settle), so these 25 ticks are about 2 s on a quiet PC and over the 3 s the fast tier
+    // allows whenever the rest of the checkout is being checked beside them. None of them asserts anything
+    // less for it, and every one still runs in the full check and on CI
+    // (.claude/rules/tests.md; work/moment-report-frame/questions.md, A5).
     private const int TicksPastTheFinestLevel = 25;
 
     private const int FramesForEveryPlot = 8 * ToolsScreen.MostPlots;
@@ -44,6 +51,7 @@ public class PlotsTests
     }
 
     [Test]
+    [Category("Slow")]
     public void Plots_AskedToPlotASeriesTheWorldHolds_GainPointsAsTheRunTicksOn()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
@@ -109,6 +117,7 @@ public class PlotsTests
     // goal.md, Plots: several at once. Every plot draws a series of its own and every one of them fills as
     // the run ticks on, which is what says the plots take turns over the one channel a host answers on.
     [Test]
+    [Category("Slow")]
     public void Plots_WithEveryPlotTheScreenHoldsOnASeriesOfItsOwn_AllOfThemGainPoints()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
@@ -136,6 +145,7 @@ public class PlotsTests
     // the span it was sampled at. The series falls over its cycle, so the span closes on its least and its
     // greatest is a sample the merge had to keep: a merge that kept the latest value would be drawn here.
     [Test]
+    [Category("Slow")]
     public void Plots_OfASeriesWhoseOlderSamplesHaveMerged_DrawItsLeastAndGreatestAtTheTicksOfTheirSpan()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
@@ -233,6 +243,7 @@ public class PlotsTests
 
     // The mod's own series is plotted the way the engine's own are: the tools name neither.
     [Test]
+    [Category("Slow")]
     public void Plots_AskedToPlotAModsOwnSeries_DrawItAsTheyDrawTheEnginesOwn()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
@@ -252,6 +263,7 @@ public class PlotsTests
     // A plot of a series the world does not hold is refused by the world, as every other query is, and the
     // plots go on asking rather than stopping: the refusal leaves the plot asking for its first page again.
     [Test]
+    [Category("Slow")]
     public void Plots_OfASeriesTheWorldDoesNotHold_LeaveTheRunAnsweringAndTheOtherPlotsFilling()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
@@ -274,6 +286,7 @@ public class PlotsTests
     // the run on frame after frame, so this is the path that would allocate if an answer were parsed into a
     // document or a query built from its text.
     [Test]
+    [Category("Slow")]
     public void Plots_WithEveryPlotOnShow_AllocatesNothingPerWarmedFrame()
     {
         using var game = WorldUnderTheTools.StartedPlotting();

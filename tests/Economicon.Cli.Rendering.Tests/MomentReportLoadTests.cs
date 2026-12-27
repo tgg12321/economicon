@@ -50,11 +50,12 @@ public sealed class MomentReportLoadTests
     // thousand: enough that the byte count is a number about something, few enough for the fast tier.
     private const int FramesBeforeTheFirstPress = 8;
 
-    // The folder the reports go in, the capture's thread, its download buffer and one picture taken and let
-    // go, the box built, bound, restyled, laid out and its pointer and focus paths walked, and the window told text is
-    // being typed: the pieces a press used to make in the one frame it was read in
-    // (Economicon.Moments.NoteBox.PrepareOnePiece).
-    private const int PiecesBeforeAPress = 11;
+    // The folder the reports go in, the capture's thread, a download buffer for each of its two slots and one
+    // picture taken and let go, the box built, bound, restyled, laid out and its pointer and focus paths
+    // walked, and the window told text is being typed: the pieces a press used to make in the one frame it
+    // was read in (Economicon.Moments.NoteBox.PrepareOnePiece,
+    // Economicon.Moments.MomentReporting.TheWarmUpPicturesOwnSlot).
+    private const int PiecesBeforeAPress = 12;
 
     // The parts of a press the scene reports, named as the report surface opens its zones for them
     // (Economicon.Moments.ReportZones): written out here, so a part the scene stopped reporting, or a zone the

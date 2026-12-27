@@ -141,8 +141,11 @@ public sealed partial class MomentReporting
         _log = log;
 
         // The slots the host keeps for pictures are the memory a run's captures hold, and the run's report
-        // limits are where that number is set (MomentReportLimits.PicturesHeldAtOnce).
-        host.PicturesHeldAtOnce = requests.PicturesHeldAtOnce;
+        // limits are where that number is set (MomentReportLimits.PicturesHeldAtOnce) - plus the one the
+        // preparation's own warm-up picture holds while it is written (TakeOnePictureAhead). Without it a
+        // run keeping one slot would have none left for a press that landed in those frames, and the report
+        // a player asked for would carry no picture of his moment.
+        host.PicturesHeldAtOnce = requests.PicturesHeldAtOnce + TheWarmUpPicturesOwnSlot;
     }
 
     /// <summary>

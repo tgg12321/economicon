@@ -290,6 +290,24 @@ internal sealed class GameThatReportsAMoment : IDisposable
         _ = this.Reporting.WhatTheReportTook(
             _input ?? throw new InvalidOperationException("No frame was pumped."));
 
+    /// <summary>
+    /// Pumps frames until every piece of a capture has been made - the thread that writes the files and each
+    /// slot's download buffer - or fails the test. The preparation takes its warm-up picture on the piece
+    /// after the last of those, so the frame after this one is the frame that takes it
+    /// (MomentReporting.MakeOnePieceOfWhatAPressNeeds).
+    /// </summary>
+    internal void FramesUntilEveryPieceOfACaptureIsMade() =>
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    this.Frame();
+                    return _host.PiecesOfACaptureMade == _host.PicturesHeldAtOnce + 1;
+                },
+                HowLongAReportMayTake),
+            Is.True,
+            "every piece of a capture was made before any picture was taken");
+
     /// <summary>Pumps frames until the request that was collecting has ended, or fails the test.</summary>
     /// <remarks>
     /// A report is collected on a thread of its own, below normal priority and off the cores the owner's game

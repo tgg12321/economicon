@@ -137,3 +137,53 @@ which is the agreement a correct clock has to show. No limit moved.
 **To change it later:** one term in the sum the bench subtracts and one number on the renderer's frame report.
 The baseline recorded under this clock would stop being read, the clock being part of the identity a baseline
 is stored under, and would have to be recorded again.
+
+## A5 (T6, 2026-12-27): Owner review: six checks of the plots screen moved to the thorough round
+**Question:** The quick round went red twice in a row on the plots screen - a different pair of its checks
+each time, none of them touched by this work - because every one of them runs 25 ticks of that screen's own
+fixture. Should they move to the thorough round, as the one beside them already did (A3)?
+**Options:**
+- Move all six that run those ticks to the thorough round: each keeps every one of its checks and still runs
+  before anything is merged and on the shared machine, and the quick round stops being a lottery for every
+  later session on this branch. Nothing about the plots screen changes.
+- Move them one at a time as each goes red: the quick round stays red every other session, because which of
+  the six trips is whichever the runner happened to start first.
+- Make the fixture faster: a tick of it waits for the simulation thread to read its held clock four times,
+  about 80 ms apart, so 25 ticks are 2 s whatever the tick does. Making that cheaper is work on the
+  simulation's idling and on another screen's tests, both outside this goal.
+**Chosen:** moved all six. Timed one at a time on a quiet PC they are 2 s each; the limit is 3 s and the rest
+of the checkout being checked beside them is what takes them over. No check was removed, weakened or switched
+off: the same assertions run in the thorough round and on the build machine before anything can be merged.
+**To change it later:** one line on each of the six, and the quick round measures them again.
+
+## Q2 (T6, 2026-12-27): Agents are back on your game's cores; shall the limit be put back?
+**Decision:** Should the limit that keeps agents off the cores and cache your games use be put back?
+**Why it matters:** While it is off, agents work on the same cores and the same cache your games run on, which
+was measured as making a game about seven times slower on this PC.
+**Choices:**
+- **Put the limit back** (recommended): agents move back to the other half of the processor and your games
+  get their own cores again; agents finish a little slower.
+- **Leave it as it is**: agents use every core and finish sooner, and a game you play while they work runs
+  slower and stutters.
+**Recommendation:** The limit is there because a game measured about seven times slower when agents shared its
+cores, and the only thing it costs is some agent speed.
+**Question:** The shared Windows job agents run in is no longer applying its processor limit on this PC. Should
+it be repaired, and is the limit still wanted?
+**Context:** Every measured run of this session before about 16:30 UTC reported
+`"allowedProcessors": "16-31 (mask 0xFFFF0000)"` and 16 logical processors (`tmp/t6-verify.json`); every run
+after about 17:40 reports `0-31 (mask 0xFFFFFFFF)` and 32 (`tmp/t6-pinned2.json`), with no change to how they
+were started. `pwsh scripts/agent-job.ps1 -Show` still computes "agents get processors 16-31" and lists nine
+processes in the job, each with affinity `0xFFFFFFFF`, so the job is there and only its priority limit is in
+force. `Economicon.AgentJob.OpenOrCreate` sets a job's limits only when it creates the job
+(`scripts/agent-job.ps1:130`), and the named job is destroyed once no handle is left open, so a session that
+created it while `ProcessorsAwayFromLargestCache()` answered no mask would leave every later session opening a
+job with no processor limit. Setting the affinity afterwards does not help a measurement: a run reads its own
+processor count as it starts.
+**Options:**
+- Set the limits on an opened job as well as on a created one, and have a session that finds a job without
+  them put them back. It is the whole of the fix and it is in a script only the owner may change.
+- Leave it and let each session set its own affinity before it starts anything. Every caller has to remember
+  it, and a measurement started before the affinity is set still reads the wrong processor count.
+- Leave it alone. Agents stay on the game's cores until the PC is restarted or a session recreates the job.
+**Answer:** _(owner)_
+
