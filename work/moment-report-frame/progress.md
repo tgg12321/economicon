@@ -1044,3 +1044,42 @@ different test each time) and passed 39 of 39 on three runs after it. The fix is
 of them asserts the run finished well and complained about nothing, and the complaint is exactly what a page
 left in flight produces. Both compilations of the sample run build, the tools' branch and the one without
 them. The quick round: GREEN in 60.3s.
+
+### A press in two of the preparation's frames lost the note (T6, 2026-12-27)
+
+The thorough round's third failure was the sample scene's own capture of a moment: the bundle's manifest
+carried an empty note instead of the one the run typed, on both of the ways that run starts. It passed on its
+own in both builds and failed only in the round that runs every project at once, which is how long it took to
+find.
+
+**What it was.** The box's pieces each put back what they walked, which is right for a box nobody is looking
+at and wrong for the one a player is typing in. The last of them gives the field the keyboard and takes it off
+again (`NoteBox.GiveTheFieldTheKeyboardAhead`), and the one before it walks the pointer path over a box that
+is not on view. A press that opens a box built ahead reuses it rather than building one
+(`NoteBox.PutItOnView`), and only the build ends the box's preparation, so a press landing after the layout
+piece and before those two walks left them to be made on the frames of the box it had just opened. The walk
+of the focus path then left the keyboard on nothing, the field lost it, the host stopped telling the window
+that text was being typed, and `InputState.KeepTheText` dropped the typed text at the next pump - the gate SDL
+itself applies and the pump applies to injected text too. The note came out empty.
+
+The window is two frames wide out of the twelve the preparation takes, which is why only a run pressing the
+key within its first dozen frames meets it. Every capture of the sample scene does: the run presses as soon
+as the scene is ready. Under load that press lands a frame or two earlier or later than it does on a quiet PC,
+which is the whole of the "flake".
+
+**The fix.** No piece is made while a box is over the game, and whatever is left is made again once it has
+closed (`MomentReporting.PrepareOnePieceOfWhatAPressNeeds`). The frames of an open box are the only ones where
+putting a walk back is wrong, so that is the whole of the gate; a later press still finds the rest prepared.
+
+**Evidence.** `ReportPreparedAheadTests.AskForAReport_WithTheBoxsOwnPathsLeftToWalk_KeepsTheNoteAndMakesNoPieceAfterThePress`
+presses on the exact frame the window opens - the harness pumps until the preparation has made nine of its
+twelve pieces (`GameThatReportsAMoment.FramesUntilThePiecesMadeAre`) - types a note and reads it back. Without
+the fix it fails with the keyboard gone from the field and the note empty, which is the production symptom
+word for word. The sample's own capture was run 72 times in batches of twelve at once, the load that brought
+the failure out: 0 wrong against 1 in 24 and 1 in 32 before the fix. `Economicon.Moments.Tests`: 58 of 58.
+The quick round: GREEN in 161.6s.
+
+How it was found: a temporary diagnostic on the run printed the box's state around the press, and the one
+failing run of 32 read `keyboard=True focused=3` after the press and `keyboard=False focused=-1` after the
+note was typed, with the preparation unfinished in both. The diagnostic was reverted before the fix was
+written.
