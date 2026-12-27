@@ -225,3 +225,69 @@ machine was busy; nothing on the frame path changed here, and the soak under a b
 
 **Follow-ups noticed (not tasks):** none new. T4 still has the items left in either handoff at `Dispose`, and
 the `lock (_gate)` at the top of `Stage` that now guards only the `_stopping` read.
+
+## 2026-12-27 — T4: end cleanly when disposed with work still waiting
+
+Disposing the renderer with work still in either handoff used to leave a trap: `Add` ends with
+`_wake.Set()`, and `Dispose` frees that event as soon as the upload thread has joined, so any thread handing
+a texture or a mesh over across the disposal was thrown an `ObjectDisposedException` from inside the engine.
+Shutdown now has a protocol in `TextureUploads`: `_stopping` is written once, under the gate but with a
+`Volatile.Write` so every other thread can read it without a lock; `Add` counts itself in with
+`TakeTheHandoff` and drops the item if the flag is already up; and `Dispose` raises the flag, waits with a
+`SpinWait` until the count of threads inside a hand-over is zero, and only then wakes the upload thread, joins
+it and frees the event. A thread that read the flag as false is therefore always out of `Add` before the event
+goes, and a thread that read it as true never touched the event at all.
+
+The work left in the handoffs is deliberately not drained or released. Nothing else releases it either, so
+there is nothing to release twice: a half-carried texture stays the caller's to dispose, and a pending mesh
+version stays its `Mesh`'s. Both become releasable the moment the renderer is disposed, because
+`Renderer.Dispose` sets `UploadsStopped` right after `_uploads.Dispose()`, and the test asserts both releases
+go through. The staging blocks, the one GPU resource the handoff owns itself, are released by the loop at the
+end of `Dispose`, which the stopped upload thread cannot be inside: the join comes first.
+
+Also carried out T2's follow-up, which belonged here: the `lock (_gate)` the upload thread took at the top of
+`Stage` only to read `_stopping` is now a volatile read, so the loop takes no lock at all until it publishes a
+chunk.
+
+`TextureUploads.cs` went one line over the 400-line limit, so what another thread touches to hand work over
+moved to `TextureUploads.Handoff.cs`: the two queues, the hand-over count, `AnythingWaitingToStage`, both
+`Add` overloads and `TakeTheHandoff`. Chose that split over a shutdown-only part: the disposal is also where
+the blocks are released and the ring is owned, which belongs with the rest of the main file.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` gave `GREEN in 174.1s` (build, 29 of 40 test projects,
+guard scan) and the whole render suite passed, 332 tests in 18 s. Two new tests in
+`tests/Economicon.Render.Tests/HandoffShutdownTests.cs`:
+
+- `Dispose_WithATextureAndAMeshStillWaiting_ReturnsAndStagesNothingMore` — a texture of eight staging blocks
+  and a mesh of two fill every block with no frame to free one, so both handoffs still hold unfinished work
+  when the renderer is disposed on a thread of its own. It asserts the disposal returns, the work is still
+  reported as waiting rather than quietly finished, a texture handed over afterwards neither throws nor is
+  staged, and the half-carried texture and the still-pending mesh both release. Red before the change on the
+  fourth of those: `ObjectDisposedException ... 'SafeWaitHandle'` out of `TextureUploads.Add`.
+- `Dispose_WhileThreadsHandWorkOver_ThrowsOnNeitherThread` — four threads each make and hand over 256
+  textures while the renderer is disposed under them. Red 5 runs out of 5 before the change, with the same
+  exception carried back from a handing thread; green on 3 runs after it. An earlier version of this test that
+  handed over 64 textures made in advance was green 5 out of 5 even with the bug: the loop finished before
+  `Thread.Start` of the disposing thread had returned. Making each texture inside the loop is what makes the
+  disposal land in the middle of the run rather than after it.
+
+**The third acceptance item** (an upload-thread failure with work waiting still reaching the next frame) has
+no new test; `questions.md` A1 records why and what it would take. `Failed` and the throw at the top of
+`UploadedBytesOf` are untouched, and nothing a test can do from outside makes SDL's mapping fail.
+
+**Looked at it:** `econ bench presentation --only presentation:frame-load --json` on this PC (Ryzen 9
+9950X3D, RTX 3090, direct3d12, 2560x1440) reported `artTexturesOnTheGpu` 100 of 100, `artTexturesFailed` 0,
+`texturesLoaded` 101, `texturesPending` 0, `newMeshesDrawn` 16, `meshUpdateFinished` true, `meshesPending` 0
+and `timesAFrameWaitedForALoad` 0, and the run ended and tore its renderer down with no error: an ordinary
+disposal, with nothing left waiting, still works. Its times are not evidence this run (median 3.89 ms, 59
+hitches) because the machine was busy; `failed: 1` is the missing baseline for this machine and the budgets
+under that load, both the owner's to judge, and T7's soak is where a busy PC is the point. The two new tests
+themselves run against the real SDL GPU device, so the disposal they exercise is the real one.
+
+**No "Notes for review" line was added by this task.** The two the check still lists are T1's removed tests,
+with their reason in T1's entry above.
+
+**Follow-ups noticed (not tasks):** `Renderer.CreateTexture` and `IRenderer.WriteTexture` do not throw
+`ObjectDisposedException` after the renderer is disposed, the way `CreateMesh` and `Mesh.UpdateAsync` do; with
+this change the texture is now quietly dropped instead of throwing from inside the engine, which is better but
+still not what the mesh side does. Worth one guard each, outside this goal.

@@ -1,3 +1,3 @@
-**Now:** Checked that nothing is lost or sent twice when many threads ask at once; 3 of 7 steps done
+**Now:** Shutting down cleanly while pictures and shapes still wait; 4 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-27T05:59:00Z
+**Updated:** 2026-12-27T06:30:00Z

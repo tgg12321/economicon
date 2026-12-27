@@ -56,7 +56,7 @@
         "A failure on the upload thread with work still waiting still reaches the next frame as an exception, as it does today."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
