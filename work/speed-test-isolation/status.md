@@ -1,3 +1,3 @@
-**Now:** A mod's stored speed numbers are readable again; one review finding left, waiting for a quiet PC
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-27T02:43:27Z
+**Updated:** 2026-12-26T21:30:00Z
