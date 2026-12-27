@@ -391,7 +391,10 @@ Economicon.Render.FrameCaptures.Capacity.get -> int
 Economicon.Render.FrameCaptures.CapturesInFlight.get -> int
 Economicon.Render.FrameCaptures.CapturesWritten.get -> int
 Economicon.Render.FrameCaptures.Dispose() -> void
+Economicon.Render.FrameCaptures.DownloadBuffersMade.get -> int
 Economicon.Render.FrameCaptures.FrameCaptures(Economicon.Platform.App! app, int capacity, Economicon.Render.PictureDestination? destination = null) -> void
+Economicon.Render.FrameCaptures.PrepareToCapture(Economicon.Render.OffscreenTarget! target) -> bool
+Economicon.Render.FrameCaptures.PrepareToCaptureTheFrameShown(Economicon.Render.WindowTarget! window) -> bool
 Economicon.Render.FrameCaptures.ThreadThatWroteTheLastCapture.get -> int
 Economicon.Render.FrameCaptures.TryCapture(Economicon.Render.OffscreenTarget! target, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool
 Economicon.Render.FrameCaptures.TryCaptureTheFrameShown(Economicon.Render.WindowTarget! window, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool

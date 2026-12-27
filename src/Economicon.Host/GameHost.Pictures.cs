@@ -48,6 +48,38 @@ public sealed partial class GameHost
     }
 
     /// <summary>
+    /// How many of the pieces capturing this host's own frame needs have had to be made: the thread that
+    /// waits each copy, reads the pixels and writes the file, and each slot's download buffer, which is a
+    /// whole picture's worth of pixels. A frame that raises this did work that happens once a run, so
+    /// whoever must not pay for it in the frame a player is watching prepares it with
+    /// <see cref="PrepareOnePieceOfACapture"/> and reads this to see that the frame made nothing
+    /// (.claude/rules/performance.md, .claude/rules/visibility.md).
+    /// </summary>
+    public int PiecesOfACaptureMade => _captures is { } captures ? 1 + captures.DownloadBuffersMade : 0;
+
+    /// <summary>
+    /// Makes one of those pieces that has not been made yet, answering whether it had to make one. Nothing is
+    /// captured and no frame is drawn, so a caller calls it on the frames before it asks for a picture - one
+    /// a frame - until it answers false, after which the frame that asks makes nothing. It throws what SDL
+    /// said where a download buffer could not be made, as a capture of that size would have.
+    /// </summary>
+    public bool PrepareOnePieceOfACapture()
+    {
+        RequireOwner();
+        if (_captures is null)
+        {
+            // The slots and the thread together: starting the thread is what costs, and a slot without the
+            // thread that reads it is no use (FrameCaptures waits for its thread to be running).
+            _captures = new FrameCaptures(_app, _picturesHeldAtOnce);
+            return true;
+        }
+
+        return _screen is null
+            ? _captures.PrepareToCapture(_offscreen!)
+            : _captures.PrepareToCaptureTheFrameShown(_screen);
+    }
+
+    /// <summary>
     /// How many pictures this host has begun writing and not yet closed. A caller that asked for one knows it
     /// is on disk once this is back to none, which is how the time a screenshot took is read from outside the
     /// capture's own thread (.claude/rules/visibility.md). None for a host that has never been asked for one.

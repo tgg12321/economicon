@@ -105,6 +105,9 @@ internal sealed class MomentsOverAHost : IDisposable
     /// <summary>Why the last press got no report, or none when it got one.</summary>
     internal string? Refused => _reporting.Refused;
 
+    /// <inheritdoc cref="MomentReporting.OneTimePiecesMade"/>
+    internal int OneTimePiecesMade => _reporting.OneTimePiecesMade;
+
     /// <summary>The atlas pages of the box's text still on their way to the GPU.</summary>
     internal int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
 

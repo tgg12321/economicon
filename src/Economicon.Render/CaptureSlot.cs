@@ -34,15 +34,27 @@ internal sealed unsafe class CaptureSlot
     /// <summary>Whether a capture holds this slot, from being reserved until its file is written.</summary>
     internal bool Busy { get; set; }
 
+    /// <summary>Whether this slot's buffer already takes <paramref name="bytes"/> of pixels.</summary>
+    internal bool HasRoomFor(uint bytes) => _bytes >= bytes;
+
+    /// <summary>
+    /// Makes the buffer <paramref name="bytes"/> of pixels would come back through, before any capture is
+    /// recorded into it. The buffer is a whole picture's worth of pixels, so making it in the frame a
+    /// capture is asked for is a hitch in that frame.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not create the buffer.</exception>
+    internal void MakeRoomFor(OffscreenTarget target, uint bytes) => _ = Grow(target.Device, bytes);
+
     /// <summary>
     /// Records the copy of <paramref name="target"/>'s pixels into this slot's buffer, growing it to
     /// <paramref name="bytes"/> first, and hands the copy to the GPU with the fence
-    /// <see cref="WaitForTheCopy"/> waits on.
+    /// <see cref="WaitForTheCopy"/> waits on. Answers whether it had to make that buffer, which is work that
+    /// happens once for a size and belongs in a frame nobody is waiting on.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the buffer or submit the copy.</exception>
-    internal void Download(OffscreenTarget target, uint bytes)
+    internal bool Download(OffscreenTarget target, uint bytes)
     {
-        Grow(target.Device, bytes);
+        var made = Grow(target.Device, bytes);
         var commands = GpuCommands.Acquire(target.Device);
         var copy = SDL_BeginGPUCopyPass(commands);
         var source = new SDL_GPUTextureRegion
@@ -56,6 +68,7 @@ internal sealed unsafe class CaptureSlot
         SDL_DownloadFromGPUTexture(copy, &source, &destination);
         SDL_EndGPUCopyPass(copy);
         _fence = GpuCommands.SubmitWithFence(commands, "a capture's download");
+        return made;
     }
 
     /// <summary>Waits for the GPU to finish this capture's copy.</summary>
@@ -98,12 +111,13 @@ internal sealed unsafe class CaptureSlot
         _bytes = 0;
     }
 
-    // The slot is not busy when this runs, so nothing is reading the buffer being replaced.
-    private void Grow(SDL_GPUDevice* device, uint bytes)
+    // The slot is not busy when this runs, so nothing is reading the buffer being replaced. Answers whether
+    // a buffer had to be made, which is what tells a frame that did one-time work from one that did not.
+    private bool Grow(SDL_GPUDevice* device, uint bytes)
     {
         if (_bytes >= bytes)
         {
-            return;
+            return false;
         }
 
         ReleaseOn(device);
@@ -119,5 +133,6 @@ internal sealed unsafe class CaptureSlot
         }
 
         _bytes = bytes;
+        return true;
     }
 }

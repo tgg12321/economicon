@@ -67,6 +67,7 @@ internal sealed partial class MomentReportLoad
     private long _bytesBeforeTheFrame;
     private long _bytesOfIdleFrames;
     private long _bytesOfFlowFrames;
+    private long _bytesOfPreparingFrames;
     private long _bytesTheCopyAllocated;
     private long _bytesTheSaveWrote;
     private long _memoryHeldBeforeTheFlow;
@@ -112,6 +113,13 @@ internal sealed partial class MomentReportLoad
 
     /// <summary>The bytes those frames allocated on the frame thread, which must be none.</summary>
     internal long BytesOfIdleFrames => _bytesOfIdleFrames;
+
+    /// <summary>
+    /// The bytes the measured frames that made a piece of that one-time work allocated on the frame thread.
+    /// They are the preparation and not the warmed idle path: making a thread or a buffer allocates by
+    /// definition, and what the path costs once it is warm is what the idle frames say.
+    /// </summary>
+    internal long BytesOfPreparingFrames => _bytesOfPreparingFrames;
 
     /// <summary>Whether the hold was given up before the frames it waits for had been drawn.</summary>
     internal bool TheHoldWasGivenUp => _theHoldWasGivenUp;
@@ -338,7 +346,14 @@ internal sealed partial class MomentReportLoad
         // (work/report-hotkey/goal.md, "Warmed idle report path"). The flow's own frames open a box, type into
         // it and click it, which allocates by definition and is counted apart.
         var bytes = GC.GetAllocatedBytesForCurrentThread() - _bytesBeforeTheFrame;
-        if (_theRequest is null && !_moments.TheBoxIsOpen)
+        if (WhatThisFrameMade() > 0)
+        {
+            // A frame that made a piece of what a press needs is the preparation itself, not the warmed idle
+            // path: a thread and a download buffer allocate by definition, and the promise is what the path
+            // costs once they are made (work/moment-report-frame/goal.md, "Done when").
+            _bytesOfPreparingFrames += bytes;
+        }
+        else if (_theRequest is null && !_moments.TheBoxIsOpen)
         {
             _idleFrames++;
             _bytesOfIdleFrames += bytes;

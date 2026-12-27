@@ -281,7 +281,7 @@ internal sealed partial class MomentReportLoad : IDisposable
     private void Frame()
     {
         var now = Stopwatch.GetTimestamp();
-        _render = _host.NextFrame(Background);
+        _render = DrawTheHostsFrame();
         _frame++;
         CountThisFrame(now);
         TakeThePartsOfThePressFrame();

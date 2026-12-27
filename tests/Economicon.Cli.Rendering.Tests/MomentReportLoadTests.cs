@@ -237,6 +237,46 @@ public sealed class MomentReportLoadTests
     }
 
     /// <summary>
+    /// The press frame made no piece of the one-time work a report needs: the thread its picture is written
+    /// on and the buffer the pixels come back through were made over the frames before it, a piece a frame.
+    /// A preparation taken out of the report's frame step fails this - the press makes both itself - and it
+    /// fails by what the frame did, so it says the same on a quiet PC and on a busy one. The count before the
+    /// press is asserted too: a zero in the press frame would otherwise also pass for a scene that never
+    /// captured anything at all.
+    /// </summary>
+    [Test]
+    public void ThePress_OfTheFirstReport_MadeNoneOfItsOneTimeWorkInItsOwnFrame()
+    {
+        var counts = _load.Counts();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                counts["oneTimePiecesBeforeTheFirstPress"],
+                Is.EqualTo(2),
+                "the picture's thread and its download buffer, made before the press");
+            Assert.That(
+                counts["thePressMadeForTheFirstTime.plain"], Is.Zero, "pieces the press frame made");
+            Assert.That(
+                counts["thePressMadeForTheFirstTime.held"], Is.Zero, "pieces the second press frame made");
+        });
+    }
+
+    /// <summary>
+    /// The preparation was a piece a frame and not all of it in one, and the scene timed those frames
+    /// wherever they fell: they land in the frames the scene draws to stand up, which a bench row does not
+    /// time, so leaving them untimed would trade a press hitch for one nothing watches. A frame step that
+    /// made everything at once would show one frame here.
+    /// </summary>
+    [Test]
+    public void PreparingFrames_OfTheScene_AreOneFrameAPieceAndTimed() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(_load.FramesThatPrepared, Is.EqualTo(2), "one frame a piece");
+            Assert.That(_load.TheLongestPreparingFrame, Is.GreaterThan(TimeSpan.Zero), "and each was timed");
+        });
+
+    /// <summary>
     /// The pass reports the background's own cost beside the frame times: the bytes the save wrote off the
     /// frame, the bytes the copy took on the simulation thread, and the memory still held once the last file
     /// of the last report is closed. A scene that reported none of them would leave the goal's own numbers

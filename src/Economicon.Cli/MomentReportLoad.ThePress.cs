@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
+using Economicon.Render;
+
 namespace Economicon.Cli;
 
 /// <content>
@@ -26,6 +29,24 @@ internal sealed partial class MomentReportLoad
     // The frame each press was read in, which is the frame its parts were taken from.
     private readonly long[] _thePressFrame = new long[Reports];
 
+    // The one-time pieces each press frame had to make, which is what says a press did work that happens once
+    // a run where the player was watching. Zero is the promise; the clock is not, because a frame's time says
+    // as much about the PC as about the press (MomentReporting.OneTimePiecesMade).
+    private readonly long[] _thePressMadeForTheFirstTime = new long[Reports];
+
+    // What the surface had made when the frame being drawn began, so what a frame made is the rise over it.
+    private int _oneTimePiecesBeforeThisFrame;
+
+    // The frames of the whole pass that made a piece of it, the scene's setup frames included, and the
+    // longest of them: the preparation falls in the frames before the first measured one, which a bench row
+    // does not time, so the scene times them itself rather than leaving the trade unmeasured.
+    private int _framesThatPrepared;
+    private TimeSpan _theLongestPreparingFrame;
+
+    // What had been made before the first press was read, which is the preparation itself: a zero here with a
+    // zero in the press frame would mean nothing was ever made, not that the press was prepared for.
+    private long _oneTimePiecesBeforeTheFirstPress = -1;
+
     // Zones the frame thread had closed when the last frame ended: a frame's zones are the ones it closed
     // while it drew, and the profiler counts from the start of the pass (Profiler.ZonesClosedOn).
     private long _zonesClosedBeforeThisFrame;
@@ -40,6 +61,44 @@ internal sealed partial class MomentReportLoad
 
     /// <summary>The frame one report's press was read in, or zero before that press.</summary>
     internal long ThePressFrame(int report) => _thePressFrame[report];
+
+    /// <summary>The one-time pieces one report's press frame had to make, which must be none.</summary>
+    internal long ThePressMadeForTheFirstTime(int report) => _thePressMadeForTheFirstTime[report];
+
+    /// <summary>
+    /// The one-time pieces made before the first press was read - the preparation the frames before it did -
+    /// or none where no press has been read yet.
+    /// </summary>
+    internal long OneTimePiecesBeforeTheFirstPress => long.Max(_oneTimePiecesBeforeTheFirstPress, 0);
+
+    /// <summary>What the report surface has made for the first time over the whole pass.</summary>
+    internal long OneTimePiecesMade => _moments.OneTimePiecesMade;
+
+    /// <summary>The frames of the pass that made a piece of that work, the scene's setup frames included.</summary>
+    internal int FramesThatPrepared => _framesThatPrepared;
+
+    /// <summary>The longest of those frames, which is what preparing ahead cost where it landed.</summary>
+    internal TimeSpan TheLongestPreparingFrame => _theLongestPreparingFrame;
+
+    // Every frame this scene draws, setup frames and measured frames alike, so a frame that made a piece of
+    // the one-time work a press needs is timed and counted wherever it falls.
+    private FrameReport DrawTheHostsFrame()
+    {
+        _oneTimePiecesBeforeThisFrame = _moments.OneTimePiecesMade;
+        var at = Stopwatch.GetTimestamp();
+        var report = _host.NextFrame(Background);
+        if (WhatThisFrameMade() > 0)
+        {
+            _framesThatPrepared++;
+            _theLongestPreparingFrame = TimeSpan.FromTicks(
+                long.Max(_theLongestPreparingFrame.Ticks, Stopwatch.GetElapsedTime(at).Ticks));
+        }
+
+        return report;
+    }
+
+    // What the frame just drawn made for the first time, which is none of them once the preparation is done.
+    private int WhatThisFrameMade() => _moments.OneTimePiecesMade - _oneTimePiecesBeforeThisFrame;
 
     // What a part is called in a count and in the JSON.
     private static string ThePartNamed(string zone) => zone[TheZonePrefix.Length..];
@@ -89,6 +148,11 @@ internal sealed partial class MomentReportLoad
         }
 
         _thePressFrame[_reportBeingCollected] = _frame;
+        _thePressMadeForTheFirstTime[_reportBeingCollected] = WhatThisFrameMade();
+        if (_oneTimePiecesBeforeTheFirstPress < 0)
+        {
+            _oneTimePiecesBeforeTheFirstPress = _oneTimePiecesBeforeThisFrame;
+        }
         if (_theZonesWereSwitchedOnForThePress)
         {
             zones.Capturing = false;

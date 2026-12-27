@@ -288,6 +288,58 @@ public partial class GameHostTests
             new Sprite(Vector2.Zero, new Vector2(columns, height), new TexelRect(0, 0, 1, 1), colour));
     }
 
+    // What a capture of the host's own frame needs is made once a run: the thread that waits the GPU copy,
+    // reads the pixels and writes the file, and the download buffer a whole window of pixels comes back
+    // through. Both fall in the frame the first picture is asked for unless something makes them earlier,
+    // which is a hitch in the frame a player pressed a key in (work/moment-report-frame/goal.md).
+    [Test]
+    public void PrepareOnePieceOfACapture_BeforeAnyPictureIsAskedFor_LeavesTheFirstCaptureNothingToMake()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.NextFrame(Window);
+        var nothingMadeYet = host.PiecesOfACaptureMade;
+
+        var theThread = host.PrepareOnePieceOfACapture();
+        var theBuffer = host.PrepareOnePieceOfACapture();
+        var nothingLeft = host.PrepareOnePieceOfACapture();
+        var prepared = host.PiecesOfACaptureMade;
+
+        var taken = host.TryCaptureFrame(Path.Combine(_pictures, "prepared.png"), _ => { }, out _);
+        host.WaitForEveryPicture();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nothingMadeYet, Is.Zero, "a host nobody has asked for a picture makes nothing");
+            Assert.That(theThread, Is.True, "the capture thread was a piece to make");
+            Assert.That(theBuffer, Is.True, "the download buffer was the next");
+            Assert.That(nothingLeft, Is.False, "and nothing was left after them");
+            Assert.That(prepared, Is.EqualTo(2), "the pieces the preparation made");
+            Assert.That(taken, Is.True, "the capture was taken");
+            Assert.That(host.PiecesOfACaptureMade, Is.EqualTo(prepared), "the capture's own frame made none");
+        });
+    }
+
+    // The counterpart: with nothing prepared, the frame that asks for the picture makes both pieces itself.
+    // This is what the count is for - a frame that raises it did work that happens once a run - and a
+    // preparation taken out shows up here as the press frame making its capture again.
+    [Test]
+    public void TryCaptureFrame_WithNothingPrepared_MakesWhatTheCaptureNeedsInThatFrame()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.NextFrame(Window);
+
+        var taken = host.TryCaptureFrame(Path.Combine(_pictures, "unprepared.png"), _ => { }, out _);
+        host.WaitForEveryPicture();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(taken, Is.True, "the capture was taken");
+            Assert.That(host.PiecesOfACaptureMade, Is.EqualTo(2), "the thread and the download buffer");
+        });
+    }
+
     // A texture is uploaded over frames, so the one the views paint with is ready before anything is captured.
     private static Texture WhiteTexture(GameHost host)
     {

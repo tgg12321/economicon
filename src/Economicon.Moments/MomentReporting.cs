@@ -95,6 +95,11 @@ public sealed partial class MomentReporting
 
     private long _pressedAt;
 
+    // Whether everything a press would otherwise make has been made. Latched, so a prepared report pays one
+    // predicate a frame and takes no lock: a slot a capture holds already has the buffer that capture needed,
+    // so "nothing left to make" is never a busy slot hiding work (GameHost.PrepareOnePieceOfACapture).
+    private bool _thePressIsPreparedFor;
+
     // The request the one copy in flight was asked for, or null while none is, read and written on the
     // thread that draws as every other field here is. The request and not a flag, because a copy is only
     // ever the state of the moment it was taken for (see TakeTheCopyOfTheWorldIfItCameBack).
@@ -178,6 +183,15 @@ public sealed partial class MomentReporting
     public HowTheReportIsGoing? TheReport { get; private set; }
 
     /// <summary>
+    /// How many pieces of the work a report needs only once have had to be made: the thread a picture is
+    /// written on and the buffer its pixels come back through. A frame that raises this did one-time work,
+    /// and a press frame that raises it did that work where the player is watching, which is the hitch
+    /// <see cref="WhatTheReportTook"/> prepares against over the frames before a press
+    /// (.claude/rules/performance.md, .claude/rules/visibility.md).
+    /// </summary>
+    public int OneTimePiecesMade => _host.PiecesOfACaptureMade;
+
+    /// <summary>
     /// What a report takes of one frame's input, which is what a host asks its interface for after the pump
     /// and before it resolves its bindings. The report's own key is taken, so the game never acts on the
     /// press that began a report; every other key reaches the game as before.
@@ -187,6 +201,7 @@ public sealed partial class MomentReporting
     {
         ArgumentNullException.ThrowIfNull(input);
         _keysTaken.Clear();
+        PrepareOnePieceOfWhatAPressNeeds();
 
         // Read before anything of this frame is acted on: the frame a note is submitted or given up in is
         // the frame of the box's own click, so the box keeps that frame's keys and pointer and the game has
@@ -345,6 +360,22 @@ public sealed partial class MomentReporting
         {
             AskTheSimulationForACopy(request);
         }
+    }
+
+    // One piece of the work a press would otherwise do in its own frame, taken here instead: a frame of the
+    // idle report path makes at most one of them, so none of those frames costs what a press used to and the
+    // press that follows them makes nothing (work/moment-report-frame/goal.md, "Done when"; progress.md, T3).
+    //
+    // Before the frame's keys are read, so a press landing in the same frame finds its work already done
+    // rather than sharing the frame with the piece this made.
+    private void PrepareOnePieceOfWhatAPressNeeds()
+    {
+        if (_thePressIsPreparedFor)
+        {
+            return;
+        }
+
+        _thePressIsPreparedFor = !_host.PrepareOnePieceOfACapture();
     }
 
     // A press that got no report, with the reason. The box says it, so a player who pressed the key and saw

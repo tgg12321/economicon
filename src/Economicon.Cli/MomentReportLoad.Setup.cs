@@ -76,7 +76,7 @@ internal sealed partial class MomentReportLoad
 
         // The first frame is what makes the content's GPU resources, so the thread that rasterizes glyphs
         // exists only once there is a drawer for it to feed.
-        var first = _host.NextFrame(Background);
+        var first = DrawTheHostsFrame();
         _work = new TextWorkThread(this.GlyphsToTheGpu);
         DrawUntilTheSceneIsReady(first);
 
@@ -276,7 +276,7 @@ internal sealed partial class MomentReportLoad
                 throw new InvalidOperationException("The report scene could not rasterize its glyphs.", failure);
             }
 
-            report = _host.NextFrame(Background);
+            report = DrawTheHostsFrame();
             _work.Wake();
         }
 
@@ -319,7 +319,7 @@ internal sealed partial class MomentReportLoad
     {
         for (var frame = 0; frame < MostSetupFrames && _moments?.PagesWaitingForTheGpu > 0; frame++)
         {
-            _host.NextFrame(Background);
+            _ = DrawTheHostsFrame();
         }
     }
 

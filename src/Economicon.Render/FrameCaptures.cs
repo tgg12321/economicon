@@ -15,7 +15,7 @@ namespace Economicon.Render;
 /// and the frame goes on. Slots are released only after the capture thread has stopped, so no buffer is ever
 /// freed while that thread holds its mapped pixels.
 /// </remarks>
-public sealed class FrameCaptures : IDisposable
+public sealed partial class FrameCaptures : IDisposable
 {
     private readonly App _app;
     private readonly CaptureWriter _writer;
@@ -35,6 +35,10 @@ public sealed class FrameCaptures : IDisposable
     private int _queueHead;
     private int _queueCount;
     private int _outstanding;
+
+    // The download buffers made since this was created, whether by a capture or ahead of one: a whole
+    // picture's worth of pixels each, so a frame that raises this did work that happens once for a size.
+    private int _buffersMade;
 
     // The capture thread's own numbers: whether it has counted what starting it cost, the bytes it has
     // allocated as of its start or the last capture it finished, which thread finished that capture, how many
@@ -102,6 +106,13 @@ public sealed class FrameCaptures : IDisposable
     /// <summary>How many captures can be in flight at once.</summary>
     public int Capacity => _slots.Length;
 
+    /// <summary>
+    /// How many download buffers have been made since this was created, one being a whole picture's worth of
+    /// pixels. A frame that raises it made one, which is the one-time work
+    /// <see cref="PrepareToCapture"/> exists to take out of the frame a capture is asked for.
+    /// </summary>
+    public int DownloadBuffersMade => _buffersMade;
+
     /// <summary>How many captures have been begun but not yet finished.</summary>
     public int CapturesInFlight
     {
@@ -159,7 +170,10 @@ public sealed class FrameCaptures : IDisposable
         var slot = _slots[index];
         try
         {
-            slot.Download(target, (uint)bytes);
+            if (slot.Download(target, (uint)bytes))
+            {
+                _buffersMade++;
+            }
         }
         catch
         {
@@ -183,6 +197,62 @@ public sealed class FrameCaptures : IDisposable
     {
         ArgumentNullException.ThrowIfNull(window);
         return TryCapture(window.PictureJustPresented, path, captured);
+    }
+
+    /// <summary>
+    /// Makes one slot's download buffer large enough for a capture of <paramref name="target"/>, before one
+    /// is asked for, answering whether it had to make one. A caller spreading this over frames calls it until
+    /// it answers false, after which a capture of that size makes nothing.
+    /// </summary>
+    /// <remarks>
+    /// A slot a capture holds is left alone: its buffer was made when that capture was recorded, so it is
+    /// already as large as that capture needed.
+    /// </remarks>
+    /// <exception cref="PlatformException">SDL could not create the buffer.</exception>
+    public bool PrepareToCapture(OffscreenTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var bytes = (uint)checked(target.Width * target.Height * OffscreenTarget.BytesPerPixel);
+        if (TheNextSlotWithoutRoomFor(bytes) is not { } slot)
+        {
+            return false;
+        }
+
+        slot.MakeRoomFor(target, bytes);
+        _buffersMade++;
+        return true;
+    }
+
+    /// <summary>
+    /// The same for a capture of the frame <paramref name="window"/> last showed, as
+    /// <see cref="TryCaptureTheFrameShown"/> is to <see cref="TryCapture(OffscreenTarget, string, FrameCaptured)"/>.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not create the buffer.</exception>
+    public bool PrepareToCaptureTheFrameShown(WindowTarget window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return PrepareToCapture(window.PictureJustPresented);
+    }
+
+    // The first slot no capture holds whose buffer is too small, which is the one a preparation makes next,
+    // or null when there is nothing left to make. Under the gate, because the capture thread lets a slot go
+    // as it finishes with it; a slot found free here stays free, since only the frame thread reserves one.
+    private CaptureSlot? TheNextSlotWithoutRoomFor(uint bytes)
+    {
+        lock (_gate)
+        {
+            foreach (var slot in _slots)
+            {
+                if (!slot.Busy && !slot.HasRoomFor(bytes))
+                {
+                    return slot;
+                }
+            }
+
+            return null;
+        }
     }
 
     // Takes a slot for a capture about to be recorded, or -1 when every slot is busy.
@@ -280,108 +350,4 @@ public sealed class FrameCaptures : IDisposable
             slot.Release(_app);
         }
     }
-
-    // The capture thread: one capture at a time, in the order they were begun, until it is disposed and the
-    // queue is empty.
-    private void FinishCaptures()
-    {
-        lock (_gate)
-        {
-            CountWhatThisThreadAllocated();
-            _started = true;
-            Monitor.PulseAll(_gate);
-        }
-
-        while (true)
-        {
-            lock (_gate)
-            {
-                while (!_stopping && _queueCount == 0)
-                {
-                    Monitor.Wait(_gate);
-                }
-
-                if (_queueCount == 0)
-                {
-                    return;
-                }
-
-                _reading = _slots[_queue[_queueHead]];
-                _queueHead = (_queueHead + 1) % _queue.Length;
-                _queueCount--;
-            }
-
-            var slot = _reading!;
-            var failure = FinishOneCapture(slot);
-            lock (_gate)
-            {
-                _reading = null;
-                slot.Captured = null;
-                slot.Busy = false;
-                _outstanding--;
-                if (failure is null)
-                {
-                    _written++;
-                    Volatile.Write(ref _threadThatWrote, Environment.CurrentManagedThreadId);
-                }
-                else
-                {
-                    _failure ??= failure;
-                    _failedPath ??= slot.Path;
-                }
-
-                CountWhatThisThreadAllocated();
-                Monitor.PulseAll(_gate);
-            }
-        }
-    }
-
-    // The capture thread cannot throw: an exception on it would take the process down, so what SDL or the
-    // file system said is left for the next wait to throw on the thread that asked for the capture. A failure
-    // stops this capture only; the thread goes on to the next, and the slots can still be freed.
-    private Exception? FinishOneCapture(CaptureSlot slot)
-    {
-        // The seam a test holds to keep the download unfinished while frames go on.
-        _wait(_waitForTheCopy);
-        var failure = _writer.Write(slot);
-        try
-        {
-            slot.Captured?.Invoke(new CapturedFrame(slot.Path, slot.Width, slot.Height, failure));
-        }
-        catch (IOException couldNotTell)
-        {
-            failure ??= couldNotTell;
-        }
-        catch (UnauthorizedAccessException couldNotTell)
-        {
-            failure ??= couldNotTell;
-        }
-
-        return failure;
-    }
-
-    // The capture thread's wait for the copy of the capture it is reading, bound once at construction so
-    // holding it costs no closure per capture.
-    private void WaitForTheCopy() => _reading!.WaitForTheCopy(_app);
-
-    // Read where no capture is being finished on this thread, so an allocation test's two readings differ by
-    // what the captures between them allocated and by nothing else.
-    private void CountWhatThisThreadAllocated() =>
-        Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
-
-    // The first failure since the last wait, and then no more: a capture that failed stopped at itself, and
-    // the captures after it were written.
-    private void ThrowAnyFailure()
-    {
-        if (_failure is not { } failed)
-        {
-            return;
-        }
-
-        var path = _failedPath;
-        _failure = null;
-        _failedPath = null;
-        throw new IOException($"Could not capture {path}: {failed.Message}", failed);
-    }
-
 }

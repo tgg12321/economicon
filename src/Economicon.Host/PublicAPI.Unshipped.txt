@@ -201,6 +201,8 @@ static Economicon.Host.HitchZone.operator ==(Economicon.Host.HitchZone left, Eco
 ~override Economicon.Host.HitchZone.Equals(object obj) -> bool
 ~override Economicon.Host.HitchZone.ToString() -> string
 Economicon.Host.GameHost.PicturesBeingWritten.get -> int
+Economicon.Host.GameHost.PiecesOfACaptureMade.get -> int
+Economicon.Host.GameHost.PrepareOnePieceOfACapture() -> bool
 Economicon.Host.GameHost.GpuStart.get -> Economicon.Platform.GpuStart!
 static Economicon.Host.GameHost.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>
 Economicon.Host.FrameNumbers

@@ -58,6 +58,15 @@ internal sealed partial class MomentReportLoad
             ["memoryStillHeldAfterTheLastFileClosed"] = this.MemoryStillHeld,
             ["frameThreadBytesOfIdleFrames"] = _bytesOfIdleFrames,
             ["frameThreadBytesOfFlowFrames"] = _bytesOfFlowFrames,
+
+            // The one-time work a press would otherwise do in its own frame, and where it was done instead:
+            // the frames that made a piece of it, what they allocated, and what was ready before the first
+            // press (.claude/rules/visibility.md).
+            ["oneTimePiecesMade"] = this.OneTimePiecesMade,
+            ["oneTimePiecesBeforeTheFirstPress"] = this.OneTimePiecesBeforeTheFirstPress,
+            ["framesThatPrepared"] = _framesThatPrepared,
+            ["theLongestPreparingFrameMicroseconds"] = (long)_theLongestPreparingFrame.TotalMicroseconds,
+            ["frameThreadBytesOfPreparingFrames"] = _bytesOfPreparingFrames,
             ["framesWhileCompletionWasHeld"] = _framesWhileTheWriteWasHeld,
             ["theHoldMicroseconds"] = (long)_theHoldTook.TotalMicroseconds,
 
@@ -71,24 +80,7 @@ internal sealed partial class MomentReportLoad
             ["measuredCompletions"] = _pass?.Completions ?? 0,
         };
 
-        for (var report = 0; report < Reports; report++)
-        {
-            var which = report == TheHeldReport ? "held" : "plain";
-            counts[$"requestToEvidenceReadyMicroseconds.{which}"] =
-                (long)_requestToEvidenceReady[report].TotalMicroseconds;
-            counts[$"submitToCompleteMicroseconds.{which}"] = (long)_submitToComplete[report].TotalMicroseconds;
-            counts[$"theScreenshotTookMicroseconds.{which}"] = (long)_theScreenshotTook[report].TotalMicroseconds;
-
-            // In nanoseconds, because a part of a press is tens of microseconds once it has been prepared
-            // and a count of microseconds would read zero for it.
-            counts[$"thePressFrame.{which}"] = _thePressFrame[report];
-            var parts = this.ThePressTookNanoseconds(report);
-            for (var part = 0; part < parts.Length; part++)
-            {
-                counts[$"thePressNanoseconds.{ThePartNamed(TheZonesOfAPress[part])}.{which}"] = parts[part];
-            }
-        }
-
+        this.AddEachReportsCounts(counts);
         return counts;
     }
 
@@ -149,6 +141,9 @@ internal sealed partial class MomentReportLoad
         AddIf(
             _bytesOfIdleFrames > 0,
             $"the frames with no report collecting allocated {_bytesOfIdleFrames} bytes on the frame thread");
+        AddIf(
+            this.OneTimePiecesBeforeTheFirstPress == 0,
+            $"none of the one-time work a press needs was made before the first press, over the {_framesThatPrepared} frames that made any of it, so a press frame making none of it proves nothing");
         return faults;
 
         void AddIf(bool broken, FormattableString fault)
@@ -156,6 +151,30 @@ internal sealed partial class MomentReportLoad
             if (broken)
             {
                 faults.Add(FormattableString.Invariant(fault));
+            }
+        }
+    }
+
+    // What each of the pass's reports left behind, keyed by which of the two it was: its latencies, what its
+    // picture took, and the frame its press was read in with what that frame had to make for the first time.
+    private void AddEachReportsCounts(Dictionary<string, long> counts)
+    {
+        for (var report = 0; report < Reports; report++)
+        {
+            var which = report == TheHeldReport ? "held" : "plain";
+            counts[$"requestToEvidenceReadyMicroseconds.{which}"] =
+                (long)_requestToEvidenceReady[report].TotalMicroseconds;
+            counts[$"submitToCompleteMicroseconds.{which}"] = (long)_submitToComplete[report].TotalMicroseconds;
+            counts[$"theScreenshotTookMicroseconds.{which}"] = (long)_theScreenshotTook[report].TotalMicroseconds;
+
+            // In nanoseconds, because a part of a press is tens of microseconds once it has been prepared
+            // and a count of microseconds would read zero for it.
+            counts[$"thePressFrame.{which}"] = _thePressFrame[report];
+            counts[$"thePressMadeForTheFirstTime.{which}"] = _thePressMadeForTheFirstTime[report];
+            var parts = this.ThePressTookNanoseconds(report);
+            for (var part = 0; part < parts.Length; part++)
+            {
+                counts[$"thePressNanoseconds.{ThePartNamed(TheZonesOfAPress[part])}.{which}"] = parts[part];
             }
         }
     }
@@ -188,6 +207,7 @@ internal sealed partial class MomentReportLoad
     {
         writer.WriteStartObject("thePress");
         writer.WriteNumber("frame", _thePressFrame[report]);
+        writer.WriteNumber("madeForTheFirstTime", _thePressMadeForTheFirstTime[report]);
         var parts = this.ThePressTookNanoseconds(report);
         for (var part = 0; part < parts.Length; part++)
         {
