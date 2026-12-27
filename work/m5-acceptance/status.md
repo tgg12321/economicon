@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found: the big screen can stop scrolling unnoticed
+**Now:** The big screen now fails its check if it ever stops scrolling; one held run left
 **Health:** on-track
-**Updated:** 2026-12-27T02:10:00Z
+**Updated:** 2026-12-27T02:37:00Z

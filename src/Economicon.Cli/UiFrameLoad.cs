@@ -107,6 +107,8 @@ internal sealed partial class UiFrameLoad : IDisposable
     private long _widgetsLaidOutAgain;
     private long _glyphRunsRebuilt;
     private long _changesOfAFrame;
+    private long _framesThatScrolled;
+    private int _scrollOffsetShown;
     // The frame the scene drew last, as the host reported it: a bench row's pass reads its evidence off this
     // straight after the frame, while the report still holds that frame (FrameEvidence).
     private FrameReport? _render;
@@ -298,6 +300,18 @@ internal sealed partial class UiFrameLoad : IDisposable
         }
 
         var table = TheTable();
+
+        // Whether the view moved, counted against where the frame before it left the table. A table that
+        // stopped scrolling lays out the rows it laid out last frame and rebuilds no glyph run of them, so
+        // its frame is lighter than the one the epic measures and every other count of the pass stays as it
+        // was: nothing else here would notice (progress.md, adversary round 1). The first frame has nothing
+        // to have moved from.
+        if (_frame > 1 && table.ScrollOffset != _scrollOffsetShown)
+        {
+            _framesThatScrolled++;
+        }
+
+        _scrollOffsetShown = table.ScrollOffset;
         _rowsLaidOut = Math.Max(_rowsLaidOut, table.RowsLaidOut);
         _glyphRunsRebuilt = Math.Max(_glyphRunsRebuilt, table.CellTextsRebuilt);
         _changesOfAFrame = Math.Max(_changesOfAFrame, report.BindingChanges);

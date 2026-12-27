@@ -873,3 +873,66 @@ loosens a budget.
   `--record` to narrow a pass, which `PresentationAcceptance.ScenesItWouldMiss` deliberately refuses; that
   refusal is where such a change would have to start.
 - T1's gap table credits item 10's `econ info` gap to T3; it was closed in T7. Bookkeeping only.
+
+## 2026-12-27, T9: The scene fails when its view stops scrolling
+
+Round 1's second finding, in full: of the seven elements of the shape goal.md gives `ui-frame-load`, "the view
+scrolling continuously" was the only one neither `Faults()` nor a test held. The adversary replaced
+`src/Economicon.Cli/UiFrameLoad.cs:270`'s `table.ScrollOffset = (int)(_frame % rows) * table.RowHeight;` with
+`_ = rows;`: all four `UiFrameLoad` tests stayed green, `Faults()` stayed empty and the scene reported
+`"scrollOffset":0`, while the rows it rebuilt per pass fell from 616/702 to 600/315 - a materially lighter
+frame, read as the epic's shape by the record, the summary and the owner's held run.
+
+**The fix.** `CountWhatTheFrameDid` now compares the table's scroll offset with where the frame before it left
+the view and counts the frames that moved it (`_framesThatScrolled`, zeroed with the rest of the pass's counts
+by `Restart`). The count is reported three ways - `Counts()["framesThatScrolled"]`, the row's one JSON object
+(`"framesThatScrolled"`) and a fault - and the fault is the strict form of the scene's own shape: a pass of
+more than one frame whose view moved on fewer than every frame past its first fails, naming both numbers. The
+drive sets a distinct offset every frame (a row's height, wrapping after 9,986 frames, which is past the
+measured window), and the layout's clamp at the top of the cycle shortens that step by less than a row, so a
+frame that did not move the view is a fault and not a legitimate pass. Observed: 195 of 196, 415 of 416 and 623
+of 624 frames on three different windows of the scene.
+
+**Why the strict form over "never scrolled at all".** The looser rule the task names would pass a scene that
+scrolled for a while and then stopped, which is the same silence the finding is about, and the evidence above
+says the strict rule has no legitimate exception on this scene. Chose the strict rule over the zero rule: it
+costs nothing and catches a stop as well as a standstill.
+
+**The other six elements were already held**, which is why only this one became a task: the ten thousand rows
+bound to a publication (`Faults()`: "No frame of the pass bound rows the simulation had published", and
+`counts["tableRows"]`), the once-a-second re-sort (`Faults()`: "No frame of the pass sorted the table again",
+and both tests' `sortsRun`), the chart taking a point a publication (`Faults()`: "The chart held no point",
+and `chartPoints`), the tabs on screen (`Report_...SaysWhatTheScreenShowedWithoutAWindow` asserts two), the
+chart's note open (`Faults()`: "The note about the chart was not open", and the same test) and no developer
+tool anywhere (`developerToolsOpen` in two tests, and nothing composes a tool in this scene at all).
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1` (fast): **GREEN in 427.8s** (build 82.9s, fast tests 329.5s, guard
+  scan 15.2s), 16 of 40 test projects. No new "Notes for review" line: the change touches no setting, workflow,
+  golden or declared API file.
+- `dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~UiFrameLoad"`: 5 of 5.
+- The mutation, run here as round 1 ran it: with `_ = rows;` in place of the scroll, **three** tests go red -
+  the new `Counts_OverAFunctionalWindowOfTheScene_SayEveryFramePastTheFirstScrolledTheView` (0 of 415 frames),
+  `UiFrameLoadRow_OverAShortWindow_MeasuresDrawnFramesThatAllocateNothingOnTheFrameThread` (0 of 195, and the
+  JSON's `framesThatScrolled` and `scrollOffset` both 0) and
+  `Frame_WhileTheScreenScrollsSortsAndTakesPublications_AllocatesNothingOnTheFrameThread` over `Faults()`,
+  each naming "The view scrolled on 0 of the pass's N frames past its first." Restoring the line makes all
+  five green again.
+- The frame thread still allocates nothing: the two allocation tests above are the ones that assert it, and
+  the counting is two field writes on the frame.
+
+### What was looked at, not only tested
+
+- The row's own JSON, as `econ bench` prints it (`LastTickJson`), read from a measured pass of the scenario:
+  `"frames":196,"framesWithNewRows":196,"publicationsShown":8,"framesThatScrolled":195,"rowsLaidOut":15` with
+  `"scrollOffset":10920` - the proof a run is read from now carries the scrolling too.
+- `econ bench presentation --only presentation:ui-frame-load --json` was **not** run: a timed pass of this row
+  on the owner's PC is held by the 2026-12-22 pause (goal.md, *Performance*), and the Debug build refuses to
+  measure at all. The functional reading above is the same object that row prints.
+
+### Follow-ups noticed (not tasks)
+
+- `_scrollOffsetShown` is the only pass count `Restart` deliberately keeps rather than zeroes, because the
+  view really is where the setup frames left it; the first frame past a restart is skipped instead. A seventh
+  reset there would be wrong, which is worth knowing before anyone tidies that method.

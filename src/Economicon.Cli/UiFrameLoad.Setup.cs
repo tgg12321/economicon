@@ -296,6 +296,7 @@ internal sealed partial class UiFrameLoad
         _frame = 0;
         _sortsRun = 0;
         _framesWithNewRows = 0;
+        _framesThatScrolled = 0;
         _changes = 0;
         _compared = 0;
         _rebuilt = 0;

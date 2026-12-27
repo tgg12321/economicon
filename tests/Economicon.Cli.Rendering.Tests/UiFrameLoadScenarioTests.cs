@@ -77,6 +77,13 @@ public class UiFrameLoadScenarioTests
             Assert.That(
                 counts["rowsLaidOut"],
                 Is.InRange(1, counts["visibleRows"] + UiFrameLoad.RowsBeyondTheBox));
+            // The view scrolled on every frame of the pass past its first, and left the table somewhere
+            // other than its first row: the element of the scene's shape a lighter frame would drop in
+            // silence, carried by the JSON a run is read from (progress.md, adversary round 1).
+            Assert.That(
+                json.RootElement.GetProperty("framesThatScrolled").GetInt64(),
+                Is.EqualTo(json.RootElement.GetProperty("frames").GetInt64() - 1));
+            Assert.That(json.RootElement.GetProperty("scrollOffset").GetInt32(), Is.Positive);
             Assert.That(json.RootElement.GetProperty("noteOpen").GetBoolean(), Is.True);
             Assert.That(json.RootElement.GetProperty("developerToolsOpen").GetBoolean(), Is.False);
         });

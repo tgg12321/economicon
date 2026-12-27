@@ -105,6 +105,31 @@ public class UiFrameLoadTests
     }
 
     /// <summary>
+    /// The view really scrolls, frame after frame: every frame of the pass past its first moved the table's
+    /// view. It is the one element of the scene's shape nothing else here would miss - a table that stopped
+    /// scrolling lays out the same rows again and draws a lighter frame than the epic measures, while every
+    /// other count and fault of the pass stays as it was (progress.md, adversary round 1).
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void Counts_OverAFunctionalWindowOfTheScene_SayEveryFramePastTheFirstScrolledTheView()
+    {
+        for (var frame = 0; frame < WarmUpFrames + MeasuredFrames; frame++)
+        {
+            _scene.Frame();
+        }
+
+        var counts = _scene.Counts();
+        TestContext.Out.WriteLine(
+            $"{counts["framesThatScrolled"]} of {counts["framesRun"]} frames scrolled the view.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts["framesThatScrolled"], Is.EqualTo(counts["framesRun"] - 1));
+            Assert.That(_scene.Faults(), Is.Empty);
+        });
+    }
+
+    /// <summary>
     /// What a run can be read from without a window: the publication each view took, the table's rows and
     /// the ones its box shows, the chart's points, the tabs and the note on screen, and that the developer
     /// tools were closed.

@@ -27,9 +27,9 @@ internal sealed partial class UiFrameLoad
         $"{_frame} frames of {SampleScreenModule.DefaultEntries} rows over {_publicationsShown} publications, {_rowsLaidOut} rows and {_widgetsLaidOutAgain} widgets laid out a frame, {_sortsRun} sorts, {_changes} row values taken");
 
     /// <summary>
-    /// The whole numbers a pass leaves behind: the frames and sorts it ran, the rows its table's box shows
-    /// against the most any frame laid out, and the widgets, glyph runs and view-model changes the busiest
-    /// frame of it did (goal.md, <c>Visibility</c>).
+    /// The whole numbers a pass leaves behind: the frames and sorts it ran, the frames of it that moved the
+    /// view, the rows its table's box shows against the most any frame laid out, and the widgets, glyph runs
+    /// and view-model changes the busiest frame of it did (goal.md, <c>Visibility</c>).
     /// </summary>
     internal IReadOnlyDictionary<string, long> Counts() =>
         new Dictionary<string, long>(StringComparer.Ordinal)
@@ -40,6 +40,7 @@ internal sealed partial class UiFrameLoad
             ["framesWithNewRows"] = _framesWithNewRows,
             ["tableRows"] = SampleScreenModule.DefaultEntries,
             ["visibleRows"] = this.VisibleRows,
+            ["framesThatScrolled"] = _framesThatScrolled,
             ["rowsLaidOut"] = _rowsLaidOut,
             ["widgetsLaidOutAgain"] = _widgetsLaidOutAgain,
             ["glyphRunsRebuilt"] = _glyphRunsRebuilt,
@@ -71,6 +72,12 @@ internal sealed partial class UiFrameLoad
         if (_sortsRun == 0)
         {
             faults.Add("No frame of the pass sorted the table again.");
+        }
+
+        if (_frame > 1 && _framesThatScrolled < _frame - 1)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"The view scrolled on {_framesThatScrolled} of the pass's {_frame - 1} frames past its first."));
         }
 
         if (!this.TheNoteIsOpen())
@@ -144,6 +151,7 @@ internal sealed partial class UiFrameLoad
         json.WriteNumber("frames", _frame);
         json.WriteNumber("framesWithNewRows", _framesWithNewRows);
         json.WriteNumber("publicationsShown", _publicationsShown);
+        json.WriteNumber("framesThatScrolled", _framesThatScrolled);
         json.WriteNumber("rowsLaidOut", _rowsLaidOut);
         json.WriteNumber("widgetsLaidOutAgain", _widgetsLaidOutAgain);
         json.WriteNumber("glyphRunsRebuilt", _glyphRunsRebuilt);

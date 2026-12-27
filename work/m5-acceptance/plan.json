@@ -130,7 +130,7 @@
         "progress.md records the round-1 finding, the fix and that the other six elements of the shape goal.md gives the scene were already pinned by `Faults()` or by a test."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
