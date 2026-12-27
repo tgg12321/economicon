@@ -1083,3 +1083,17 @@ How it was found: a temporary diagnostic on the run printed the box's state arou
 failing run of 32 read `keyboard=True focused=3` after the press and `keyboard=False focused=-1` after the
 note was typed, with the preparation unfinished in both. The diagnostic was reverted before the fix was
 written.
+
+### The thorough round is green (T6, 2026-12-27)
+
+`scripts/check.ps1 -Full`: GREEN in 1,141.6s, run locally because the goal changed what the graphics card
+draws. It took three rounds to get there, each one finding a real defect this goal had left: the warm-up
+picture holding the run's only capture slot, the development tools' last glyphs outliving the drawer, and the
+press that lost its note to the preparation. Each is written up above with its own test.
+
+A hidden run of the scene after all three fixes, in the agent job on this machine: median 38.7 us, 99th
+percentile 87.2 us, longest frame 12.4642 ms of the engine's own time against the 13.9 ms a frame may take -
+0 hitches, nothing allocated on an idle or a preparing frame, 12 pieces made before the first press and
+nothing made by the press itself, 2 of 2 reports published over 10,752 frames. Inside every limit of its own.
+The run still reports the baseline as missing, which is Q2's 32 logical processors against the 16 the baseline
+was recorded under, and not a reading that got worse.
