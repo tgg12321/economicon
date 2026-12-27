@@ -66,6 +66,8 @@ internal sealed partial class MomentReportLoad
             ["oneTimePiecesBeforeTheFirstPress"] = this.OneTimePiecesBeforeTheFirstPress,
             ["framesThatPrepared"] = _framesThatPrepared,
             ["theLongestPreparingFrameMicroseconds"] = (long)_theLongestPreparingFrame.TotalMicroseconds,
+            ["theLongestPieceOfPreparationMicroseconds"] =
+                (long)_moments.TheLongestPieceTookToMake.TotalMicroseconds,
             ["frameThreadBytesOfPreparingFrames"] = _bytesOfPreparingFrames,
             ["framesWhileCompletionWasHeld"] = _framesWhileTheWriteWasHeld,
             ["theHoldMicroseconds"] = (long)_theHoldTook.TotalMicroseconds,

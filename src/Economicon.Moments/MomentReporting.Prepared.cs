@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+
+namespace Economicon.Moments;
+
+/// <summary>
+/// What a press would otherwise make in the one frame it is read in, made over the frames before it instead:
+/// the thread a picture is written on and the buffer a whole window of pixels comes back through. The first
+/// press of a run used to make both where the player was watching
+/// (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// </summary>
+/// <remarks>
+/// A piece a frame, so no frame of the preparation costs what the press used to, and counted rather than
+/// timed: what a frame had to make is the same on a quiet PC and on one a game is running on, where a time is
+/// not (.claude/rules/performance.md).
+/// </remarks>
+public sealed partial class MomentReporting
+{
+    // Whether everything a press would otherwise make has been made. Latched, so a prepared report pays one
+    // predicate a frame and takes no lock: a slot a capture holds already has the buffer that capture needed,
+    // so "nothing left to make" is never a busy slot hiding work (GameHost.PrepareOnePieceOfACapture).
+    private bool _thePressIsPreparedFor;
+
+    /// <summary>
+    /// How many pieces of the work a report needs only once have had to be made: the thread a picture is
+    /// written on and the buffer its pixels come back through. A frame that raises this did one-time work,
+    /// and a press frame that raises it did that work where the player is watching, which is the hitch
+    /// <see cref="WhatTheReportTook"/> prepares against over the frames before a press
+    /// (.claude/rules/performance.md, .claude/rules/visibility.md).
+    /// </summary>
+    public int OneTimePiecesMade => _host.PiecesOfACaptureMade;
+
+    /// <summary>
+    /// The longest one of those pieces took to make, which is what preparing them ahead costs the frame each
+    /// lands in. The frames they land in are a run's first, before anything has been pressed, and each makes
+    /// at most one, so this is the whole of what one frame pays for the preparation - told apart from
+    /// whatever else that frame did, which the frame's own time cannot do.
+    /// </summary>
+    public TimeSpan TheLongestPieceTookToMake { get; private set; }
+
+    // One piece of the work a press would otherwise do in its own frame, taken here instead: a frame of the
+    // idle report path makes at most one of them, so none of those frames costs what a press used to and the
+    // press that follows them makes nothing (work/moment-report-frame/goal.md, "Done when"; progress.md, T3).
+    //
+    // Before the frame's keys are read, so a press landing in the same frame finds its work already done
+    // rather than sharing the frame with the piece this made.
+    private void PrepareOnePieceOfWhatAPressNeeds()
+    {
+        if (_thePressIsPreparedFor)
+        {
+            return;
+        }
+
+        // The clock is read only while there is something left to prepare, so a warmed frame reads none. It
+        // is the one number that says whether preparing ahead traded a press's hitch for another frame's,
+        // which the time of the frame it lands in cannot: a run's first frames make the content's own GPU
+        // resources too.
+        var at = Stopwatch.GetTimestamp();
+        _thePressIsPreparedFor = !_host.PrepareOnePieceOfACapture();
+        var took = Stopwatch.GetElapsedTime(at);
+        if (!_thePressIsPreparedFor && took > this.TheLongestPieceTookToMake)
+        {
+            this.TheLongestPieceTookToMake = took;
+        }
+    }
+}

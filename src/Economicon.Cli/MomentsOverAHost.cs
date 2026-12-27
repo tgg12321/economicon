@@ -108,6 +108,9 @@ internal sealed class MomentsOverAHost : IDisposable
     /// <inheritdoc cref="MomentReporting.OneTimePiecesMade"/>
     internal int OneTimePiecesMade => _reporting.OneTimePiecesMade;
 
+    /// <inheritdoc cref="MomentReporting.TheLongestPieceTookToMake"/>
+    internal TimeSpan TheLongestPieceTookToMake => _reporting.TheLongestPieceTookToMake;
+
     /// <summary>The atlas pages of the box's text still on their way to the GPU.</summary>
     internal int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
 
