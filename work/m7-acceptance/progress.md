@@ -615,3 +615,182 @@ only allows a second small one. What the scoping found, so the next session does
   and the game - not `Economicon.Persistence`, where `FailureBundleWriter` lives. Acceptance item 4 (*the soak's
   own failure leaves the same bundle*) is therefore the task's largest piece: the soak has to record a replay
   and write the bundle itself, or the red seed has to be handed to the scenario path that already does.
+
+## 2026-12-27 - T6: a planted fault, the bundle it leaves, and the one command that reproduces it
+
+The idle game can now be asked to break one of its own rules, a shipped scenario asks it to, and the bundle the
+failed run leaves is reproduced by one `econ replay`. The soak leaves the same bundle for the first seed whose
+world breaks a rule, so a red nightly shard hands back a file rather than a line of text.
+
+**The one command, as the summary's Details will carry it:**
+
+```
+econ replay <the run folder>/failure.ebun --pack samples/IdleGame/pack
+```
+
+### What was built
+
+- **A planted fault in the game** (`samples/IdleGame`): a command type `idle:plant-a-fault` with the payload
+  `PlantedFault(int Good)`, an action that arms it in a one-row store `idle:planted`, and a system
+  `idle:planting` in the Publish phase that puts the armed good's price a coin under its floor and disarms.
+  `Market.PlantAFaultIn` is the one line that writes a price past the clamp. Nothing of `PlayerControls`
+  sends it, so a bot, a screen and a script cannot: a scenario file and a test can.
+- **A shipped scenario** `scenarios/planted-faults/idle-planted-fault.json`, in a folder of its own with a
+  README, because every file directly in `scenarios/` is played as peers and replayed by the NativeAOT build
+  and expected to pass both times - a run meant to fail would redden those two sweeps. `Economicon.Cli.csproj`
+  copies the new folder beside the binary as it already does `single-machine/`.
+- **The soak's own bundle** (`samples/IdleGame.Soak`): `SoakFailureBundle` plays the first broken seed again
+  from its start with a `ReplayWriter` recording, snapshots the world before the broken tick, and writes the
+  bundle with the replay beside it into the folder `--reports` names. `GameContent` now carries the content
+  fingerprint the replay head records; `SoakedSeed` exposes its `ReplayWorldInputs` and its command types, and
+  sends every bot command through one `PlayerCommandSink` whether it is recording or not.
+
+### Decision: how the game reaches a broken rule on purpose (T6, 2026-12-27)
+
+**Options:**
+- *A command whose action writes the price out of band.* The shape the engine's own `DesyncDemoModule` uses
+  (a command type whose whole purpose is to plant one difference). It does not work here: everything that
+  moves a price clamps it to the good's band, and the market's own drift (`idle:trading`, PostUpdate) runs
+  after the commands, so a price written in the command phase is back inside the band before the rules are
+  checked. Proved by reading `Market.Drift` and the phase order in `World.Tick.cs`.
+- *A command that writes a negative count into the stock or the purse.* Nothing clamps those, and
+  `NothingOwedTests` shows a hand-written `-1` surviving a tick. But the working system adds output and the
+  auto-selling system adds coins in the same tick, so whether the plant survives depends on what else that
+  tick does - a demonstration that sometimes fails to fail.
+- *A command that arms, and a Publish-phase system that plants.* **Chosen.** Publish is a tick's last phase
+  and the rules are checked after it (design section 4.4, confirmed in `World.Tick.RunTick`), so what the
+  system writes is what the rule sees, on any tick, under any bot, in any scenario. The cost is one one-row
+  store and one system; a tick nothing armed reads one number and writes nothing, so the store is not hashed
+  again.
+
+**Sources:** `src/Economicon.Sim/SystemPhase.cs` and `src/Economicon.Sim/World.Tick.cs` lines 72-98 (phase order
+and where the rules are checked), `src/Economicon.Sim/DesyncDemoModule.cs` (the engine's own planted-fault
+command), `samples/IdleGame/Market.cs` (the clamp on every path that moves a price),
+`tests/IdleGame.Tests/NothingOwedTests.cs` (what a hand-written negative does to a tick).
+
+**Chosen:** one coin *under* the floor rather than over the ceiling: a floor is validated to be at least
+nothing, so a coin under one is always a price `Fixed64` can hold, whatever band a pack writes. Over the
+ceiling would need an overflow branch for a pack whose ceiling sits at the top of the range.
+
+### Decision: how the soak gets a failure bundle (T6, 2026-12-27)
+
+**Options:**
+- *Record a replay on every pass.* Sixteen seeds of a million ticks would write sixteen replays, fifteen of
+  which nobody reads, and every pass would pay for the recording.
+- *Play the broken seed again with the replay recorded.* **Chosen.** The bots are a function of the world and
+  the seed (`BotDeterminismTests`), so the second pass sends what the first sent and reaches the same tick. A
+  soak that passes pays nothing; a soak that fails pays one more play of one seed, which at the nightly's
+  numbers is about ten seconds against the shard's twenty-minute step. It is the same shape
+  `ScenarioRun.BundleTheFirstFailure` already uses: re-simulate rather than keep.
+- *Hand the red seed to the scenario path.* `econ run` plays a scenario file's scripted commands; it cannot
+  drive a bot, so there is no scenario to hand it.
+
+**Chosen:** the first broken row only, not every one of them: a soak carries on past a fault, and a shard whose
+every seed broke would otherwise play each of them twice over.
+
+### Decision: how dense the bundled replay's hash trail is (T6, 2026-12-27)
+
+A soaked world hashes itself every tick, because that is where its reported figures come from. Recorded
+straight into the replay that costs 21 bytes a tick in the replay and another 21 in the bundle's own trail, so
+the first pass measured, at 20,000 ticks:
+
+| Bot | Replay, a hash every tick | Bundle | Replay, a hash every thousandth | Bundle |
+|-----|--------------------------|--------|---------------------------------|--------|
+| greedy | 452,894 bytes (22.6/tick) | 873,831 | 33,335 bytes (**1.7**/tick) | 34,708 |
+| random | 1,176,469 bytes (58.8/tick) | 1,597,475 | 756,910 bytes (**37.8**/tick) | 758,347 |
+
+At the nightly's million ticks a break at the very end would be a 59 MB replay inside an 80 MB bundle with
+every tick hashed, against the 64 MiB a replay may be read at (`ReplayReadLimits.MaxReplayBytes`): it fits,
+with 12 per cent to spare. Every thousandth tick makes it 38 MB with 44 per cent to spare, and a red greedy
+shard hands back 1.7 MB instead of 23.
+
+**A trap found on the way, worth writing down:** the trail's density cannot simply be thinned. A playback
+reads how far a recording got as *its last checkpoint plus the interval the replay's head declares*
+(`ReplayedRun.TicksTheRecordingHolds`), so a sparse trail under a head declaring every tick says the run
+stopped a tick after its last checkpoint, and the playback is refused with a `ByteFormatException` instead of
+meeting the failure. The bundle test caught exactly that. **Chosen:** the pass that records the replay builds
+its world to hash every thousandth tick, so the head and the trail agree and the playback reads the right
+length. How often a world hashes itself changes nothing it computes (design section 4.4), and the proof of
+that here is the bundle test itself: the recording pass reaches the same broken rule on the same tick as the
+pass that reported it, every build.
+
+### Why a soak's bundle is one `econ replay` can open
+
+`ReplayedRun.TheContentHere` builds the fingerprint it compares from the **replay's own** module list and the
+host's packs, code and content hash, so the module part is never compared - it is adopted from the replay. The
+packs and the content hash are the ones the game's pack gives, and the soak takes its fingerprint over the same
+load, packs and def types a run does (`GameContent.Of`). A soak bundle is therefore in exactly the position an
+`econ run` bundle is, which CI already records with one build and replays with another every commit.
+
+### Evidence
+
+**The planted run and its reproduction**, both run here on 2026-12-27:
+
+```
+$ econ run scenarios/planted-faults/idle-planted-fault.json --runs tmp/t6-runs
+Ran 'idle:planted-fault': 61 of 120 ticks of 9 systems, seed 7. Fail.
+Run 20261227-004106-b0ca34 written to ...\tmp\t6-runs\20261227-004106-b0ca34
+World built from 1 pack: idle 1.0.0
+Rule 'idle:prices-in-band' of module 'idle:game' broke on tick 61: A unit of the good 'idle:plate' sells for
+5.0000000000, outside 6.0000000000 to 24.0000000000.
+(exit 1)
+```
+
+The run folder holds the command log, the bundle, the log, the replay and the report, and the report names
+both the bundle and the rule:
+
+```
+"bundle": {"file": "failure.ebun", "milliseconds": 162, "reSimulations": 1, "checkpointsCompared": 7,
+           "difference": null}
+"brokenRules": [{"invariant": "idle:prices-in-band", "source": "idle:prices-in-band", "module": "idle:game",
+                 "tick": 61, "message": "A unit of the good 'idle:plate' sells for 5.0000000000, outside
+                 6.0000000000 to 24.0000000000."}]
+```
+
+```
+$ econ replay tmp/t6-runs/20261227-004106-b0ca34/failure.ebun --pack samples/IdleGame/pack
+Met the bundled failure again over 61 ticks, 7 of 7 checkpoints: invariant 'idle:prices-in-band' at tick 61.
+It says: A unit of the good 'idle:plate' sells for 5.0000000000, outside 6.0000000000 to 24.0000000000.
+(exit 1)
+
+$ econ replay ... --json
+{"matched":true,"runId":"20261227-004106-b0ca34","scenario":"idle:planted-fault","kind":"invariant","tick":61,
+ "rule":"idle:prices-in-band","source":"idle:prices-in-band","module":"idle:game","message":"...","ticks":61,
+ "checkpoints":7,"checkpointsCompared":7,"differed":null,"milliseconds":157}
+```
+
+**A clean soak leaves no bundle**, looked at here: `--seeds 0-1 --ticks 500 --bots greedy --reports tmp/t6-soak`
+exited 0 and left the report alone in the folder.
+
+**Tests.** The soak's four were watched fail with the search for the broken row blinded, and all four went red
+but the clean-soak one.
+
+- `PlantedFaultTests`: the plant breaks `idle:prices-in-band` on the tick that applies it and names the good;
+  it leaves the price a coin under the good's floor; a plant on a good the content does not hold is refused as
+  `idle:no-such-good`; and three hundred ticks of the greedy bot on the shipped pack arm no fault and break no
+  rule.
+- `IdlePlantedFaultScenarioTests`: the shipped file fails on tick 61 and leaves the bundle its report names;
+  one replay of that bundle meets the same rule, source, module and tick and reports seven of seven
+  checkpoints compared.
+- `SoakFailureBundleTests`: a soak whose middle seed breaks leaves the bundle of that failure beside its
+  report with the rule, tick, message and ticks run; that bundle played back out of its own replay breaks the
+  same rule on the same tick; a soak whose seeds all passed leaves no bundle; and a soak with no folder says
+  so instead of writing a file where it was started.
+
+**Gate:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 86.2s` (build 52.9s, fast tests 27.9s, guard
+scan 5.4s). The whole-repo pass earlier in the task was `GREEN in 272.6s`.
+
+### Notes for review
+
+This task added no new line to the check's "Notes for review": the seven it lists are T5's, already reasoned
+about above. `src/Economicon.Cli/Economicon.Cli.csproj` gained one content line, which the task's own
+acceptance needs so the new scenario travels with the binary.
+
+### Follow-ups noticed
+
+- A red random-bot seed that breaks at the end of a million ticks hands back about 38 MB, which is 56 per cent
+  of what a reader will read a replay at. Nothing the nightly asks for comes near the limit, but a later goal
+  that lengthened the soak past about two million ticks would have to thin the trail again or snapshot the
+  world shortly before the break and record from there.
+- `econ replay` says the rule and the tick in words and the module and source only in `--json`. A reader of the
+  plain line who wants the module has to ask for JSON.

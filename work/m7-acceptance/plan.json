@@ -89,7 +89,7 @@
         "progress.md names the one command exactly as the owner will read it in the summary."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

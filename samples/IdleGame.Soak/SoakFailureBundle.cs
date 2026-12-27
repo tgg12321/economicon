@@ -89,6 +89,18 @@ internal static class SoakFailureBundle
     /// <summary>How often a soaked world checks its rules, which the playback is held to.</summary>
     private const int EveryTick = 1;
 
+    /// <summary>
+    /// Every how many ticks the world this pass plays hashes the whole of itself, and so every how many a
+    /// hash goes into the replay. Not the every tick a soaked world reports its figures from: a hash costs
+    /// 21 bytes in the replay and another 21 in the bundle's own trail, which over a million-tick seed is 42
+    /// MB against the 64 MiB a replay may be read at (<see cref="ReplayReadLimits.MaxReplayBytes"/>). How
+    /// often a world hashes itself changes nothing it computes, and the bundle test plays the bundle back to
+    /// the same broken rule on the same tick, which is the proof of that. Measured at 20,000 ticks: the
+    /// greedy bot's replay came to 22.6 bytes a tick at every tick and 1.7 at this, the random bot's to 58.8
+    /// and 37.8 (progress.md, T6).
+    /// </summary>
+    private const int CheckpointsEvery = 1_000;
+
     // The seed played again with its replay recorded, giving the checkpoints that replay holds and the world
     // as it stood before the tick that broke.
     private static ReplayCheckpoint[] TheSeedPlayedAgain(
@@ -99,7 +111,7 @@ internal static class SoakFailureBundle
         BrokenRule failure,
         out WorldSnapshot before)
     {
-        using var seed = new SoakedSeed(content, modules, broken.Seed);
+        using var seed = new SoakedSeed(content, modules, broken.Seed, CheckpointsEvery);
         var named = new ReplayModule[modules.Length];
         for (var order = 0; order < modules.Length; order++)
         {

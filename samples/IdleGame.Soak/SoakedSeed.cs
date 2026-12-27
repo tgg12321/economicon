@@ -37,7 +37,13 @@ internal sealed class SoakedSeed : IDisposable
     /// <param name="content">The defs and compiled rules the world is built from.</param>
     /// <param name="modules">The modules the world is built with, the game's own among them.</param>
     /// <param name="seed">The world seed, so two soaks of one seed play the same game.</param>
-    internal SoakedSeed(GameContent content, IModule[] modules, ulong seed)
+    /// <param name="checkpointInterval">
+    /// Every how many ticks the world records a hash of the whole of itself. One, which is what the figures
+    /// a soak reports are taken from, except for the pass that records a failure bundle's replay: a hash
+    /// costs 21 bytes in that replay and the replay has to stay inside what a reader will read, and how often
+    /// a world hashes itself changes nothing it computes (design section 4.4).
+    /// </param>
+    internal SoakedSeed(GameContent content, IModule[] modules, ulong seed, int checkpointInterval = 1)
     {
         ArgumentNullException.ThrowIfNull(modules);
 
@@ -63,6 +69,7 @@ internal sealed class SoakedSeed : IDisposable
             // Every rule on every tick, which is what a soak is for: a world that checked every seventh tick
             // would let a run pass through a state no tick may leave it in.
             CheckInterval = 1,
+            CheckpointInterval = checkpointInterval,
             TimedTickCapacity = 8,
         };
         this.World = builder.Build();
@@ -193,12 +200,16 @@ internal sealed class SoakedSeed : IDisposable
     {
         ArgumentNullException.ThrowIfNull(replay);
 
+        // This world's own interval and not one of the replay's choosing: a playback reads how far the
+        // recording got as its last checkpoint plus the interval the head declares, so a trail recorded on
+        // other ticks than the world hashes on would say the run stopped where it did not.
+        var checkpointsEvery = this.Inputs.CheckpointInterval;
         var play = this.Playing(bot, replay.CommandLog);
         for (var tick = 0L; tick < brokenTick; tick++)
         {
             play();
             this.World.Advance();
-            if (tick % this.Inputs.CheckpointInterval == 0)
+            if (tick % checkpointsEvery == 0)
             {
                 replay.Checkpoint(tick, this.World.FinalStateHash());
             }
