@@ -186,3 +186,35 @@ reads a wall clock.
 
 **To change it later:** the test clock is nine lines in the fixture; dropping it would leave the give-up path
 covered only by whatever the machine happens to do.
+
+## A9 (T11, 2026-12-26): The scene's fast tests wait for the answer and leave its 100 ms to the measured row
+
+**Question:** How do the tree-read scene's fast tests hold what it answers and drives, when the answering runs
+on a thread of its own and the one limit the goal states for it, 100 ms, is a span of wall clock?
+
+**Options:**
+- *Run a window of frames and read the counts afterwards.* What the two fixtures did: twenty and twenty-eight
+  frames, then "an answer was written" and "an input was applied". Both are really assertions that this PC
+  scheduled the agent's thread inside those frames, which a PC whose every core is busy need not do; that is
+  the review's finding 2.
+- *Wait for each answer.* The scene already serves frames until the answer in flight is written - its own
+  warm-up waits that way, and the wait gives up after the 30 s patience the scene waits for its agent with, so
+  an agent that stopped asking fails the test rather than hanging it. A frame followed by that wait is a frame
+  whose answer is in, however long the thread took to be scheduled, and the counts after it are facts rather
+  than hopes. The waits cost nothing on a quiet PC, because the answer is already in by the time they are
+  reached.
+- *Keep the 100 ms in the fast tests.* An answer's span is as much the agent's thread being scheduled as it is
+  the screen being copied: this fixture read 2.28 ms for it on a quiet PC and the review's own check went red
+  on the same assertion. No wait fixes that, because the span is what is being judged.
+
+**Chosen:** the second and third together. Every frame of `TreeReadLoadTests` waits for its answer, and the
+scenario fixture runs a round of answered frames after its measured window, so neither rests on scheduling.
+The 100 ms stays where it is measured: the scene still times every answer, still faults a pass that went past
+it and still reports the span, the limit and the verdict, and the measured row judges that fault on a quiet
+PC. The two fast tests that used to judge it now leave that one fault out, as `FrameLoadScenarioTests` already
+does with the atlas refill, and a fixture of its own holds that the fault and the verdict are still there, on a
+clock sent past the limit while one answer was in flight.
+
+**To change it later:** the waits are two calls in a test helper and the left-out fault is one `Where` in each
+of two tests; judging the span in the fast tier again would mean accepting a red check whenever the owner's
+game, or another agent, is using the PC.

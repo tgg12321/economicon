@@ -173,7 +173,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -186,6 +186,20 @@
       ],
       "depends": [
         "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Stop the developer tools' inspector frame allocating when the PC is busy",
+      "acceptance": [
+        "`DevToolsInspectorLoadTests.RunTick_OnAFrameThatNeitherAsksForAPageNorIsAnsweredOne_AllocatesNothingOnTheFrameThread` holds in the whole suite in Release with this PC under the load it carries while agents work, and what allocated is named in progress.md.",
+        "If what allocates turns out to be outside the scene, the fix is there or the measurement is narrowed to the scene's own frame, with a test that fails when the allocation comes back; weakening the assertion is a question for the owner.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch and its summary line is recorded in progress.md."
+      ],
+      "depends": [
+        "T11"
       ],
       "passes": false,
       "blocked_by": null

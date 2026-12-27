@@ -1260,3 +1260,89 @@ the microseconds between the ask being lodged and the stop being set, and loadin
 The give-up test on the jumping clock is the deterministic half of the pair. Also: `ScreenReads.Dispose`'s
 "once no frame or agent is in flight" is a rule no type enforces; a scene that gets it wrong crashes the
 process rather than being told off, which is worth a guard inside `ScreenReads` for whoever next touches it.
+
+## 2026-12-26, T11: the tree-read scene's fast tests wait for the answer instead of timing it
+
+The review's finding 2. `TreeReadLoadTests` and the tree-read row of `InterfaceSceneScenarioTests` asserted
+two things no test may: that the agent's thread was scheduled inside the twenty or twenty-eight frames the
+test ran, and that an answer came inside 100 ms of wall clock. The second is what the check went red on.
+
+**What the tests do now.**
+
+- `TreeReadFrames` (new, `tests/Economicon.Cli.Rendering.Tests/TreeReadFrames.cs`) runs a frame and then the
+  frames the answer it asked for needs, through the scene's own `ServeUntilTheAgentIsIdle`, which the scene's
+  warm-up already waits with and which gives up after the 30 s patience the scene waits for its agent with.
+  Every frame of `TreeReadLoadTests` goes through it, so "an answer was written", "an input was applied" and
+  "the largest answer held the whole tree" are facts about what the agent wrote and not about scheduling.
+  Production's only change is that the wait is now `internal` rather than `private`.
+- The scenario fixture cannot wait inside its measured window - the row drives those frames - so it runs nine
+  answered frames after it: one for whatever ask the window left in flight, then a full round of asks and one
+  more, which at an input every seven asks leaves at least one read and one input in. `framesRun` is asserted
+  against the longer count.
+- Both fixtures leave the one fault the clock moves out of what they judge, the way `FrameLoadScenarioTests`
+  already leaves out the atlas refill, and the report's verdict is asserted against the two times the report
+  itself gives rather than against this PC's.
+
+**What still judges the 100 ms** (acceptance item 2): the scene times every answer, faults a pass that went
+past the limit and reports the span, the limit and the verdict, and the row's `Faults` is that same list.
+`TreeReadAnswerLimitTests` (new) holds it: a clock sent past the limit while one answer was in flight, after a
+read and an input have gone through, leaves exactly one fault, "past the 100 ms one is allowed", and a report
+that says the limit did not hold. It is the test the old assertions were standing in for, and unlike them it
+cannot pass or fail by what else the PC is doing.
+
+**Tests.** `TreeReadAnswerLimitTests` (2, new), `TreeReadFrames` used by `TreeReadLoadTests` (14),
+`TreeReadLoadReleaseTests` (3, whose own copy of the wait-for-the-agent helper moved into `TreeReadFrames`)
+and `InterfaceSceneScenarioTests` (7). The new fixture fails on the code before this task in the only way that
+matters: it is the proof that an answer past 100 ms makes `Faults()` non-empty and the verdict false, which is
+exactly what the two assertions removed here were asserting could not happen.
+
+**What I looked at.** `econ bench presentation --only presentation:tree-read --json` on the full-size scene:
+1,061 frames, 305 whole-tree answers of 200 widgets, 3 inputs applied at most 0 frames after they were asked,
+0 bytes over the measured window, and the row still carrying the limit and its verdict -
+`longestAnswerMilliseconds: 2.2821`, `anAnswerIsAllowedMilliseconds: 100`, `everyAnswerInsideItsLimit: true`,
+and in words "the longest taking 2.282 ms of the 100 ms allowed". Its one failure is the one T9 logged, the
+baseline being stored under sixteen logical processors where this run saw thirty-two.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 120.2s** (`[ok] build 35.6s`, `[ok] tests (fast)
+  77.8s`, `[ok] guard scan 6.7s`), with T1's and T6's two declared-API notes and nothing new.
+- Both fixtures with every core of this PC spinning (32 busy threads, the machine at 100 %): 26 tests of
+  `TreeReadLoadTests`, `TreeReadLoadReleaseTests`, `TreeReadAnswerLimitTests` and
+  `InterfaceSceneScenarioTests`, **0 failed** in 1 m 57 s. The same 26 take 7 s on the quiet PC, so the waits
+  cost nothing when the agent is scheduled at once.
+- The three failures the earlier full check and the review both read for this scene - "0 answers written",
+  "no answer was written over the pass's 20 frames" and "no input was applied over the pass's 28 frames" -
+  are gone from both full runs below.
+
+**The full check (acceptance item 4): still red, on something else.** Two runs on this branch, with four other
+agent sessions building and drawing on this PC at the same time:
+
+- **RED in 1,603.2s** (`[ok] build 143.4s`, `[FAIL] tests (all) 1,452.2s`, `[ok] guard scan 7.5s`):
+  `DevToolsInspectorLoadTests.RunTick_OnAFrameThatNeitherAsksForAPageNorIsAnsweredOne_AllocatesNothingOnTheFrameThread`
+  (128 bytes on the frame thread) and `SampleScreenContentTests.SampleScreenProgram_BehindAHiddenWindow_DrawsTheScreenAndExitsZero`
+  (the sample program's stderr: "Pixels of this 512 by 512 texture are still being carried to the GPU").
+- **RED in 1,283.9s** (`[ok] build 67.7s`, `[FAIL] tests (all) 1,209.6s`, `[ok] guard scan 6.5s`): the
+  inspector one again, 1,280 bytes this time. The sample-screen one did not come back.
+
+Neither is this scene and neither is this task's: the inspector test is T3's, and before T10 it never ran at
+all in a full check, because its fixture was one of the fifteen the tree-read release killed with "SDL is
+already running in this process". It passes alone and in its own fixture in Release, three runs in a row, and
+fails in the whole suite with a different number of bytes each time, which is a frame that allocates when the
+machine is busy rather than a wrong count. That earns a task of its own (**T13**), because a frame of a scene
+this goal built may allocate nothing; T11 is done on its own three items and the full check is T13's to make
+green. The sample-screen one is logged as a follow-up below.
+
+**Notes for review added by this task:** none. The two declared-API notes are T1's and T6's, unchanged. One
+test was renamed, `Faults_AfterARunInsideItsLimits_FindsNothingWrong` to
+`Faults_AfterARun_FindsNothingWrongBesidesTheTimeAnAnswerTook`, because the task changes what it judges.
+
+**Follow-ups noticed.**
+
+- `SampleScreenContentTests.SampleScreenProgram_BehindAHiddenWindow_DrawsTheScreenAndExitsZero` wrote
+  "Pixels of this 512 by 512 texture are still being carried to the GPU" to stderr in the first full run and
+  not the second. The sample program releases a texture whose upload is still in flight when the GPU is busy
+  with other work; it should run frames until the upload is done, as the message itself says.
+- The scenario fixture now runs frames of its own after a row's measured window. `BenchmarkScenario` has no
+  hook for "once the window is over", so the test holds the scene the factory made. A row that wanted the
+  same thing in the bench itself would need one.

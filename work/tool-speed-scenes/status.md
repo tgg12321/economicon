@@ -1,3 +1,3 @@
-**Now:** The screen-reading speed test no longer hangs or leaks; 2 of its 3 review fixes left
-**Health:** on-track
-**Updated:** 2026-12-27T00:12:00Z
+**Now:** The screen-reading test waits for the answer now; a developer tools frame still wastes memory
+**Health:** slowed
+**Updated:** 2026-12-27T01:46:00Z
