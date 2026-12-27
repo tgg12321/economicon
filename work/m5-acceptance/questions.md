@@ -179,3 +179,61 @@ world still reads 8, and the one tick the panel's own Step button runs leaves it
 world beside the command path would show the new value with no tick run at all.
 
 **To change it later:** a command log on the sample's controlled run and a reader for it.
+
+## A7 (T7, 2026-12-26): econ info says which files declare an assembly's public API, not where they are
+
+**Question:** The epic's Visibility item asks `econ info --json` to list `Economicon.UI` and
+`Economicon.DevTools` with "their declared public API files". A shipped binary has no repository beside it and
+no copy of those files, so what can the JSON hold?
+
+**Options:**
+
+- *The file names each library declares its API in*, written as a list on the assembly's own line
+  (`"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]`). Design section 12 gives every public
+  engine assembly the same two files, beside its project, so the names together with the assembly name are
+  enough to find them in a checkout; `DeclaredApiFilesEconNamesTests` holds the names to the files that really
+  sit beside each project, and the program's own line carries no such field because nothing compiles against
+  econ.
+- *Embed each file in its assembly* and list the resources. It would make the surface readable from a shipped
+  build, and it costs ship size: `Economicon.UI`'s own declaration is 139 KB beside a 477 KB assembly, 29 %
+  more for a file a player never reads.
+- *Stamp the names in as assembly metadata at build time* and read them back by reflection. It cannot go stale
+  at all, and it puts the one output two builds are compared byte for byte on (`InfoCommandTests`, the
+  `native-aot` job's `cmp`) behind attribute trimming in the NativeAOT publish, where a stripped attribute
+  would read as a missing field on one build and not the other.
+
+**Chosen:** the first. It is the only one of the three that costs a shipped game nothing and keeps the JIT and
+NativeAOT outputs identical by construction, and the test above is what keeps the names true: a renamed or
+removed declaration file fails it.
+
+**To change it later:** the embedded-resource option is a one-line item per project plus the listing; nothing
+written now stands in its way, because a reader takes the field as a list of names either way.
+
+## A8 (T7, 2026-12-26): Owner review: The game's gate is read from its own daily run, four hours short of the last child
+
+**Question:** The epic's last item is that `pwsh scripts/check.ps1 -Full` passes in `tradegame-game` built
+against engine `main`. Nothing in this repository can run that gate, and `gh workflow run` is outside what an
+agent may do, so the row rests on a run that already exists. The newest one checked out engine `main` at
+2026-12-26 13:00 UTC, which was `ce2d5504` - about four hours before `m5-replay-scrubber` reached `main` at
+`eb705202`. Is that run the row's evidence, or does the row stay open?
+
+**Options:**
+
+- *Answer the row on that run* (`tgg12321/tradegame-game#51951166843`, GREEN in 39.8s, engine `ce2d5504`,
+  game `ea0ed964` unchanged), and say in the record exactly which engine commit it tested and what came after.
+  The game's gate runs against engine `main` every day at 13:00 UTC, so the run that covers the whole
+  milestone arrives the night after this goal merges, before anything is built on top of it.
+- *Leave the row open* and name it in the summary as a follow-up. Against it: the row is an item of the epic,
+  so a follow-up would say the milestone is accepted with one requirement unproven, and no work of this goal
+  could close it - the run it needs cannot exist until after the merge.
+- *Ask the owner to dispatch the game's workflow* against engine `main` now. It would answer the row fully
+  today, and it is a question that parks a task for a run that the schedule performs by itself.
+
+**Chosen:** the first, with the gap stated in the record's result and in this summary rather than hidden in a
+verdict. What the engine changed in those four hours is one milestone child: the declared public API gained 88
+lines and replaced two (`ConsoleEntry`'s constructor and deconstructor and `DeveloperConsole`'s constructor,
+each with one optional member added), so a game compiles against it unless it deconstructs that record
+positionally.
+
+**To change it later:** read the next scheduled run of the game's gate and write its id into row 11; nothing
+else moves.

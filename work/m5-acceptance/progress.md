@@ -665,3 +665,159 @@ stay the only ones anything is judged on.
 - `AClockThatStandsStill` was lifted out of `GameOnTheModsFloor`, where it was a private nested class, so
   both fixtures of this project share one. `Economicon.Cli.Tests` has its own `StandingClock`, which no test
   project outside the CLI's own can reach.
+
+## 2026-12-26, T7: Every row of the record answered, and the game's gate accounted for
+
+The acceptance record now carries a verdict on all eleven items the M5 epic is accepted on: **ten met, one
+open** - the 144 fps run of the full-size table, held from the start for a quiet window on the owner's PC
+(T8). The two gaps T1 left for this task are closed in code, not in prose, and the record's own test holds
+both halves of the first acceptance item: every row has a verdict, and no row called met names a gap.
+
+- `tests/Economicon.Quality.Tests/HeadlessRunLoadsNoPresentationTests.cs`: the gap of item 1. `econ run` over
+  a two-tick world, out of a load context of its own (`EconOfItsOwn`), loads `Economicon.Core` and
+  `Economicon.Sim` and loads neither `Economicon.UI` nor `Economicon.DevTools`. `PresentationArchitectureTests`
+  reads project references, which says what a verb *can* reach; this reads what one did, which is the only
+  thing that shows the loader pulled neither in on the way. The reading was checked by naming
+  `Economicon.Platform` - which econ does load - in place of the UI: the test goes red, so it is not vacuous.
+- `src/Economicon.Cli/EngineDescription.cs`, `EngineAssembly.cs`, `Economicon.Cli.csproj`: the gap of item 10.
+  `econ info --json` now names `Economicon.DevTools` beside `Economicon.UI` as a presentation assembly with no
+  tier, anchored on `ScrubbedPlayback` (a value with no code of its own, so naming the tools opens no window),
+  and every library's line carries `"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]`. econ's
+  own line carries none: nothing compiles against a program. See A7 for why the field holds names.
+- `tests/Economicon.Quality.Tests/DeclaredApiFilesEconNamesTests.cs`: what keeps those names true - each one
+  is a file beside `src/<assembly>`, and the program's project has no such file to declare.
+- `work/m5-acceptance/acceptance.md`: the verdicts, the proofs that replaced the two gaps, and a result
+  section that states the three things a reader should know about the evidence rather than leaving them to be
+  found (the Mac leg is the nightly or dispatched one; row 1's CI half is this goal's own pull request; row 11
+  was read from the game's run of this morning).
+- `work/m5-acceptance/summary.md`: the owner layer and the Details table the epic's list is answered in, item
+  by item, with the held item's command and budget written out.
+
+### The game's own gate, read from the run itself
+
+| What | Read from the run |
+|------|-------------------|
+| Repository | `tgg12321/tradegame-game` |
+| Run | `51951166843`, started 2026-12-26T12:59:43Z by the daily `schedule` |
+| Command | `pwsh -NoProfile -File scripts/check.ps1 -Full` |
+| Result | success - `GREEN in 39.8s` (build 27.7s, tests (all) 11.8s, guard scan 0.2s) |
+| Engine it tested | `ce2d5504e42ec7740a29939e5f2969eefc1182a1`, checked out as `main` |
+| The game it tested | `ea0ed96478c8bc4966e527e95ff1d03827cc3dd7`, `main`, checked out clean and not written to |
+
+The engine reference is read from the run and not from the game's pinned version: its first step is
+`if [ "schedule" = "schedule" ]; then ref=main; ... else ref="$(tr -d '[:space:]' < tradegame-game/engine-version.txt)"`,
+so a scheduled run asks for `main` and the run's own log then prints
+`engine: ce2d5504... (asked for main)`. No step of the job writes a file of the game's repository: it checks
+out `main`, installs the SDK and runs the gate.
+
+`ce2d5504` was `main`'s tip about four hours before `m5-replay-scrubber` reached it at `eb705202`, so this run
+holds thirteen of the milestone's fourteen other children. `gh workflow run` is outside what an agent may do,
+so a run against a `main` holding every child could not be started from here; the schedule reads it again at
+13:00 UTC daily. What the engine's declared public API did in those four hours:
+`git diff --stat ce2d5504 eb705202 -- '*PublicAPI*'` is 88 insertions and 4 deletions over four files, and the
+four removed lines are two declarations replaced by wider ones - `ConsoleEntry`'s constructor and
+deconstructor, and `DeveloperConsole`'s constructor, each gaining one optional member. A game compiles against
+that unless it deconstructs `ConsoleEntry` positionally into three. Recorded as A8, headed for owner review.
+
+### The three machines the last item rests on
+
+The `check` workflow's three legs, by the names GitHub gives them (run 52014847220 on `main`, and
+`.github/ci-machines.ps1` for the Mac's line):
+
+- `check (windows-latest, windows-x64, Engine, true, .github/gate-rest.slnf)`
+- `check (ubuntu-latest, linux-x64, Engine, true, .github/gate-rest.slnf)`
+- `check (macos-latest, macos-arm64, All, true, .github/macos-gate.slnf)`
+
+The first two run on every pull request, beside `check (ubuntu-24.04-arm, linux-arm64, ...)`; the Mac joins on
+the nightly schedule (07:40 UTC) and on a `workflow_dispatch`, which is how a branch is given a Mac check
+before it merges (owner, 2026-12-23). The driven run of every screen and tool, and the five capture and five
+comparison steps, run on exactly the three legs whose `captures` is true, which are those three systems.
+
+### What the full gate found broken, and the fix
+
+The first clean full run of this branch was **red over one test**, and it is this goal's own:
+`UiFrameLoadScenarioTests.UiFrameLoadRow_OverAShortWindow_MeasuresDrawnFramesThatAllocateNothingOnTheFrameThread`
+failed with the scene's own fault, "No frame of the pass bound rows the simulation had published". The run's
+`.trx` says exactly why: over the 28 frames it ran, `publicationsShown=0`
+and `bindingChanges=0`, beside `framesWithNewRows=28` and `rowsRebuilt=84` - the screen was bound and
+drawing, and no publication arrived while the window was open.
+
+The scene's simulation runs at 40 ticks a second (`UiFrameLoad.SceneRate`, the fastest a session has), one
+tick per 25 ms, and the test's window was 4 + 24 frames - about 25 ms of this machine's frames, so whether a
+tick fell inside it was a coin toss. The scene's rule is right for the row it measures (1,001 frames is
+seconds, which is tens of ticks); the test's window was the wrong size for it. It is now 4 + 192 frames, a
+multiple of the sorting interval so the sort count still holds, which is the same order as the window
+`UiFrameLoadTests` already uses for the same reason (200 measured frames, "long enough that a sorting frame
+falls inside the window"). Three runs after the change: 13, 13 and 14 publications, where the failing run had
+0 and a passing one had 2. The test still takes a second on this machine.
+
+No budget, rule or assertion was loosened: the window grew, and the scene's fault rule and every count the
+test holds are unchanged.
+
+### Notes for review, and why
+
+- `tests/Economicon.Cli.Tests/InfoCommandTests.cs:39` and `tests/Economicon.Quality.Tests/EconProcessTests.cs:56`
+  `: skips or retries a test` - neither skips nor retries anything: both lines are the expected `econ info
+  --json` output, which now carries `"publicApi"` and the tools' assembly, and the scan reads the literal.
+- `tests : test removed or renamed: InfoJson_ParsedBack_NamesEconomiconUiAsAPresentationAssemblyWithNoSimTier`
+  - renamed to `InfoJson_ParsedBack_NamesThatAssemblyAsAPresentationOneWithNoSimTier` and given three cases,
+  because the same reading now has to hold for the development tools as well as the interface and the host.
+- `.github/workflows/ci.yml : changed (CI)`, with its three removed lines - the `native-aot` job's three
+  `grep -F` lines for the tier lines of the native binary's `econ info --json`, rewritten because those lines
+  now carry the declared API files, with a fourth added for `Economicon.DevTools`. Nothing else in the job
+  moved; the byte-for-byte `cmp` of the JIT and native outputs is untouched and is what holds the new field
+  to being identical in both builds.
+- The nightly and ui-acceptance notes are T3's and T4's, carried along unchanged.
+
+### Follow-ups (not tasks)
+
+- `econ info --json` names the files a library declares its public API in, not their contents (A7). A shipped
+  build still cannot show the surface itself; embedding each declaration as a resource would, at 139 KB on
+  `Economicon.UI` alone, which is why it was not done here.
+- The three-system reading of rows 4, 6 and 7 is complete on the nightly run or a dispatch, because no pull
+  request and no push to `main` runs the Mac (owner, 2026-12-23). Worth a dispatch of the `check` workflow on
+  this branch before merging if the owner wants the Mac leg read before the merge rather than after.
+- Row 11 rests on the game's run of this morning, four hours short of the last child (A8). The next scheduled
+  run of that repository reads it over the whole milestone.
+- `SweepCommandTests.SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing`
+  allocated 8,984 bytes inside `PublicApiGateTests`' nested gate in one full run of three, and nothing in the
+  other two or on its own (98 ms). One warm-up world may not be enough warm-up when the machine is running
+  two gates at once and tiered compilation promotes a method mid-count. It is an allocation reading of
+  `m2-sweeps`, not of this goal, and nothing this goal builds reaches the sweep path; if it reddens this
+  goal's pull request on CI it becomes a task then, as T1's own load-sensitive follow-up does.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 1,557.5s** (build 88.4s, tests (all) 1,460.0s,
+  guard scan 9.2s), on this PC while it was busy with other work.
+- **The full check before and after this goal.** Before, at `68a79145` (the branch tip holding nothing but the
+  plan): **955.1s**, red over two tests (T1's entry: one of them this session's own doing, the other the
+  load-sensitive `ClicksWhileThePlotsPoll` follow-up). After, at this task's tip: **1,557.5s**, green. The
+  goal added sixteen acceptance scenes' worth of judging to the nightly rows, one driven run of every screen
+  and tool, the mod's one run and this task's two readings, so the gate costs about ten minutes more and is
+  green where it was red.
+- Three full runs were needed to get there, and the two red ones are worth reading as they stand: the first
+  (1,008.8s) found the `ui-frame-load` window above, which is fixed; the second (1,680.8s) was red over
+  `PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen`, whose nested gate failed on
+  `SweepCommandTests.SweptWorld_OfASeed_LeavesTheTrailFoldOfThatSeedRunAlone_AndItsTicksAllocateNothing`
+  (8,984 bytes where it allows none). That test passes on its own in 98 ms, is green in the run above, and is
+  a gate running inside a gate on a machine already running both: nothing this goal built reaches the sweep
+  path. Listed as a follow-up of the same kind as T1's, not a task.
+- `pwsh -NoProfile -File scripts/check.ps1` (fast): GREEN in 192.4s at the commit that changed `econ info`.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~M5AcceptanceRecordTests"`: 17 of 17,
+  over the answered record.
+- The new readings, each run on its own: `HeadlessRunLoadsNoPresentationTests` (1 of 1, and red when
+  `Economicon.Platform` is named in place of the UI, which is the proof it reads anything),
+  `DeclaredApiFilesEconNamesTests` (2 of 2), `InfoCommandTests` (12 of 12),
+  `UiFrameLoadScenarioTests` (1 of 1, three times, 13 to 14 publications a pass).
+
+### What was looked at, not only tested
+
+- `dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll info --json`: the assemblies list now reads
+  `Economicon.Core`, `Economicon.Sim`, `Economicon.Platform`, `Economicon.UI`, `Economicon.DevTools`,
+  `Economicon.Host`, `Economicon.Audio`, `econ` - the tools beside the interface, every library with
+  `"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]`, and the program with none.
+- `dotnet ... econ.dll run <two-tick scenario> --runs tmp/t7/runs --threads 1 --json`: `"pass":true`,
+  `"ticksRun":2`, no error - the verb the first row's reading now holds, run by hand before it was a test.
+- `gh run view --job=160623200763 -R tgg12321/tradegame-game --log`: the game's gate read from the run
+  itself, which is where every line of the table above comes from.
