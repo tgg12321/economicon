@@ -188,9 +188,10 @@ jobs:
           Copy-Item benchmarks/runner-baselines.jsonl $directory -ErrorAction SilentlyContinue
           # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
           # scene of the inventory came out of it with a baseline written: each of its passes reports the
-          # baseline it is recording as still missing, so their exit codes say nothing about recording.
+          # baseline it is recording as still missing, so their exit codes say nothing about recording. A
+          # scene this machine already had a baseline for is not recorded again and is not missing one.
           if (-not $recording -or $null -eq $report) { exit $measured }
-          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline })
+          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline -and $null -eq $_.baseline })
           if ($unrecorded.Count -gt 0) {
             Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
             exit 1
