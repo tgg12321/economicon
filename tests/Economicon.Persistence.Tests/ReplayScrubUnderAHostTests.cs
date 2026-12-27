@@ -13,6 +13,7 @@ namespace Economicon.Persistence.Tests;
 /// answering the host's state hash and its state queries (work/m5-replay-scrubber/plan.json, T3).
 /// </summary>
 [TestFixture]
+[Platform(Exclude = "MacOsX", Reason = "macOS makes a GPU device only on a program's main thread, where no test runs.")]
 internal sealed class ReplayScrubUnderAHostTests
 {
     // The trade recording these tests play: long enough for several of its checkpoints, which fall every
