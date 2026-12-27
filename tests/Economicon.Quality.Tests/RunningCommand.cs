@@ -71,10 +71,27 @@ internal sealed class RunningCommand : IDisposable
         catch (TimeoutException stuck)
         {
             StopWithItsChildren(_process);
-            throw new TimeoutException($"{_commandLine} was stopped after {timeout}.", stuck);
+            throw new TimeoutException(
+                $"{_commandLine} was stopped after {timeout}. It had printed: {await PrintedBeforeItWasStoppedAsync()}",
+                stuck);
         }
 
         return new CommandResult(_process.ExitCode, await _standardOutput, await _standardError);
+    }
+
+    // What a stopped program got as far as saying is the only trace of where it was stuck. Reading ends once
+    // everything holding the output is gone; whatever outlived the kill is not waited for.
+    private async Task<string> PrintedBeforeItWasStoppedAsync()
+    {
+        try
+        {
+            var printed = await Task.WhenAll(_standardOutput, _standardError).WaitAsync(UntilAKilledProgramIsGone);
+            return string.Join(Environment.NewLine, printed);
+        }
+        catch (TimeoutException)
+        {
+            return "nothing that could be read, because a program it started still holds its output.";
+        }
     }
 
     public void Dispose()
