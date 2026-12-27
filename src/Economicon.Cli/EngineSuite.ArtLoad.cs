@@ -22,9 +22,9 @@ public sealed partial class EngineSuite
     /// <summary>The side of each of those textures, in texels (goal.md, *Performance*).</summary>
     public const int ArtLoadTextureSide = 1_024;
 
-    // The counts the pass reports beside its times: the budget is that the frame thread never waited, and the
-    // textures on the GPU say the frames really drew the load the times were measured over.
-    private const string ArtLoadBlockedCountName = "frame-thread-blocked-on-the-texture-handoff";
+    // The counts the pass reports beside its times: the copying of every texture stayed off the frame thread,
+    // and the textures on the GPU say the frames really drew the load the times were measured over.
+    private const string ArtLoadCarriedOffTheFrameThreadCountName = "textures-carried-off-the-frame-thread";
     private const string ArtLoadOnTheGpuCountName = "textures-on-the-gpu";
 
     // Where the slow frames of the pass sat and what the runtime took from them: a measurement reports hitches
@@ -122,7 +122,7 @@ public sealed partial class EngineSuite
         _artLoad?.FinishArtTimes();
         return new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            [ArtLoadBlockedCountName] = _artLoad?.TimesAFrameBlockedOnTheTextureHandoff ?? 0,
+            [ArtLoadCarriedOffTheFrameThreadCountName] = _artLoad?.TexturesCarriedOffTheFrameThread ?? 0,
             [ArtLoadOnTheGpuCountName] = ArtLoadTexturesReady,
             [ArtLoadSlowestWhileCountName] = Microseconds(_artLoad?.SlowestFrameWhileTheArtArrived),
             [ArtLoadSlowestAfterCountName] = Microseconds(_artLoad?.SlowestFrameAfterTheArtArrived),
@@ -149,7 +149,7 @@ public sealed partial class EngineSuite
 
         var json = new StringBuilder("{\"frame\":").Append(load.LastFrameJson);
         json.Append(FormattableString.Invariant(
-            $",\"frameThreadBlockedOnTheTextureHandoff\":{load.TimesAFrameBlockedOnTheTextureHandoff},\"textures\":["));
+            $",\"texturesCarriedOffTheFrameThread\":{load.TexturesCarriedOffTheFrameThread},\"textures\":["));
         for (var texture = 0; texture < load.ArtTextures.Count; texture++)
         {
             var art = load.ArtTextures[texture];

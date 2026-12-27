@@ -203,11 +203,13 @@ public class FrameLoadScenarioTests
             Assert.That(work.GetProperty("meshUpdateFinished").GetBoolean(), Is.True);
             Assert.That(work.GetProperty("newMeshesDrawn").GetInt32(), Is.EqualTo(UploadRun.Count));
 
-            // Bounded uploads, and no frame that waited for one of them.
+            // Bounded uploads, and every texture of the window copied to the GPU away from the frames.
             Assert.That(
                 work.GetProperty("mostUploadBytesAFrame").GetInt32(),
                 Is.LessThanOrEqualTo(work.GetProperty("uploadBytesAFrameAllowed").GetInt32()));
-            Assert.That(work.GetProperty("timesAFrameWaitedForALoad").GetInt64(), Is.Zero);
+            Assert.That(
+                work.GetProperty("texturesCarriedOffTheFrameThread").GetInt64(),
+                Is.GreaterThanOrEqualTo(EngineSuite.ArtLoadTextures));
 
             // The loading happens on the threads it belongs on, and their bytes are counted there.
             Assert.That(work.GetProperty("bytesTheLoadingThreadsAllocated").GetInt64(), Is.Positive);

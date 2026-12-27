@@ -116,12 +116,12 @@ public class ArtLoadScenarioTests
                 Assert.That(texture.GetProperty("uploadMilliseconds").GetDouble(), Is.GreaterThan(0));
             }
 
-            // Not 0: a frame can collide with the index work under the handoff gate, which is nanoseconds and
-            // never a load. What proves the frame path never waits on a load is that a sprite of a texture
-            // still on its way is skipped and counted above, and the scene's 13.9 ms maximum.
+            // Every art texture was copied to the GPU on a thread that was not running frames. The handoff
+            // takes no lock a frame can wait on, so there is no wait of a frame's left to count here; what
+            // this says instead is where the copying happened (work/frame-handoff/questions.md, A3).
             Assert.That(
-                report.RootElement.GetProperty("frameThreadBlockedOnTheTextureHandoff").GetInt64(),
-                Is.GreaterThanOrEqualTo(0));
+                report.RootElement.GetProperty("texturesCarriedOffTheFrameThread").GetInt64(),
+                Is.GreaterThanOrEqualTo(EngineSuite.ArtLoadTextures));
             Assert.That(_scenario.Faults?.Invoke(), Is.Empty);
 
             // Where the slow frames of a pass sat and what the runtime took from them: a measurement counts

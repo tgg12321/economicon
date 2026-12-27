@@ -285,11 +285,12 @@ public sealed partial class GameHost : IDisposable
             : string.Empty;
 
     /// <summary>
-    /// How many times a frame of this host found the handover of staged texture rows held by the thread that
-    /// carries them to the GPU. The frame never waits for a load (docs, design section 4.2), so a host that
-    /// loads while it draws reports this as the evidence that it did not.
+    /// How many textures this host carried to the GPU on a thread that was not running its frames. The frame
+    /// never waits for a load (docs, design section 4.2) and since the handover takes no lock there is no wait
+    /// of a frame's left to count, so a host that loads while it draws reports instead that the work stayed
+    /// off its frames (work/frame-handoff/questions.md, A3).
     /// </summary>
-    public long TimesAFrameWaitedForALoad => _renderer.TimesAFrameBlockedOnTheTextureHandoff;
+    public long TexturesCarriedOffTheFrameThread => _renderer.TexturesCarriedOffTheFrameThread;
 
     /// <summary>
     /// The bytes the threads this host loads on have allocated: the one that reads and decodes art files and

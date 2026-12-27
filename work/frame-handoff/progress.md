@@ -357,3 +357,107 @@ missing) because up to four agents share this PC; that is T7's subject.
 (`bytesTheLoadingThreadsAllocated`, `src/Economicon.Host/GameHost.cs:300`), so the upload thread's own
 allocation cannot be read from a scenario, only from a test through `BytesTheUploadThreadAllocated`. Splitting
 them would make the upload thread visible to an agent running a scenario; outside this goal's scope.
+
+## 2026-12-27 — T6: the frames' wait count is gone; the scenarios check where the loading happened
+
+`timesAFrameWaitedForALoad` could only ever read zero after T1 and T2, so it is replaced by a count of the
+textures the handoff carried to the GPU **on a thread that was not running frames**, and each loading scenario
+now fails when that count falls behind the art textures that reached the GPU. A3 in questions.md records the
+choice for the owner.
+
+**Every lock and wait a frame can still reach in this handoff, read off the code as it stands:**
+
+| Where | What a frame does there | Lock or wait |
+|---|---|---|
+| `Renderer.CreateTexture` → `TextureUploads.Add(Texture)` (`TextureUploads.Handoff.cs:54`) | hands a texture over | none: two `Interlocked` operations and `AutoResetEvent.Set`, which never waits |
+| `IRenderer.WriteTexture` → the same `Add` (`Renderer.Textures.cs:150`) | hands written rows over | none, the same path |
+| `Mesh.UpdateAsync` → `TextureUploads.Add(MeshVersion)` (`Handoff.cs:31`) | hands a changed mesh over | none; the hand-over runs on the preparation task, not the frame |
+| `TextureUploads.UploadedBytesOf` (`TextureUploads.cs:188`) | takes the staged chunks and records their copy | none: `Volatile`/`Interlocked` reads of the ring only |
+| `TextureUploads.FrameFinished` / `FrameCancelled` (`:245`, `:274`) | hands copied rows to their textures, frees blocks | none |
+| `Renderer.BeginFrame` → `TextureUploads.FramesRunOn` (`Renderer.cs:177`) | says which thread runs frames | none: one volatile store (new in this task) |
+
+Nothing on a frame path takes `_gate`. The three places that still do are the upload thread's own
+(`Stage`, `TryStage`, `Failed`), the renderer's construction (waiting once for the upload thread to count its
+start), disposal, and the two test helpers (`HoldsBlock`, `WaitUntilAChunkIsStaged`).
+
+**Two waits a frame's own thread can still reach, both outside the handoff and outside a frame:**
+- `Renderer.TryStartPreparingAMesh` (`Renderer.Meshes.cs:57`) takes `_preparing`, which mesh preparation tasks
+  also take. A frame calling `Mesh.UpdateAsync` can wait on it. It is held across three field writes, never
+  across I/O or GPU work, and the upload thread never touches it: it is the renderer's shutdown bookkeeping,
+  not this handoff. Counting waits on it was the rejected option in A3.
+- `Texture.Dispose` (`Texture.cs:127`) waits for submitted frames when the texture is still being carried.
+  That is the GPU's own time, taken between frames by the thread disposing the texture, not inside a frame.
+
+### Decision: what replaces a count that can only be zero (T6, 2026-12-27)
+**Options:** (a) point the count at `Renderer._preparing`, the one lock a frame can still wait on anywhere on
+this path — it would be a true measurement, but of a few field writes for shutdown safety, under a name that
+says "a frame waited for a load"; (b) count the textures copied on a thread that was not running frames, and
+have the scenarios fail when that falls behind the art textures on the GPU; (c) leave the zero, which the goal
+forbids.
+**Sources:** the code as it stands, listed in the table above; no external source settles a naming question.
+**Chosen:** (b). It is the positive form of what the old count was evidence for — the loading work happened
+somewhere other than the frame — and it can fail two real ways: nothing was carried at all, or a frame copied a
+texture itself. (a) would keep a number alive by pointing it at something it was never about.
+
+**What changed:**
+- `TextureUploads._framesBlocked` → `_carriedOffTheFrameThread` and `_frameThread`, counted in
+  `CountTheTextureCarried` (`TextureUploads.Staging.cs:66`) where a texture's last rows are copied, and only
+  where the copying thread is not the one the frames run on.
+- `Renderer.BeginFrame` now tells the handoff which thread runs frames (`FramesRunOn`), replacing a
+  `_frameThread` field on `Renderer` that nothing read.
+- `Renderer.TimesAFrameBlockedOnTheTextureHandoff` → `TexturesCarriedOffTheFrameThread`;
+  `GameHost.TimesAFrameWaitedForALoad` → `TexturesCarriedOffTheFrameThread`.
+- Frame-load scenario: the report field `timesAFrameWaitedForALoad` → `texturesCarriedOffTheFrameThread`, and
+  its fault line now reads "N textures were copied to the GPU away from the frames and M art textures reached
+  it, where a frame copies none of them itself" whenever the count is below the art textures on the GPU
+  (`FrameLoad.Resources.cs:141`).
+- Art-load pass: the count `frame-thread-blocked-on-the-texture-handoff` → `textures-carried-off-the-frame-thread`
+  and its JSON field likewise. Its test asserted the old count was `>= 0`, which nothing could fail; it now
+  asserts every art texture was carried off the frame thread.
+
+**Tests (all in the fast tier):**
+- `TextureLoadTests.TexturesCarriedOffTheFrameThread_AfterAFramesTextureReachedTheGpu_CountsThatTexture` — one
+  art texture through frames, counted as 1.
+- `TextureLoadTests.TexturesCarriedOffTheFrameThread_AfterFramesThatCarriedNoTexture_CountsNone` — the half
+  that lets the scenario check fail.
+- `TextureUploadTests.TextureCarried_ByTheThreadTheFramesRunOn_IsNotCounted` — the handoff is told the frames
+  run on the very thread that copies, and the second texture it copies is not counted. This is the only way to
+  reach "a frame copied it itself" from outside, and it is what a change that copied inside a frame amounts to.
+- `FrameLoadScenarioTests` and `ArtLoadScenarioTests` assert the new field is at least the 100 art textures.
+
+**Evidence the tests have teeth (both mutations reverted):**
+- Counting without the thread comparison: `TextureCarried_ByTheThreadTheFramesRunOn_IsNotCounted` red, the
+  only failure of the three (expected 1; the second texture was counted too).
+- Comparing the threads the wrong way round (`==` for `!=`): both `TexturesCarriedOffTheFrameThread` tests red
+  (expected 1, was 0).
+- Dropping the `CountTheTextureCarried()` call does not even build: the analyzers refuse the unused member.
+
+`pwsh -NoProfile -File scripts/check.ps1` gave `GREEN in 266.4s` (build, 29 of 40 test projects, guard scan).
+
+**Notes for review this task added, with their reasons:**
+- `TimesAFrameBlockedOnTheTextureHandoff_AfterFramesCarriedATextureToTheGpu_CountsNone` renamed to
+  `TexturesCarriedOffTheFrameThread_AfterAFramesTextureReachedTheGpu_CountsThatTexture`: it asserted the
+  removed count was zero, and now asserts what replaced it. The other two names the check lists are T1's.
+- `src/Economicon.Render/PublicAPI.Unshipped.txt` and `src/Economicon.Host/PublicAPI.Unshipped.txt` changed:
+  one declared property renamed in each, which is the task's own subject. Both counts are unshipped.
+- `CreateTexture_OnAnotherThreadWhileAFrameIsOpen_NeitherWaitsForTheHandoffNorCountsAFramesWait` renamed to
+  `CreateTexture_OnAnotherThreadWhileAFrameIsOpen_DoesNotWaitForTheHandoff` and two assertions on the removed
+  count dropped from `TextureUploadTests` (`TextureHandedOver_WhileTheWorkerGateIsHeld_IsTakenAtOnce`,
+  `TextureSubmissions_WhileWorkerGateIsHeld_RecordCancelRetryAndRetireWithoutWaiting`): each of those tests
+  keeps the assertion that carries it (the thread finished while the gate was held; the worker is still alive
+  and the retried bytes match).
+
+**Looked at it:** `econ bench presentation --only presentation:frame-load --json`, built in Release, on this PC
+(direct3d12, RTX 3090, 2560x1440) reported `texturesCarriedOffTheFrameThread` **123** beside
+`artTexturesOnTheGpu` 100 of 100, `artTexturesFailed` 0, `texturesLoaded` 101, `atlasRefills` 1,
+`newMeshesDrawn` 16, `meshUpdateFinished` true, `texturesPending` 0, `meshesPending` 0,
+`allocatedOnTheTickThread` 0 and `framesShortOfTheWholeScene` 0 over 10,240 measured frames: the handoff
+carried the 100 art textures, the scene's own eight and the atlas pages, every one of them away from the
+thread running frames, and the scenario's resource work reported no fault. Its times are again not evidence
+(median 3.80 ms, 40 hitches, 99th percentile and maximum over budget, `failed: 1` for those and the missing
+baseline for this machine) because up to four agents share this PC; that is T7's subject.
+
+**Follow-ups noticed (not tasks):** `Renderer._preparing` is the only lock a frame's own thread can still wait
+on anywhere near this path, and nothing measures it. If the owner ever wants a frame-wait number again, that
+is where one would go — a count of the times a frame found it held, which a test can make non-zero by holding
+it from another thread while a frame changes a mesh. Outside this goal.

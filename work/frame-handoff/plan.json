@@ -80,7 +80,7 @@
         "The handoff's state is still visible from the CLI as JSON: the scenario report says what a frame met in the handoff, and an agent can read it without a window."
       ],
       "depends": ["T3", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

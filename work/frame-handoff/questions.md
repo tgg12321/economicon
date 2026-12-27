@@ -45,3 +45,28 @@ thread, a frame carrying chunks, writing rows of a texture), and where an object
 the handoff added nothing to it.
 **To change it later:** Nothing in the engine would move; the texture test would gain an exact byte count and
 the mesh change would need its preparation scheduled without a task.
+
+## A3 (T6, 2026-12-27): Owner review: the wait count is gone, replaced by where the loading work happened
+**Question:** The count of the frames' waits in this handoff can no longer rise, because no frame path takes
+a lock at all. Does it become a true measurement of something a frame can still wait on, or go, and what then
+checks the loading scenarios?
+**Options:**
+- *Point it at the only lock a frame can still reach on this path* (`Renderer._preparing`, held while a mesh
+  change starts and finishes preparing): a frame changing a mesh takes it, and other threads hold it, so a
+  test could make the count non-zero. But it guards a few field writes for shutdown safety, is never held
+  across I/O or GPU work, and the upload thread never touches it, so a count of waits on it is not "a frame
+  waited for a load": it would keep the name honest and the meaning wrong.
+- *Remove the count and check where the copying happened* (chosen): the handoff counts the textures whose rows
+  it copied on a thread that was not the one running frames, and each loading scenario fails when that count
+  falls below the art textures that reached the GPU. It can fail two real ways: nothing was carried at all, or
+  a frame copied a texture itself.
+- *Leave it at zero with a comment*: the goal rules this out, and a check that cannot fail is worse than none.
+**Chosen:** The second. `Renderer.TimesAFrameBlockedOnTheTextureHandoff` and
+`GameHost.TimesAFrameWaitedForALoad` are replaced by `TexturesCarriedOffTheFrameThread`; the frame-load
+scenario's `timesAFrameWaitedForALoad` is now `texturesCarriedOffTheFrameThread` and its fault line compares
+it with the art textures on the GPU, and the art-load pass reports the same count under
+`textures-carried-off-the-frame-thread`. Three tests hold it: a texture that reached the GPU is counted, frames
+that carried none count none, and a texture copied by the thread the frames run on is not counted.
+**To change it later:** The two public properties and the two scenario fields would be renamed back, and a
+wait would have to exist again for the old count to mean anything; the frame-reachable locks are listed in
+progress.md (T6), and today there are none inside the handoff.

@@ -348,10 +348,12 @@ public class TextureLoadTests
         });
     }
 
-    // Frames that carry a texture to the GPU take the handoff gate every frame, and a count that rose with
-    // them would report contention that never happened.
+    // What a scenario reads in place of the frames' waits, now that a frame waits nowhere in this handoff
+    // (work/frame-handoff/goal.md, T6): a texture is counted only where the thread that copied its pixels was
+    // not the one the frames ran on, so copying moved into a frame would leave the count behind the textures
+    // that reached the GPU.
     [Test]
-    public void TimesAFrameBlockedOnTheTextureHandoff_AfterFramesCarriedATextureToTheGpu_CountsNone()
+    public void TexturesCarriedOffTheFrameThread_AfterAFramesTextureReachedTheGpu_CountsThatTexture()
     {
         using var renderer = Reading(FileOf(PictureOf(FileWidth, FileHeight, Numbered())));
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
@@ -360,16 +362,31 @@ public class TextureLoadTests
         renderer.WaitForEveryTexture();
         Uploads.Finish(renderer, target, art.Loaded!);
 
-        Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
+        Assert.That(renderer.TexturesCarriedOffTheFrameThread, Is.EqualTo(1));
+    }
+
+    // The count can fail: frames that carried nothing leave it at zero, which is what makes a scenario's check
+    // on it a measurement of the handoff rather than a number that is always right.
+    [Test]
+    public void TexturesCarriedOffTheFrameThread_AfterFramesThatCarriedNoTexture_CountsNone()
+    {
+        using var renderer = new Renderer(_app, Settings, _log);
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.EndFrame();
+        renderer.WaitForSubmittedFrames();
+
+        Assert.That(renderer.TexturesCarriedOffTheFrameThread, Is.Zero);
     }
 
     // A thread of the caller's own may create a texture while a frame is open: the scene that refills its
     // glyph atlas does it on the thread it rasterizes on. It no longer waits for the handoff at all, even with
-    // the upload thread's lock held throughout, and nothing is counted. While it did wait there, counting that
-    // wait as a frame's made the combined scene report "a frame waited for a load" on runs where no frame
-    // waited at all (work/m4-frame-bench/progress.md, T16).
+    // the upload thread's lock held throughout. While it did wait there, counting that wait as a frame's made
+    // the combined scene report "a frame waited for a load" on runs where no frame waited at all
+    // (work/m4-frame-bench/progress.md, T16).
     [Test]
-    public void CreateTexture_OnAnotherThreadWhileAFrameIsOpen_NeitherWaitsForTheHandoffNorCountsAFramesWait()
+    public void CreateTexture_OnAnotherThreadWhileAFrameIsOpen_DoesNotWaitForTheHandoff()
     {
         using var renderer = new Renderer(_app, Settings, _log);
         using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
@@ -406,7 +423,6 @@ public class TextureLoadTests
         made!.Dispose();
 
         Assert.That(finished, Is.True, "the thread was still waiting for the upload thread's lock.");
-        Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
     }
 
     // The handoff from the frame thread to the upload thread takes no lock the upload thread, or any other

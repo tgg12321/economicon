@@ -62,6 +62,17 @@ internal sealed unsafe partial class TextureUploads
         }
     }
 
+    // Counted where the last of a texture's rows was copied, and only where the copying thread is not the one
+    // the frames run on: a scenario reads this where it used to read the frames' waits, so it must say where
+    // the work happened and not merely that it happened (work/frame-handoff/progress.md, T6).
+    private void CountTheTextureCarried()
+    {
+        if (Environment.CurrentManagedThreadId != Volatile.Read(ref _frameThread))
+        {
+            Volatile.Write(ref _carriedOffTheFrameThread, _carriedOffTheFrameThread + 1);
+        }
+    }
+
     // Read where no chunk is in flight on this thread, so an allocation test's two readings differ by what the
     // chunks between them allocated and by nothing else.
     private void CountWhatThisThreadAllocated() =>
@@ -93,6 +104,7 @@ internal sealed unsafe partial class TextureUploads
         else if (mesh is null && texture!.RowsLeftToStage == 0)
         {
             _textures.Finished(texture);
+            CountTheTextureCarried();
         }
 
         lock (_gate)

@@ -134,10 +134,43 @@ public class TextureUploadTests
     private static int FramesForManyFrames =>
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
 
-    // Handing a texture over takes no lock at all, so the thread holding the worker's gate neither delays it
-    // nor leaves a wait to count (T1). Before T1 this call blocked until the gate was let go.
+    // The count that replaced the frames' waits says where the copying happened, so a texture copied by the
+    // thread the frames run on is not in it. Telling the handoff that frames run on the very thread that
+    // copies is the only way to reach that from outside, and it is what a change that copied inside a frame
+    // would amount to (work/frame-handoff/questions.md, A3).
     [Test]
-    public void TextureHandedOver_WhileTheWorkerGateIsHeld_IsTakenAtOnceAndCountsNoWait()
+    public void TextureCarried_ByTheThreadTheFramesRunOn_IsNotCounted()
+    {
+        var first = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        var second = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(first);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            var carried = uploads.TexturesCarriedOffTheFrameThread;
+            uploads.FramesRunOn(uploads.ThreadThatStagedTheLastTexture);
+
+            uploads.Add(second);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3), chunks: 2), Is.True);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(carried, Is.EqualTo(1));
+                Assert.That(uploads.TexturesCarriedOffTheFrameThread, Is.EqualTo(1));
+            });
+        }
+        finally
+        {
+            first.Release();
+            second.Release();
+        }
+    }
+
+    // Handing a texture over takes no lock at all, so the thread holding the worker's gate does not delay it
+    // (T1). Before T1 this call blocked until the gate was let go.
+    [Test]
+    public void TextureHandedOver_WhileTheWorkerGateIsHeld_IsTakenAtOnce()
     {
         var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
         try
@@ -160,7 +193,6 @@ public class TextureUploadTests
                 uploads.Add(texture);
                 handedOver.Set();
 
-                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
                 Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
                 Assert.That(uploads.ThreadThatStagedTheLastTexture, Is.Not.Zero);
             }
@@ -296,7 +328,6 @@ public class TextureUploadTests
                 GpuCommands.WaitForAndRelease(_app, fence, "retry");
                 uploads.FrameFinished(0);
 
-                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
                 Assert.That(worker.IsAlive, Is.True);
                 Assert.That(cancelled, Is.EqualTo(_pixels.Length));
                 Assert.That(retried, Is.EqualTo(cancelled));

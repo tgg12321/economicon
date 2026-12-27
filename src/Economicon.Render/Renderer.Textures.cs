@@ -39,10 +39,12 @@ public sealed unsafe partial class Renderer
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <summary>
-    /// The times a frame waited for a lock of the texture handoff. Creating or writing a texture, changing a
-    /// mesh, copying staged rows and retiring them take none at all, so nothing can raise this.
+    /// How many textures the handoff carried to the GPU on a thread that was not running frames. Creating or
+    /// writing a texture, changing a mesh, copying staged rows and retiring them wait for no lock at all, so a
+    /// count of the frames' waits could only read zero; this says instead where the copying happened, and
+    /// falls behind the textures that reached the GPU if a frame ever does the copying itself.
     /// </summary>
-    public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
+    public long TexturesCarriedOffTheFrameThread => _uploads.TexturesCarriedOffTheFrameThread;
 
     /// <summary>The texture handoff, for a test that holds its gate across a frame.</summary>
     internal TextureUploads Uploads => _uploads;

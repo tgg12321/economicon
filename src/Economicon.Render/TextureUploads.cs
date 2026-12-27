@@ -61,10 +61,12 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // The times a frame found a lock of this handoff held and had to wait for the work under it. T1 took the
-    // lock off the texture handoff and T2 off the mesh handoff, so no frame path takes one at all and nothing
-    // can raise this; what replaces the check is T6's (work/frame-handoff/goal.md).
-    private readonly long _framesBlocked;
+    // The textures carried to the GPU by a thread that was not the one running frames, and which thread that
+    // is. A frame waits nowhere in this handoff since T1 and T2, so a count of its waits could only ever be
+    // zero; this is what a scenario reads in its place, and it stays behind the textures that reached the GPU
+    // if ever a frame copies one itself (work/frame-handoff/goal.md, T6).
+    private int _frameThread;
+    private long _carriedOffTheFrameThread;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
@@ -134,8 +136,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// </summary>
     internal int ThreadThatStagedTheLastTexture => Volatile.Read(ref _threadThatStaged);
 
-    /// <summary>The times a frame found a lock of this handoff held and waited for the work under it.</summary>
-    internal long TimesAFrameBlockedOnTheHandoff => _framesBlocked;
+    /// <summary>
+    /// How many textures this handoff carried to the GPU on a thread other than the one running frames.
+    /// </summary>
+    internal long TexturesCarriedOffTheFrameThread => Volatile.Read(ref _carriedOffTheFrameThread);
+
+    /// <summary>Tells the handoff which thread is running frames, as each frame begins.</summary>
+    internal void FramesRunOn(int thread) => Volatile.Write(ref _frameThread, thread);
 
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;

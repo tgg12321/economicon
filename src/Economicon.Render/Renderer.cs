@@ -50,10 +50,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
 
-    // The thread that opened the running frame. Another thread may create or write a texture while a frame is
-    // open - the thread a scene rasterizes its glyphs on does - and its wait for the handoff is its own and
-    // not a frame's (progress.md, T16).
-    private int _frameThread;
     private OffscreenTarget? _target;
     private WindowTarget? _presentTo;
     private long _started;
@@ -176,7 +172,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _commands = commands;
-        _frameThread = Environment.CurrentManagedThreadId;
+
+        // The handoff counts the textures it carried away from this thread, which is how a scenario sees that
+        // the copying stayed off the frames (Renderer.TexturesCarriedOffTheFrameThread).
+        _uploads.FramesRunOn(Environment.CurrentManagedThreadId);
         _target = target;
         _presentTo = null;
         _started = started;
