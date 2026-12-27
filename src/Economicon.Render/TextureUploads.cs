@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using Economicon.Platform;
@@ -304,6 +304,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
         // Every thread that read the flag as false before it was written is already inside a hand-over and
         // about to set the wake-up event, so the event cannot be freed until they are all out.
+        //
+        // The fence pairs the store of the flag with the read of the count below. A thread handing work over
+        // does the mirror image - it raises the count with an interlocked increment and then reads the flag -
+        // and without a full fence on this side too, a processor with a weaker memory model than x64 (the
+        // engine targets ARM64 as well) may let this read of the count run before the store of the flag is
+        // visible, so a hand-over neither side sees would set the event after it has been freed.
+        Interlocked.MemoryBarrier();
         var spin = new SpinWait();
         while (Volatile.Read(ref _handingOver) > 0)
         {
