@@ -12,6 +12,20 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal static class AcceptanceProofs
 {
+    // Every source file under tests, listed once a process. A record names dozens of classes and the lookup
+    // below walked the whole tree - every project's build output with it - once for each of them, which cost
+    // the fast tier more than a dozen seconds a fixture (progress.md, T3).
+    private static readonly Lazy<IReadOnlyList<string>> TestSources = new(() =>
+    {
+        var tests = Path.Combine(Worktree.Root, "tests");
+        return
+        [
+            .. Directory
+                .EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories)
+                .Where(found => IsSourceOfItsProject(Path.GetRelativePath(tests, found))),
+        ];
+    });
+
     /// <summary>The parts of a line between backticks: every second part of the split is one.</summary>
     public static IEnumerable<string> Backticked(string line) =>
         line.Split('`').Where((_, part) => part % 2 == 1);
@@ -56,18 +70,13 @@ internal static class AcceptanceProofs
     /// is written across <c>Name.cs</c> and <c>Name.&lt;part&gt;.cs</c>, and a test of it may be declared in
     /// any of them, so all of them are read.
     /// </summary>
-    public static IReadOnlyList<string> SourcesOfTheClass(string name)
-    {
-        var tests = Path.Combine(Worktree.Root, "tests");
-        return
-        [
-            .. new[] { name + ".cs", name + ".*.cs" }
-                .SelectMany(pattern => Directory.EnumerateFiles(tests, pattern, SearchOption.AllDirectories))
-                .Where(found => IsSourceOfItsProject(Path.GetRelativePath(tests, found)))
-                .Where(found => File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal),
-        ];
-    }
+    public static IReadOnlyList<string> SourcesOfTheClass(string name) =>
+    [
+        .. TestSources.Value
+            .Where(found => TheFileIsNamedFor(name, Path.GetFileName(found)))
+            .Where(found => File.ReadAllText(found).Contains("class " + name, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal),
+    ];
 
     /// <summary>Every job of every workflow: a key indented under the <c>jobs:</c> mapping.</summary>
     public static IReadOnlyList<string> WorkflowJobs() =>
@@ -105,6 +114,12 @@ internal static class AcceptanceProofs
     }
 
     /// <summary>Whether a path under <c>tests</c> is a project's source rather than its build output.</summary>
+    // Name.cs or Name.<part>.cs, which is how a partial class is written across files. Case-insensitively,
+    // as the file patterns this replaced matched on Windows.
+    private static bool TheFileIsNamedFor(string name, string file) =>
+        file.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)
+        && file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsSourceOfItsProject(string relativePath) =>
         EngineSources.IsSource(string.Join('/', relativePath.Split(['/', '\\']).Skip(1)));
 }
