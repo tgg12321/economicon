@@ -44,13 +44,13 @@ internal static class IdleGameParts
             .Select(static line => line.Split('|'))
             .Where(static cells => cells.Length == 5)
             .Select(static cells => new Row(
-                AcceptanceRecord.Backticked(cells[1]).First(),
+                AcceptanceProofs.Backticked(cells[1]).First(),
                 cells[2].Trim(),
                 cells[3].Trim()))];
 
     /// <summary>The files a cell names: every backticked path in it.</summary>
     public static ImmutableArray<string> FilesNamedIn(string cell) =>
-        [.. AcceptanceRecord.Backticked(cell).Where(static named => named.Contains('/', StringComparison.Ordinal))];
+        [.. AcceptanceProofs.Backticked(cell).Where(static named => named.Contains('/', StringComparison.Ordinal))];
 
     /// <summary>
     /// The game's own projects, each as a path from the root of the checkout: what it simulates, what it

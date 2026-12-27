@@ -56,7 +56,7 @@ public class SampleScreenBuildsTests
     private static readonly string[] MayDiffer =
     [
         "contentRoot", "capture", "frames", "hostFrame", "submittedFrame", "completedFrame",
-        "unfinishedFrames", "widgetsLaidOut", "glyphRunsRebuilt", "rowsLaidOut",
+        "unfinishedFrames", "widgetsLaidOut", "glyphRunsRebuilt", "rowsLaidOut", "slowestView", "firstPicture",
     ];
 
     // What the real sample prints for a capture at this size, captured once: the cases below start from it
@@ -213,6 +213,8 @@ public class SampleScreenBuildsTests
     [TestCase("ui.widgetsLaidOut", "99", TestName = "SampleScreenBuilds_WhenTheLastFrameLaidOutOtherWidgets_Holds")]
     [TestCase("ui.glyphRunsRebuilt", "99", TestName = "SampleScreenBuilds_WhenTheLastFrameRebuiltOtherGlyphRuns_Holds")]
     [TestCase("ui.rowsLaidOut", "99", TestName = "SampleScreenBuilds_WhenTheLastFrameLaidOutOtherRows_Holds")]
+    [TestCase("host.slowestView.view", "\"sample:other\"", TestName = "SampleScreenBuilds_WhenAnotherViewTookLongest_Holds")]
+    [TestCase("host.firstPicture.spritesSkipped", "99", TestName = "SampleScreenBuilds_WhenLessArtHadLoadedForTheFirstPicture_Holds")]
     public async Task SampleScreenBuilds_WhenOnlyATransientFieldDiffers_Holds(string field, string instead)
     {
         using var folder = ScratchFolder.Create();

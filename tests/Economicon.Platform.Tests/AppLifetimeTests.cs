@@ -2,6 +2,7 @@
 
 using NUnit.Framework;
 using SDL;
+using static Economicon.Platform.Tests.SdlEnvironment;
 
 namespace Economicon.Platform.Tests;
 
@@ -204,16 +205,154 @@ public class AppLifetimeTests
         Assert.That(SdlGpu.Backends, Does.Contain(app.GpuBackend));
     }
 
-    // SDL reads its hints from its own copy of the process's environment, not from .NET's.
-    private static unsafe string? SdlEnvironmentVariable(string name) =>
-        SDL3.SDL_GetEnvironmentVariable(SDL3.SDL_GetEnvironment(), name);
-
-    private static unsafe void SetSdlEnvironmentVariable(string name, string? value)
+    // With nothing chosen, the engine names the first driver of its own order rather than leaving SDL to
+    // pick: Direct3D 12 on Windows, which the owner chose as the default (goal.md, *Why*).
+    [Test]
+    [Category("Slow")]
+    public void Create_WithNoDriverNamed_UsesTheFirstDriverTheEngineNamesAndRecordsNoFallback()
     {
-        var environment = SDL3.SDL_GetEnvironment();
-        bool changed = value is null
-            ? SDL3.SDL_UnsetEnvironmentVariable(environment, name)
-            : SDL3.SDL_SetEnvironmentVariable(environment, name, value, overwrite: true);
-        Assert.That(changed, Is.True, SDL3.SDL_GetError());
+        // The shell may have named a driver for the whole test run, which wins over the engine's own order.
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, null);
+            using var app = new App();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.GpuStart!.AskedFor, Is.EqualTo(SdlGpu.OrderTheEngineNames[0]));
+                Assert.That(app.GpuStart.Used, Is.EqualTo(app.GpuBackend));
+                Assert.That(app.GpuStart.FellBack, Is.False);
+                Assert.That(app.GpuStart.Tried, Has.Length.EqualTo(1));
+            });
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
     }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_WhenADriverCannotPrepare_FallsBackToTheNextAndKeepsTheReasonSdlGave()
+    {
+        using var app = new App(gpuDriverOrder: ["no-such-driver", null]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(app.GpuStart!.AskedFor, Is.EqualTo("no-such-driver"));
+            Assert.That(app.GpuStart.Tried[0].Failure, Does.Contain("no-such-driver unsupported!"));
+            Assert.That(app.GpuStart.FellBack, Is.True);
+            Assert.That(SdlGpu.Backends, Does.Contain(app.GpuStart.Used));
+            Assert.That(app.GpuStart.Used, Is.EqualTo(app.GpuBackend));
+        });
+    }
+
+    [Test]
+    public void Create_WhenNoDriverStarts_ThrowsNamingEveryDriverTriedAndLeavesSdlShutDown()
+    {
+        Assert.That(
+            () => new App(gpuDriverOrder: ["no-such-driver", "no-driver-either"]),
+            Throws.TypeOf<PlatformException>().With.Message
+                .Contains("no-such-driver: SDL_HINT_GPU_DRIVER no-such-driver unsupported!")
+                .And.Message.Contains("no-driver-either: SDL_HINT_GPU_DRIVER no-driver-either unsupported!"));
+        Assert.That(SDL3.SDL_WasInit(EverySubsystem), Is.EqualTo(NoSubsystem));
+    }
+
+    // A measured run names its backend in SDL's own environment variable, and nothing behind it may take over
+    // (questions.md A1): a benchmark that cannot reach the driver it named has to fail, not measure another.
+    [Test]
+    public void Create_WhenSdlsEnvironmentVariableNamesADriverThatCannotStart_DoesNotFallBackToThePlayersChoice()
+    {
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, "no-such-driver");
+
+            Assert.That(
+                () => new App(chosenGpuDriver: SdlGpu.BackendsOfThisSystem[0]),
+                Throws.TypeOf<PlatformException>().With.Message.Contains(
+                    "SDL_HINT_GPU_DRIVER no-such-driver unsupported!"));
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_WhenSdlsEnvironmentVariableNamesADriver_UsesItWhateverThePlayerChoseAndSaysSoInTheRecord()
+    {
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, SdlGpu.BackendsOfThisSystem[0]);
+            using var app = new App(chosenGpuDriver: "no-such-driver");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.GpuStart!.Used, Is.EqualTo(SdlGpu.BackendsOfThisSystem[0]));
+                Assert.That(app.GpuStart.AskedFor, Is.EqualTo(SdlGpu.BackendsOfThisSystem[0]));
+                Assert.That(app.GpuStart.AskedForByTheEnvironment, Is.True);
+                Assert.That(app.GpuStart.FellBack, Is.False);
+            });
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_WithAChosenDriverThisSystemOffers_UsesItAndSaysTheEnvironmentDidNotAskForIt()
+    {
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, null);
+            using var app = new App(chosenGpuDriver: SdlGpu.BackendsOfThisSystem[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.GpuStart!.AskedFor, Is.EqualTo(SdlGpu.BackendsOfThisSystem[0]));
+                Assert.That(app.GpuStart.Used, Is.EqualTo(SdlGpu.BackendsOfThisSystem[0]));
+                Assert.That(app.GpuStart.AskedForByTheEnvironment, Is.False);
+                Assert.That(app.GpuStart.FellBack, Is.False);
+            });
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
+    // A saved choice that this system does not offer - a player who moved his settings to another PC, or a
+    // driver the engine no longer builds - must never keep the game from starting (goal.md, *Done when*).
+    [Test]
+    [Category("Slow")]
+    public void Create_WithAChosenDriverThisSystemDoesNotOffer_StartsOnAnotherAndNamesTheUnknownOne()
+    {
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, null);
+            using var app = new App(chosenGpuDriver: "no-such-driver");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(app.GpuStart!.AskedFor, Is.EqualTo("no-such-driver"));
+                Assert.That(app.GpuStart.Tried[0].Failure, Does.Contain("no-such-driver unsupported!"));
+                Assert.That(app.GpuStart.FellBack, Is.True);
+                Assert.That(app.GpuStart.Used, Is.EqualTo(SdlGpu.BackendsOfThisSystem[0]));
+                Assert.That(App.GpuDrivers, Does.Not.Contain("no-such-driver"));
+            });
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
 }

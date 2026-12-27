@@ -89,6 +89,7 @@ public class BenchRecordTests
         // the five medians is 50,000, of the five 99th percentiles 13,000, and of the five maxima 3,000.
         WriteRuns(
             folder,
+            measuredUnder: null,
             (TestBench.Machine, "test:one", new ScenarioBaseline(30_000, 11_000, 1_000)),
             (TestBench.Machine, "test:one", new ScenarioBaseline(70_000, 12_000, 2_000)),
             stranger,
@@ -124,7 +125,9 @@ public class BenchRecordTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        WriteRuns(folder, Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
+        WriteRuns(
+            folder, measuredUnder: null,
+            Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
         var clock = new FakeClock(default);
         using var recording = new StringWriter();
         using var output = new StringWriter();
@@ -252,6 +255,7 @@ public class BenchRecordTests
         var twoRunsOfTestTwo = new ScenarioBaseline(20_000, 20_000, 20_000);
         WriteRuns(
             folder,
+            measuredUnder: null,
             (TestBench.Machine, "test:one", FiftyMicroseconds),
             (TestBench.Machine, "test:two", twoRunsOfTestTwo),
             (TestBench.Machine, "test:one", FiftyMicroseconds),
@@ -277,7 +281,9 @@ public class BenchRecordTests
 
         // Only test:one's baseline is stored, and test:two keeps its own three runs, test:one's five gone.
         var baselines = BaselineFile.ReadFrom(path);
-        Assert.That(baselines.Of(TestBench.Machine, "test:one"), Is.EqualTo(FiftyMicroseconds));
+        Assert.That(
+            baselines.Of(TestBench.Machine, "test:one"),
+            Is.EqualTo(FiftyMicroseconds));
         Assert.That(baselines.Of(TestBench.Machine, "test:two"), Is.Null);
         Assert.That(RunsIn(folder), Is.EqualTo(new[]
         {
@@ -285,6 +291,49 @@ public class BenchRecordTests
             (TestBench.Machine, "test:two", twoRunsOfTestTwo),
             (TestBench.Machine, "test:two", NumbersApart),
         }));
+    }
+
+    // The other side of the same identity: a pass that was asked to measure the whole suite in one process is
+    // the one pass whose rows are stored and looked up under that shape, so the runs already stored under it
+    // are the runs it counts and the baseline it writes is stored under it too (T11).
+    [Test]
+    public void Record_ASuiteAskedToShareOneProcess_CountsTheRunsStoredBesideTheRestOfItsSuite()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        WriteRuns(
+            folder, TestBench.BesideTheRestOfItsSuite,
+            Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = BenchCommand.Run(
+            ["test", "--record", "--baselines", path],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            [
+                TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+                TestBench.FiftyMicrosecondTicks(clock, "test:two"),
+            ],
+            childLaunch: null,
+            askedForOneProcess: true);
+
+        var baselines = BaselineFile.ReadFrom(path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error.ToString());
+            Assert.That(
+                output.ToString(), Does.Contain("recorded the baseline of test:one from 5 runs"));
+            Assert.That(
+                baselines.Of(TestBench.Machine, "test:one", TestBench.BesideTheRestOfItsSuite),
+                Is.EqualTo(FiftyMicroseconds));
+
+            // Nothing of it under the plain identity, which is the one the committed rows are stored under.
+            Assert.That(baselines.Of(TestBench.Machine, "test:one"), Is.Null);
+        });
     }
 
     [Test]
@@ -370,7 +419,9 @@ public class BenchRecordTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:two", FiftyMicroseconds);
-        WriteRuns(folder, Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
+        WriteRuns(
+            folder, measuredUnder: null,
+            Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -406,8 +457,15 @@ public class BenchRecordTests
 
     // The format of the file of runs, written by the test: the fields of a baseline entry, one JSON object per
     // line, and a line per run, so one machine and scenario may hold several.
+    /// <summary>
+    /// Writes the runs already stored towards a baseline. <paramref name="measuredUnder"/> is the shape the
+    /// pass that will read them is measured under: none for every pass these tests run, whose scenarios are
+    /// handed in by code and so keep the plain identity, and
+    /// <see cref="TestBench.BesideTheRestOfItsSuite"/> for a pass that was asked to share one process (T11).
+    /// </summary>
     private static void WriteRuns(
-        BaselinesFolder folder, params (Machine Machine, string Scenario, ScenarioBaseline Run)[] runs)
+        BaselinesFolder folder, string? measuredUnder,
+        params (Machine Machine, string Scenario, ScenarioBaseline Run)[] runs)
     {
         var lines = runs.Select(run =>
             $"{{\"scenario\":\"{run.Scenario}\",\"cpu\":\"{run.Machine.Cpu}\","
@@ -415,7 +473,8 @@ public class BenchRecordTests
             + $"\"logicalProcessors\":{run.Machine.LogicalProcessors},"
             + $"\"medianNanoseconds\":{run.Run.MedianNanoseconds},"
             + $"\"percentile99Nanoseconds\":{run.Run.Percentile99Nanoseconds},"
-            + $"\"maximumNanoseconds\":{run.Run.MaximumNanoseconds}}}");
+            + $"\"maximumNanoseconds\":{run.Run.MaximumNanoseconds}"
+            + (measuredUnder is null ? "}" : $",\"measuredUnder\":\"{measuredUnder}\"}}"));
         File.WriteAllText(folder.FilePath(RunsFileName), string.Join('\n', lines) + "\n");
     }
 

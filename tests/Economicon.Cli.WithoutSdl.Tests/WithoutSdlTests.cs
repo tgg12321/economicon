@@ -27,6 +27,9 @@ public class WithoutSdlTests
 
     private const int NothingOfThatName = 4;
 
+    // Design section 9: 3 an engine error.
+    private const int EngineError = 3;
+
     private static readonly TimeSpan BenchmarkTickTimeout = TimeSpan.FromSeconds(30);
 
     // The negative control: without it every test below would pass on a process that can load SDL perfectly
@@ -49,6 +52,28 @@ public class WithoutSdlTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(exitCode, Is.EqualTo(Ok));
         Assert.That(output.ToString(), Is.Not.Empty);
+    }
+
+    /// <summary>
+    /// Asking info for the graphics driver is the one thing it does that needs SDL, and the machine that most
+    /// needs the answer is the one whose driver will not load: it has to say so and leave an engine error
+    /// behind rather than ending the process with an exception nobody reads (.claude/rules/visibility.md,
+    /// "Errors say where").
+    /// </summary>
+    [Test]
+    public void InfoGpu_WithSdlUnloadable_SaysSoAndLeavesAnEngineError()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(["info", "--gpu", "--json"], output, error, TimeProvider.System);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError));
+            Assert.That(error.ToString(), Is.Not.Empty);
+            Assert.That(output.ToString(), Is.Empty);
+        });
     }
 
     /// <summary>
@@ -187,6 +212,10 @@ public class WithoutSdlTests
             Assert.That(exitCode, Is.EqualTo(Ok));
             Assert.That(output.ToString(), Does.Contain("economicon:window-mode"));
             Assert.That(output.ToString(), Does.Not.Contain("economicon:display"));
+            Assert.That(
+                output.ToString(),
+                Does.Contain("economicon:gpu-driver"),
+                "the driver choice is listed where no driver can be named, standing at the system's own pick");
         }
         finally
         {

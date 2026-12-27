@@ -27,6 +27,10 @@ public class WindowTargetTests
     // Frames enough that the swapchain cycles through every one of its images many times over.
     private const int FramesPresented = 100;
 
+    // What a test holds the window's next image back by: far longer than a refresh of any display here, so
+    // the wait a frame reports cannot be the display's own pacing mistaken for the block the test set.
+    private static readonly TimeSpan HeldBack = TimeSpan.FromMilliseconds(40);
+
     // Long enough for the slowest display server here to answer a resize (the owner's PC answers within the
     // call), short enough that a resize that never arrives fails the test instead of hanging the suite.
     private static readonly TimeSpan ResizeAnswer = TimeSpan.FromSeconds(5);
@@ -129,6 +133,15 @@ public class WindowTargetTests
 
     private static Material PointSampled => new(TextureFilter.Nearest);
 
+    // The four steps of a frame of a window, in the order the renderer runs them.
+    private static readonly string[] TheOrderAWindowFrameRunsIn =
+    [
+        "waited for the oldest frame in flight",
+        "drew the frame",
+        "asked the window for its next image",
+        "handed the frame over",
+    ];
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
@@ -141,6 +154,117 @@ public class WindowTargetTests
         var bytes = Allocation.Measure(4, 16, _ => PresentSprites(renderer, target, 1));
 
         Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
+    public unsafe void WaitedForTheWindowsNextImage_WhenTheWindowHeldTheFrameBack_IsThatBlockAndNotTheFramesOwnWork()
+    {
+        // The wait for the window's next image sits inside the submission, so until it was timed on its own a
+        // frame the display paced read as slow engine work and nothing could be put down to a cause
+        // (work/even-frames/goal.md, "The causes are named with evidence"). The block is set here instead of
+        // being taken off a real vblank, so the test knows what the wait was without a quiet PC.
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = new WindowTarget(_app, window, (commands, handle, image, width, height) =>
+        {
+            // Spun rather than slept: sleeping is banned here, and the acquire has to be held on the frame's
+            // own thread, which is the thread this test runs on and so cannot signal itself.
+            var held = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(held) < HeldBack)
+            {
+            }
+
+            return SDL.SDL3.SDL_WaitAndAcquireGPUSwapchainTexture(commands, handle, image, width, height);
+        });
+        using var renderer = new Renderer(_app, Settings, _log);
+
+        var report = PresentSprites(renderer, target, frames: 1);
+
+        TestContext.Out.WriteLine(
+            $"waited {report.WaitedForTheWindowsNextImage.TotalMilliseconds:F3} ms for the window's next image, "
+                + $"CPU to submit {report.CpuTimeToSubmit.TotalMilliseconds:F3} ms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.WaitedForTheWindowsNextImage, Is.GreaterThanOrEqualTo(HeldBack));
+
+            // The wait happens inside the span the frame is submitted in, so it cannot be longer than it: a
+            // wait measured around the wrong call, or over the whole frame, would fail here.
+            Assert.That(report.WaitedForTheWindowsNextImage, Is.LessThanOrEqualTo(report.CpuTimeToSubmit));
+        });
+    }
+
+    // The order a frame of a window runs in: it waits for the oldest frame in flight before it records
+    // anything, records every draw of the frame, then asks the window for its next image, puts the frame it
+    // drew onto that image and only then hands the frame over. Asking for the image earlier would hold one of
+    // the window's own images through the frame's recording, and handing over before the blit would show the
+    // window a picture this frame never drew (work/even-frames/plan.json, T5). The window's own images cannot
+    // be read back, so the test hands the frame a stand-in image of its own and reads that: the picture a
+    // window would have been shown. Nothing here is timed, so a busy PC changes none of it.
+    [Test]
+    public unsafe void EndFrame_OfAWindowFrame_AsksForTheWindowsNextImageAfterItsDrawsAndHandsOverAfterTheBlit()
+    {
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var standIn = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
+        var steps = new List<string>();
+        using var target = new WindowTarget(_app, window, (_, _, image, width, height) =>
+        {
+            steps.Add("asked the window for its next image");
+            *image = standIn.Texture;
+            *width = (uint)standIn.Width;
+            *height = (uint)standIn.Height;
+            return true;
+        });
+
+        // The wait for the oldest frame in flight is taken inside BeginFrame, which
+        // FrameReportTests.WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_... holds to, so a
+        // step recorded where it returns is a step after that wait and before anything this frame draws.
+        _renderer.BeginFrame(target, ClearColour, clears: 1);
+        steps.Add("waited for the oldest frame in flight");
+        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(target.Width, target.Height));
+        var block = SpriteBlock(target);
+        _renderer.DrawSprite(
+            RenderPass.Scene,
+            _white,
+            PointSampled,
+            new Sprite(
+                new Vector2(block.Left, block.Top),
+                new Vector2(block.Width, block.Height),
+                new TexelRect(0, 0, 1, 1),
+                SpriteColour));
+        steps.Add("drew the frame");
+        _renderer.EndFrame(commands =>
+        {
+            steps.Add("handed the frame over");
+            return SDL.SDL3.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+        });
+        _renderer.WaitForSubmittedFrames();
+
+        var pixels = new byte[standIn.Width * standIn.Height * OffscreenTarget.BytesPerPixel];
+        standIn.ReadPixels(pixels);
+        Assert.Multiple(() =>
+        {
+            Assert.That(steps, Is.EqualTo(TheOrderAWindowFrameRunsIn));
+            Assert.That(
+                Pixels.CountOtherThan(
+                    pixels,
+                    standIn.Width,
+                    new PixelBlock(
+                        standIn.Width / 4, standIn.Height / 4, standIn.Width / 2, standIn.Height / 2),
+                    SpriteColour.Red,
+                    SpriteColour.Green,
+                    SpriteColour.Blue,
+                    SpriteColour.Alpha),
+                Is.Zero,
+                "pixels of the image the window was given, under the sprite");
+            Assert.That(
+                Pixels.CountNeitherOf(
+                    pixels,
+                    standIn.Width,
+                    new PixelBlock(0, 0, standIn.Width, standIn.Height),
+                    SpriteColour,
+                    ClearColour),
+                Is.Zero,
+                "pixels of the image the window was given that are neither the sprite nor the clear colour");
+        });
     }
 
     [TestCase(true)]
@@ -161,13 +285,12 @@ public class WindowTargetTests
         try
         {
             renderer.BeginFrame(picture, ClearColour, clears: 1);
-            // Submit a real copy, then record the next one before waiting for any result. Two chunks, because
-            // this frame carries four bytes of this test's texture and four of the texel every renderer fills
-            // rectangles from, which is created with the renderer and reaches the GPU in its first frame
-            // (progress.md, T7). Waiting for one leaves the other still being staged on a slower machine.
-            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false, chunks: 2), Is.True);
+            // Submit a real copy, then record the next one before waiting for any result. One chunk: the four
+            // bytes of this test's texture are all a frame of this renderer has to carry, the texel it fills
+            // rectangles from having reached the GPU before any frame was begun (progress.md, T6).
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);
             var prior = renderer.EndFrame();
-            Assert.That(prior.UploadedBytes, Is.EqualTo(8));
+            Assert.That(prior.UploadedBytes, Is.EqualTo(4));
             renderer.BeginFrame(target, ClearColour, clears: 1);
             retry = renderer.CreateTexture(1, 1, new byte[] { 200, 100, 50, 255 });
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(3), drain: false), Is.True);

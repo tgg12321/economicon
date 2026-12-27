@@ -29,11 +29,29 @@ internal static partial class Verbs
                     "Keep the CPU zones of every frame longer than this instead of every frame over the "
                         + "scenario's own maximum. The hitches reported stay the scenario's own."),
                 VerbOption.Alone(
+                    "--for-a-suite-run",
+                    "This run measures the one scenario --only names on behalf of a run of the whole suite, "
+                        + "which has already been held to whatever that suite requires of a complete pass. "
+                        + "econ bench gives it to every child it starts to measure a scenario in a process of "
+                        + "its own."),
+                new(
+                    "--measured-earlier",
+                    "scenario=median,99th,maximum",
+                    "Read this run's limits on another scenario against those three times in nanoseconds, "
+                        + "rather than against a pass of that scenario in this run. econ bench gives it to a "
+                        + "child whose scenario limits itself against one the run measured earlier."),
+                VerbOption.Alone(
                     "--nightly",
                     "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
                         + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "
                         + "each scenario's own time budgets unjudged, and fail every row beyond the looser "
                         + "nightly share of this machine's own baseline."),
+                VerbOption.Alone(
+                    "--visible-window",
+                    "Draw the scenes that take a window into one the owner can see, instead of the hidden "
+                        + "one every scene draws into by default. Only presentation:moment-report takes it, "
+                        + "and the window is part of the shape its baseline is stored under, so a visible "
+                        + "pass and a hidden one are never compared."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
@@ -42,7 +60,13 @@ internal static partial class Verbs
                 VerbExit.EngineError("a scenario or the build it was judged against could not be run"),
             ],
             (options, host) => host.Machine is { } machine
-                ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
+                // Scenarios handed in by code until the mod loader exists (VerbHost.BenchScenarios): no econ
+                // declares them, so no child could be asked for one and every one of them is measured here.
+                // Nothing asked for that, so such a pass keeps the plain identity its rows are stored under
+                // (BenchCommand.BesideTheRestOf).
+                ? BenchCommand.Run(
+                    options, host.Output, host.Error, host.Time, machine, host.BenchScenarios,
+                    childLaunch: null, askedForOneProcess: false)
                 : BenchSuites.Bench(
                     options,
                     host.Output,

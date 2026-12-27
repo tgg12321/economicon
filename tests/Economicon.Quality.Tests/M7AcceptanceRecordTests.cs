@@ -71,7 +71,7 @@ public class M7AcceptanceRecordTests
             foreach (var test in tests)
             {
                 Assert.That(
-                    AcceptanceRecord.DeclaresTheTest(test),
+                    AcceptanceProofs.DeclaresTheTest(test),
                     Is.True,
                     $"the record names {test}, which no test project declares");
             }
@@ -82,7 +82,7 @@ public class M7AcceptanceRecordTests
     [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void Record_NamesOnlyVerbsThisEconHas()
     {
-        var verbs = AcceptanceRecord.VerbsOfThisEcon();
+        var verbs = AcceptanceProofs.VerbsOfThisEcon();
         var named = Named(EconVerb);
 
         Assert.Multiple(() =>
@@ -120,7 +120,7 @@ public class M7AcceptanceRecordTests
     [Test]
     public void Record_NamesOnlyJobsStillInTheWorkflows()
     {
-        var jobs = AcceptanceRecord.WorkflowJobs();
+        var jobs = AcceptanceProofs.WorkflowJobs();
 
         Assert.Multiple(() =>
         {
@@ -137,7 +137,7 @@ public class M7AcceptanceRecordTests
     [Test]
     public void Record_ClosesEveryOpenItemWithATaskOfThisGoal()
     {
-        var tasks = AcceptanceRecord.TasksOf(ThisGoal);
+        var tasks = AcceptanceProofs.PlannedTasks(ThisGoal);
 
         Assert.Multiple(() =>
         {
@@ -184,7 +184,7 @@ public class M7AcceptanceRecordTests
     /// <summary>The key of every epic item the record must answer: the item's number, from one.</summary>
     private static IReadOnlyList<string> EpicKeys()
     {
-        var items = AcceptanceRecord.DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var items = AcceptanceProofs.DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
         return [.. Enumerable.Range(1, items).Select(item => FormattableString.Invariant($"{item}"))];
     }
 
@@ -194,7 +194,7 @@ public class M7AcceptanceRecordTests
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a row needs an item, what it is accepted on, its proof and its result: {line}");
-        return new Row(AcceptanceRecord.Backticked(cells[1]).Single(), [.. AcceptanceRecord.Backticked(cells[3])], cells[4]);
+        return new Row(AcceptanceProofs.Backticked(cells[1]).Single(), [.. AcceptanceProofs.Backticked(cells[3])], cells[4]);
     }
 
     /// <summary>One line of the record: the epic item it answers, its proofs, and what answering it gave.</summary>

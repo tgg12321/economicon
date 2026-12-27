@@ -13,6 +13,9 @@
     <!-- What a round trip of the canonical form is judged by, linked rather than copied: the content tests
          and this verb's tests compare two loads by the same rule, and the message a break prints is one text. -->
     <Compile Include="../Economicon.Content.Tests/RoundTrip.cs" Link="RoundTrip.cs" />
+    <!-- SDL's own copy of the process environment, where a driver named in the shell is taken away and put
+         back: one definition of it for every suite that names a graphics driver (EveryExitCodeTests). -->
+    <Compile Include="../Economicon.Platform.Tests/SdlEnvironment.cs" Link="SdlEnvironment.cs" />
     <!-- The PNG reader the Core tests check the encoder with, linked rather than copied: one reader says what
          a written picture holds, whoever wrote it (InspectImageTests). -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />

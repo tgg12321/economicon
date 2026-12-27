@@ -39,6 +39,7 @@ TestMod.Presentation.FloorScreens
 TestMod.Presentation.FloorScreens.Bindings(Economicon.UI.TextLibrary! texts) -> Economicon.UI.ScreenBindings!
 TestMod.Presentation.FloorScreens.FloorScreens() -> void
 TestMod.Presentation.FloorScreens.Id.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.FloorScreens.Readings.get -> TestMod.Presentation.WarmthReadings!
 TestMod.Presentation.FloorScreens.Register(Economicon.UI.ViewModelTypes! views) -> void
 TestMod.Presentation.FloorScreens.Subscribe(Economicon.Sim.World! world) -> void
 TestMod.Presentation.FloorScreens.TakeTheNewest() -> void

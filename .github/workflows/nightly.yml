@@ -113,7 +113,10 @@ jobs:
     # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
     # that hangs, and the step below has a tighter one of its own so its reports still upload. A recording
     # dispatch measures the inventory once per run of a baseline, so it is given room for all of them.
-    timeout-minutes: ${{ inputs.record-presentation-baselines && 350 || 150 }}
+    # The inventory doubled when the interface scenes joined it, so both limits grew with it; a recording
+    # dispatch is held just under the six hours a hosted job may run at all
+    # (work/m5-acceptance/progress.md, T3).
+    timeout-minutes: ${{ inputs.record-presentation-baselines && 355 || 210 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -152,7 +155,7 @@ jobs:
         id: measure
         # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind. A recording
         # dispatch measures the inventory as many times as a baseline takes, so it is given room for them.
-        timeout-minutes: ${{ inputs.record-presentation-baselines && 330 || 120 }}
+        timeout-minutes: ${{ inputs.record-presentation-baselines && 345 || 180 }}
         shell: pwsh
         env:
           RECORD: ${{ inputs.record-presentation-baselines }}

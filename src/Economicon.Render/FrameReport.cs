@@ -49,6 +49,16 @@ public sealed class FrameReport
     /// </summary>
     public TimeSpan WaitedForAFrameInFlight { get; private set; }
 
+    /// <summary>
+    /// How long the frame blocked inside its submission waiting for the window to hand it the next image to
+    /// show, which is the display's own pacing inside the caller's CPU frame and none of the engine's work.
+    /// Zero for a frame drawn into an offscreen target, which has no display to wait for. A run that judges
+    /// the CPU frame takes this out of it as it does <see cref="WaitedForAFrameInFlight"/>, so a frame held
+    /// back by a screen refresh cannot read as slow engine work
+    /// (work/even-frames/progress.md, the T1 decision record).
+    /// </summary>
+    public TimeSpan WaitedForTheWindowsNextImage { get; private set; }
+
     internal void Submission(long frame, int unfinished)
     {
         SubmittedFrame = frame;
@@ -164,6 +174,8 @@ public sealed class FrameReport
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
             json.WriteNumber("waitedForAFrameInFlightMilliseconds", WaitedForAFrameInFlight.TotalMilliseconds);
+            json.WriteNumber(
+                "waitedForTheWindowsNextImageMilliseconds", WaitedForTheWindowsNextImage.TotalMilliseconds);
             json.WriteStartObject("fenceObservation");
             json.WriteNumber("frames", Observation.Frames);
             json.WriteNumber("delayMilliseconds", Observation.Delay.TotalMilliseconds);
@@ -193,6 +205,7 @@ public sealed class FrameReport
     internal void Fill(
         TimeSpan cpuTimeToSubmit,
         TimeSpan waitedForAFrameInFlight,
+        TimeSpan waitedForTheWindowsNextImage,
         int targetWidth,
         int targetHeight,
         int spritesSkipped,
@@ -204,6 +217,7 @@ public sealed class FrameReport
     {
         CpuTimeToSubmit = cpuTimeToSubmit;
         WaitedForAFrameInFlight = waitedForAFrameInFlight;
+        WaitedForTheWindowsNextImage = waitedForTheWindowsNextImage;
         TargetWidth = targetWidth;
         TargetHeight = targetHeight;
         SpritesSkipped = spritesSkipped;

@@ -34,6 +34,13 @@ namespace SampleScene.Run;
 /// </summary>
 internal static class SampleSceneRun
 {
+    // What a run's development tools add to the control it serves: the methods of their own screen, and what
+    // tells their console which of the run's methods it may run. Both are null in a release build, which
+    // composes no tools at all, so the record is declared whether or not the tools are compiled in.
+    private readonly record struct ControlTheToolsAdd(
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? ScreenMethods,
+        Action<IReadOnlyList<(string Name, ControlMethod Method)>>? ConsoleMethods);
+
     /// <summary>Room for a font file of any size a pack beside this program ships.</summary>
     public const int LargestFontBytes = 1 << 20;
 
@@ -198,10 +205,10 @@ internal static class SampleSceneRun
         using var moments = TheMomentsOf(host, packs, log, ui, arguments, recentLog, loaded.Fingerprint);
 #if ECONOMICON_DEVELOPMENT_TOOLS
         using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui, scrubbed);
-        var served = TheToolsScreenMethodsOf(tools);
+        var control = TheControlTheToolsAdd(tools);
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments, tools));
 #else
-        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? served = null;
+        var control = default(ControlTheToolsAdd);
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments));
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
@@ -224,7 +231,7 @@ internal static class SampleSceneRun
 #endif
         var steady = SteadyFramesDrawn(host, frames);
         var frame = TheFrameTheRunKeeps(
-            host, view, loading, arguments, clock, moments, shown, longestWait, error, served);
+            host, view, loading, arguments, clock, moments, shown, longestWait, error, control);
         return ThePictureOfACompleteRun(host, arguments, ReportOf(
             arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady,
             moments, scrubbed));
@@ -482,7 +489,7 @@ internal static class SampleSceneRun
         FrameReport frame,
         TimeSpan longestWait,
         TextWriter error,
-        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods = null)
+        ControlTheToolsAdd control = default)
     {
         frame = TheMomentThisRunReports(host, moments, loading, arguments, frame, longestWait);
         frame = clock is not { } held
@@ -490,7 +497,7 @@ internal static class SampleSceneRun
             : arguments.Control is { } runFolder
                 ? ServeUntilStopped(
                     host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press,
-                    screenMethods)
+                    control.ScreenMethods, control.ConsoleMethods)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
         return TheNoteBoxsGlyphsLanded(host, moments, loading, frame);
     }
@@ -1164,7 +1171,8 @@ internal static class SampleSceneRun
         TimeSpan longestWait,
         CaptureClock clock,
         bool press,
-        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods)
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods,
+        Action<IReadOnlyList<(string Name, ControlMethod Method)>>? tellTheConsole)
     {
         // A controlled run is handed to its client at the same specification a capture is taken at, the
         // press included: the command the bound key asked for has run and the run is held on its own tick
@@ -1177,9 +1185,7 @@ internal static class SampleSceneRun
         var ticks = new DrivenTicks(host, Background, loading.Wake, clock.RunsOnRealTime);
         using var control = HostControl.AskedFor(
             runFolder,
-            folder => screenMethods is null
-                ? HostControl.MethodsFor(ticks, host.RequestStop, folder)
-                : [.. HostControl.MethodsFor(ticks, host.RequestStop, folder), .. screenMethods(ticks)],
+            folder => TheMethodsServed(ticks, host, folder, screenMethods, tellTheConsole),
             error)
             ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
         while (!host.StopRequested && control.Failed is null)
@@ -1193,6 +1199,22 @@ internal static class SampleSceneRun
         return control.Failed is null
             ? SettleWhatTheLastFrameAskedFor(host, view, loading, drawn, longestWait)
             : throw new InvalidOperationException(control.Failed);
+    }
+
+    // What the run serves its clients: the host's own methods, the tools' screen methods where a run composed
+    // tools, and the console told which of the host's methods it may run from inside a frame. The console is
+    // told here because this is where the run's own methods first exist, and a line typed before the serve
+    // opened would have nothing to run.
+    private static IReadOnlyList<(string Name, ControlMethod Method)> TheMethodsServed(
+        DrivenTicks ticks,
+        GameHost host,
+        string folder,
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods,
+        Action<IReadOnlyList<(string Name, ControlMethod Method)>>? tellTheConsole)
+    {
+        var methods = HostControl.MethodsFor(ticks, host.RequestStop, folder);
+        tellTheConsole?.Invoke(HostControl.TheMethodsAFrameAnswers(methods));
+        return screenMethods is null ? methods : [.. methods, .. screenMethods(ticks)];
     }
 
     // A client can stop a run between the frame that asked a glyph for and the frame that draws it, and the
@@ -1265,6 +1287,14 @@ internal static class SampleSceneRun
                 () => tools.AtMilliseconds,
                 () => ticks.Draw(Background),
                 tools.ClickAndGiveWhatIsBound);
+
+    // What the tools add to the control a run serves, and nothing of either for a run that composed none:
+    // their screen's own methods, and the console being told which of the run's methods it may run from
+    // inside the frame it is drawn in (DevelopmentToolsOverTheScene.RunsTheseFromItsConsole).
+    private static ControlTheToolsAdd TheControlTheToolsAdd(DevelopmentToolsOverTheScene? tools) =>
+        tools is null
+            ? default
+            : new ControlTheToolsAdd(TheToolsScreenMethodsOf(tools), tools.RunsTheseFromItsConsole);
 
     // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
     // for a run that composed no tools.

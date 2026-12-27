@@ -53,6 +53,11 @@
          them over a game's load order exactly as a mod's pack is read, so no file here names a bus
          (work/engine-audio/progress.md, T4). -->
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own development tools, which ship as an ordinary data pack as well: the devtools-console
+         scene reads their screens, their theme and the key they open on out of it through the same load path
+         a game's own order goes down, so no file here builds one of their widgets
+         (work/m5-devtools-console/goal.md, Done when). -->
+    <Content Include="../../packs/economicon.devtools/**/*" LinkBase="packs/economicon.devtools" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
     <!-- The starter econ new-game writes, as resources inside the binary rather than files beside it: a game
          is created wherever econ was published, and a template that went missing beside the binary would
@@ -158,6 +163,11 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The development tools. econ info names them beside the interface through a value type alone, so no
+         verb that does not render loads a tool (HeadlessRunLoadsNoPresentationTests holds a headless run to
+         that), and the presentation suite's devtools-console scene composes them over the drawn table, which
+         is the only way to measure what a frame with them open costs (DevToolsConsoleLoad). -->
+    <ProjectReference Include="../Economicon.DevTools/Economicon.DevTools.csproj" />
     <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
          that reads every sound file and builds the bus tree: a def type reaches a load through a module of
          the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so
@@ -183,5 +193,23 @@
          screens and keys packs and the font its theme names beside econ too, which is where the scenario
          loads its content from. -->
     <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
+    <!-- The engine's moment reports, which the presentation suite's report-flow scene composes over a host
+         the way a game's own program composes them, and whose pack - the key a moment is collected on and the
+         note box's own layout and theme - travels beside econ with the reference (MomentsOverAHost). -->
+    <ProjectReference Include="../Economicon.Moments/Economicon.Moments.csproj" />
+    <!-- The idle game's own program, whose composition the idle suite's drawn rows time: the frame of each
+         screen, the frame while the game saves itself, and the catch-up of time away all run through the
+         game a player starts rather than through a second assembly of it, and the game's packs travel beside
+         econ with it (work/tool-speed-scenes/progress.md, T5). Under an alias, because every program serving
+         a game host compiles the control wiring of src/DrivenHost into itself rather than sharing it as an
+         assembly (DrivenTicks.cs says why): without one, econ's own copy of those types and the game's
+         would be two types of the same name in the one compilation. -->
+    <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" Aliases="idlegame" />
+    <!-- And the sample screen's own interface side, which the presentation suite's ui-frame-load scenario
+         composes the same way: the screen the acceptance measures is the screen the sample ships, laid out
+         from the same pack data through the same view, rather than a table and a chart rebuilt here
+         (work/m5-acceptance/progress.md, T2). The reference brings the sample screen's pack and its font
+         beside econ, which is where the scene loads its content from. -->
+    <ProjectReference Include="../../samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
   </ItemGroup>
 </Project>

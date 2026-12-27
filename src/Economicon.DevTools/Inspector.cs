@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
 
 namespace Economicon.DevTools;
 
@@ -50,6 +51,14 @@ internal sealed partial class Inspector
     // until a frame finds the channel free, and goes first then (ToolsView.ReadWhatTheStateChannelAnswered).
     private string? _wanted;
     private int _wantedFrom;
+
+    // The query that text was read as, and why it is none, read when the click is taken rather than when the
+    // channel comes free. Reading a query off its text splits the text and so allocates
+    // (StateQueries.Ask(string, int)), and the frame the channel comes free on is any frame of a game, while
+    // the frame a developer clicked on is one a game may spend. A plot carries the query it was added with
+    // for the same reason (MetricPlots.Add).
+    private StateQuery _wantedQuery;
+    private string? _whyTheWantedTextIsNoQuery;
 
     internal Inspector(StateQueries queries) => _queries = queries;
 
@@ -205,6 +214,9 @@ internal sealed partial class Inspector
     {
         _wanted = query;
         _wantedFrom = from;
+        _whyTheWantedTextIsNoQuery = query.Length == 0
+            ? null
+            : StateQuery.ReasonItIsNotAQuery(query, out _wantedQuery);
     }
 
     private void AskedFor(string query, int from)
@@ -216,7 +228,15 @@ internal sealed partial class Inspector
             return;
         }
 
-        if (!_queries.Ask(query, from) && _queries.Refusal is { } refused)
+        if (_whyTheWantedTextIsNoQuery is { } wrong)
+        {
+            Page = wrong;
+            Moved = true;
+            return;
+        }
+
+        if (!_queries.Ask(_wantedQuery, query, from, StateQueries.RowsAPage)
+            && _queries.Refusal is { } refused)
         {
             Page = refused;
             Moved = true;

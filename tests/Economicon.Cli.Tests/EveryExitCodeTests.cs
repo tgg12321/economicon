@@ -3,6 +3,7 @@
 using Economicon.Core;
 using Economicon.Platform;
 using NUnit.Framework;
+using static Economicon.Platform.Tests.SdlEnvironment;
 
 namespace Economicon.Cli.Tests;
 
@@ -18,6 +19,11 @@ public class EveryExitCodeTests
 {
     private const string OneThread = "1";
     private const string BaselineFileName = "baselines.jsonl";
+
+    // SDL fills its GPU driver hint from the environment variable of the same name, and no backend of its own
+    // answers to this name, so asking for it is how a start-up is left with no device.
+    private const string GpuDriverVariable = "SDL_GPU_DRIVER";
+    private const string NoBackendHasThisName = "no-such-driver";
 
     // A setting of the engine's own that a screenless binary declares, which the settings rows work on.
     private const string TheScaleSetting = "economicon:interface-scale";
@@ -358,6 +364,28 @@ public class EveryExitCodeTests
 
         yield return Reaches(
             "info", ExitCode.UsageError, "an option it does not have", static () => TheBinary(["info", "--jsno"]));
+
+        // The one way a machine whose SDL works can be made to give no graphics device at all: SDL's own
+        // variable names a driver no backend has, and a driver named there stands alone with nothing behind
+        // it to fall back to (GpuStart.OrderFor). Nothing else in this suite creates a GPU device, so the
+        // variable is this row's for as long as it runs.
+        yield return Reaches(
+            "info",
+            ExitCode.EngineError,
+            "--gpu where SDL's own variable names a driver no backend has",
+            static () =>
+            {
+                var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+                try
+                {
+                    SetSdlEnvironmentVariable(GpuDriverVariable, NoBackendHasThisName);
+                    return TheBinary(["info", "--gpu", "--json"]);
+                }
+                finally
+                {
+                    SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+                }
+            });
 
         yield return Reaches("inspect", ExitCode.Ok, "a world file to summarise", static () =>
         {

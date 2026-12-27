@@ -51,9 +51,9 @@ public class ClipTests
             _halves = _renderer.CreateTexture(2, 1, new byte[] { 255, 0, 0, 255, 0, 255, 0, 255 });
             _pixels = new byte[TargetWidth * TargetHeight * OffscreenTarget.BytesPerPixel];
 
-            // The frames that carry the test's texture and the renderer's own texel to the GPU, so nothing
-            // below is skipped for being unready.
-            Uploads.Finish(_renderer, _target, _halves, _renderer.RectangleTexel);
+            // The frames that carry the test's texture to the GPU, so nothing below is skipped for being
+            // unready. The renderer's own texel is on the GPU from the moment the renderer exists.
+            Uploads.Finish(_renderer, _target, _halves);
         }
         catch
         {

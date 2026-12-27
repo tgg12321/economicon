@@ -24,6 +24,13 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
     /// </summary>
     public bool WithoutMsBuildNodeReuse { get; init; }
 
+    /// <summary>
+    /// Whether the program is an econ that is to measure a whole suite in the process it is started in,
+    /// however many scenarios the suite holds (<see cref="BenchInOneProcess"/>). A comparison's passes are
+    /// started with it, so both builds measure the suite the same way whichever commit either is of.
+    /// </summary>
+    public bool MeasuringTheSuiteInOneProcess { get; init; }
+
     /// <summary>The whole line, so a reader can run it again by hand: most of what makes a failure diagnosable.</summary>
     public string CommandLine => $"{Program} {string.Join(' ', Arguments)}";
 
@@ -63,6 +70,10 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
     /// </exception>
     private Process Started()
     {
+        // Before the child exists, so there is no moment in which a child of this run is not tied to it: on
+        // Windows a process started by a process in a job is in that job, and this is where econ's job is
+        // made (T7).
+        ChildrenEndWithThisProcess.Arranged();
         try
         {
             return Process.Start(StartInfo())
@@ -101,6 +112,11 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
         if (WithoutMsBuildNodeReuse)
         {
             start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        }
+
+        if (MeasuringTheSuiteInOneProcess)
+        {
+            start.Environment[BenchInOneProcess.Variable] = "1";
         }
 
         foreach (var argument in Arguments)

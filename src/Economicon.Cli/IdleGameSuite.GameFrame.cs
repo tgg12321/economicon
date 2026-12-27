@@ -34,7 +34,7 @@ public sealed partial class IdleGameSuite
         new(GameFrameName, IdleGameFrameLoad.Warmup, IdleGameFrameLoad.Measured, GameFrameBudget,
             time =>
             {
-                _frame?.Dispose();
+                ReleaseTheLatestDrawnPass();
                 var frame = new IdleGameFrameLoad();
                 _frame = frame;
                 return frame.Start(time);

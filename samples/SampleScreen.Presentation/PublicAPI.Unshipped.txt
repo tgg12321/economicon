@@ -51,3 +51,10 @@ static SampleScreen.Presentation.SampleScreenPacks.LoadOrderFor(bool modded) -> 
 const SampleScreen.Presentation.SampleScreenPacks.NavigationPackId = "economicon.ui" -> string!
 static SampleScreen.Presentation.SampleScreenPacks.NavigationPackIn(string! content) -> string!
 SampleScreen.Presentation.ScreenView.Press(int widget) -> void
+const SampleScreen.Presentation.SampleScreenPacks.MainScreenId = "samplescreen:main" -> string!
+const SampleScreen.Presentation.SampleScreenPacks.PixelSize = 16 -> int
+static SampleScreen.Presentation.SampleScreenPacks.Font.get -> Economicon.Core.NamespacedId
+static SampleScreen.Presentation.SampleScreenPacks.Theme.get -> Economicon.Core.NamespacedId
+SampleScreen.Presentation.ScreenView.EntryRowsCompared.get -> int
+SampleScreen.Presentation.ScreenView.EntryChangesApplied.get -> int
+SampleScreen.Presentation.ScreenView.ADrawList(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId asked, int widthInPixels, int screenHeight) -> Economicon.UI.UiDrawList!

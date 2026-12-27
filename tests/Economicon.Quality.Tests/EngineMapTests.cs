@@ -47,7 +47,7 @@ public class EngineMapTests
     [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void EveryCommandTheMapNames_IsAVerbThisEconHas()
     {
-        var verbs = AcceptanceRecord.VerbsOfThisEcon();
+        var verbs = AcceptanceProofs.VerbsOfThisEcon();
 
         Assert.That(
             EngineMap.Parts().SelectMany(static part => CommandsNamedIn(part.WhatShowsIt))

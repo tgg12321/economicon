@@ -99,12 +99,28 @@ internal static partial class Verbs
             (options, host) => HelpCommand.Run(options, host.Output, host.Error)),
         new(
             "info",
-            "Says which engine this binary is, which contract version it speaks and what it would run on.",
+            "Says which engine this binary is, which contract version it speaks and what it would run on. "
+                + "With --gpu it answers for the graphics driver instead: it creates a graphics device the "
+                + "way a game does, with no window, and says which driver it asked for, which one the device "
+                + "runs on, every driver it fell back over with the reason that one failed, and the drivers "
+                + "this system offers.",
             Takes: null,
-            [VerbOption.Alone("--json", "Print the description as JSON instead of as text.")],
+            [
+                VerbOption.Alone("--json", "Print the description as JSON instead of as text."),
+                VerbOption.Alone(
+                    "--gpu",
+                    "Create a graphics device and report how this machine reached it, instead of describing the build."),
+                new(
+                    "--driver",
+                    "name",
+                    "The driver --gpu asks for first, as a player's choice is asked for: it falls back to "
+                        + "the drivers behind it."),
+            ],
             [
                 VerbExit.Ok(NothingWasWrong),
                 VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError(
+                    "--gpu: SDL could not start, or no driver tried would give a graphics device"),
             ],
             (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
         new(

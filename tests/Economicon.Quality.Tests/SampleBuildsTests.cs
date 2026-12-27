@@ -43,6 +43,7 @@ public class SampleBuildsTests
     [
         "contentRoot", "capture", "hostFrame", "submittedFrame", "completedFrame", "unfinishedFrames",
         "pumpedFrame", "responseFrame", "responseSubmission", "fenceObservation", "hitches",
+        "lateFrames", "slowestView", "firstPicture",
     ];
 
     private static readonly string Script = Path.Combine(Worktree.Root, ".github", "sample-builds.ps1");
@@ -141,6 +142,9 @@ public class SampleBuildsTests
     [TestCase("\"fenceObservation\":{\"frames\":9,", "\"fenceObservation\":{\"frames\":13,", TestName = "SampleBuilds_WhenMoreCompletionsWereSeen_Holds")]
     [TestCase("\"responseSubmission\":55", "\"responseSubmission\":38", TestName = "SampleBuilds_WhenAnotherSubmissionCarriedTheResponse_Holds")]
     [TestCase("\"hitches\":{\"total\":0,", "\"hitches\":{\"total\":1,", TestName = "SampleBuilds_WhenAFrameWentOverItsBudget_Holds")]
+    [TestCase("\"lateFrames\":{\"total\":0,\"latestCause\":\"not-late\"", "\"lateFrames\":{\"total\":4,\"latestCause\":\"not-explained\"", TestName = "SampleBuilds_WhenOneRunHadLateFrames_Holds")]
+    [TestCase("\"slowestView\":{\"view\":\"sample:scene\"", "\"slowestView\":{\"view\":\"sample:other\"", TestName = "SampleBuilds_WhenAnotherViewTookLongest_Holds")]
+    [TestCase("\"firstPicture\":{\"frame\":1,\"spritesSkipped\":0", "\"firstPicture\":{\"frame\":1,\"spritesSkipped\":8", TestName = "SampleBuilds_WhenLessArtHadLoadedForTheFirstPicture_Holds")]
     public async Task SampleBuilds_WhenOnlyATransientFieldDiffers_Holds(string reported, string insteadOf)
     {
         using var folder = ScratchFolder.Create();
@@ -248,6 +252,8 @@ public class SampleBuildsTests
         "publicationTick":120,"spritesDrawn":11,"spritesSkipped":0,"figuresDrawn":8,"glyphsDrawn":3,
         "glyphsPending":0,"gpuBackend":"vulkan","host":{"hostFrame":7,"refusedOrders":0,
         "hitches":{"total":0,"captured":[]},
+        "lateFrames":{"total":0,"latestCause":"not-late"},"slowestView":{"view":"sample:scene"},
+        "firstPicture":{"frame":1,"spritesSkipped":0},
         "publicationTick":120,"responseSubmission":55,"render":{"submittedFrame":7,"completedFrame":7,"unfinishedFrames":1,
         "frameTimeMilliseconds":2.4911,"cpuTimeToSubmitMilliseconds":2.5,"targetWidth":2,"targetHeight":2,
         "drawCalls":3,"spritesDrawn":11,"spritesSkipped":0,

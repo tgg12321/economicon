@@ -685,7 +685,7 @@ internal sealed class IdleGameRun : IDisposable
     private static (PlayerChoices Choices, SettingsFile File) ThePlayersChoices(
         JsonLinesLog log, IdleGameArguments arguments)
     {
-        var choices = new PlayerChoices(new PlayerSettings());
+        var choices = new PlayerChoices(new PlayerSettings(), GameHost.GpuDrivers);
         var folder = ThePlayerFolder(arguments);
         return (choices, new SettingsFile(folder, choices.Settings, log.CreateLogger("idle:settings")));
     }
@@ -725,7 +725,8 @@ internal sealed class IdleGameRun : IDisposable
             visible: arguments.Window,
             focusable: arguments.Window,
             art: new PackArt(packs.Lookup).Open,
-            playerSettings: choices.Settings);
+            playerSettings: choices.Settings,
+            chosenGpuDriver: choices.GpuDriver);
     }
 
     // The size this run's window opens at: the one the line named, or the one the player's settings hold.

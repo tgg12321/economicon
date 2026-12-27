@@ -19,6 +19,14 @@ public sealed partial class GameHost
     public Profiler? Profiler { get; set; }
 
     /// <summary>
+    /// The time source a view's own drawing is timed on, so the frame can name the view that took the
+    /// longest of it (<see cref="HostFrameReport.SlowestView"/>). The system's, which is the stopwatch the
+    /// frame's own numbers come from, unless a test hands in one of its own: a view that is slow has to be
+    /// nameable without a wall clock (work/even-frames/plan.json, T4).
+    /// </summary>
+    internal TimeProvider ViewClock { get; init; } = TimeProvider.System;
+
+    /// <summary>
     /// The frames of this run that went over the budget a capture was armed with, each with the zones that
     /// frame was in, or null until <see cref="CaptureHitchesOver"/> arms one. The frame report carries it
     /// too, so a tool or an agent reads the hitches wherever it reads the frame.
@@ -50,6 +58,26 @@ public sealed partial class GameHost
         return hitches;
     }
 
+    /// <summary>
+    /// Counts every frame of this run that goes over <paramref name="budget"/> under the cause the frame's
+    /// own numbers put it down to, and names the cause of the latest one
+    /// (<see cref="FrameNumbers.WhyItWasLate"/>). Armed between frames, at any point of a run; a frame then
+    /// costs the counting one judgement over numbers it has already read, and nothing on the heap. Unlike
+    /// <see cref="CaptureHitchesOver"/> it needs no profiler and keeps no zones: it says why the frames of a
+    /// run were late, not what one slow frame was doing.
+    /// </summary>
+    /// <param name="budget">What a frame has to stay inside not to be late.</param>
+    /// <returns>The counting, which the frame report carries too.</returns>
+    public LateFrames CountLateFramesOver(TimeSpan budget)
+    {
+        RequireOwner();
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(budget, TimeSpan.Zero);
+
+        var late = new LateFrames(budget);
+        this.Report.LateFrames = late;
+        return late;
+    }
+
     /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
     public FrameReport NextFrame(Rgba clear)
     {
@@ -60,6 +88,8 @@ public sealed partial class GameHost
             PutAnyPlayerSettingChangeIntoForce();
             ForgetTheLastFrame();
             _pumpStart = Stopwatch.GetTimestamp();
+            _pausedAtTheStart = GC.GetTotalPauseDuration();
+            _processorTime.StartOfTheFrame();
             PumpTheInterface();
         }
 
@@ -78,10 +108,7 @@ public sealed partial class GameHost
                 InterfaceScalePercent,
                 PixelSize,
                 WindowUnitSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
+            Report.SlowestView = DrawEveryView(frame);
         }
         finally
         {
@@ -101,6 +128,29 @@ public sealed partial class GameHost
         return report;
     }
 
+    // Every open view, in registration order, each inside a profiler zone of its own and each timed, so a
+    // frame says which view took the longest of its drawing. Null where no view drew: a frame with nothing
+    // open names no view rather than naming one that cost nothing.
+    private SlowestView? DrawEveryView(ViewFrame frame)
+    {
+        SlowestView? slowest = null;
+        foreach (var view in _views)
+        {
+            using (OpenTheZoneOf(view.Id))
+            {
+                var started = ViewClock.GetTimestamp();
+                view.Draw(frame);
+                var cost = ViewClock.GetElapsedTime(started);
+                if (slowest is not { } longest || cost > longest.CpuTime)
+                {
+                    slowest = new SlowestView(view.Id, cost);
+                }
+            }
+        }
+
+        return slowest;
+    }
+
     // What a frame does once its picture is away: attribute the completions the GPU has finished, and judge
     // the frame against the hitch budget. The judging is last, so what a hitch is judged on is the whole host
     // frame - pump, views, submission, sound and attribution. A frame that threw is never judged; the run is
@@ -108,11 +158,28 @@ public sealed partial class GameHost
     private void FinishTheFrame(FrameReport report)
     {
         AttributeCompletedResponse(report);
+        ReadWhereTheFrameWent(report);
+        Report.LateFrames?.FrameClosed(
+            report.SubmittedFrame, Report.WhereTheFrameWent, Report.SlowestView);
         this.Hitches?.FrameClosed(
             report.SubmittedFrame,
-            Stopwatch.GetElapsedTime(_pumpStart),
-            report.WaitedForAFrameInFlight);
+            Report.WhereTheFrameWent.CpuTime,
+            report.WaitedForAFrameInFlight,
+            report.WaitedForTheWindowsNextImage);
     }
+
+    // Both the runtime's collection pause and the thread's processor time count from the start of the run, so
+    // this frame's share of each is the step since the frame's own clock started, which is why both are
+    // marked beside _pumpStart above and not between frames. Read on every frame, whether or not a capture is
+    // armed, because the report names the cause of a late frame either way (goal.md, A late frame says why).
+    // Nothing here allocates.
+    private void ReadWhereTheFrameWent(FrameReport report) =>
+        Report.WhereTheFrameWent = new FrameNumbers(
+            Stopwatch.GetElapsedTime(_pumpStart),
+            report.WaitedForAFrameInFlight,
+            report.WaitedForTheWindowsNextImage,
+            GC.GetTotalPauseDuration() - _pausedAtTheStart,
+            _processorTime.SinceTheStartOfTheFrame());
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.
     private FrameReport SubmitThePicture()
@@ -121,6 +188,7 @@ public sealed partial class GameHost
         {
             var report = _renderer.EndFrame();
             Report.Render = report;
+            Report.FirstPicture ??= Economicon.Host.FirstPicture.Of(report);
             RecordSubmission(report);
             // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
             // which frame the window itself last showed; the report alone can no longer say.
@@ -159,6 +227,7 @@ public sealed partial class GameHost
     {
         Report.ResponseLatency = null;
         Report.ResponseSubmission = null;
+        Report.SlowestView = null;
         Report.RefusedOrders = 0;
         Report.BindingChanges = 0;
         Report.RowsCompared = 0;
@@ -204,8 +273,11 @@ public sealed partial class GameHost
         }
     }
 
+    private readonly ThreadProcessorTime _processorTime = new();
+
     private long _pumpStart;
     private long _frameShown = -1;
+    private TimeSpan _pausedAtTheStart;
 
     /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
     public void WaitForFrame()

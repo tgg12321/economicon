@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
 using System.Collections.Immutable;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Unicode;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
@@ -44,13 +48,17 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// <summary>How tall the tools' text is drawn, in logical pixels.</summary>
     internal const int PixelSize = 13;
 
-    /// <summary>The one line the sample's console runs, which orders the command its own module registered.</summary>
+    /// <summary>The line the sample's console runs to order the command its own module registered.</summary>
     internal const string TheLineItRuns = "recolour";
 
-    /// <summary>What a line this sample has no entry for is answered with.</summary>
+    /// <summary>
+    /// What a line this sample has no entry for is answered with. Under the characters one line of the
+    /// transcript holds (<see cref="ToolsScreen.MostCharactersALineHolds"/>), which a longer reason is cut to.
+    /// </summary>
     internal const string TheReasonALineIsRefused =
-        "the sample's console runs 'recolour' and nothing else: its world is advanced on a thread of its own, "
-        + "so nothing here may read it.";
+        "the sample's console runs 'recolour' and the methods of this run a frame can answer: its world is "
+        + "advanced on a thread of its own and this console runs inside a frame, so a line that would read a "
+        + "store or draw is refused rather than raced.";
 
     /// <summary>What the console answers a line it ordered the recolour for.</summary>
     internal const string TheAnswerToTheLineItRuns = "the sample's figures will be recoloured at the next tick.";
@@ -60,6 +68,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private const int MostQuads = 1024;
     private const int MostGlyphRuns = 512;
     private const int MostGlyphs = 32 * 1024;
+
+    // And how many lines, with the points they hold between them: the plots are the only tool that draws a
+    // line, one series for each plot their pack declares, and a plot's series is the samples it reads of it
+    // reduced to a point a pixel column (StateQueries.SamplesAPlotReads). A chart handed a list with no room
+    // for its line throws rather than drawing less of it (LineChartWidget.ThrowIfTheListHasNoRoom), which
+    // took the whole run down on the first plot a developer added (work/m5-acceptance/progress.md, T4).
+    private const int MostLines = ToolsScreen.MostPlots;
+    private const int MostLinePoints = ToolsScreen.MostPlots * StateQueries.SamplesAPlotReads;
 
     // How wide and tall one page of the tools' glyph atlas is, in pixels, and how many pages it has: room for
     // every character of the console and the panel at PixelSize, with the pages the engine's own screens use.
@@ -83,6 +99,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
+    private readonly ConsoleOverTheRun _console;
     private readonly SampleTunables _tunables;
     private readonly JsonLinesLog _log;
     private readonly IReadOnlyList<string> _roots;
@@ -92,7 +109,11 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private readonly GlyphSupply _glyphs;
     private readonly int _font;
     private readonly UiDrawList _list = new(
-        new DrawQuad[MostQuads], new DrawGlyphRun[MostGlyphRuns], new LaidOutGlyph[MostGlyphs]);
+        new DrawQuad[MostQuads],
+        new DrawGlyphRun[MostGlyphRuns],
+        new LaidOutGlyph[MostGlyphs],
+        new DrawPolyline[MostLines],
+        new Vector2[MostLinePoints]);
 
     private readonly PresentationReloadOverTheScene _saves;
     private readonly ScreenReads _reads = new();
@@ -104,6 +125,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private DevelopmentToolsOverTheScene(
         GameHost host,
         ToolsScreen screen,
+        ConsoleOverTheRun console,
         SampleTunables tunables,
         GlyphSupply glyphs,
         int font,
@@ -119,6 +141,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     {
         _host = host;
         _screen = screen;
+        _console = console;
         _tunables = tunables;
         _glyphs = glyphs;
         _font = font;
@@ -243,12 +266,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         }
 
         var tunables = new SampleTunables(() => host.Commands);
+        var console = new ConsoleOverTheRun(host);
         var screen = new ToolsScreen(
-            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change,
+            screens, themes, new TimeControls(host), console.Run, tunables.Change,
             new StateQueries(host), scrubbing: TheScrubbingOf(scrubbed));
         var tools = new DevelopmentToolsOverTheScene(
             host,
             screen,
+            console,
             tunables,
             new GlyphSupply(
                 new GlyphAtlas(AtlasPageSize, AtlasPages, padding: 1),
@@ -288,6 +313,16 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _reloads = PackReloads.Over(world, _log, _roots, _modules, MostReloadsHeld, _loadOrder);
         return _reloads is { } reloads ? _ => TheReloadOf(reloads, submit) : null;
     }
+
+    /// <summary>
+    /// Tells the console which methods of this run's own control API it may run, which a program serving
+    /// control hands it once the run is being driven. Only the ones a frame can answer are handed over: the
+    /// console runs inside the frame it is drawn in, so a line that would read a store the simulation thread
+    /// owns, or wait for a frame of its own, is refused instead (work/m5-acceptance/questions.md, A4).
+    /// </summary>
+    /// <param name="methods">The run's methods, each with the name a typed line calls it by.</param>
+    internal void RunsTheseFromItsConsole(IReadOnlyList<(string Name, ControlMethod Method)> methods) =>
+        _console.Runs(methods);
 
     /// <summary>
     /// The one step a game in mod-development mode takes every frame: whatever a modder saved in its pack
@@ -407,31 +442,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         }
     }
 
-    // The sample's own console: the one command its module registered, ordered through the same mapping the
-    // key bound to it goes through, so a line typed into the tools and a press of that key reach the world
-    // the same way. A run's world is advanced on a thread of its own, so nothing here reads it and no line
-    // asks it anything; a game that serves control hands the tools the registry its serve runs lines through.
-    private static ConsoleRun TheConsole(GameHost host) =>
-        (line, answer) =>
-        {
-            if (!line.SequenceEqual(TheLineItRuns))
-            {
-                return Written(TheReasonALineIsRefused, answer);
-            }
-
-            host.Commands.Submit(SampleSceneModule.Recolour);
-            return Written(TheAnswerToTheLineItRuns, answer);
-        };
-
-    // One answer written where the tools asked for it, cut to the room they gave. The answers are all lines
-    // this type already holds, so a frame that runs one allocates nothing.
-    private static int Written(ReadOnlySpan<char> shown, Span<char> answer)
-    {
-        var written = shown[..Math.Min(shown.Length, answer.Length)];
-        written.CopyTo(answer);
-        return written.Length;
-    }
-
     // One frame of the tools: what moved written into their widgets, their draw list written and drawn over
     // whatever the scene put in the frame. The tools lay themselves out in the host's interface step, before
     // this runs, so a click reported there was tested against the boxes this frame draws. The pass's camera
@@ -466,5 +476,81 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         // Last of all, where the tree stands still for this frame: a client reading or driving the tools is
         // answered the tree this frame drew, laid out and restyled, and never half of two of them.
         _reads.ServeTheFrame(_screen.Tree, _host.Report.HostFrame);
+    }
+
+    /// <summary>
+    /// The sample's own console: the command its module registered, ordered through the same mapping the key
+    /// bound to it goes through so a line typed into the tools and a press of that key reach the world the
+    /// same way, and the methods of this run's own control API that a frame can answer, run through the very
+    /// code a client over the socket reaches. Anything else a developer types is refused by name.
+    /// </summary>
+    /// <remarks>
+    /// A line runs on the thread that draws, inside the frame the tools are drawn in: the run's world is
+    /// advanced on a thread of its own, so a line that would read one of its stores is refused rather than
+    /// raced, and a frame cannot be drawn from inside one, so a line that waits for a frame is refused too.
+    /// Running the rest of the registry from here needs a console whose answer arrives at a later frame
+    /// (work/m5-acceptance/questions.md, A4).
+    /// </remarks>
+    private sealed class ConsoleOverTheRun(GameHost host)
+    {
+        // The JSON a method wrote, kept between lines so a second line writes into the same buffer. A line is
+        // a developer's own keystroke and not a frame's work, so the decoding below is not a per-frame cost.
+        private readonly ArrayBufferWriter<byte> _written = new(ToolsScreen.MostCharactersALineHolds);
+        private readonly char[] _decoded = new char[ToolsScreen.MostCharactersALineHolds];
+
+        private IReadOnlyList<(string Name, ControlMethod Method)> _methods = [];
+
+        /// <summary>What this console may run of the run, besides the command the module registered.</summary>
+        internal void Runs(IReadOnlyList<(string Name, ControlMethod Method)> methods)
+        {
+            ArgumentNullException.ThrowIfNull(methods);
+            _methods = methods;
+        }
+
+        /// <summary>One line, and what the tools write into their transcript for it.</summary>
+        internal int Run(ReadOnlySpan<char> line, Span<char> answer)
+        {
+            if (line.SequenceEqual(TheLineItRuns))
+            {
+                host.Commands.Submit(SampleSceneModule.Recolour);
+                return Written(TheAnswerToTheLineItRuns, answer);
+            }
+
+            for (var i = 0; i < _methods.Count; i++)
+            {
+                if (line.SequenceEqual(_methods[i].Name))
+                {
+                    return this.TheAnswerTo(_methods[i].Method, _methods[i].Name, answer);
+                }
+            }
+
+            return Written(TheReasonALineIsRefused, answer);
+        }
+
+        // What one method of the run answers, as the JSON a control client is sent: the method is given a
+        // request with no arguments, which is what every method a frame answers takes.
+        private int TheAnswerTo(ControlMethod method, string name, Span<char> answer)
+        {
+            _written.ResetWrittenCount();
+            using (var json = new Utf8JsonWriter(_written))
+            {
+                method(new ControlRequest(name, default, default), json);
+            }
+
+            // Cut to the room the transcript gave, which a long answer runs out of: the cut is made on the
+            // characters and not the bytes, so a line never ends inside one.
+            _ = Utf8.ToUtf16(
+                _written.WrittenSpan, _decoded, out _, out var characters, replaceInvalidSequences: false,
+                isFinalBlock: false);
+            return Written(_decoded.AsSpan(0, characters), answer);
+        }
+
+        // One answer written where the tools asked for it, cut to the room they gave.
+        private static int Written(ReadOnlySpan<char> shown, Span<char> answer)
+        {
+            var written = shown[..Math.Min(shown.Length, answer.Length)];
+            written.CopyTo(answer);
+            return written.Length;
+        }
     }
 }

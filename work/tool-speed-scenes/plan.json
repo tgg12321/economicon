@@ -1,0 +1,222 @@
+{
+  "goal": "tool-speed-scenes",
+  "outcomes": [
+    "**Every open measurement has a scene.** For each of the seven tasks above there is a scene or a documented command that measures every number its acceptance names, against the budget it names, and says in its output whether each limit held. Where a scene existed already, progress.md names it.",
+    "**The scenes measure what they say.** Each new scene has a test that needs no quiet PC and no wall clock: it runs a short version and holds the counts that make the scene the one asked for (rows, plots, systems, commands per frame, widgets, workshops), and 0 bytes per frame where the acceptance asks for it.",
+    "**One command runs them all.** A documented command runs every scene of this goal, one after another, keeps going after a miss, and leaves a result per scene.",
+    "**Measured on a quiet PC.** Each scene is run in Release on the owner's PC in the quiet window the orchestrator arranges; the machine, command and numbers are in progress.md, a miss is recorded as a miss, and a scene inside all its limits gets its first baseline from five recorded runs.",
+    "**Gates and handoff**: checks green, final review passed, summary written, listing for each of the seven tasks whether its acceptance is met."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Survey the seven open measurements and measure the control screen's tree read every frame",
+      "acceptance": [
+        "progress.md names, for each of the seven open tasks, every number its acceptance asks for, the scene or documented command that measures it today where one exists, and what this goal must build; `m5-ui-control` T9 and `m7-idle-game` T10 are each judged measurable or not with the evidence that settles it.",
+        "A scene reads the test screen's whole widget tree every frame over a run of the interface scenes' length, reporting the run's frame times against a 13.9 ms maximum and each answer's own time against 100 ms, and saying in its output whether each limit held.",
+        "The scene's output carries the counts that make it the scene asked for: at most 200 widgets in the default answer, and the frame each input was answered in.",
+        "A fast test runs a short version of the scene and holds the widget count, that each input is answered in the frame after it, and 0 bytes per frame over the frames where nobody asks for the tree."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Measure the developer tools open over the drawn table with the console running a command a frame",
+      "acceptance": [
+        "A scene draws the `table-load` table with the tools screen open and the console running one command per frame, offscreen at 2560x1440, reporting its frame times against a 6.9 ms 99th percentile and a 13.9 ms maximum and saying whether each held.",
+        "The same scene with the tools closed is a row of its own, and the output reports the difference between the two medians against the 0.05 ms the acceptance allows, saying whether it held.",
+        "Both rows report the bytes allocated per frame on the frame thread and on every other thread they use, so the 0-byte limit is read off the output.",
+        "A fast test runs a short version of both rows and holds the commands run per frame, the table's rows, the tools screen being open in the one row and closed in the other, and 0 bytes per frame."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Measure the inspector, the plots and the profiler view over the table's heaviest tick",
+      "acceptance": [
+        "A scene runs the inspector paging a 1,000,000-row store, 32 plots and a profiler view of 200 systems over the `table-load` table with its heaviest tick, offscreen at 2560x1440, reporting its frame times against a 6.9 ms 99th percentile and a 13.9 ms maximum and saying whether each held.",
+        "The scene's output carries the counts that make it the scene asked for: the store's rows, the rows a page shows, the plots drawn and the systems the profiler view reads.",
+        "The memory one metric series costs after 1,000 and after 1,000,000 ticks is measured and reported, by the scene itself or by a documented command named in progress.md.",
+        "A fast test runs a short version and holds the row, page, plot and system counts, and the two metric-series readings being reported."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Measure the mod development mode reloading a layout, a theme and a text file under a running screen",
+      "acceptance": [
+        "A scene runs the sample screen with the development mode on and edits a layout, a theme and a text file in turn, reporting for each edit the time between the write and the change being on screen against the 1 second the acceptance allows, and the run's maximum frame time against 13.9 ms, saying whether each held.",
+        "The same scene with the mode off is a row of its own, reporting its bytes allocated per frame and that no watcher thread was started.",
+        "A fast test runs a short version of both rows and holds the three edits taking effect on screen, the watcher being present in the one row and absent in the other, and 0 bytes per frame with the mode off."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Measure the idle game's frame on every screen, an autosave during play and an eight-hour catch-up",
+      "acceptance": [
+        "A row per screen of the idle game draws a normal game of 1,000 workshops offscreen at 2560x1440, covering every screen the game's pack declares, reporting each row's frame times against a 6.9 ms 99th percentile and a 13.9 ms maximum and saying whether each held.",
+        "A row of its own plays the game while an autosave is written, reporting its maximum frame time against 13.9 ms and saying whether it held.",
+        "A row of its own catches a normal game up on eight hours away and reports what it took and what it did, with no limit to hold, so the epic can set a budget from it.",
+        "A fast test runs a short version of each row and holds the workshops standing, the screen each row drew, and the autosave being written inside the measured frames."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Measure the report flow from the request to the bundle written",
+      "acceptance": [
+        "A scene runs the sample at 2560x1440 through capture, note entry and bundle writing over the representative snapshot world, reporting its frame times against the existing 6.9 ms 99th percentile and a 13.9 ms maximum and saying whether each held; it runs hidden by default and takes the visible window the acceptance asks for from its command line.",
+        "Request-to-evidence-ready and submit-to-complete are reported as times of their own with typing time left out, beside the bytes allocated in the background and the memory still held after the last file is closed.",
+        "The output reports the frames that ran while background completion was held, as a count and their times, rather than asserting they ran.",
+        "A fast test runs a short hidden version and holds the stages running in order, frames continuing while completion is held, and the screenshot stage finishing inside its upstream one-second bound."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Measure a jump to tick 9,000 of a 10,000-tick core-load recording",
+      "acceptance": [
+        "A bench scenario jumps to tick 9,000 of a 10,000-tick `core-load` recording on eight threads, reporting the jump's frame times and the playback's tick times, and appears in `econ bench --json` with its counts.",
+        "Its output says whether no frame went over 13.9 ms, and reports the playback's tick median beside `core-load`'s own median at eight threads so the 10 % limit can be read off it.",
+        "A fast test runs a short version over a shorter recording and an earlier tick and holds the recording's tick count, the tick jumped to and the thread count."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Give the goal's scenes one documented command that runs them all",
+      "acceptance": [
+        "progress.md holds a decision record for how one command gathers scenes that live in different suites: the question, at least two real options with what each costs here, and the choice with its reason.",
+        "One documented command runs every scene this goal added, one after another, and a scene that misses a limit does not stop the scenes after it.",
+        "The command leaves a result per scene, readable as JSON, saying for each scene whether every limit it names held.",
+        "The documentation under `benchmarks/` says how to run the command, what it leaves behind, and which of the seven open measurements each scene answers.",
+        "A test runs the command over short versions of the scenes and holds that every scene of this goal appears in the result and that a miss in one still leaves a result for the rest."
+      ],
+      "depends": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Run every scene on the owner's quiet PC and record the numbers and the first baselines",
+      "acceptance": [
+        "Every scene of this goal is run in Release on the owner's PC in the quiet window, and progress.md holds the machine, the exact command and the numbers for each, with a miss recorded as a miss and its suspected cause.",
+        "Each scene inside all of its limits gets its first baseline from five recorded runs, stored for this machine; nothing already stored is re-recorded and no budget is loosened.",
+        "The report flow's visible 2560x1440 run and the metric-series memory readings after 1,000 and after 1,000,000 ticks are among the numbers recorded.",
+        "summary.md lists each of the seven open tasks with its limit, its number and whether its acceptance is met."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Release the tree-read scene without hanging or leaking the app when an ask is still lodged",
+      "acceptance": [
+        "`TreeReadLoad.Dispose()` returns without throwing and releases the scene when an ask is lodged and the agent thread has not been scheduled: a test that lodges an ask with every core busy and then disposes holds that it finished well inside its patience and threw nothing (the review's probe).",
+        "The scene's app and panels are released even when the agent cannot be drained, so a later drawn fixture in the same process starts: a test builds a second scene after such a release and holds that it was built.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Whole` is green, with `TypingLoadTests`, `WidgetsLoadTests` and `WidgetsLoadCountTests` passing in the same run as `TreeReadLoadTests`.",
+        "The bench's release path is covered too: a pass of `presentation:tree-read` followed by another interface scene in the same process leaves the second scene measurable."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make the tree-read scene's fast tests hold on a busy PC without a wall clock",
+      "acceptance": [
+        "`TreeReadLoadTests` and `InterfaceSceneScenarioTests`'s tree-read scenario wait for the agent's answer to reach the screen rather than assume it arrived inside a fixed frame window; no fast test of this scene asserts an answer's wall-clock time.",
+        "The 100 ms bound on an answer is judged by the measured bench row, which still reports it and still says whether it held.",
+        "Both fixtures pass with every core of this PC loaded, and the run is recorded in progress.md.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch and its summary line is recorded in progress.md."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Name the visible-window option in the CLI's own usage and the speed-scenes documentation",
+      "acceptance": [
+        "`econ bench`'s usage line and `econ help` both name the visible-window option, and the test that holds the help against the verb's usage covers it.",
+        "`benchmarks/speed-scenes.md` says which pass takes the option, what it does and which measurement it produces.",
+        "A test fails when the option is dropped from either list."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Stop the developer tools' inspector frame allocating when the PC is busy",
+      "acceptance": [
+        "`DevToolsInspectorLoadTests.RunTick_OnAFrameThatNeitherAsksForAPageNorIsAnsweredOne_AllocatesNothingOnTheFrameThread` holds in the whole suite in Release with this PC under the load it carries while agents work, and what allocated is named in progress.md.",
+        "If what allocates turns out to be outside the scene, the fix is there or the measurement is narrowed to the scene's own frame, with a test that fails when the allocation comes back; weakening the assertion is a question for the owner.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch and its summary line is recorded in progress.md."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Stop the replay-scrub scene's fast test judging a wall-clock tick median",
+      "acceptance": [
+        "`ReplayScrubLoadTests` holds every fault the scene can find of its own pass except the one that compares the playback's tick median with the recorded run's, which is wall clock against wall clock and fails on a busy PC (goal.md, *Done when*, \"The scenes measure what they say\").",
+        "The tenth the goal allows is still judged: a test that needs no window, no quiet PC and no wall clock proves a median over the limit makes the scene say so, and one at the limit does not.",
+        "The fast check is green on this branch with the whole suite running while the PC is busy."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

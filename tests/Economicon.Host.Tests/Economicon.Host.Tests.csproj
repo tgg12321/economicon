@@ -25,6 +25,9 @@
     <!-- The reader that takes the written picture apart the way the specification says it is laid out,
          without trusting the encoder that wrote it, as every other test of a written picture reads one. -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- SDL's own copy of the process environment, where a driver named in the shell is taken away and put
+         back: one definition of it for every suite that names a graphics driver. -->
+    <Compile Include="../Economicon.Platform.Tests/SdlEnvironment.cs" Link="SdlEnvironment.cs" />
     <!-- The engine's reload driver, driven here from a running host's own tick boundary exactly as a game's
          program drives it, over a pack folder this test saves a def into. -->
     <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />

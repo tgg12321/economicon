@@ -140,7 +140,6 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
             new RendererSettings(framesInFlight, 2, RendererSettings.DefaultUploadBytesPerFrame),
             Width,
             Height);
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, Width, Height);
         _host.StartSimulation(Workers, 80, 1, jobs => PlayTheWorld(jobs, time));
         HostStart.Until(() => _host.Tick > _firstPlayedTick);
 

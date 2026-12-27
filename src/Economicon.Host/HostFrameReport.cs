@@ -81,6 +81,35 @@ public sealed class HostFrameReport
     /// </summary>
     public CapturedHitches? Hitches { get; internal set; }
 
+    /// <summary>
+    /// Where this frame's wall clock went, which is what the cause of a late frame is judged from
+    /// (<see cref="FrameNumbers.WhyItWasLate"/>). Read on every frame, whether or not a hitch capture is
+    /// armed, and at no cost on the heap.
+    /// </summary>
+    public FrameNumbers WhereTheFrameWent { get; internal set; }
+
+    /// <summary>
+    /// The view that took the longest of this frame's drawing, or null where no view drew. Of this frame
+    /// alone, like the numbers beside it: it says which view drew longest, not that the frame was late or
+    /// that the view is why (<see cref="LateFrames.LatestSlowestView"/>).
+    /// </summary>
+    public SlowestView? SlowestView { get; internal set; }
+
+    /// <summary>
+    /// The first picture this run drew, which stays as it was for the rest of the run: what an agent reads to
+    /// see that the engine had built its one-off work before the window showed any of the game
+    /// (<see cref="Economicon.Host.FirstPicture"/>). Null until a picture has been submitted.
+    /// </summary>
+    public FirstPicture? FirstPicture { get; internal set; }
+
+    /// <summary>
+    /// The cause of the latest late frame of this run and how many frames each cause took over the budget,
+    /// or null until a game arms the counting (<see cref="GameHost.CountLateFramesOver"/>). Like the hitches
+    /// beside it this is not of one frame but of the run, so a reader that keeps a frame's numbers past the
+    /// next pump copies these out with them (docs/formats/late-frames.md).
+    /// </summary>
+    public LateFrames? LateFrames { get; internal set; }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -170,6 +199,10 @@ public sealed class HostFrameReport
                 json.WriteNull("responseLatencyMilliseconds");
             }
 
+            WriteWhereTheFrameWent(json);
+            Economicon.Host.SlowestView.WriteTo(json, "slowestView", this.SlowestView);
+            Economicon.Host.FirstPicture.WriteTo(json, "firstPicture", this.FirstPicture);
+            WriteTheLateFrames(json);
             WriteTheSound(json);
             WriteTheHitches(json);
             json.WritePropertyName("render");
@@ -178,6 +211,45 @@ public sealed class HostFrameReport
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // The numbers the cause of a late frame is judged from, so an agent reading the JSON sees what the
+    // judgement saw and not only what it decided (docs/formats/late-frames.md). The processor time is null
+    // on a platform that cannot say, which is why it is written and not left out.
+    private void WriteWhereTheFrameWent(Utf8JsonWriter json)
+    {
+        var went = this.WhereTheFrameWent;
+        json.WriteStartObject("whereTheFrameWent");
+        json.WriteNumber("cpuTimeMilliseconds", went.CpuTime.TotalMilliseconds);
+        json.WriteNumber(
+            "waitedForAFrameInFlightMilliseconds", went.WaitedForAFrameInFlight.TotalMilliseconds);
+        json.WriteNumber(
+            "waitedForTheWindowsNextImageMilliseconds", went.WaitedForTheWindowsNextImage.TotalMilliseconds);
+        json.WriteNumber("collectionPauseMilliseconds", went.CollectionPause.TotalMilliseconds);
+        if (went.ProcessorTime is { } given)
+        {
+            json.WriteNumber("processorTimeMilliseconds", given.TotalMilliseconds);
+        }
+        else
+        {
+            json.WriteNull("processorTimeMilliseconds");
+        }
+
+        json.WriteEndObject();
+    }
+
+    // Null where no counting was armed, so a reader tells a run that is not judging its frames from one that
+    // judged them and found none late (GameHost.CountLateFramesOver).
+    private void WriteTheLateFrames(Utf8JsonWriter json)
+    {
+        if (this.LateFrames is not { } late)
+        {
+            json.WriteNull("lateFrames");
+            return;
+        }
+
+        json.WritePropertyName("lateFrames");
+        late.WriteTo(json);
     }
 
     // Null where no capture was armed, so a reader tells a run that is not watching for hitches from one

@@ -2,6 +2,7 @@
 
 using Economicon.Audio;
 using Economicon.Core;
+using Economicon.DevTools;
 using Economicon.Host;
 using Economicon.Platform;
 using Economicon.Sim;
@@ -34,12 +35,20 @@ internal sealed record EngineDescription(
             // where reading the App's SDL version would load SDL's native library to ask it.
             EngineAssembly.OfPresentationHolding(typeof(Key)),
             EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
+
+            // Anchored on where a scrubbed playback stands, a value with no code of its own, so naming the
+            // tools opens no window and builds no screen. econ draws none of them; it names the assembly
+            // because an agent asking what this build holds is told about the tools as about the interface
+            // (work/m5-game-ui-tools/goal.md, *Done when*, "Visibility").
+            EngineAssembly.OfPresentationHolding(typeof(ScrubbedPlayback)),
             EngineAssembly.OfPresentationHolding(typeof(GameHost)),
 
             // Anchored on the sound handle, a value with no code of its own, so naming the assembly starts
             // no mixer and opens no device.
             EngineAssembly.OfPresentationHolding(typeof(Voice)),
-            EngineAssembly.Holding(typeof(Program)),
+
+            // The program itself declares no public API: nothing compiles against econ, it is run.
+            EngineAssembly.Holding(typeof(Program)) with { PublicApi = null },
         ],
         Environment.ProcessorCount,
         Cli.JobThreads.Default);

@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using NUnit.Framework;
+using static Economicon.Quality.Tests.AcceptanceProofs;
 
 namespace Economicon.Quality.Tests;
 
@@ -39,9 +40,6 @@ public class AcceptanceRecordTests
 
     private static readonly string[] Epic = System.IO.File.ReadAllLines(
         Path.Combine(Worktree.Root, "work", "m3-content-data-mods", "goal.md"));
-
-    private static readonly string[] Solution =
-        System.IO.File.ReadAllLines(Path.Combine(Worktree.Root, "Economicon.slnx"));
 
     /// <summary>
     /// Every row of the record's main table, in the order it stands in the file. The tables under it are read
@@ -128,7 +126,7 @@ public class AcceptanceRecordTests
             Assert.That(classes, Is.Not.Empty);
             foreach (var name in classes)
             {
-                Assert.That(AcceptanceRecord.DeclaresTheClass(name), Is.True, $"no test file declares class {name}");
+                Assert.That(DeclaresTheClass(name), Is.True, $"no test file declares class {name}");
             }
         });
     }
@@ -136,7 +134,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_NamesOnlyJobsStillInTheWorkflows()
     {
-        var jobs = AcceptanceRecord.WorkflowJobs();
+        var jobs = WorkflowJobs();
 
         Assert.Multiple(() =>
         {
@@ -187,7 +185,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_PointsEveryRowAtATaskOfThisGoal()
     {
-        var tasks = AcceptanceRecord.TasksOf(ThisGoal);
+        var tasks = PlannedTasks(ThisGoal);
 
         Assert.Multiple(() =>
         {
@@ -260,7 +258,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor()
     {
-        var requirements = AcceptanceRecord.DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var requirements = DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
         var verdict = VerdictForTheOwner();
 
         Assert.Multiple(() =>
@@ -289,7 +287,7 @@ public class AcceptanceRecordTests
         {
             foreach (var test in SeededFaultTests())
             {
-                Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
             }
         });
     }
@@ -327,7 +325,7 @@ public class AcceptanceRecordTests
                 Assert.That(refusal.Tests, Is.Not.Empty, $"{refusal.Kind} is accepted on no test");
                 foreach (var test in refusal.Tests)
                 {
-                    Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
                 }
             }
         });
@@ -365,7 +363,7 @@ public class AcceptanceRecordTests
                 Assert.That(saveCase.Tests, Is.Not.Empty, $"{saveCase.Name} is accepted on no test");
                 foreach (var test in saveCase.Tests)
                 {
-                    Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                    Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
                 }
             }
         });
@@ -440,7 +438,7 @@ public class AcceptanceRecordTests
     [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void Record_ReadsEveryChildsSurfaceThroughAJsonCommandTheBinaryHas()
     {
-        var verbs = AcceptanceRecord.VerbsOfThisEcon();
+        var verbs = VerbsOfThisEcon();
 
         Assert.Multiple(() =>
         {
@@ -485,7 +483,7 @@ public class AcceptanceRecordTests
         {
             foreach (var test in ChildProofTests())
             {
-                Assert.That(AcceptanceRecord.DeclaresTheTest(test), Is.True, $"no test file declares {test}");
+                Assert.That(DeclaresTheTest(test), Is.True, $"no test file declares {test}");
             }
         });
     }
@@ -544,7 +542,7 @@ public class AcceptanceRecordTests
         List<string> keys = [];
         var item = 0;
         var childrenOfTheItem = 0;
-        foreach (var line in AcceptanceRecord.DoneWhen(Epic))
+        foreach (var line in DoneWhen(Epic))
         {
             if (line.StartsWith("- [ ] ", StringComparison.Ordinal))
             {
@@ -582,7 +580,7 @@ public class AcceptanceRecordTests
     }
 
     /// <summary>The child goal folders a bullet names in backticks, such as <c>m3-fingerprint</c>.</summary>
-    private static IEnumerable<string> Children(string bullet) => AcceptanceRecord.Backticked(bullet)
+    private static IEnumerable<string> Children(string bullet) => Backticked(bullet)
         .Where(text => text.StartsWith("m3-", StringComparison.Ordinal))
         .Where(text => text.All(letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-'));
 
@@ -592,7 +590,7 @@ public class AcceptanceRecordTests
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(7), $"a row needs five cells: {line}");
-        return new Row(AcceptanceRecord.Backticked(cells[1]).Single(), [.. AcceptanceRecord.Backticked(cells[3])], cells[4], cells[5]);
+        return new Row(Backticked(cells[1]).Single(), [.. Backticked(cells[3])], cells[4], cells[5]);
     }
 
     /// <summary>The rows of one table of the record, its heading row left out.</summary>
@@ -607,57 +605,39 @@ public class AcceptanceRecordTests
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a stage needs a name and two tests: {line}");
-        return new Stage(cells[1], AcceptanceRecord.Backticked(cells[2]).Single(), AcceptanceRecord.Backticked(cells[3]).Single());
+        return new Stage(cells[1], Backticked(cells[2]).Single(), Backticked(cells[3]).Single());
     }
 
     private static Refusal RefusalOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a refusal needs a kind, what it names and its tests: {line}");
-        return new Refusal(cells[1], [.. AcceptanceRecord.Backticked(cells[3])]);
+        return new Refusal(cells[1], [.. Backticked(cells[3])]);
     }
 
     private static SaveCase SaveCaseOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a case needs what it shows, its tests and its gate: {line}");
-        return new SaveCase(cells[1], [.. AcceptanceRecord.Backticked(cells[3])], AcceptanceRecord.Backticked(cells[4]).Single());
+        return new SaveCase(cells[1], [.. Backticked(cells[3])], Backticked(cells[4]).Single());
     }
 
     private static ModProof ModProofOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(5), $"a mod needs a child, how it reaches the run and its tests: {line}");
-        return new ModProof(AcceptanceRecord.Backticked(cells[1]).Single(), cells[2], [.. AcceptanceRecord.Backticked(cells[3])]);
+        return new ModProof(Backticked(cells[1]).Single(), cells[2], [.. Backticked(cells[3])]);
     }
 
     private static VisibilityProof VisibilityProofOf(string line)
     {
         var cells = line.Split('|', StringSplitOptions.TrimEntries);
         Assert.That(cells, Has.Length.EqualTo(6), $"a surface needs a child, a command and two sets of tests: {line}");
-        var command = AcceptanceRecord.Backticked(cells[2]).Single();
+        var command = Backticked(cells[2]).Single();
         Assert.That(
             command.Split(' '), Has.Length.GreaterThan(1), $"a surface needs a command with a verb: {line}");
         return new VisibilityProof(
-            AcceptanceRecord.Backticked(cells[1]).Single(), command, [.. AcceptanceRecord.Backticked(cells[3])], [.. AcceptanceRecord.Backticked(cells[4])]);
-    }
-
-    /// <summary>
-    /// Whether <c>check.ps1 -Full</c> runs a test: it tests the solution, so the project holding the test has
-    /// to be one of the solution's projects.
-    /// </summary>
-    private static bool TheFullCheckRuns(string test)
-    {
-        if (AcceptanceRecord.SourceOfTheClass(AcceptanceRecord.ClassOf(test)) is not { } source)
-        {
-            return false;
-        }
-
-        var project = Path
-            .GetRelativePath(Path.Combine(Worktree.Root, "tests"), source)
-            .Split(['/', '\\'])[0];
-        var entry = $"<Project Path=\"tests/{project}/{project}.csproj\" />";
-        return Solution.Any(line => line.Trim().Equals(entry, StringComparison.Ordinal));
+            Backticked(cells[1]).Single(), command, [.. Backticked(cells[3])], [.. Backticked(cells[4])]);
     }
 
     /// <summary>
@@ -666,14 +646,12 @@ public class AcceptanceRecordTests
     /// </summary>
     private static bool OnlyTheFullCheckRuns(string test)
     {
-        if (AcceptanceRecord.SourceOfTheClass(AcceptanceRecord.ClassOf(test)) is not { } source)
-        {
-            return false;
-        }
-
-        var lines = System.IO.File.ReadAllLines(source);
-        return CarriesTheSlowCategory(lines, "class " + AcceptanceRecord.ClassOf(test))
-            || CarriesTheSlowCategory(lines, test[(AcceptanceRecord.ClassOf(test).Length + 1)..] + "(");
+        var declaration = test[(ClassOf(test).Length + 1)..] + "(";
+        return SourcesOfTheClass(ClassOf(test))
+            .Select(System.IO.File.ReadAllLines)
+            .Any(lines =>
+                CarriesTheSlowCategory(lines, "class " + ClassOf(test))
+                || CarriesTheSlowCategory(lines, declaration));
     }
 
     /// <summary>

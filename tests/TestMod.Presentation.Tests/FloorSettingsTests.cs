@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content.Tests;
 using Economicon.Core;
@@ -148,7 +148,9 @@ internal sealed class FloorSettingsTests
     /// The goal's "Never in the simulation": the same world, ticked the same way, reaches the same state
     /// whatever the player has their settings at, because no simulation assembly can read them at all
     /// (<c>PresentationArchitectureTests</c>). Two runs over one module, one with every setting left alone
-    /// and one with each set as far from its default as it goes.
+    /// and one with each set as far from its default as it goes, the graphics driver among them: a driver is
+    /// chosen for the window a run draws into and never for the world it ticks
+    /// (work/gpu-driver-choice/plan.json, T5).
     /// </summary>
     [Test]
     public void Advance_TwoRunsOfOneWorldWhosePlayerSettingsDiffer_GivesTheSameStateHash()
@@ -158,6 +160,7 @@ internal sealed class FloorSettingsTests
         {
             settings.SetWhole(EngineSettings.InterfaceScaleId, EngineSettings.LargestInterfaceScale);
             settings.SetChoice(EngineSettings.WindowModeId, "borderless-fullscreen");
+            settings.SetChoice(GpuDriverSetting.Id, App.GpuDrivers[0]);
             settings.SetWhole(FloorSettings.RowsShownId, 1);
             settings.SetChoice(FloorSettings.ColumnId, Trend);
         });
@@ -175,6 +178,7 @@ internal sealed class FloorSettingsTests
     {
         var settings = new PlayerSettings();
         _ = new EngineSettings(settings, [OneScreen]);
+        _ = GpuDriverSetting.Declare(settings, App.GpuDrivers);
         _ = new FloorSettings(settings);
         choose(settings);
 

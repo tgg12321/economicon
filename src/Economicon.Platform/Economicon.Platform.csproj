@@ -25,5 +25,8 @@
   <ItemGroup>
     <!-- Economicon.Render draws on the App's GPU device, which is an SDL type and so cannot be public. -->
     <InternalsVisibleTo Include="Economicon.Render" />
+    <!-- The GPU driver walk and the order each platform names, which the tests stand a failing driver in
+         (work/gpu-driver-choice/progress.md, T2). Every other source project grants its own tests the same. -->
+    <InternalsVisibleTo Include="Economicon.Platform.Tests" />
   </ItemGroup>
 </Project>

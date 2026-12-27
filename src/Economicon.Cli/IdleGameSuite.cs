@@ -131,15 +131,19 @@ public sealed partial class IdleGameSuite : IDisposable
     private CatchUp? _catchUp;
     private WorkerBytes? _awayWorkers;
 
-    /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
-    /// <remarks>
-    /// The two that turn the simulation first and the drawn one last: a pass of the whole suite leaves the
-    /// window and the GPU device of <see cref="GameFrameName"/> open for the shortest time, and a machine with
-    /// no device of its own still measures the two above it before it fails on that one.
-    /// </remarks>
-    public BenchmarkScenario[] Scenarios() => [GameLoadScenario(), CatchUpScenario(), GameFrameScenario()];
+    /// <summary>
+    /// The suite's scenarios, in the order a pass runs them: the two that turn the simulation first, because
+    /// they need no window, then the drawn rows, each of which owns SDL for the life of its pass
+    /// (<see cref="DrawnScenarios"/>). A machine with no device of its own still measures the two above them.
+    /// Nothing of them runs until one starts.
+    /// </summary>
+    public BenchmarkScenario[] Scenarios() =>
+        [GameLoadScenario(), CatchUpScenario(), GameFrameScenario(), .. DrawnScenarios()];
 
-    /// <summary>Closes the worlds of the latest pass, their logs' threads and meters, and the pool.</summary>
+    /// <summary>
+    /// Closes the worlds of the latest pass, their logs' threads and meters, the window and device of the
+    /// latest drawn pass, and the pool.
+    /// </summary>
     public void Dispose()
     {
         _game?.Dispose();
@@ -147,7 +151,7 @@ public sealed partial class IdleGameSuite : IDisposable
 
         // The drawn scene before the pool: it owns a window and a GPU device, which one process may have
         // open once (GameHost).
-        _frame?.Dispose();
+        ReleaseTheLatestDrawnPass();
         _jobs.Dispose();
     }
 

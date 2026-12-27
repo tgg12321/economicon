@@ -29,7 +29,7 @@ public class MeshSceneTests
         MeshVersion? old = null;
         try
         {
-            // The renderer's own texel and this texture, so the chunks counted below are the mesh's.
+            // This texture first, so the chunks counted below are the mesh's.
             Uploads.Finish(renderer, target, texture);
             Stage();
             renderer.BeginFrame(target, default, 1);

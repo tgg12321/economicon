@@ -46,8 +46,6 @@ public partial class GameHostTests
         var load = ContentLoad.Of(packs, ModuleDefTypes.Of(probe), new RuleValueCatalogue([]), host.Bindings.Load);
         Assert.That(load.Errors, Is.Empty);
         var clock = new Clock();
-        // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a
-        // rectangle drawn before it arrives is skipped, so the test starts once one has been drawn.
         var upload = new NamespacedId("test:upload");
         host.OpenView(upload, frame =>
         {

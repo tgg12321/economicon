@@ -101,7 +101,7 @@ internal sealed record SampleScreenArguments(
         this.Modded ? SampleScreenPacks.ModdedVariant : SampleScreenPacks.BaseVariant;
 
     /// <summary>The screen a run opens when the line does not name one: the sample's own.</summary>
-    public const string DefaultScreen = "samplescreen:main";
+    public const string DefaultScreen = SampleScreenPacks.MainScreenId;
 
     /// <summary>
     /// How wide the picture is when the line does not name a size, which is the size the screen's layout

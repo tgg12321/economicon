@@ -19,6 +19,12 @@ public sealed partial class GameHost
 
     private Zone OpenTheSubmitZone() => OpenZone(FrameZones.Submit);
 
+    // A view's zone carries the view's own pack:name ID, which is the name a module's system is already
+    // recorded under (Economicon.Sim.Schedule.Of), so the zones of a hitch name a view the way they name a
+    // system. NamespacedId.ToString hands back the text the ID itself holds, so there is no name for this
+    // assembly to carry and none for a frame to build.
+    private Zone OpenTheZoneOf(NamespacedId view) => OpenZone(view.ToString());
+
     // A frame of a host that records nothing opens a zone that holds no ring: closing it does nothing and
     // neither opening nor closing it reads the clock (Economicon.Core.Zone).
     private Zone OpenZone(string name) => Profiler is null ? default : Profiler.OpenZone(name);
@@ -28,5 +34,11 @@ public sealed partial class GameHost
     private static Zone OpenTheViewsZone() => default;
 
     private static Zone OpenTheSubmitZone() => default;
+
+    private static Zone OpenTheZoneOf(NamespacedId view)
+    {
+        _ = view;
+        return default;
+    }
 #endif
 }

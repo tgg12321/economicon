@@ -1,0 +1,13 @@
+// The look the mod gives the widget kind it registered in code: a theme of its own, one style for that kind
+// and one class over it. A class writes the fields it names over the style of the same kind and leaves the
+// rest standing, so a bar under the class keeps the track the style gave it and fills in the class's own
+// ink - which is what 'a theme style class' means for a kind no engine file knows.
+[
+  { "type": "engine:ui-theme", "id": "testmod.floor:workshop" },
+  { "type": "engine:ui-style", "id": "testmod.floor:workshop-warmth-bar",
+    "theme": "testmod.floor:workshop", "widget": "testmod:warmth-bar",
+    "surface": "#202020", "accent": "#3a4e6c", "foreground": "#dedede" },
+  { "type": "engine:ui-style", "id": "testmod.floor:workshop-warmth-bar-stove",
+    "theme": "testmod.floor:workshop", "widget": "testmod:warmth-bar", "styleClass": "stove",
+    "accent": "#e04b2b" }
+]

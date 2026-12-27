@@ -9,8 +9,9 @@ namespace IdleGame.Presentation;
 
 /// <summary>
 /// What the player chose about the program itself, declared over the run's own settings registry: the
-/// engine's window mode and interface scale, and the size the game's window opens at, which is the game's
-/// own setting because the engine declares none (work/m7-idle-game/goal.md, <i>Settings survive a restart</i>).
+/// engine's window mode, interface scale and graphics driver, and the size the game's window opens at, which
+/// is the game's own setting because the engine declares none
+/// (work/m7-idle-game/goal.md, <i>Settings survive a restart</i>).
 /// A second start over the same player folder reads them all back before anything is drawn.
 /// </summary>
 /// <remarks>
@@ -24,6 +25,7 @@ public sealed class PlayerChoices
 {
     private readonly PlayerSettings _settings;
     private readonly ChoiceSetting _windowSize;
+    private readonly GpuDriverSetting _gpuDriver;
     private readonly ImmutableArray<string> _modes;
 
     /// <summary>
@@ -31,13 +33,20 @@ public sealed class PlayerChoices
     /// file is read after this and never before it: a setting declared after the file was read would be
     /// written twice (work/window-settings/summary.md, T10).
     /// </summary>
+    /// <param name="settings">The registry the settings are declared over.</param>
+    /// <param name="gpuDrivers">
+    /// The graphics drivers this machine offers, which the program reads before it builds a host and hands
+    /// over: a game offers a player the drivers it has, and nothing here goes looking for them
+    /// (work/gpu-driver-choice/questions.md, A4).
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="settings"/> is null.</exception>
     /// <exception cref="ArgumentException">Something has already declared one of these IDs.</exception>
-    public PlayerChoices(PlayerSettings settings)
+    public PlayerChoices(PlayerSettings settings, ImmutableArray<string> gpuDrivers)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         this.Engine = EngineSettings.WhereThereIsNoScreen(settings);
+        _gpuDriver = GpuDriverSetting.Declare(settings, gpuDrivers);
 
         // The sizes the game offers, smallest first, as the saved file names them: three ordinary desktop
         // sizes, the last of which is both the default and what the frame budget is stated at
@@ -54,6 +63,12 @@ public sealed class PlayerChoices
 
     /// <summary>The engine's own settings over this registry: the window mode and the interface scale.</summary>
     public EngineSettings Engine { get; }
+
+    /// <summary>
+    /// The graphics driver to hand the host, which is the one the player chose or nothing at all where they
+    /// left the pick to the system. Only a start can act on it, so a run reads it once, before the host.
+    /// </summary>
+    public string? GpuDriver => _gpuDriver.Chosen;
 
     /// <summary>
     /// The registry these were declared over, which is what the player's own file is read into and written

@@ -39,7 +39,7 @@ public sealed partial class PresentationSuite
             LastTickJson = () => load?.LastFrameJson ?? "null",
             AllocatedOnOtherThreads = () => load?.BytesTheOtherThreadsAllocated ?? 0,
             MeasuredUnder = () => load!.MeasuredUnder,
-            Faults = () => load!.Faults(),
+            Faults = () => load?.Faults() ?? [],
         };
     }
 }

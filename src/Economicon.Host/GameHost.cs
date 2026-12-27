@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -10,6 +11,10 @@ namespace Economicon.Host;
 /// <summary>Construct, run and dispose on the program's main thread. The caller owns the log.</summary>
 public sealed partial class GameHost : IDisposable
 {
+    // What the log calls a start-up that named no driver at all and left SDL to pick, which is every start-up
+    // outside Windows (GpuStart.OrderOn).
+    private const string NoDriverInParticular = "no driver in particular";
+
     private readonly int _owner = Environment.CurrentManagedThreadId;
     private readonly JsonLinesLogger _logger;
     private readonly App _app;
@@ -72,38 +77,33 @@ public sealed partial class GameHost : IDisposable
     /// (<see cref="OpenSound(Economicon.Audio.Mixer)"/>). A game whose player may move an action onto a key
     /// of their own hands over the run's registry as <paramref name="playerSettings"/>, which is where
     /// <see cref="InputBindings.Rebind"/> keeps the change; a host given none has the packs' bindings and
-    /// refuses a rebinding.
+    /// refuses a rebinding. A game whose player has chosen a graphics driver hands it over as
+    /// <paramref name="chosenGpuDriver"/>, one of <see cref="GpuDrivers"/>; a choice this system cannot start
+    /// falls back to the drivers behind it, and <see cref="GpuStart"/> says what happened.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
     /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
         string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null,
-        float displayScale = 1, bool playsSound = false, PlayerSettings? playerSettings = null)
+        float displayScale = 1, bool playsSound = false, PlayerSettings? playerSettings = null,
+        string? chosenGpuDriver = null)
     {
         ArgumentNullException.ThrowIfNull(log);
         Bindings = new InputBindings(playerSettings);
-        // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
-        if (!(displayScale > 0))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(displayScale), displayScale, "A display scale is a positive number of pixels per point.");
-        }
-
-        if (windowTitle is not null && displayScale != 1)
-        {
-            throw new ArgumentException(
-                "A window takes its display scale from the display it is on.", nameof(displayScale));
-        }
-
+        CheckTheDisplayScale(displayScale, windowTitle);
         _displayScale = displayScale;
         _logger = log.CreateLogger("Host");
         // App defaults to offscreen on Windows and Linux, which cannot supply a swapchain.
         _app = new App(
-            videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11", playSound: playsSound);
+            videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11", playSound: playsSound,
+            chosenGpuDriver: chosenGpuDriver);
         _playsSound = playsSound;
         try
         {
+            // Before the renderer, which is the first thing a driver that came up and then misbehaves breaks:
+            // the log of such a run still says which driver it was and what it was asked for.
+            LogTheGpuStart();
             _events = new EventPump(_app, _logger);
             _renderer = new Renderer(_app, settings, log, art);
             if (windowTitle is null)
@@ -127,6 +127,22 @@ public sealed partial class GameHost : IDisposable
         {
             Release();
             throw;
+        }
+    }
+
+    private static void CheckTheDisplayScale(float displayScale, string? windowTitle)
+    {
+        // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
+        if (!(displayScale > 0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(displayScale), displayScale, "A display scale is a positive number of pixels per point.");
+        }
+
+        if (windowTitle is not null && displayScale != 1)
+        {
+            throw new ArgumentException(
+                "A window takes its display scale from the display it is on.", nameof(displayScale));
         }
     }
 
@@ -226,8 +242,47 @@ public sealed partial class GameHost : IDisposable
     /// <summary>The graphics driver selected by SDL.</summary>
     public string? GpuBackend => _app.GpuBackend;
 
+    /// <summary>
+    /// SDL's names for the graphics drivers this system offers, in the order SDL itself tries them, which is
+    /// what a game offers a player to choose from. It can be read before a host exists, so the choice is in
+    /// hand by the time the device is created.
+    /// </summary>
+    public static ImmutableArray<string> GpuDrivers => App.GpuDrivers;
+
+    /// <summary>
+    /// How this host reached its graphics device: the driver it asked for, the driver the device runs on and
+    /// every driver it tried on the way with the reason each failed. A game shows it to a player whose chosen
+    /// driver did not start.
+    /// </summary>
+    // Every host creates a GPU device, so its App always has the record.
+    public GpuStart GpuStart => _app.GpuStart!;
+
     /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
     public string? GpuDevice => _app.GpuDevice;
+
+    // One line per run: the driver asked for, the driver the device runs on and the reason every driver that
+    // failed gave, because a player whose game came up on his second driver has only this to say why
+    // (goal.md, *Done when*).
+    private void LogTheGpuStart()
+    {
+        var start = GpuStart;
+        _logger.Write(
+            LogLevel.Information,
+            "GPU device on {Driver}, asked for {AskedFor}{Fallback}",
+            start.Used,
+            start.AskedFor ?? NoDriverInParticular,
+            FallbackReasons(start));
+    }
+
+    private static string FallbackReasons(GpuStart start) =>
+        start.FellBack
+            ? ", after "
+                + string.Join(
+                    "; ",
+                    start.Tried
+                        .Where(attempt => attempt.Failure is not null)
+                        .Select(attempt => $"{attempt.Driver ?? NoDriverInParticular} failed: {attempt.Failure}"))
+            : string.Empty;
 
     /// <summary>
     /// How many times a frame of this host found the handover of staged texture rows held by the thread that

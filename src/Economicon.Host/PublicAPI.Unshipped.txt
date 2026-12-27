@@ -107,7 +107,7 @@ Economicon.Host.GameHost.UsePlayerSettings(Economicon.Platform.EngineSettings! s
 Economicon.Host.ViewFrame.InterfaceScalePercent.get -> int
 Economicon.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
 Economicon.Host.GameHost.ListDisplays() -> Economicon.Platform.Display[]!
-Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false, Economicon.Platform.PlayerSettings? playerSettings = null) -> void
+Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false, Economicon.Platform.PlayerSettings? playerSettings = null, string? chosenGpuDriver = null) -> void
 Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer) -> bool
 Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
 Economicon.Host.HostFrameReport.Sound.get -> Economicon.Host.SoundFrame?
@@ -200,3 +200,80 @@ static Economicon.Host.HitchZone.operator ==(Economicon.Host.HitchZone left, Eco
 ~override Economicon.Host.Hitch.ToString() -> string
 ~override Economicon.Host.HitchZone.Equals(object obj) -> bool
 ~override Economicon.Host.HitchZone.ToString() -> string
+Economicon.Host.GameHost.PicturesBeingWritten.get -> int
+Economicon.Host.GameHost.GpuStart.get -> Economicon.Platform.GpuStart!
+static Economicon.Host.GameHost.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Host.FrameNumbers
+Economicon.Host.FrameNumbers.CollectionPause.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.CollectionPause.init -> void
+Economicon.Host.FrameNumbers.CpuTime.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.CpuTime.init -> void
+Economicon.Host.FrameNumbers.Deconstruct(out System.TimeSpan CpuTime, out System.TimeSpan WaitedForAFrameInFlight, out System.TimeSpan WaitedForTheWindowsNextImage, out System.TimeSpan CollectionPause, out System.TimeSpan? ProcessorTime) -> void
+Economicon.Host.FrameNumbers.Equals(Economicon.Host.FrameNumbers other) -> bool
+Economicon.Host.FrameNumbers.FrameNumbers() -> void
+Economicon.Host.FrameNumbers.FrameNumbers(System.TimeSpan CpuTime, System.TimeSpan WaitedForAFrameInFlight, System.TimeSpan WaitedForTheWindowsNextImage, System.TimeSpan CollectionPause, System.TimeSpan? ProcessorTime) -> void
+Economicon.Host.FrameNumbers.ProcessorTime.get -> System.TimeSpan?
+Economicon.Host.FrameNumbers.ProcessorTime.init -> void
+Economicon.Host.FrameNumbers.WaitedForAFrameInFlight.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.WaitedForAFrameInFlight.init -> void
+Economicon.Host.FrameNumbers.WaitedForTheWindowsNextImage.get -> System.TimeSpan
+Economicon.Host.FrameNumbers.WaitedForTheWindowsNextImage.init -> void
+Economicon.Host.FrameNumbers.WhyItWasLate(System.TimeSpan budget) -> Economicon.Host.LateFrameCause
+Economicon.Host.HostFrameReport.WhereTheFrameWent.get -> Economicon.Host.FrameNumbers
+Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.ACollectionByTheRuntime = 3 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NoProcessorForTheThread = 4 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NotExplained = 5 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.NotLate = 0 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.TheEnginesOwnWork = 1 -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrameCause.WaitingForTheScreen = 2 -> Economicon.Host.LateFrameCause
+Economicon.Host.GameHost.CountLateFramesOver(System.TimeSpan budget) -> Economicon.Host.LateFrames!
+Economicon.Host.HostFrameReport.LateFrames.get -> Economicon.Host.LateFrames?
+Economicon.Host.LateFrames
+Economicon.Host.LateFrames.Budget.get -> System.TimeSpan
+Economicon.Host.LateFrames.CountOf(Economicon.Host.LateFrameCause cause) -> int
+Economicon.Host.LateFrames.LatestCause.get -> Economicon.Host.LateFrameCause
+Economicon.Host.LateFrames.LatestFrame.get -> long?
+Economicon.Host.LateFrames.Total.get -> int
+override Economicon.Host.FrameNumbers.GetHashCode() -> int
+static Economicon.Host.FrameNumbers.operator !=(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
+static Economicon.Host.FrameNumbers.operator ==(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
+~override Economicon.Host.FrameNumbers.Equals(object obj) -> bool
+~override Economicon.Host.FrameNumbers.ToString() -> string
+Economicon.Host.HostFrameReport.FirstPicture.get -> Economicon.Host.FirstPicture?
+Economicon.Host.HostFrameReport.SlowestView.get -> Economicon.Host.SlowestView?
+Economicon.Host.LateFrames.LatestSlowestView.get -> Economicon.Host.SlowestView?
+Economicon.Host.FirstPicture
+Economicon.Host.FirstPicture.Deconstruct(out long Frame, out int SpritesDrawn, out int SpritesSkipped, out int TexturesStillToReachTheGpu, out int MeshesStillToReachTheGpu) -> void
+Economicon.Host.FirstPicture.Equals(Economicon.Host.FirstPicture other) -> bool
+Economicon.Host.FirstPicture.FirstPicture() -> void
+Economicon.Host.FirstPicture.FirstPicture(long Frame, int SpritesDrawn, int SpritesSkipped, int TexturesStillToReachTheGpu, int MeshesStillToReachTheGpu) -> void
+Economicon.Host.FirstPicture.Frame.get -> long
+Economicon.Host.FirstPicture.Frame.init -> void
+Economicon.Host.FirstPicture.MeshesStillToReachTheGpu.get -> int
+Economicon.Host.FirstPicture.MeshesStillToReachTheGpu.init -> void
+Economicon.Host.FirstPicture.SpritesDrawn.get -> int
+Economicon.Host.FirstPicture.SpritesDrawn.init -> void
+Economicon.Host.FirstPicture.SpritesSkipped.get -> int
+Economicon.Host.FirstPicture.SpritesSkipped.init -> void
+Economicon.Host.FirstPicture.TexturesStillToReachTheGpu.get -> int
+Economicon.Host.FirstPicture.TexturesStillToReachTheGpu.init -> void
+override Economicon.Host.FirstPicture.GetHashCode() -> int
+static Economicon.Host.FirstPicture.operator !=(Economicon.Host.FirstPicture left, Economicon.Host.FirstPicture right) -> bool
+static Economicon.Host.FirstPicture.operator ==(Economicon.Host.FirstPicture left, Economicon.Host.FirstPicture right) -> bool
+~override Economicon.Host.FirstPicture.Equals(object obj) -> bool
+~override Economicon.Host.FirstPicture.ToString() -> string
+Economicon.Host.SlowestView
+Economicon.Host.SlowestView.CpuTime.get -> System.TimeSpan
+Economicon.Host.SlowestView.CpuTime.init -> void
+Economicon.Host.SlowestView.Deconstruct(out Economicon.Core.NamespacedId View, out System.TimeSpan CpuTime) -> void
+Economicon.Host.SlowestView.Equals(Economicon.Host.SlowestView other) -> bool
+Economicon.Host.SlowestView.SlowestView() -> void
+Economicon.Host.SlowestView.SlowestView(Economicon.Core.NamespacedId View, System.TimeSpan CpuTime) -> void
+Economicon.Host.SlowestView.View.get -> Economicon.Core.NamespacedId
+Economicon.Host.SlowestView.View.init -> void
+override Economicon.Host.SlowestView.GetHashCode() -> int
+static Economicon.Host.SlowestView.operator !=(Economicon.Host.SlowestView left, Economicon.Host.SlowestView right) -> bool
+static Economicon.Host.SlowestView.operator ==(Economicon.Host.SlowestView left, Economicon.Host.SlowestView right) -> bool
+~override Economicon.Host.SlowestView.Equals(object obj) -> bool
+~override Economicon.Host.SlowestView.ToString() -> string

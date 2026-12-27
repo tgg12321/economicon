@@ -25,6 +25,10 @@ public class InterfaceSceneBudgetTests
     [TestCase(PresentationSuite.LayoutLoadFrameName, TwiceThatFrame, TwiceThatFrame, TwiceThatFrame)]
     [TestCase(PresentationSuite.TypingLoadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     [TestCase(PresentationSuite.BindLoadName, 0.5, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.TreeReadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.DevToolsConsoleName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.DevToolsConsoleClosedName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.ReplayScrubName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
     public void Scenario_OfAnInterfaceScene_IsHeldToItsGoalsTimesAndToNoByte(
         string name, double median, double percentile99, double maximum)
     {
@@ -65,6 +69,98 @@ public class InterfaceSceneBudgetTests
         });
     }
 
+    /// <summary>
+    /// The tools' three state panels over the drawn table: the two frame times its goal states, the 10,000
+    /// frames a drawn scene is measured over, and its bytes reported rather than judged, because the engine's
+    /// own inspector and profiler read a state answer with a JSON document on the thread that draws and the
+    /// goal's budget for this scene is its frame times (work/m5-inspector-profiler/goal.md,
+    /// <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void DevToolsInspector_IsHeldToItsGoalsTimesAndReportsItsBytes()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.DevToolsInspectorName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// The report flow's row: the two frame times the goal states, the 10,000 frames a drawn scene is measured
+    /// over, the window held open until both reports have ended, and its bytes reported rather than judged,
+    /// because the flow's own frames open a box, type into it and click it and the report is written on
+    /// threads of its own (work/report-hotkey/goal.md, <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void MomentReport_IsHeldToItsGoalsTimesAndMeasuresUntilBothReportsHaveEnded()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.MomentReportName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is not null, Is.True);
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// The two rows of mod-development mode: the 13.9 ms its goal states for a frame while a save lands, the
+    /// window held open until the last save is drawn, and the one row allowed its reload's bytes while the
+    /// other is held to none at all, which is that row's whole promise
+    /// (work/m5-mod-dev-mode/goal.md, <c>Performance</c>).
+    /// </summary>
+    [TestCase(PresentationSuite.ModDevModeName, true)]
+    [TestCase(PresentationSuite.ModDevModeOffName, false)]
+    public void ModDevMode_IsHeldToItsGoalsFrameTimeAndToNoByteWithTheModeOff(string row, bool modeIsOn)
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, row);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(scenario.MayAllocate, Is.EqualTo(modeIsOn), "the mode's own reload may allocate");
+            Assert.That(scenario.MoreMeasuredTicksNeeded is not null, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// The row with the mode off runs before the row with it on, so a reader of a pass sees what the screen
+    /// costs without the mode before what it costs with it, as the development tools' two rows are ordered.
+    /// </summary>
+    [Test]
+    public void ModDevMode_RunsTheRowWithTheModeOffBeforeTheRowWithItOn()
+    {
+        using var presentation = new PresentationSuite();
+
+        var names = presentation.Scenarios().Select(scenario => scenario.Name).ToList();
+
+        Assert.That(
+            names.IndexOf(PresentationSuite.ModDevModeOffName),
+            Is.LessThan(names.IndexOf(PresentationSuite.ModDevModeName)));
+    }
+
     // goal.md of work/m5-layout-tree asks for at least 10,000 frames of the drawn table.
     [Test]
     public void TableLoad_MeasuresTheTenThousandFramesItsGoalAsksFor()
@@ -74,6 +170,37 @@ public class InterfaceSceneBudgetTests
         Assert.That(
             ScenarioNamed(presentation, PresentationSuite.TableLoadName).MeasuredTicks,
             Is.GreaterThanOrEqualTo(10_000));
+    }
+
+    /// <summary>
+    /// The tools over the drawn table: what opening them costs is the difference between the two rows'
+    /// medians, which the goal allows 0.05 ms of, and the closed row has to have run before the open one for
+    /// that difference to be read against anything (work/m5-devtools-console/goal.md, <c>Performance</c>).
+    /// Both rows measure the 10,000 frames the drawn table's own goal asks of a drawn scene.
+    /// </summary>
+    [Test]
+    public void DevToolsConsole_MayAdd50MicrosecondsOverTheSameSceneWithTheToolsClosed()
+    {
+        using var presentation = new PresentationSuite();
+
+        var names = presentation.Scenarios().Select(scenario => scenario.Name).ToList();
+        var open = ScenarioNamed(presentation, PresentationSuite.DevToolsConsoleName);
+        var closed = ScenarioNamed(presentation, PresentationSuite.DevToolsConsoleClosedName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                open.AddedCostLimit?.OfScenario, Is.EqualTo(PresentationSuite.DevToolsConsoleClosedName));
+            Assert.That(
+                open.AddedCostLimit?.AtMostOnItsMedian,
+                Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(0.05)));
+            Assert.That(closed.AddedCostLimit, Is.Null);
+            Assert.That(
+                names.IndexOf(PresentationSuite.DevToolsConsoleClosedName),
+                Is.LessThan(names.IndexOf(PresentationSuite.DevToolsConsoleName)));
+            Assert.That(open.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(closed.MeasuredTicks, Is.EqualTo(open.MeasuredTicks));
+        });
     }
 
     // The simulation's half of bind-load: what publishing adds to a tick, over the same tick unwatched, which

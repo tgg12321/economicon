@@ -97,6 +97,11 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
     settled by fixes on `main` but are not marked answered in their files.
 37. The engine is large for what has been exercised end to end (audit 8): new machinery should show a current
     consumer need. Guidance, not a task.
-38. **Speed readings depend on what ran before them**: a benchmark can take up to twice as long late in the full
-    suite as on its own (`benchmarks/README.md`). Running each scenario in its own process would fix it, and
-    needs every baseline recorded again. Owner decision. Untracked.
+38. **Speed readings depend on what ran before them**: settled by `speed-test-isolation` (2026-12-26). A suite
+    run now measures every scenario in a child econ of its own, one at a time, and no baseline had to be
+    recorded again: a row measured alone keeps the identity the committed rows are stored under. What the
+    measurement on the owner's PC showed is that on a quiet machine the ordering effect is not there to find -
+    the readings that looked like it track what else ran on the PC, and they appear either way - and that the
+    isolation costs about a sixth of the suite's wall time. Left: whether to record the stored numbers again,
+    most of which the engine has since outrun (`work/speed-test-isolation/questions.md`, Q4), and whether the
+    sixth of wall time is worth keeping now that the effect it buys protection from is unproven on a quiet PC.

@@ -143,7 +143,11 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
                 arguments.Add(scenario);
             }
 
-            return new ChildProcess("dotnet", arguments);
+            // Both builds measure the suite as one pass. A comparison is a ratio between two builds, and the
+            // base build may be of a commit from before a suite's scenarios were measured in children of
+            // their own: a pass of this build per scenario against a pass of that one in one process would
+            // carry the difference between the two ways into every ratio (questions.md, A2).
+            return new ChildProcess("dotnet", arguments) { MeasuringTheSuiteInOneProcess = true };
         }
     }
 

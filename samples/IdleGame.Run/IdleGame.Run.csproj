@@ -19,6 +19,12 @@
     <!-- And the tests that start the run itself, which need a real GPU device and so live in a project of
          their own, as the engine's other device tests do. -->
     <InternalsVisibleTo Include="IdleGame.Rendering.Tests" />
+    <!-- And econ, whose idle suite times this composition rather than building a second one: a bench row
+         that measured a game assembled differently would measure a game nobody plays
+         (work/tool-speed-scenes/progress.md, T5). The program's own public API files stay empty: nothing
+         outside it consumes a type of its own, and econ reaches it from inside as its tests do. Named for
+         the assembly and not the project, which econ's own file calls econ. -->
+    <InternalsVisibleTo Include="econ" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
