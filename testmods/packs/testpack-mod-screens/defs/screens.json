@@ -1,15 +1,24 @@
-// The mod's own screen: a column of the engine's own kind holding a bar of the mod's own kind, named by the
-// ID the mod registered it under. The bar's 'warmest' is a property no engine def type has a name for, so
-// the entry is written under the def type the mod declares (testmod:warmth-bar-widget).
+// The mod's own screen, over the view model the mod registers in code: a column of the engine's own kind
+// holding a heading, two widgets bound to that view model by name, and a bar of the mod's own kind, named by
+// the ID the mod registered it under. The bar's 'warmest' is a property no engine def type has a name for,
+// so the entry is written under the def type the mod declares (testmod:warmth-bar-widget), and its look
+// comes from the style class the mod's own theme declares over that kind (defs/theme.json).
 [
-  { "type": "engine:screen", "id": "testmod.floor:warmth" },
+  { "type": "engine:screen", "id": "testmod.floor:warmth", "view": "testmod:floor-view" },
   { "type": "engine:widget", "id": "testmod.floor:body",
     "screen": "testmod.floor:warmth", "kind": "engine:column",
-    "width": { "pixels": 200 }, "height": { "pixels": 60 } },
+    "width": { "pixels": 400 }, "height": { "pixels": 320 } },
   { "type": "engine:widget", "id": "testmod.floor:heading",
     "screen": "testmod.floor:warmth", "kind": "engine:text", "holder": "testmod.floor:body",
     "text": "Warmth", "height": { "pixels": 16 } },
+  { "type": "engine:widget", "id": "testmod.floor:taken-at",
+    "screen": "testmod.floor:warmth", "kind": "engine:text", "holder": "testmod.floor:body",
+    "binding": "TakenAt", "height": { "pixels": 16 } },
+  { "type": "engine:widget", "id": "testmod.floor:cells",
+    "screen": "testmod.floor:warmth", "kind": "engine:table", "holder": "testmod.floor:body",
+    "binding": "Cells", "rowHeight": { "pixels": 20 }, "height": { "pixels": 200 },
+    "columns": [ { "header": "Cell", "width": 80 }, { "header": "Warmth", "width": 80 } ] },
   { "type": "testmod:warmth-bar-widget", "id": "testmod.floor:bar",
     "screen": "testmod.floor:warmth", "kind": "testmod:warmth-bar", "holder": "testmod.floor:body",
-    "warmest": 20, "width": { "pixels": 160 }, "height": { "pixels": 24 } }
+    "warmest": 20, "styleClass": "stove", "width": { "pixels": 160 }, "height": { "pixels": 24 } }
 ]

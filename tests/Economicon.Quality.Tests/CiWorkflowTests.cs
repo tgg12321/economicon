@@ -149,6 +149,49 @@ public class CiWorkflowTests
         });
     }
 
+    /// <summary>
+    /// Every UI scene the milestone built is inside what the nightly measures: the nightly runs the
+    /// acceptance suite whole, so a scene the acceptance does not require is a scene no night ever draws, and
+    /// a line that narrowed the pass would leave scenes out of a run that still read as a nightly
+    /// (goal.md of work/m5-acceptance, *Done when*, nightly rows). The two halves are checked together
+    /// because either alone goes green while the scenes go unmeasured.
+    /// </summary>
+    [Test]
+    public void NightlyWorkflow_MeasuresEveryInterfaceSceneTheMilestoneBuilt()
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+        var invocations = NightlyBenchInvocations()
+            .Where(line => line.Contains(PresentationAcceptanceSuite, StringComparison.Ordinal))
+            .ToArray();
+
+        var measured = acceptance.RequiredScenes.Select(SceneAfterItsPack).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(invocations, Is.Not.Empty, "nightly.yml measures the acceptance suite");
+            Assert.That(invocations, Has.None.Contains("--only"), "a narrowed pass leaves scenes unmeasured");
+            Assert.That(measured, Is.SupersetOf(TheInterfaceScenes.Select(SceneAfterItsPack)));
+        });
+    }
+
+    // Every UI scene the milestone built, by the name the suite that declares it gives it. The frame rows of
+    // layout and binding and not their tick rows: what a night judges of a drawn scene is its frame.
+    private static readonly string[] TheInterfaceScenes =
+    [
+        PresentationSuite.LayoutLoadFrameName,
+        PresentationSuite.TableLoadName,
+        PresentationSuite.WidgetsLoadName,
+        PresentationSuite.TypingLoadName,
+        PresentationSuite.ThemeSwitchName,
+        PresentationSuite.ChartLoadName,
+        PresentationSuite.BindLoadName,
+        PresentationSuite.UiFrameLoadName,
+    ];
+
+    // A scene's own name, without the pack it is declared or measured under: an acceptance row carries the
+    // acceptance's pack and the scene's name, and the suites' own rows carry theirs.
+    private static string SceneAfterItsPack(string name) =>
+        name[(name.IndexOf(':', StringComparison.Ordinal) + 1)..];
+
     // The log is the only place a reader without the artifact can see what the nightly measured, and a
     // recording dispatch measures the inventory once per run of a baseline. The step that writes the reports
     // and the step that prints them agree on one name only here, so a rename of either that left the other

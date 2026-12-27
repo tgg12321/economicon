@@ -28,9 +28,10 @@ public class SdlStaysUnloadedTests
     // Design section 9: 0 ok. The bench call below is only ever stopped, so it is held to no exact code.
     private const int Ok = 0;
 
-    // What econ info --json says of the presentation assembly it names: no determinism tier, and
-    // presentation (EngineDescription).
-    private const string ThePresentationAssembly = """{"name":"Economicon.Platform","tier":null,"presentation":true}""";
+    // What econ info --json says of the presentation assembly it names: no determinism tier, presentation,
+    // and the files its public API is declared in (EngineDescription).
+    private const string ThePresentationAssembly =
+        """{"name":"Economicon.Platform","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]}""";
 
     private const string AManifest = """
         {

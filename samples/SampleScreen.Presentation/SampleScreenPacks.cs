@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using Economicon.Core;
 
 namespace SampleScreen.Presentation;
 
@@ -17,6 +18,12 @@ public static class SampleScreenPacks
     /// <summary>What the data mod over it calls itself.</summary>
     public const string ModPackId = "samplescreen.mod";
 
+    /// <summary>The screen of that pack a run opens on, which is the one this sample is about.</summary>
+    public const string MainScreenId = "samplescreen:main";
+
+    /// <summary>How tall the screen's text is laid out and drawn, in pixels.</summary>
+    public const int PixelSize = 16;
+
     /// <summary>The word a command line asks for the base pack alone by.</summary>
     public const string BaseVariant = "base";
 
@@ -29,6 +36,14 @@ public static class SampleScreenPacks
     /// pack's (packs/economicon.ui/pack.json).
     /// </summary>
     public const string NavigationPackId = "economicon.ui";
+
+    /// <summary>
+    /// The font the screen's text is set in, which the base pack ships and a later pack may replace.
+    /// </summary>
+    public static NamespacedId Font => new("samplescreen:syncopate");
+
+    /// <summary>The look the base pack declares, which a later pack patches the colours of.</summary>
+    public static NamespacedId Theme => new("samplescreen:plain");
 
     /// <summary>Where the base pack sits inside a folder of the sample's packs.</summary>
     public static string BasePackIn(string content) => Path.Combine(content, "SampleScreenPack", "pack");

@@ -28,6 +28,22 @@ public class EngineSourcesNameNoModTests
         Assert.That(LinesNaming("src", "class TableStore"), Is.Not.Empty);
     }
 
+    // Nor would it say that the one text it searches for catches both halves of the mod: the simulation side
+    // and the presentation side, whose folder, assembly and namespace are all named after it. This is where
+    // that very search really finds both, so a file under src/ naming either would fail the test above
+    // (work/m5-acceptance/goal.md, *A mod end to end*: "with no engine file naming it").
+    [Test]
+    public void TheModsOwnSources_AreWhereThatSameSearchFindsBothHalvesOfIt()
+    {
+        var found = LinesNaming("testmods", "testmod");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found, Has.Some.Contains("namespace TestMod;"));
+            Assert.That(found, Has.Some.Contains("namespace TestMod.Presentation;"));
+        });
+    }
+
     // The base pack is the one every mod loads under, so it must know the stand-in mod no better than the
     // engine does: a def or rule of its own naming the mod would give that mod a place no other pack has.
     [Test]
