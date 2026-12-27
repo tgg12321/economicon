@@ -588,3 +588,30 @@ scan 5.6s).
 **Follow-up noticed:** the hosted runner warns that `actions/checkout@v4` and `actions/setup-dotnet@v4` are
 forced onto Node 24 because Node 20 is deprecated. Nothing fails today; bumping both to `@v5` is a one-line
 change for a later goal.
+
+## 2026-12-26 - T6 is a task of its own: what this session found before stopping
+
+T5 finished with a small amount of work (reading the two proof runs and recording them), so T6 was scoped for a
+second turn in the same session and then **left to its own session**: it is not a small task, and the workflow
+only allows a second small one. What the scoping found, so the next session does not pay for it again:
+
+- **The engine side already exists.** `econ run` writes `failure.ebun` beside `report.json` for a run's first
+  failure (`src/Economicon.Cli/ScenarioRun.Bundle.cs`, `RunFiles.Bundle`), a broken invariant among the three
+  kinds it bundles, and `econ replay <bundle>` reads it back (`ReplayCommand.Bundle.cs`,
+  `ReproducedFailure.cs`). T6 is about reaching that path from the idle game, not about building it.
+- **A code mod cannot plant this break.** `ModuleBuilder` has no way for one module to reach another's store
+  (`AddTableStore` only makes its own), `Market` is `internal` to `samples/IdleGame`, and the clamp and
+  `PricesInBandInvariant` both read the band from the same good def - so narrowing a band in a pack moves both
+  and breaks nothing. The reverted proof-run plant (`abe5d6d3`) was a source edit to `Market.Drift`, which is
+  exactly what acceptance item 3 forbids.
+- **The engine's own precedent is a planted-fault command.** `DesyncDemoModule` (`src/Economicon.Sim`) ships in
+  `ModuleCatalog.OfTheEngine` with a command type whose whole purpose is to plant one difference, named by the
+  three demo scenarios and by nothing else. The same shape for the idle game - a command the game's module
+  registers that puts a price a coin outside its band - is reachable from `econ run` through a scenario, from a
+  test, and from the soak's own play, and an ordinary run that never sends it plants nothing.
+- **The soak writes no bundle today.** `SoakedSeed.PlayOneTick` catches `InvariantFailedException` and turns it
+  into a `BrokenRule` row (`samples/IdleGame.Soak/SoakedSeed.cs`); it builds its worlds with `WorldBuilder`
+  directly and never goes through `ScenarioRun`, and `samples/IdleGame.Soak` references only Core, Content, Sim
+  and the game - not `Economicon.Persistence`, where `FailureBundleWriter` lives. Acceptance item 4 (*the soak's
+  own failure leaves the same bundle*) is therefore the task's largest piece: the soak has to record a replay
+  and write the bundle itself, or the red seed has to be handed to the scenario path that already does.
