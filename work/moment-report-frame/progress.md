@@ -1016,3 +1016,31 @@ quiet PC, under the same 16-processor identity every other baseline in `benchmar
   for the simulation thread to read the clock four times and the thread polls slowly while it idles. Every
   test of that fixture pays it; making the idle poll cheaper would speed up a good part of the quick round.
 
+
+### The tools' last glyphs were outliving the drawer (T6, 2026-12-27)
+
+The thorough round found a second failure, in the sample scene's console tests: a run would end having
+complained that "pixels of this 1024 by 1024 texture are still being carried to the GPU", which took whatever
+host fixture happened to run next in the same process down with it (one process holds one SDL app, as
+`work/report-hotkey/progress.md` records of the same symptom), so the test that was reported red varied from
+run to run while the cause did not.
+
+The cause is a gap in the teardown wait `report-hotkey` added, and it is not this goal's doing: a console test
+starts the run with no reports folder, so `SampleSceneRun.TheMomentsOf` answers null, no `MomentReporting`
+exists and nothing this goal built runs in it. The wait, then called `TheNoteBoxsGlyphsLanded`, returned at
+once when a run had no moments, and otherwise waited only on the note box's atlas pages. The development
+tools over the scene keep atlas pages of their own, 1024 by 1024 of them against the scene's 256 - which is
+how the dimensions in the complaint name the thrower - and a console line answered in the last frames leaves
+one of those pages carrying a write that no frame has submitted. The loading thread is joined before the
+tools are disposed, so the write certainly exists by then; `Texture.Dispose` refuses it, as it is meant to.
+
+Fixed by making the wait cover whatever drew last: `DevelopmentToolsOverTheScene.PagesWaitingForTheGpu`
+reports the tools' outstanding pages, `ControlTheToolsAdd` carries it to the teardown alongside the control
+the tools already add, and `TheLastGlyphsLanded` draws frames until the box's and the tools' outstanding
+pages together come to nothing. A run that composed neither returns at once as before.
+
+**Evidence.** `tests/SampleScene.Control.Tests` failed 1 of 39 on both of the runs taken before the fix (a
+different test each time) and passed 39 of 39 on three runs after it. The fix is what those tests catch: each
+of them asserts the run finished well and complained about nothing, and the complaint is exactly what a page
+left in flight produces. Both compilations of the sample run build, the tools' branch and the one without
+them. The quick round: GREEN in 60.3s.
