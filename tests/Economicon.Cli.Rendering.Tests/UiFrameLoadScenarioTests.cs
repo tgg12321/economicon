@@ -18,9 +18,16 @@ namespace Economicon.Cli.Rendering.Tests;
 public class UiFrameLoadScenarioTests
 {
     // Frames enough that the pass's own observations - the publications, the sorts, the rows laid out - are
-    // all of measured frames, and few enough that the whole pass is seconds on a machine with no GPU.
+    // all of measured frames, and few enough that the whole pass is seconds on a machine with no GPU. The
+    // window is counted in frames and the simulation publishes on a clock of its own, 40 ticks a second, so
+    // the two have to be weighed against each other: 28 frames of this screen are about 25 ms on a machine
+    // with a GPU, which is one tick, and a pass that fell between two ticks bound no publication at all and
+    // failed the scene's own rule for it (progress.md, T7). These 196 are worth six ticks or more, and worth
+    // more still on a machine whose frames are slower, so a pass that binds nothing means the screen is
+    // bound to nothing rather than that the window landed inside one tick. A multiple of the sorting
+    // interval, so the sorts the window asked for are the sorts it counts.
     private const int WarmUpFrames = 4;
-    private const int MeasuredFrames = 24;
+    private const int MeasuredFrames = 192;
 
     // Sorted again every seventh frame rather than the scene's own 144, so sorting frames fall inside a
     // window of this length: what a sort costs is part of what the row measures.
