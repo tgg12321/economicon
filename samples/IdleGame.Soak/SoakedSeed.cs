@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Persistence;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -46,7 +47,7 @@ internal sealed class SoakedSeed : IDisposable
         _log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
         _jobs = new JobScheduler(threadCount: 1);
-        this.World = new WorldBuilder(modules)
+        var builder = new WorldBuilder(modules)
         {
             Seed = new WorldSeed(seed),
             Time = TimeProvider.System,
@@ -63,7 +64,12 @@ internal sealed class SoakedSeed : IDisposable
             // would let a run pass through a state no tick may leave it in.
             CheckInterval = 1,
             TimedTickCapacity = 8,
-        }.Build();
+        };
+        this.World = builder.Build();
+
+        // What the world was built from, as a replay of this seed records it: the bundle a broken seed
+        // leaves is made by playing the seed again, and a playback is held to these.
+        this.Inputs = ReplayWorldInputs.Of(builder);
 
         // Taken once: a tick of the soak asks the world for no store, so watching the figures allocates
         // nothing however long the run is.
@@ -74,6 +80,9 @@ internal sealed class SoakedSeed : IDisposable
 
     /// <summary>The world this seed is played in.</summary>
     internal World World { get; }
+
+    /// <summary>What that world was built from, as a replay of this seed records it.</summary>
+    internal ReplayWorldInputs Inputs { get; }
 
     /// <summary>
     /// Plays <paramref name="ticks"/> ticks of the game with <paramref name="bot"/>, and reports what the run
@@ -147,20 +156,83 @@ internal sealed class SoakedSeed : IDisposable
     }
 
     /// <summary>What one tick of the named bot's play does, ready to be called every tick.</summary>
+    /// <param name="bot">The bot that plays, as a command line and a report name it.</param>
+    /// <param name="recording">
+    /// The replay's command log every command is written into as well as sent, or null for a pass nobody is
+    /// recording, which is every pass but the one a failure bundle is made of.
+    /// </param>
     /// <exception cref="ArgumentException"><paramref name="bot"/> is not a bot the game ships.</exception>
-    internal Action Playing(string bot)
+    internal Action Playing(string bot, CommandLogWriter? recording = null)
     {
+        // Always through the controls and a sink of this seed's own, recorded or not: a pass played again to
+        // bundle a failure has to send exactly what the pass that failed sent, so both go the one way in.
+        var controls = new PlayerControls(TheCommandsOf(this.World, recording));
         switch (bot)
         {
             case SoakBots.Greedy:
-                var greedy = new GreedyBot(this.World, this.World.Defs);
+                var greedy = new GreedyBot(this.World, this.World.Defs, controls);
                 return greedy.Play;
             case SoakBots.Random:
-                var drawing = new RandomBot(this.World, this.World.Defs);
+                var drawing = new RandomBot(this.World, this.World.Defs, controls);
                 return drawing.Play;
             default:
                 throw new ArgumentException($"The game ships no bot called '{bot}'.", nameof(bot));
         }
+    }
+
+    /// <summary>
+    /// Plays this seed again as far as <paramref name="brokenTick"/>, recording every command and every
+    /// checkpoint into <paramref name="replay"/>, and gives the world as it stood before that tick. The
+    /// commands of the broken tick itself are recorded without playing it: the replay has to carry them for
+    /// a playback to reach the failure, and this pass has no reason to run a tick already known to break.
+    /// </summary>
+    /// <param name="bot">The bot that played the pass being bundled.</param>
+    /// <param name="brokenTick">The tick that broke a rule, as the soak reported it.</param>
+    /// <param name="replay">The replay being recorded, whose head has already been written.</param>
+    internal WorldSnapshot RecordUpToTheBrokenTick(string bot, long brokenTick, ReplayWriter replay)
+    {
+        ArgumentNullException.ThrowIfNull(replay);
+
+        var play = this.Playing(bot, replay.CommandLog);
+        for (var tick = 0L; tick < brokenTick; tick++)
+        {
+            play();
+            this.World.Advance();
+            if (tick % this.Inputs.CheckpointInterval == 0)
+            {
+                replay.Checkpoint(tick, this.World.FinalStateHash());
+            }
+        }
+
+        var before = WorldSnapshot.Of(this.World);
+        play();
+        return before;
+    }
+
+    /// <summary>The command types this seed's world registered, as a replay's command log names them.</summary>
+    internal NamespacedId[] CommandTypes()
+    {
+        var types = new NamespacedId[this.World.CommandTypeCount];
+        for (var order = 0; order < types.Length; order++)
+        {
+            types[order] = this.World.GetCommandType(order);
+        }
+
+        return types;
+    }
+
+    // Where a bot's commands go: into the world, as a game on one machine sends them, and into the replay
+    // where one is being recorded. Numbered and timed here exactly as PlayerControls numbers and times them
+    // for a world of its own, so the two passes of one seed send the same commands in the same order.
+    private static PlayerCommandSink TheCommandsOf(World world, CommandLogWriter? recording)
+    {
+        var sequence = 0L;
+        return (type, slot, payload) =>
+        {
+            var command = new Command(type, slot, world.Tick, sequence++, payload);
+            world.Submit(command);
+            recording?.Record(command);
+        };
     }
 
     /// <summary>How many coins the game holds now.</summary>

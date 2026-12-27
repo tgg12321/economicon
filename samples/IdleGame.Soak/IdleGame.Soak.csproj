@@ -24,6 +24,9 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The replay and the failure bundle a broken seed leaves, which is the same file a failed econ run
+         leaves beside its report: a red nightly shard hands back something that plays the failure again. -->
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
   </ItemGroup>
 </Project>

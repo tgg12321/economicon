@@ -45,9 +45,10 @@ internal static class Program
         try
         {
             var built = modules ?? [new IdleModule()];
-            var report = SoakRun.Play(
-                arguments, GameContent.Of(built), built, row => Said(row, error));
+            var content = GameContent.Of(built);
+            var report = SoakRun.Play(arguments, content, built, row => Said(row, error));
             Report(report, arguments.Reports, output);
+            Bundle(report, arguments.Reports, content, built, error);
             return report.Broke == 0 ? ExitCode.Ok : ExitCode.CheckFailed;
         }
         catch (InvalidOperationException refused)
@@ -82,6 +83,40 @@ internal static class Program
 
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, SoakArguments.ReportFile), report.ToJson());
+    }
+
+    // The failure bundle of the first seed that broke a rule, in the folder the report went into. The first
+    // and not every one of them: a soak carries on past a fault, and a shard whose every seed broke would
+    // otherwise play each of them twice over. A soak with nowhere to write says so rather than leaving a
+    // file in whatever folder it was started from.
+    private static void Bundle(
+        SoakReport report, string? folder, GameContent content, IModule[] modules, TextWriter error)
+    {
+        if (TheFirstBroken(report) is not { } broken)
+        {
+            return;
+        }
+
+        if (folder is null)
+        {
+            error.WriteLine(SoakFailureBundle.NoFolder);
+            return;
+        }
+
+        SoakFailureBundle.Write(folder, content, modules, broken);
+    }
+
+    private static PlayedSeed? TheFirstBroken(SoakReport report)
+    {
+        foreach (var row in report.Played)
+        {
+            if (row.Broken is not null)
+            {
+                return row;
+            }
+        }
+
+        return null;
     }
 
     // What a job's log is told as each seed finishes: nothing for a seed that played clean, and the seed,
