@@ -46,6 +46,11 @@ public sealed partial class MomentRequests : IDisposable
     private readonly RecentLines? _recentLog;
     private readonly Func<string, Stream>? _newFileInTheReport;
 
+    // Whether the folder the reports go in has been made, by the preparation or by the first press that
+    // asked for a report. Latched: the press makes that folder itself where nothing prepared it, and a
+    // caller preparing a piece a frame has nothing left to make once either has.
+    private bool _theWayAReportBeginsWasMade;
+
     // One filter for the run, not one per report: a secret is handed over as the run comes by it - a control
     // server's token is made long after the first press could happen - and every report written afterwards
     // has to know it (see KeepOutOfReports).
@@ -132,6 +137,52 @@ public sealed partial class MomentRequests : IDisposable
     /// captures hold (<see cref="MomentReportLimits.PicturesHeldAtOnce"/>).
     /// </summary>
     public int PicturesHeldAtOnce => _limits.PicturesHeldAtOnce;
+
+    /// <summary>
+    /// How many pieces of the way a report begins have had to be made, which is the one folder the reports
+    /// go in. A frame that raises this made that folder, which is disk in the frame a player is watching, so
+    /// whoever must not pay for it there calls <see cref="PrepareTheWayAReportBegins"/> on a frame before the
+    /// press and reads this to see that the press made nothing (.claude/rules/performance.md).
+    /// </summary>
+    public int PiecesOfTheWayAReportBeginsMade => _theWayAReportBeginsWasMade ? 1 : 0;
+
+    /// <summary>
+    /// Makes that piece where it has not been made, answering whether it had to: the folder the reports go
+    /// in, made here rather than by the first press that asks for one. No report is begun and nothing is
+    /// written into the folder, so a caller calls it on a frame before the press and the press that follows
+    /// makes nothing. A folder that cannot be made is left to the press, which refuses that press with the
+    /// system's own reason as it did before.
+    /// </summary>
+    /// <remarks>
+    /// Called from the thread the press is read on, as <see cref="TryBegin"/> is, and takes no lock for that
+    /// reason: the one field it latches is that thread's.
+    /// </remarks>
+    public bool PrepareTheWayAReportBegins()
+    {
+        if (_theWayAReportBeginsWasMade)
+        {
+            return false;
+        }
+
+        _theWayAReportBeginsWasMade = true;
+
+        // Begun and not thrown: a reports folder that cannot be made is a refusal a press is told, never an
+        // error out of a frame that was only preparing (TryMakeTheFolder).
+        try
+        {
+            Directory.CreateDirectory(_reportsFolder);
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Begins one request and answers it, or answers false with the reason there is none. Called where the
@@ -283,6 +334,9 @@ public sealed partial class MomentRequests : IDisposable
     private bool TryMakeTheFolder(
         [NotNullWhen(true)] out MomentReport? report, [NotNullWhen(false)] out string? refused)
     {
+        // Whether it succeeds or not, the way a report begins has been walked here: a caller preparing a
+        // piece a frame has nothing left to make once a press has made its own folder.
+        _theWayAReportBeginsWasMade = true;
         try
         {
             report = _newFileInTheReport is { } newFile

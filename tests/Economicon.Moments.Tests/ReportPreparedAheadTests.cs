@@ -21,9 +21,10 @@ public class ReportPreparedAheadTests
     // the count the press is judged by is about the press and not about frames it ran out of.
     private const int FramesBeforeThePress = 16;
 
-    // The capture's thread and its download buffer, and the box built, bound, restyled and laid out: what a
-    // press used to make in the one frame it was read in.
-    private const int PiecesBeforeAPress = 6;
+    // The folder the reports go in, the capture's thread and its download buffer, the box built, bound,
+    // restyled, laid out and its pointer path walked, and the window told text is being typed: what a press
+    // used to make in the one frame it was read in.
+    private const int PiecesBeforeAPress = 9;
 
     private string _reports = string.Empty;
 
@@ -55,7 +56,7 @@ public class ReportPreparedAheadTests
             Assert.That(
                 prepared,
                 Is.EqualTo(PiecesBeforeAPress),
-                "the picture's thread and buffer, and the box built, bound, restyled and laid out");
+                "the reports folder, the picture's thread and buffer, the box and the system's text input");
             Assert.That(madeByThePress, Is.Zero, "pieces the press frame made for the first time");
             Assert.That(game.Reporting.Collecting, Is.Not.Null, "the press began a report");
         });
@@ -149,6 +150,35 @@ public class ReportPreparedAheadTests
                 game.Reporting.OneTimePiecesMade,
                 Is.EqualTo(madeByThePressFrame),
                 "and the frames after it made no piece of the box the press had already built");
+        });
+    }
+
+    /// <summary>
+    /// The pointer path over the box is walked before the press too, and walking it leaves the box as it
+    /// found it: nothing is on view, no control is under the pointer and the pointer is still the game's. A
+    /// preparation that reported a pointer over one of the controls would show the player a box that came up
+    /// with a button already lit, and one that took the pointer would hold it before there was a box to hold
+    /// it for.
+    /// </summary>
+    [Test]
+    public void PrepareOnePiece_WalkingTheBoxsPointerPath_LeavesTheBoxAsItFoundIt()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+
+        game.Frames(FramesBeforeThePress);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Box.IsOpen, Is.False, "the box prepared is not over the game");
+            Assert.That(game.Box.Tree.PointerIsTaken, Is.False, "and the pointer is still the game's");
+            Assert.That(
+                game.Box.Tree.IsHovered(game.Box.Tree.WidgetOf(NoteBox.Submit)),
+                Is.False,
+                "submit is not under the pointer");
+            Assert.That(
+                game.Box.Tree.IsHovered(game.Box.Tree.WidgetOf(NoteBox.Cancel)),
+                Is.False,
+                "and neither is cancel");
         });
     }
 

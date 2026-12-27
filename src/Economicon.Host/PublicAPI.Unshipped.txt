@@ -17,6 +17,8 @@ Economicon.Host.GameHost.NextFrame(Economicon.Render.Rgba clear) -> Economicon.R
 Economicon.Host.GameHost.OpenEvents<T>(Economicon.Core.NamespacedId id, int capacity = 1024) -> Economicon.Host.OutboundEvents<T>!
 Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
 Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
+Economicon.Host.GameHost.PiecesOfTheSystemsTextInputMade.get -> int
+Economicon.Host.GameHost.PrepareTheSystemsTextInput() -> bool
 Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
 Economicon.Host.GameHost.QueueSpeed(int ticksPerSecond) -> void
 Economicon.Host.GameHost.ReadPixels(System.Span<byte> pixels) -> void

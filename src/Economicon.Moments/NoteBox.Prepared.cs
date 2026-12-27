@@ -19,6 +19,10 @@ namespace Economicon.Moments;
 /// </remarks>
 public sealed partial class NoteBox
 {
+    // Outside every window there is, so the pointer frame the preparation reports is over no widget: a
+    // window's pixels start at zero and a pointer the system reports off the window reads negative.
+    private const int NoPixelOfTheWindow = -1;
+
     // What one frame built and no frame has put on view yet, or null before the first piece and once the
     // bind has taken it (BuiltScreen.Bind).
     private BuiltScreen? _builtAhead;
@@ -68,8 +72,11 @@ public sealed partial class NoteBox
             case 2:
                 Tree.Restyle(_themes.Resolve(Theme));
                 break;
-            default:
+            case 3:
                 LayItOutAhead(width, height);
+                break;
+            default:
+                WalkThePointerPathAhead();
                 break;
         }
 
@@ -93,6 +100,18 @@ public sealed partial class NoteBox
     {
         Tree.LayOut(width, height);
         _theBoxBuiltAheadIsStillThere = true;
+    }
+
+    // The last piece: one pointer frame over the box that is not on view yet, which is the first walk of the
+    // tree's own pointer path - the hit test over every widget laid out, and the hover each one is told
+    // about. The first press used to walk it in its own frame, where the box it had just opened is reported
+    // a pointer (MomentReporting.WhatTheReportTook).
+    //
+    // Reported where no widget is and with no button down, so the box is left as it was found: nothing
+    // hovered, nothing held and the pointer still the game's.
+    private void WalkThePointerPathAhead()
+    {
+        _ = Tree.ReportPointer(new PointerFrame(NoPixelOfTheWindow, NoPixelOfTheWindow));
         _nothingMoreToPrepare = true;
     }
 

@@ -6,8 +6,9 @@ namespace Economicon.Moments;
 
 /// <summary>
 /// What a press would otherwise make in the one frame it is read in, made over the frames before it instead:
-/// the thread a picture is written on, the buffer a whole window of pixels comes back through, and the note
-/// box built, bound, restyled in its theme and laid out. The first press of a run used to make all of it
+/// the folder the reports go in, the thread a picture is written on, the buffer a whole window of pixels
+/// comes back through, the note box built, bound, restyled in its theme, laid out and its pointer path
+/// walked, and the window told that text is being typed. The first press of a run used to make all of it
 /// where the player was watching (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
@@ -23,13 +24,18 @@ public sealed partial class MomentReporting
     private bool _thePressIsPreparedFor;
 
     /// <summary>
-    /// How many pieces of the work a report needs only once have had to be made: the thread a picture is
-    /// written on, the buffer its pixels come back through, and the note box built, bound, restyled and laid
-    /// out. A frame that raises this did one-time work, and a press frame that raises it did it where the
+    /// How many pieces of the work a report needs only once have had to be made: the folder the reports go
+    /// in, the thread a picture is written on, the buffer its pixels come back through, the note box built,
+    /// bound, restyled, laid out and its pointer path walked, and the window told that text is being typed.
+    /// A frame that raises this did one-time work, and a press frame that raises it did it where the
     /// player is watching, which is the hitch <see cref="WhatTheReportTook"/> prepares against over the
     /// frames before a press (.claude/rules/performance.md, .claude/rules/visibility.md).
     /// </summary>
-    public int OneTimePiecesMade => _host.PiecesOfACaptureMade + _box.PiecesOfTheBoxMade;
+    public int OneTimePiecesMade =>
+        _requests.PiecesOfTheWayAReportBeginsMade
+        + _host.PiecesOfACaptureMade
+        + _box.PiecesOfTheBoxMade
+        + _host.PiecesOfTheSystemsTextInputMade;
 
     /// <summary>
     /// Whether everything a press would otherwise make in its own frame has been made, so the next press
@@ -72,16 +78,16 @@ public sealed partial class MomentReporting
         }
     }
 
-    // The picture's pieces first and the box's after them, one of them a frame: a press takes the picture
-    // before it opens the box, so the picture is what is ready first (WhatThePressItselfDoes).
+    // In the order a press itself walks them, one of them a frame: the request begun, the picture taken, the
+    // box opened and the window told that text is being typed (WhatThePressItselfDoes, GameHost.NextFrame).
     private bool MakeOnePieceOfWhatAPressNeeds()
     {
-        if (_host.PrepareOnePieceOfACapture())
+        if (_requests.PrepareTheWayAReportBegins() || _host.PrepareOnePieceOfACapture())
         {
             return true;
         }
 
         var (width, height) = _host.Size;
-        return _box.PrepareOnePiece(width, height);
+        return _box.PrepareOnePiece(width, height) || _host.PrepareTheSystemsTextInput();
     }
 }

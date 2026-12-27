@@ -320,6 +320,30 @@ public partial class GameHostTests
         });
     }
 
+    // The window is told once that text is being typed, and the first telling is what loads whatever the
+    // system puts behind typing - on Windows, the input method. A game whose first telling falls in the frame
+    // a player opened a text box in pays that there, which is the hitch this prepares against
+    // (work/moment-report-frame/goal.md). A host with no window on screen has nothing to tell and still
+    // counts the piece, so whoever prepares a piece a frame counts the same either way.
+    [Test]
+    public void PrepareTheSystemsTextInput_BeforeAnyTextIsTyped_MakesItsOnePieceOnce()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 2, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var nothingMadeYet = host.PiecesOfTheSystemsTextInputMade;
+
+        var theTelling = host.PrepareTheSystemsTextInput();
+        var nothingLeft = host.PrepareTheSystemsTextInput();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nothingMadeYet, Is.Zero, "a host nobody has typed in has told nothing");
+            Assert.That(theTelling, Is.True, "the telling was a piece to make");
+            Assert.That(nothingLeft, Is.False, "and nothing was left after it");
+            Assert.That(host.PiecesOfTheSystemsTextInputMade, Is.EqualTo(1), "the piece it made");
+        });
+    }
+
     // The counterpart: with nothing prepared, the frame that asks for the picture makes both pieces itself.
     // This is what the count is for - a frame that raises it did work that happens once a run - and a
     // preparation taken out shows up here as the press frame making its capture again.

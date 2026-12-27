@@ -343,4 +343,50 @@ public class MomentRequestsTests
 
     private MomentRequests ARun(MomentReportLimits limits) =>
         new(_reports, AClock(), limits, limits.NewRecentLog());
+
+    /// <summary>
+    /// The folder the reports go in is made before any report is asked for, and the way it is made is walked
+    /// once there: the press that asks for the first report of a run would otherwise make that folder in the
+    /// frame the player is watching, which is milliseconds of disk on the frame thread
+    /// (work/moment-report-frame/goal.md, <c>Done when</c>). Asked a second time it makes nothing, so a
+    /// caller preparing a piece a frame knows when there is nothing left.
+    /// </summary>
+    [Test]
+    public void PrepareTheWayAReportBegins_BeforeAnyReportIsAskedFor_MakesTheFolderTheyGoInOnce()
+    {
+        var folderNoRunHasMadeYet = Path.Combine(_reports, "reports");
+        using var requests = new MomentRequests(
+            folderNoRunHasMadeYet, AClock(), new MomentReportLimits(), recentLog: null);
+
+        var made = requests.PrepareTheWayAReportBegins();
+        var again = requests.PrepareTheWayAReportBegins();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(made, Is.True, "the first call made the one piece there is");
+            Assert.That(again, Is.False, "and the second had nothing left to make");
+            Assert.That(requests.PiecesOfTheWayAReportBeginsMade, Is.EqualTo(1), "pieces made");
+            Assert.That(Directory.Exists(folderNoRunHasMadeYet), Is.True, "the folder the reports go in");
+            Assert.That(Directory.GetDirectories(folderNoRunHasMadeYet), Is.Empty, "and no report in it");
+        });
+    }
+
+    /// <summary>
+    /// A press that came before the preparation did made that piece itself, so nothing is left to prepare
+    /// after it: a caller going on preparing would be making what is already there.
+    /// </summary>
+    [Test]
+    public void PrepareTheWayAReportBegins_AfterAReportWasBegun_HasNothingLeftToMake()
+    {
+        using var requests = ARun(new MomentReportLimits());
+        requests.TryBegin(ARunOfTheTill, new MachineFacts(), out var request, out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(requests.PrepareTheWayAReportBegins(), Is.False, "nothing left to make");
+            Assert.That(requests.PiecesOfTheWayAReportBeginsMade, Is.EqualTo(1), "the press made it");
+        });
+
+        requests.Cancel(request!);
+    }
 }
