@@ -65,6 +65,7 @@ internal sealed partial class MomentReportLoad
             ["oneTimePiecesMade"] = this.OneTimePiecesMade,
             ["oneTimePiecesBeforeTheFirstPress"] = this.OneTimePiecesBeforeTheFirstPress,
             ["framesThatPrepared"] = _framesThatPrepared,
+            ["theBoxsDrawingWasWarmedBeforeTheFirstPress"] = _theBoxsDrawingWasWarmedBeforeTheFirstPress ? 1 : 0,
             ["theLongestPreparingFrameMicroseconds"] = (long)_theLongestPreparingFrame.TotalMicroseconds,
             ["theLongestPieceOfPreparationMicroseconds"] =
                 (long)_moments.TheLongestPieceTookToMake.TotalMicroseconds,
@@ -131,6 +132,12 @@ internal sealed partial class MomentReportLoad
             AddIf(
                 _theScreenshotTook[report] > TheScreenshotsBound,
                 $"the {(report == TheHeldReport ? "held" : "plain")} report's picture took {Milliseconds(_theScreenshotTook[report])} ms to be written, over the {Milliseconds(TheScreenshotsBound)} ms the capture promises");
+
+            // What the frame made and not what it took: a press that made a piece of its one-time work made
+            // it where the player was watching, on a quiet PC and on a busy one alike (goal.md, Done when).
+            AddIf(
+                _thePressMadeForTheFirstTime[report] > 0,
+                $"the {(report == TheHeldReport ? "held" : "plain")} report's press made {_thePressMadeForTheFirstTime[report]} pieces of its one-time work in the frame it was read in, where the frames before it should have made them");
         }
 
         AddIf(_aStageStoodStill, $"a stage of the flow stood still for longer than {LongestStage}");
@@ -143,6 +150,9 @@ internal sealed partial class MomentReportLoad
         AddIf(
             _bytesOfIdleFrames > 0,
             $"the frames with no report collecting allocated {_bytesOfIdleFrames} bytes on the frame thread");
+        AddIf(
+            !_theBoxsDrawingWasWarmedBeforeTheFirstPress,
+            $"what the note box is drawn through was made, or its draw list written, in the frame of the first press rather than before it");
         AddIf(
             this.OneTimePiecesBeforeTheFirstPress == 0,
             $"none of the one-time work a press needs was made before the first press, over the {_framesThatPrepared} frames that made any of it, so a press frame making none of it proves nothing");

@@ -1,3 +1,3 @@
-**Now:** The picture a press takes is readied beforehand; 3 of 6 steps done
+**Now:** The note box is ready before the key is pressed; 4 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-27T12:55:00Z
+**Updated:** 2026-12-27T13:45:00Z

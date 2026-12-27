@@ -8,7 +8,7 @@ namespace Economicon.Moments.Tests;
 /// <summary>
 /// What a press would otherwise make in its own frame, made over the frames before it instead: the thread a
 /// picture is written on, the buffer a whole window of pixels comes back through, and the note box built,
-/// bound in its theme and laid out. The first press of a run used to make all of it where the player was
+/// bound, restyled in its theme and laid out. The first press of a run used to make all of it where the player was
 /// watching, which is the hitch this goal removes (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
@@ -21,9 +21,9 @@ public class ReportPreparedAheadTests
     // the count the press is judged by is about the press and not about frames it ran out of.
     private const int FramesBeforeThePress = 16;
 
-    // The capture's thread and its download buffer, and the box built, bound in its theme and laid out: what
-    // a press used to make in the one frame it was read in.
-    private const int PiecesBeforeAPress = 5;
+    // The capture's thread and its download buffer, and the box built, bound, restyled and laid out: what a
+    // press used to make in the one frame it was read in.
+    private const int PiecesBeforeAPress = 6;
 
     private string _reports = string.Empty;
 
@@ -55,7 +55,7 @@ public class ReportPreparedAheadTests
             Assert.That(
                 prepared,
                 Is.EqualTo(PiecesBeforeAPress),
-                "the picture's thread and buffer, and the box built, bound and laid out");
+                "the picture's thread and buffer, and the box built, bound, restyled and laid out");
             Assert.That(madeByThePress, Is.Zero, "pieces the press frame made for the first time");
             Assert.That(game.Reporting.Collecting, Is.Not.Null, "the press began a report");
         });

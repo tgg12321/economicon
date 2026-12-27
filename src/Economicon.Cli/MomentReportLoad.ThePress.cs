@@ -37,6 +37,14 @@ internal sealed partial class MomentReportLoad
     // What the surface had made when the frame being drawn began, so what a frame made is the rise over it.
     private int _oneTimePiecesBeforeThisFrame;
 
+    // Whether the box's drawing was already warmed when the frame being drawn began, and whether it was
+    // before the first press. The drawer, its atlas pages, its buffers and the first write of its draw list
+    // are the scene's own rather than the surface's pieces, so they are counted here: a press frame that did
+    // them is the same hitch, and a run says so by what the frame did and not by what it took
+    // (MomentsOverAHost.TheBoxsDrawingIsWarmed).
+    private bool _theBoxsDrawingWasWarmedBeforeThisFrame;
+    private bool _theBoxsDrawingWasWarmedBeforeTheFirstPress;
+
     // The frames of the whole pass that made a piece of it, the scene's setup frames included, and the
     // longest of them: the preparation falls in the frames before the first measured one, which a bench row
     // does not time, so the scene times them itself rather than leaving the trade unmeasured.
@@ -85,6 +93,7 @@ internal sealed partial class MomentReportLoad
     private FrameReport DrawTheHostsFrame()
     {
         _oneTimePiecesBeforeThisFrame = _moments.OneTimePiecesMade;
+        _theBoxsDrawingWasWarmedBeforeThisFrame = _moments.TheBoxsDrawingIsWarmed;
         var at = Stopwatch.GetTimestamp();
         var report = _host.NextFrame(Background);
         if (WhatThisFrameMade() > 0)
@@ -152,6 +161,7 @@ internal sealed partial class MomentReportLoad
         if (_oneTimePiecesBeforeTheFirstPress < 0)
         {
             _oneTimePiecesBeforeTheFirstPress = _oneTimePiecesBeforeThisFrame;
+            _theBoxsDrawingWasWarmedBeforeTheFirstPress = _theBoxsDrawingWasWarmedBeforeThisFrame;
         }
         if (_theZonesWereSwitchedOnForThePress)
         {

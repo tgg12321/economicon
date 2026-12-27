@@ -33,7 +33,9 @@
         "questions.md holds an assumption headed \"Owner review:\" naming the change, with the reading before it (a 13.86 ms median and a 14.19 ms 99th in the visible window) and the engine-only reading of the same run beside it; neither 6.9 ms nor 13.9 ms moves.",
         "A quiet visible-window run reads the scene's engine-only median, 99th percentile and slowest frame, and progress.md records them beside the window's pace."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "A test fails when the capture's preparation is taken out, judged by that count rather than by a clock: the press frame makes its capture for the first time and the count rises above zero.",
         "The picture a prepared report carries is still the frame the key was pressed on, and every existing report-flow test passes unchanged."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -61,8 +65,10 @@
         "A box prepared ahead still comes up empty with both controls live on each press, and the existing note box, note-over-the-game and report-flow tests pass unchanged.",
         "The scene faults when a press frame did one-time work, so a bench run says so by what the frame did and not by its time."
       ],
-      "depends": ["T3"],
-      "passes": false,
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -73,7 +79,9 @@
         "A visible-window run of the scene reads no byte the engine allocates on its frame thread over the scene's idle frames; a byte that is not the engine's is reported apart from the engine's own count, so the row is not read as the engine allocating it.",
         "A test holds whatever was found: it fails when the allocation comes back on the path it was found on."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -87,7 +95,27 @@
         "The assumption headed \"Owner review:\" carries the reading after the change beside the one before it.",
         "`scripts/check.ps1 -Full` is green locally, the goal having changed what the graphics card draws, and a hidden run of the scene is still inside its own limits."
       ],
-      "depends": ["T3", "T4", "T5"],
+      "depends": [
+        "T3",
+        "T4",
+        "T5",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prepare what is left of the press frame outside the parts the zones name",
+      "acceptance": [
+        "What the press frame still spends outside the parts the press reports is read part by part and recorded in progress.md: the two gaps inside the frame's pump, named by what is in them.",
+        "Each one-time piece that gap holds is made before the press or spread over frames, the way the picture and the box now are, and counted in the pieces a press frame must not make.",
+        "A press frame of the scene reads inside the 13.9 ms the frame allows on the quiet PC, which the scene faults on by what the frame did, not by its time.",
+        "The existing report-flow, note box and note-over-the-game tests pass unchanged, and no frame of the warmed idle path allocates a byte it did not before."
+      ],
+      "depends": [
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null
     }

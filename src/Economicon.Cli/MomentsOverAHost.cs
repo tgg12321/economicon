@@ -42,6 +42,7 @@ internal sealed class MomentsOverAHost : IDisposable
     // once, where a tick is a handful of digits.
     private const int GlyphPixelsPerPass = 256 * 1024;
 
+    private readonly GameHost _host;
     private readonly MomentRequests _requests;
     private readonly NoteBox _box;
     private readonly MomentReporting _reporting;
@@ -53,6 +54,7 @@ internal sealed class MomentsOverAHost : IDisposable
 
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+    private bool _theListHasBeenWritten;
 
     private MomentsOverAHost(
         GameHost host,
@@ -64,6 +66,7 @@ internal sealed class MomentsOverAHost : IDisposable
         CopyTheState copyTheWorld,
         JsonLinesLog log)
     {
+        _host = host;
         _requests = requests;
         _box = box;
         _glyphs = glyphs;
@@ -77,6 +80,12 @@ internal sealed class MomentsOverAHost : IDisposable
             copyTheWorld,
             log.CreateLogger(LogCategory));
     }
+
+    /// <summary>What the box's draw list being written is called where a slow frame names its parts.</summary>
+    internal const string TheListOfTheBox = "box:list";
+
+    /// <summary>And what putting that list on the GPU is called, which is where its glyphs reach it.</summary>
+    internal const string TheBoxOnTheGpu = "box:gpu";
 
     /// <summary>What the scene's log calls the lines the report surface writes.</summary>
     internal const string LogCategory = "bench:moment-report";
@@ -95,6 +104,14 @@ internal sealed class MomentsOverAHost : IDisposable
 
     /// <summary>Whether the box is up right now, which is when it holds the whole keyboard.</summary>
     internal bool TheBoxIsOpen => _box.IsOpen;
+
+    /// <summary>
+    /// Whether what the box is drawn through is warmed: the text drawer with its glyph atlas pages and its
+    /// buffers made, and the box's draw list written once. A frame that does either did work that happens
+    /// once a run, and the frame of a press is where a player would be watching it
+    /// (<see cref="WriteTheBoxsDrawListOnce"/>).
+    /// </summary>
+    internal bool TheBoxsDrawingIsWarmed => _drawer is not null && _theListHasBeenWritten;
 
     /// <summary>How the newest report is going, or none before the first press.</summary>
     internal HowTheReportIsGoing? TheReport => _reporting.TheReport;
@@ -171,11 +188,25 @@ internal sealed class MomentsOverAHost : IDisposable
     /// </summary>
     internal bool ThePressIsPreparedFor => _reporting.ThePressIsPreparedFor;
 
-    /// <summary>Draws the box over whatever <paramref name="host"/> is already showing.</summary>
-    internal void DrawOverWhateverIsShowing(GameHost host)
+    /// <summary>Draws the box over whatever the host is already showing.</summary>
+    internal void DrawOverWhateverIsShowing() => _host.OpenView(View, this.Draw);
+
+    /// <summary>
+    /// Writes the box's draw list once, outside any frame that draws it. The first write of a list walks the
+    /// whole of the widget drawing path - every kind's own writing, and the runs of glyphs its text laid out -
+    /// for the first time, which the frame of the first press used to pay for. Nothing is drawn and nothing
+    /// of the renderer is touched, so a game calls it while it stands up, as this scene does.
+    /// </summary>
+    /// <remarks>
+    /// The box has to be built, bound and laid out by then, which it is once the report surface says it has
+    /// prepared everything a press needs (<see cref="ThePressIsPreparedFor"/>). The list is written over
+    /// again by the first frame that draws the box, so what is written here is never shown.
+    /// </remarks>
+    internal void WriteTheBoxsDrawListOnce()
     {
-        ArgumentNullException.ThrowIfNull(host);
-        host.OpenView(View, this.Draw);
+        _list.StartFrame(_box.Tree.RectangleOf(WidgetTree.Root));
+        _box.Tree.WriteDrawList(_list);
+        _theListHasBeenWritten = true;
     }
 
     /// <summary>Where one of the box's controls stands in the window, for the line that clicks it.</summary>
@@ -212,19 +243,34 @@ internal sealed class MomentsOverAHost : IDisposable
 
     // One frame of the box: its draw list written and drawn over whatever the scene put in the frame. The
     // report surface lays the box out in the host's interface step, before this runs, so a click reported
-    // there was tested against the boxes this frame draws. A closed box draws nothing at all.
+    // there was tested against the boxes this frame draws. A closed box puts nothing in the frame.
     private void Draw(ViewFrame frame)
     {
+        // Made whether or not the box is over the game, and so in the first frame of the scene rather than in
+        // the frame of the first press: the atlas pages and the buffers the box is drawn through are GPU
+        // resources, and a press that made them made them where the player was watching (progress.md, T4).
+        _text ??= new TextDrawer(frame.Renderer, _glyphs);
+        _drawer ??= new UiDrawer(frame.Renderer, _text);
         if (!_box.IsOpen)
         {
             return;
         }
 
-        _text ??= new TextDrawer(frame.Renderer, _glyphs);
-        _drawer ??= new UiDrawer(frame.Renderer, _text);
-        _text.StartFrame();
-        _list.StartFrame(_box.Tree.RectangleOf(WidgetTree.Root));
-        _box.Tree.WriteDrawList(_list);
-        _drawer.Draw(_list, UiScale.One, _font);
+        using (OpenZone(TheListOfTheBox))
+        {
+            _text.StartFrame();
+            _list.StartFrame(_box.Tree.RectangleOf(WidgetTree.Root));
+            _box.Tree.WriteDrawList(_list);
+            _theListHasBeenWritten = true;
+        }
+
+        using (OpenZone(TheBoxOnTheGpu))
+        {
+            _drawer.Draw(_list, UiScale.One, _font);
+        }
     }
+
+    // A zone of the profiler the host is drawing with, or none where it is recording nothing: opening one
+    // then reads no clock (Economicon.Core.Zone).
+    private Zone OpenZone(string name) => _host.Profiler is { } zones ? zones.OpenZone(name) : default;
 }

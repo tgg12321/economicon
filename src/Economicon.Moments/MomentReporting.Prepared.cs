@@ -7,8 +7,8 @@ namespace Economicon.Moments;
 /// <summary>
 /// What a press would otherwise make in the one frame it is read in, made over the frames before it instead:
 /// the thread a picture is written on, the buffer a whole window of pixels comes back through, and the note
-/// box built, bound in its theme and laid out. The first press of a run used to make all of it where the
-/// player was watching (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// box built, bound, restyled in its theme and laid out. The first press of a run used to make all of it
+/// where the player was watching (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
 /// A piece a frame, so no frame of the preparation costs what the press used to, and counted rather than
@@ -24,8 +24,8 @@ public sealed partial class MomentReporting
 
     /// <summary>
     /// How many pieces of the work a report needs only once have had to be made: the thread a picture is
-    /// written on, the buffer its pixels come back through, and the note box built, bound and laid out. A
-    /// frame that raises this did one-time work, and a press frame that raises it did that work where the
+    /// written on, the buffer its pixels come back through, and the note box built, bound, restyled and laid
+    /// out. A frame that raises this did one-time work, and a press frame that raises it did it where the
     /// player is watching, which is the hitch <see cref="WhatTheReportTook"/> prepares against over the
     /// frames before a press (.claude/rules/performance.md, .claude/rules/visibility.md).
     /// </summary>

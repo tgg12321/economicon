@@ -80,6 +80,11 @@ internal sealed partial class MomentReportLoad
         _work = new TextWorkThread(this.GlyphsToTheGpu);
         DrawUntilTheSceneIsReady(first);
 
+        // Once the box is built, bound and laid out, and before any frame draws it: the first write of its
+        // draw list walks the whole widget drawing path, which the frame of the first press used to pay for
+        // (MomentsOverAHost.WriteTheBoxsDrawListOnce).
+        _moments.WriteTheBoxsDrawListOnce();
+
         // The parts of a press are read off the frame's own zones, so the scene draws with a profiler
         // whether or not a bench row gave it one. A pass replaces this with its own, which is where a hitch
         // capture keeps the zones of a slow frame too (FrameTick).
@@ -251,7 +256,7 @@ internal sealed partial class MomentReportLoad
             TimedTickCapacity = 1,
         }.Build();
         _view.Open(_host, _world);
-        _moments.DrawOverWhateverIsShowing(_host);
+        _moments.DrawOverWhateverIsShowing();
         _host.InputStep = _moments.WhatTheReportTook;
         _session = OnePlayerSession.Over(_world, null);
         return new SessionPort(

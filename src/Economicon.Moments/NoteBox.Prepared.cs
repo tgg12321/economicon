@@ -6,8 +6,8 @@ namespace Economicon.Moments;
 
 /// <summary>
 /// The box a press would otherwise build in the one frame it is read in, built over the frames before it
-/// instead: its widgets made out of the pack's defs, bound in its theme, and laid out once. A press then
-/// only puts what is already there on view and gives the field the keyboard
+/// instead: its widgets made out of the pack's defs, bound to what they show, restyled in its theme and laid
+/// out once. A press then only puts what is already there on view and gives the field the keyboard
 /// (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ public sealed partial class NoteBox
     private bool _theBoxBuiltAheadIsStillThere;
 
     /// <summary>
-    /// How many pieces of the box have had to be made: it built, it bound in its theme and it laid out. A
+    /// How many pieces of the box have had to be made: it built, bound, restyled in its theme and laid out. A
     /// frame that raises this did work that happens once a run, and a press frame that raises it did that
     /// work where the player is watching, which is the hitch preparing the box removes
     /// (.claude/rules/performance.md, .claude/rules/visibility.md).
@@ -53,17 +53,24 @@ public sealed partial class NoteBox
             return false;
         }
 
-        if (_piecesMade == 0)
+        switch (_piecesMade)
         {
-            BuildAhead();
-        }
-        else if (_piecesMade == 1)
-        {
-            BindItAheadInItsTheme();
-        }
-        else
-        {
-            LayItOutAhead(width, height);
+            case 0:
+                BuildAhead();
+                break;
+            // The values each widget shows and then the look it shows them in, apart because either alone
+            // costs a frame more than a frame may spend. A tree waiting to be bound refuses a layout, its
+            // widgets holding nothing to lay out yet, so both come before the layout (WidgetTree.LayOut).
+            case 1:
+                _builtAhead!.Bind(Bindings());
+                _builtAhead = null;
+                break;
+            case 2:
+                Tree.Restyle(_themes.Resolve(Theme));
+                break;
+            default:
+                LayItOutAhead(width, height);
+                break;
         }
 
         _piecesMade++;
@@ -77,15 +84,6 @@ public sealed partial class NoteBox
         _view.Said = WhatItAsksFor;
         _bound = new BoundValues<NoteView>(_view);
         _builtAhead = _screens.Build(Tree, Screen, _face, _pixelSize);
-    }
-
-    // The values and the look, which is what the tree needs before it can be laid out at all: a tree waiting
-    // to be bound refuses a layout, its widgets holding nothing to lay out yet (WidgetTree.LayOut).
-    private void BindItAheadInItsTheme()
-    {
-        _builtAhead!.Bind(Bindings());
-        _builtAhead = null;
-        Tree.Restyle(_themes.Resolve(Theme));
     }
 
     // The last piece, after which the box is a box a press can show. The window may be another size by the

@@ -421,3 +421,137 @@ frame, where the count would then say so.
   same quiet run. Both are `main`'s and neither is this goal's; they will fail the gate on any quiet PC.
 - The hitch capture still keeps the *first* sixteen frames over its threshold, so the press frame's own
   zones never reach `frameHitches` in a full run (T1's follow-up, unchanged).
+
+## 2026-12-27 - T4: the note box's screen and its first layout prepared before the press
+
+**What changed.** The box a press used to build in its own frame is built over the frames before it, a piece a
+frame, and the press only puts it on view and gives its field the keyboard. `NoteBox` keeps a preparation of
+its own (`NoteBox.Prepared.cs`): the widgets built out of the pack's defs (`ScreenLibrary.Build`), bound
+(`BuiltScreen.Bind`), restyled in the pack's theme, and laid out once over the window. "Over the game" is now
+the box's own state (`IsOpen`), not the tree holding its widgets, so a box built ahead shows nothing until a
+press takes it; a press that comes before the last piece builds its own box as before, and nothing is prepared
+after that. `MomentReporting.OneTimePiecesMade` counts the box's pieces beside the capture's (six in all) and
+`ThePressIsPreparedFor` says when there is nothing left, which the scene's setup loop now draws until
+(`MomentReportLoad.WhatTheSceneIsMissing`), so no preparing frame can land in a measured one.
+
+The scene's side of the first drawn box was prepared too: the text drawer, its atlas pages and its buffers are
+made in the scene's first frame whether or not the box is over the game, and the box's draw list is written
+once while it is not (`MomentsOverAHost.WriteTheBoxsDrawListOnce`), which walks the whole widget drawing path
+ahead of the press. The scene reports that as `theBoxsDrawingWasWarmedBeforeTheFirstPress` and faults when it
+was not. The scene now also faults when a press frame made any one-time piece at all
+(`thePressMadeForTheFirstTime`), which T3 reported but nothing failed on, and the box's drawing opens two
+zones of its own (`box:list`, `box:gpu`) so a slow frame that draws it says which half it spent the time on.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 148.4s` (build 46.0 s, fast tests 97.4 s, guard scan 5.0 s). Tests:
+`AskForAReport_ShowingTheBoxBuiltBeforeIt_ComesUpEmptyWithBothControlsLive` (the prepared box comes up empty,
+holding the keyboard, both controls live),
+`AskForAReport_BeforeThePreparationWasDone_MakesTheRestItselfAndPreparesNoMoreAfterIt` (a press that beats the
+preparation builds its own and nothing prepares after it - without this the stale built screen would be bound
+into a tree that had been emptied and throw), and the two T3 tests now counting six pieces rather than two.
+`ThePress_OfTheFirstReport_MadeNoneOfItsOneTimeWorkInItsOwnFrame` also asserts the box's drawing was warmed
+before the press. Taking the box's preparation out fails the first, second and fourth of those by the count
+alone, with no clock in any of them.
+
+**Looked at, not only tested.** `econ bench presentation --json --only presentation:moment-report
+--visible-window`, Release, in the agent job (`tmp/t4-final.json`), 10,752 frames in a visible 2560x1440
+window on this PC. `framesThatPrepared` 6, `oneTimePiecesBeforeTheFirstPress` 6,
+`theBoxsDrawingWasWarmedBeforeTheFirstPress` 1, `thePressMadeForTheFirstTime.plain` 0 and `.held` 0,
+`frameThreadBytesOfPreparingFrames` 0 over 9,261 idle frames.
+
+| The press's own parts, plain report | T2 (nothing prepared) | T3 (the picture prepared) | T4 |
+|---|---|---|---|
+| `report:box` (building the box's screen) | 32.550 ms | 32.550 ms | **2.247 ms** |
+| `report:layout` (its first layout) | 10.092 ms | 10.092 ms | **0.003 ms** |
+| `report:picture` | 16.054 ms | 4.186 ms | 3.424 ms |
+| The box's first draw (`bench:the-note-box`) | - | 10.944 ms | **3.413 ms** |
+| The press frame's own time | 77.378 ms | 77.378 ms | **26.571 ms** |
+
+**What the first drawn box still costs the frame it is drawn in.** 3.413 ms, inside the 13.9 ms a frame
+allows: 0.422 ms writing its draw list and 2.990 ms putting it on the GPU, where the glyphs it asked for are
+looked up and its quads handed over. Before the draw list was written ahead it was 10.944 ms, of which 9.340 ms
+was the first write of the list alone; a frame that draws the standing box writes it in 0.013 ms, so that
+9.3 ms was the drawing path being walked for the first time and not work the box costs again. The glyphs
+themselves are rasterized and carried to the GPU off the frame thread, as the scene's own tick digits are
+(`MomentReportLoad.GlyphsToTheGpu`), so no frame waits for them.
+
+**What the preparation costs, and where.** Six pieces, one a frame, all inside the eight frames the scene
+draws to stand up, before anything a bench row measures. The longest piece read **12.098 ms** on this run,
+inside the 13.9 ms a frame allows; on a busier run of the same build it read 18.503 ms, the heaviest pieces
+being the box's build (15.6 ms) and its first layout (18.5 ms), both of them paths being walked for the first
+time: the same layout costs 0.006 ms on every frame the box stands afterwards, and the second press builds its
+whole box in 0.720 ms against the first's 32.550 ms. These are the costs of a jitted run - the bench reports
+`aheadOfTime: false`, where the build a game ships is compiled ahead - and they land in frames the scene is
+already standing up in, the first of which takes 88 ms making the content's GPU resources. Recorded here
+rather than hidden, as the goal asks of one-time work moved towards the start of a run.
+
+**What is left of the press frame, and why it is a new task.** The press frame still reads 26.571 ms, and the
+parts the press reports are only 6.1 ms of it. Two gaps inside the frame's pump hold the rest: **7.94 ms**
+before the picture zone opens (the window's own pump, and beginning the request - the report's folder made and
+its files opened) and **7.44 ms** after the copy zone closes (the rest of the interface step and the host
+telling the window that text is being typed, which is where Windows first loads what an input method needs).
+Neither is the box's and neither is prepared by anything yet; the second press frame pays neither. *Done when*
+item 2 is not met without them, so this is task **T7**, and T6 now depends on it.
+
+### Decision: where the box's one-time work is made, and what a press is left with (T4, 2026-12-27)
+
+**The question.** The first press built the box's screen (32.550 ms) and laid it out (10.092 ms) in its own
+frame. Where should that work be made instead, given that a built screen is a tree a game draws as soon as the
+tree says it is showing one?
+
+**Options.**
+- *Build it on the press, cheaper.* Nothing to hold between frames and no new state. But the cost is the first
+  walk of the screen-building, binding, styling and text-measuring paths, which no amount of trimming removes
+  from the first press; the second press already builds the same box in 0.720 ms.
+- *Build it ahead and close it again, letting the press rebuild.* The caches the first build warms stay warm,
+  so the press's rebuild is cheap. But it is two builds for one box, the press frame still builds a screen,
+  and the goal asks a test to fail when a press frame does one-time work - which a rebuild is not, so nothing
+  would catch the day the rebuild got expensive again.
+- *Build, bind, restyle and lay out ahead, and let the press show what is there.* One build, and the press
+  frame does nothing a count can see. It costs the box a state of its own for "over the game", because
+  `ScreenLibrary.Build` and `BuiltScreen.Bind` leave the tree showing the screen and a game draws what the
+  tree shows; and it costs a fallback for a press that beats the preparation.
+
+**Sources and measurement.** `ScreenLibrary.Open`'s own documentation is what the split follows: "This is
+Build and BuiltScreen.Bind in one call, on one thread... Building thousands of widgets costs a frame
+milliseconds, so a game opening such a screen while it draws calls the two itself, the first of them off the
+frame thread" (`src/Economicon.UI/ScreenLibrary.cs:68`). `WidgetTree.LayOut` refuses a tree that is built and
+not bound (`src/Economicon.UI/WidgetTree.Layout.cs:121`), which fixes the order of the pieces. The
+measurements are the runs above: the press's box from 32.550 ms to 2.247 ms, its layout from 10.092 ms to
+0.003 ms, and the press frame from 77.378 ms to 26.571 ms.
+
+**Chosen:** build, bind, restyle and lay out ahead, and let the press show what is there. It is the only one
+of the three a press frame can be judged on by what it did rather than by what it took, which is what the goal
+asks for, and it is cheap to reverse: the press's fallback path is the old behaviour, so deleting the
+preparation leaves a working box and the count says so.
+
+### Decisions and notes
+
+- Chose four pieces for the box over one or two: on a busy run the bind and the restyle together read
+  24.853 ms in one frame, and apart neither reads over 14 ms. The build and the first layout cannot be split
+  further without changing the UI assembly, which this goal's scope leaves out.
+- Chose to stop preparing once a press has built its own box rather than preparing the next one: a frame that
+  made a piece of the box after a press would be preparing what is already there, and a stale built screen
+  bound into a tree the press had emptied throws (`WidgetTree.ThrowIfNotWaitingFor`). Tested.
+- Chose to have the scene's setup loop draw until the surface says the preparation is done, rather than trust
+  that there are more setup frames than pieces: with six pieces and eight setup frames that held, but a piece
+  landing in a measured frame is exactly the trade the goal forbids, and nothing but the gate would catch it.
+- Chose to make the box's text drawer whether or not the box is over the game, rather than keep the lazy make
+  in the first drawn frame: the atlas pages and buffers are GPU resources and the first press is where a
+  player would have watched them being made.
+- Note for review, `src/Economicon.Moments/PublicAPI.Unshipped.txt` changed: `MomentReporting.
+  ThePressIsPreparedFor`, which is what a scene draws its setup frames until.
+- Note for review, the two tests whose expected piece count changed from 2 to 6
+  (`AskForAReport_AfterTheFramesBeforeIt_MakesNoPieceOfItsOwnWorkForTheFirstTime`,
+  `PreparingFrames_OfTheScene_AreOneFrameAPieceAndTimed`) and the one whose "nothing left to make" line moved:
+  this task adds the box's four pieces to the work a press no longer makes, which is the number those tests
+  assert. No assertion was weakened; each still fails when the preparation is taken out.
+- `T6` now depends on `T7` as well: it reads every frame of the flow inside 13.9 ms, which the press frame is
+  not until T7 is done.
+
+**Follow-ups noticed, not tasks.**
+- The box's build and its first layout are each over 13.9 ms on a busy PC, in frames the scene stands up in.
+  Spreading them further needs the screen building or the text layout of `Economicon.UI` to be splittable,
+  which is outside this goal.
+- `theLongestPieceOfPreparationMicroseconds` reports the longest piece but not which one it was; finding that
+  took a temporary trace in this session. A list of what each piece took would be worth having if the
+  preparation grows.
