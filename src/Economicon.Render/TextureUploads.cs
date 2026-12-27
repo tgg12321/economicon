@@ -42,11 +42,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private readonly object _gate = new();
     private readonly Thread? _thread;
 
-    // The two kinds of work waiting for the upload thread. Handing either over takes no lock at all, so no
-    // thread a frame can be put behind ever stands in the way (T1 and T2's decision records).
-    private readonly UploadHandoff<Texture> _textures = new();
-    private readonly UploadHandoff<MeshVersion> _meshes = new();
-
     // Which kind gets the next free block when both are waiting. The upload thread's own, read and written
     // only there, so neither kind can take every block in a row.
     private bool _preferMesh;
@@ -142,12 +137,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <summary>The times a frame found a lock of this handoff held and waited for the work under it.</summary>
     internal long TimesAFrameBlockedOnTheHandoff => _framesBlocked;
 
-    /// <summary>
-    /// Whether either handoff still holds something the upload thread has not finished with. Readable from
-    /// any thread: the queues themselves are the upload thread's own.
-    /// </summary>
-    internal bool AnythingWaitingToStage => _textures.AnythingWaiting || _meshes.AnythingWaiting;
-
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;
 
@@ -159,27 +148,6 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             var batch = _batches[slot];
             return batch.Count > 0 && !_free[batch.Chunks[0].Block];
         }
-    }
-
-    /// <summary>
-    /// Takes a changed mesh whose bytes are to be carried to the GPU, without taking a lock: the thread that
-    /// prepared it is never put behind the upload thread or behind another thread handing work over.
-    /// </summary>
-    internal void Add(MeshVersion version)
-    {
-        _meshes.Add(version);
-        _wake.Set();
-    }
-
-    /// <summary>
-    /// Takes a texture whose pixels are to be carried to the GPU, without taking a lock: a frame hands a
-    /// texture over here and is never put behind the upload thread or behind another thread adding one.
-    /// </summary>
-    internal void Add(Texture texture)
-    {
-        texture.QueuedToUpload();
-        _textures.Add(texture);
-        _wake.Set();
     }
 
     /// <summary>
@@ -321,14 +289,22 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
 
         _disposed = true;
+        lock (_gate)
+        {
+            Volatile.Write(ref _stopping, true);
+            Monitor.PulseAll(_gate);
+        }
+
+        // Every thread that read the flag as false before it was written is already inside a hand-over and
+        // about to set the wake-up event, so the event cannot be freed until they are all out.
+        var spin = new SpinWait();
+        while (Volatile.Read(ref _handingOver) > 0)
+        {
+            spin.SpinOnce();
+        }
+
         if (_thread is not null)
         {
-            lock (_gate)
-            {
-                _stopping = true;
-                Monitor.PulseAll(_gate);
-            }
-
             _wake.Set();
             _thread.Join();
         }

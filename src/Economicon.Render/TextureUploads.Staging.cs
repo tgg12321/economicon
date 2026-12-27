@@ -30,13 +30,9 @@ internal sealed unsafe partial class TextureUploads
             _textures.Take();
             _meshes.Take();
 
-            // All this thread still needs the gate for before it stages: whether it has been told to stop.
-            lock (_gate)
+            if (Volatile.Read(ref _stopping))
             {
-                if (_stopping)
-                {
-                    return;
-                }
+                return;
             }
 
             var texture = _textures.Next;
@@ -129,7 +125,7 @@ internal sealed unsafe partial class TextureUploads
         Volatile.Write(ref _failure, GpuCommands.Failure(action).Message);
         lock (_gate)
         {
-            _stopping = true;
+            Volatile.Write(ref _stopping, true);
             Monitor.PulseAll(_gate);
         }
     }
