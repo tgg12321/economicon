@@ -166,7 +166,7 @@
         "Every existing bench test stays green without being weakened, and no committed baseline row is rewritten."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

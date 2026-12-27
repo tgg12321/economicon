@@ -899,3 +899,91 @@ Evidence: fast check `GREEN in 265.8s`, no "Notes for review" entries. New tests
 - `econ bench presentation-acceptance --only <scene>` is refused outright ("A pass that measures fewer of
   them is not an acceptance"), so there is no way to read one acceptance row without paying for all eight.
   Correct for an acceptance; it does make a single-row measurement a ten-minute run.
+
+## 2026-12-27 - T11 A suite handed in by code keeps the baseline identity its rows were recorded under
+
+`BesideTheRestOf` answered `ofTheSuite.Count > 1 && options.ChildLaunch is null`, so **every** pass that
+measured several scenarios in one process was marked `beside the rest of its suite` - including the two that
+share a process because nothing could ever have isolated them: scenarios handed in by code, which no child of
+any build knows the names of, and a build with no assembly beside it to start a child from. Those are the
+passes that recorded this machine's history, so the mark put their own rows out of reach: `testmod:pricing`,
+`testmod:sampling`, `testmod:workshop`, and every `presentation-acceptance:*` row whenever a caller hands in a
+drawn scene (adversary round 1, finding 2). Seven of the acceptance's rows fail a run when their baseline is
+not found, so the acceptance stopped being readable at all.
+
+**What changed.** The one thing that marks a pass is now the one thing that asked for it:
+`BenchOptions.AskedForOneProcess`, read off `ECONOMICON_BENCH_IN_ONE_PROCESS` where the verb is handed the
+suites econ itself brings (`BenchSuites.BenchTheBuildsOwn`) and false everywhere else - scenarios handed in by
+code (`Verbs.Worlds`) and an acceptance run holding a caller's scene (`BenchSuites.BenchTheAcceptance`).
+`BesideTheRestOf` is `ofTheSuite.Count > 1 && options.AskedForOneProcess` (`BenchCommand.Baselines.cs`).
+
+The old predicate did two jobs at once, and only one of them was wrong. A pass of several scenarios in one
+process really did share that process, and each row of a report still says so: that is a fact about the pass,
+and `SharedItsProcessWithTheRestOf` (the old condition, unchanged) is what the report's
+`measured in one process with the rest of its suite` line and `measuredIn` are built from. What now turns on
+the ask is only the identity a row is **stored and looked up under**. Splitting the two is why every existing
+report test stays green untouched.
+
+Chose the ask over "could a child have been started" as the mark's meaning: a build that cannot start children
+measures exactly what a build that can measures in a child, so its rows belong with the rest of this machine's
+history, while a run told to share one process is the one case where an earlier scenario's leavings really are
+in the numbers. `questions.md` A3 is amended to say so - its premise that the shared-process runs were "the
+ones nothing is judged on" was what the bug grew out of.
+
+**Evidence.** Fast check `GREEN in 183.3s`, no "Notes for review" entries. New tests:
+
+- `Bench_TwoScenariosHandedInByCode_IsJudgedAgainstTheRowsStoredUnderThePlainIdentity` and
+  `Bench_TheModsSuiteOnTheMachineItsRowsWereRecordedOn_FindsEveryCommittedRow`
+  (`tests/Economicon.Cli.Tests/BenchHandedInSuiteBaselineTests.cs`) - the adversary's probe, written here. Both
+  fail before the fix (exit 1, "this machine's baselines hold it measured under ..., which is not comparable
+  with this run"). The second is `econ bench testmod` run straight against `benchmarks/baselines.jsonl` on the
+  machine the committed rows were recorded on, and reads the mod's own stored medians back.
+- `Bench_TwoScenariosAskedToShareOneProcess_IsJudgedAgainstTheRowsStoredBesideTheRestOfItsSuite` (same file)
+  and `Record_ASuiteAskedToShareOneProcess_CountsTheRunsStoredBesideTheRestOfItsSuite`
+  (`BenchRecordTests`) - the other side: a pass that was asked to share one process still reads, counts and
+  records under the mark, and finds nothing under the plain identity.
+- The surviving mutation from round 1's notes is dead. Putting the old condition back
+  (`ofTheSuite.Count > 1 && options.ChildLaunch is null`) fails 15 fast tests, among them
+  `Record_ASuiteWhoseEveryScenarioAlreadyHasABaseline_ChangesNoFile_ExitsTwo_NamingTheEntries` (expected exit
+  2, got 1), which is `--record`'s early refusal - exactly the test that line was missing. Deleting the clause
+  outright no longer even compiles (`options` goes unused).
+- `Bench_OnlySelectedScenarios_RunsAndReportsThoseScenariosAlone` now records one row per scenario under the
+  plain identity and reads it both ways: a mod's row no longer depends on how many scenarios one command line
+  selected.
+- All 2,366 fast `Economicon.Cli.Tests` pass, and so do the slow tests this touches: 51 slow
+  `Economicon.Cli.Tests` (24 m), 56 `Economicon.Quality.Tests` bench and compared-build tests (3 m 20 s).
+- Baseline setups in 15 test files moved from the mark to the plain identity, because that is what the pass
+  they set up is now judged against. No committed baseline row was rewritten.
+
+**The acceptance with a caller-handed scene, read against the committed rows.** Release
+`TestMod.Presentation.Bench` (econ's command line with the stand-in mod's floor handed in), the whole
+`presentation-acceptance` suite, this PC, in a job limited to processors 16-31 at below-normal priority so the
+run reports the 16-logical-processor machine the stored rows were recorded on. All nine rows were found and
+compared - before the fix every one of them reported "not comparable with this run":
+
+| row | median | its committed baseline | difference |
+|---|---|---|---|
+| heaviest-world | 62.7 us | 46.1 us | +36.0 % |
+| sprites-load | 2,787.9 us | 3,040.4 us | -8.3 % |
+| art-load | 3,820.9 us | 3,139.4 us | +21.7 % |
+| mesh-load | 1,231.8 us | 1,003.2 us | +22.8 % |
+| mesh-upload | 1,182.8 us | 968.6 us | +22.1 % |
+| text-load | 2,014.2 us | 1,068.5 us | +88.5 % |
+| text-load-refill | 1,454.6 us | 722.7 us | +101.3 % |
+| frame-load | 5,914.7 us | 4,312.9 us | +37.1 % |
+| testmod-floor-frame | 43.4 us | 44.9 us | -3.3 % |
+
+Nine of nine read against their stored rows; nine of nine fail them, on a PC that was anything but quiet (206
+hitches on `frame-load`, 104 on `art-load`) and in a mode that measures all nine scenes and the heaviest world
+in one process. **Those differences are not evidence about speed and no baseline was re-recorded**: which
+stored rows still fit is T12's question, and T12 waits for a quiet machine. What this run shows is the one
+thing T11 is about - the rows are found, compared and reported instead of refused.
+
+**Follow-ups noticed** (not tasks):
+- Nothing in this repo hands the mod's tick scenarios (`testmod:pricing`, `:sampling`, `:workshop`) to the
+  real `econ` command line; `TestMod.Presentation.Bench` hands in a drawn scene only, so `econ bench testmod`
+  over several scenarios exists in tests alone. The new test runs it against the committed file, which is as
+  close to a command line as the repo gets today.
+- In that one-process acceptance, `text-load-refill` reported 912 MB and `frame-load` 432 MB allocated over
+  their passes and neither failed the run on it. Pre-existing and not read by this task; worth a look when the
+  acceptance is next measured.

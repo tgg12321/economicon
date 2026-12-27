@@ -87,9 +87,7 @@ in one process?
   every one of the 82 committed rows is; a run that measured the whole suite in one process stores and looks
   its rows up under `measured under beside the rest of its suite` (`BenchCommand.ShapeOf`, appended to
   whatever shape the scenario itself declares). The committed rows therefore stay the rows a suite run is read
-  against, and no row is rewritten by this task. The runs that share a process are the ones nothing is judged
-  on: a build that cannot start a child of itself, scenarios handed in by code (a mod's, until the mod loader
-  exists) and a comparison of two builds, which reads no baseline at all.
+  against, and no row is rewritten by this task.
 - *Mark every row with the way it was measured, the plain identity meaning nothing.* Reads more evenly: no row
   is privileged and nothing is implied by an absent mark. Rejected: every committed row would stop being found
   by the run that is meant to read it, so all 82 would have to be re-recorded on the owner's PC - which only
@@ -103,6 +101,19 @@ and keeps the verb judging something on the day this lands. An absent mark reads
 which is what a suite run now does and what a run of one scenario always did; the mark names the exception.
 Each scenario of a report says which of the two it was, whatever it is read against: `measured in a process of
 its own` or `measured in one process with the rest of its suite` in the text report, `measuredIn` in `--json`.
+
+**Amended (T11, 2026-12-27): what the mark means.** As first written this answer said the shared-process runs
+were "the ones nothing is judged on: a build that cannot start a child of itself, scenarios handed in by code
+(a mod's, until the mod loader exists) and a comparison of two builds". The second of those is judged on: the
+stand-in mod's three rows and the acceptance's eight engine rows are read by a run that hands its scenarios in
+by code, and seven of the eight *fail* a run when they are not found. Marking such a run put every one of
+those rows out of reach (round 1, finding 2). The mark now says one thing only: **this pass was asked to
+measure the whole suite in one process** (`ECONOMICON_BENCH_IN_ONE_PROCESS`, `BenchCommand.BesideTheRestOf`).
+A pass that shares one process because the engine could never have isolated its scenarios - handed in by code,
+or a build with no assembly beside it to start a child from - was asked for nothing and keeps the plain
+identity, which is what every committed row is stored under. Each row of a report still says which process it
+was measured in, because that is a fact about the pass; only the identity it is stored and looked up under
+turns on the ask.
 
 **To change it later:** moving to a mark on every row is a re-recording of every row on the owner's PC, which
 is his to approve; the code change is one line in `BenchCommand.ShapeOf`. Reading the mark is already in the
