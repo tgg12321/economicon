@@ -57,18 +57,28 @@ internal sealed class FramePass(
     /// <summary>
     /// How much of the measured frames was the wait for a frame in flight: the GPU time inside those CPU
     /// frames, which the judged statistics take out frame by frame
-    /// (<see cref="FrameEvidence.CpuFrameLessItsWait"/>). Zero on a pass whose frames never found the queue
+    /// (<see cref="FrameEvidence.CpuFrameLessItsWaits"/>). Zero on a pass whose frames never found the queue
     /// full, so a scene's report says whether a wait was there to take out at all.
     /// </summary>
     internal TimeSpan WaitedForFramesInFlight { get; private set; }
 
     /// <summary>
-    /// Times the measured frames on the CPU frame from its start to its submission, less the wait a frame in
-    /// flight put in it, and records the GPU-inclusive interval of each of them into
+    /// How much of the measured frames was the wait for the window's next image: the display's own pacing
+    /// inside those CPU frames, which the judged statistics take out frame by frame beside the GPU's wait.
+    /// Zero on a pass drawing into an offscreen target, which has no display to wait for, so a scene's report
+    /// says how much of its window the screen's refresh was.
+    /// </summary>
+    internal TimeSpan WaitedForTheWindowsNextImage { get; private set; }
+
+    /// <summary>
+    /// Times the measured frames on the CPU frame from its start to its submission, less the waits the GPU
+    /// and the display put in it, and records the GPU-inclusive interval of each of them into
     /// <paramref name="gpuIntervals"/> instead. The policy a nightly run on a hosted software driver is
     /// measured under, where the interval between completions is the driver's speed and not the engine's
-    /// (work/m4-frame-bench/goal.md, nightly CPU statistics). Called before the warm-up, with room for every
-    /// frame the pass may measure, so no frame of the pass allocates.
+    /// (work/m4-frame-bench/goal.md, nightly CPU statistics), and the policy a scene drawing into a visible
+    /// window declares for itself, where that interval is the screen's refresh rate
+    /// (<see cref="BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits"/>). Called before the warm-up, with room
+    /// for every frame the pass may measure, so no frame of the pass allocates.
     /// </summary>
     internal void TimeTheCpuFrame(long[] gpuIntervals)
     {
@@ -141,23 +151,11 @@ internal sealed class FramePass(
         {
             var frame = _first + _count;
             var interval = elapsed(frame);
-            var evidence = _inFlight[(int)(frame % _inFlight.Length)];
-            if (evidence.SubmittedFrame != frame)
-            {
-                throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Measured frame {frame} completed after frame {evidence.SubmittedFrame} had taken its record."));
-            }
-
-            // A frame the renderer never stamped reads as no time at all, and would enter the statistics as
-            // the fastest frame of the pass.
-            if (interval <= TimeSpan.Zero)
-            {
-                throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Measured frame {frame} completed with no interval of its own."));
-            }
+            var evidence = TheEvidenceOf(frame, interval);
 
             times[_count] = TimeOf(evidence, interval);
             WaitedForFramesInFlight += evidence.WaitedForAFrameInFlight;
+            WaitedForTheWindowsNextImage += evidence.WaitedForTheWindowsNextImage;
 
             _hitches?.Completed(frame, evidence, interval, latest);
             if (interval > SlowestFrameTime)
@@ -175,9 +173,30 @@ internal sealed class FramePass(
         }
     }
 
+    // The frame's own record, as it was submitted, or a fault naming what went wrong instead: a completion
+    // whose slot a newer submission has taken, and a frame the renderer never stamped, which would read as no
+    // time at all and enter the statistics as the fastest frame of the pass.
+    private FrameEvidence TheEvidenceOf(long frame, TimeSpan interval)
+    {
+        var evidence = _inFlight[(int)(frame % _inFlight.Length)];
+        if (evidence.SubmittedFrame != frame)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Measured frame {frame} completed after frame {evidence.SubmittedFrame} had taken its record."));
+        }
+
+        if (interval <= TimeSpan.Zero)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"Measured frame {frame} completed with no interval of its own."));
+        }
+
+        return evidence;
+    }
+
     // The clock this pass is timed on: the GPU-inclusive interval between this frame's completion and the
-    // one before it, or, under the nightly policy, the frame's own CPU time with the interval kept beside it
-    // for the report (TimeTheCpuFrame).
+    // one before it, or, where the CPU frame was asked for, the engine's own frame with the interval kept
+    // beside it for the report (TimeTheCpuFrame).
     private long TimeOf(FrameEvidence evidence, TimeSpan interval)
     {
         if (_gpuIntervals is not { } gpu)
@@ -186,6 +205,6 @@ internal sealed class FramePass(
         }
 
         gpu[_count] = interval.Ticks;
-        return evidence.CpuFrameLessItsWait.Ticks;
+        return evidence.CpuFrameLessItsWaits.Ticks;
     }
 }

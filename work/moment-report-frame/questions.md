@@ -35,3 +35,14 @@ exactly one version of it and nothing has touched it since. Precedent:
 pushed. What is blocked is a green check: the guard violation is on the branch whatever a session does, so no
 session can report green and `finish-goal` cannot hand over a green branch.
 **To change it later:** either answer is one commit and costs nothing to reverse.
+
+## A1 (T2, 2026-12-27): You merged the finished speed work, so the check stops flagging it
+**Question:** Q1 above: the guard scan failed on `work/tool-speed-scenes/goal.md : owner-controlled file
+changed`, because this branch was cut from the tip of `goal/tool-speed-scenes` while its pull request was
+open.
+**Chosen:** The owner took the recommended option: #130 is on `main` (`origin/main` now holds
+`68d3d146 test: check the reverted public API over the part of the repo it proves`), so the merge base with
+`origin/main` holds that file and it is no longer in the changed set. `scripts/check.ps1` on this branch is
+green, guard scan included, with no exception line written and nothing of the guard's own lists touched.
+Q1 needs no further answer.
+**To change it later:** nothing to undo; the guard goes on watching that statement for any later difference.

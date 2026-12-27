@@ -7,7 +7,7 @@ namespace Economicon.Cli.Rendering.Tests;
 
 /// <summary>
 /// The nightly judges every drawn scene on the CPU frame less the wait a frame in flight put inside it
-/// (<see cref="FrameEvidence.CpuFrameLessItsWait"/>), so each scene has to carry the renderer's wait onto the
+/// (<see cref="FrameEvidence.CpuFrameLessItsWaits"/>), so each scene has to carry the renderer's wait onto the
 /// evidence it builds and not only the renderer-driven rows. With one frame in flight the renderer blocks on
 /// the frame before this one at the start of every frame, so a scene that carries the wait reports time
 /// waited inside its measured frames and a scene that drops it reports none

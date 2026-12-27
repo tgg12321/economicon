@@ -44,12 +44,17 @@ public sealed record ScenarioMeasurement(
     public const string FrameCompletionIntervals = "frame completion intervals";
 
     /// <summary>
-    /// What a drawn scene is timed by under the nightly policy: the CPU frame from its start to its
-    /// submission, with the wait a frame in flight put in it taken out. A hosted software driver's
-    /// completion intervals measure the driver, so a nightly run judges the engine's own CPU work instead,
-    /// under an identity of its own (work/m4-frame-bench/goal.md, nightly CPU statistics).
+    /// What a drawn scene is timed by when the engine's own frame is what is judged: the CPU frame from its
+    /// start to its submission, with the waits the GPU and the display put in it taken out. A hosted software
+    /// driver's completion intervals measure the driver and a visible window's measure the screen's refresh
+    /// rate, so both a nightly run and a scene that declares it judge the engine's own CPU work instead,
+    /// under an identity of its own (work/m4-frame-bench/goal.md, nightly CPU statistics;
+    /// <see cref="BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits"/>).
     /// </summary>
-    public const string TheCpuFrameLessItsWait = "CPU frame to submit, less the wait for a frame in flight";
+    // No apostrophe in it: the identity goes through the JSON report, where one is escaped, and a reader
+    // matching the clock by eye or by text would not find it.
+    public const string TheCpuFrameLessItsWaits =
+        "CPU frame to submit, less the waits for a frame in flight and for the next image to show";
 
     /// <summary>
     /// What the intervals between the pass's own frames' completions came to, beside the CPU times it was
@@ -72,15 +77,20 @@ public sealed record ScenarioMeasurement(
     /// machine that has no hitch of its own (<c>--hitch-over</c>). It never moves the hitch count.
     /// </param>
     /// <param name="theCpuFrame">
-    /// Whether a drawn scene is timed on <see cref="TheCpuFrameLessItsWait"/> rather than on the intervals
-    /// between its frames' completions, which is the nightly policy (<c>--nightly</c>). A scenario that draws
-    /// nothing is timed on the host clock either way.
+    /// Whether the run asks for every drawn scene to be timed on <see cref="TheCpuFrameLessItsWaits"/> rather
+    /// than on the intervals between its frames' completions, which is the nightly policy (<c>--nightly</c>).
+    /// A scene that declares the same clock for itself is timed on it whatever the run asks
+    /// (<see cref="BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits"/>). A scenario that draws nothing is
+    /// timed on the host clock either way.
     /// </param>
     public static ScenarioMeasurement Of(
         BenchmarkScenario scenario, TimeProvider time, TimeSpan? hitchThreshold = null,
         bool theCpuFrame = false)
     {
+        ArgumentNullException.ThrowIfNull(scenario);
+
         var keepFramesOver = hitchThreshold ?? scenario.Budget.Maximum;
+        theCpuFrame = theCpuFrame || scenario.TimedOnTheCpuFrameLessItsWaits;
         var pass = PassOf(scenario, time, keepFramesOver, theCpuFrame);
 
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
@@ -179,7 +189,7 @@ public sealed record ScenarioMeasurement(
     private static string TheMetricOf(FramePass? frames, long[]? gpuIntervals) => frames switch
     {
         null => TheHostClock,
-        _ when gpuIntervals is not null => TheCpuFrameLessItsWait,
+        _ when gpuIntervals is not null => TheCpuFrameLessItsWaits,
         _ => FrameCompletionIntervals,
     };
 

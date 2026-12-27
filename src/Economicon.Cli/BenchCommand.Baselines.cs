@@ -127,7 +127,7 @@ internal static partial class BenchCommand
         var declaredAndClock = (scenario.MeasuredUnder?.Invoke(), measurement.TimingMetric) switch
         {
             ({ } declared, var clock) => $"{declared}, {clock}",
-            (null, ScenarioMeasurement.TheCpuFrameLessItsWait) => ScenarioMeasurement.TheCpuFrameLessItsWait,
+            (null, ScenarioMeasurement.TheCpuFrameLessItsWaits) => ScenarioMeasurement.TheCpuFrameLessItsWaits,
             _ => null,
         };
 

@@ -39,22 +39,35 @@ internal readonly record struct FrameEvidence(
     /// How much of <see cref="CpuFrameTime"/> the frame spent blocked at its start waiting for the oldest
     /// frame in flight to complete (<see cref="Render.FrameReport.WaitedForAFrameInFlight"/>). It is the
     /// GPU's time inside the CPU's frame, so a pass that judges the CPU frame takes it out
-    /// (<see cref="CpuFrameLessItsWait"/>).
+    /// (<see cref="CpuFrameLessItsWaits"/>).
     /// </summary>
     public TimeSpan WaitedForAFrameInFlight { get; init; }
 
     /// <summary>
-    /// The CPU frame with the wait for a frame in flight taken out of it: what the frame itself cost the CPU,
-    /// whatever the driver underneath took to finish the frame before it. Never below zero, because the two
-    /// spans come from two clocks and the wait is a part of the frame, not a span measured beside it.
+    /// How much of <see cref="CpuFrameTime"/> the frame spent blocked inside its submission waiting for the
+    /// window to hand it the next image to show
+    /// (<see cref="Render.FrameReport.WaitedForTheWindowsNextImage"/>). It is the display's own pacing inside
+    /// the CPU's frame, so a pass that judges the CPU frame takes it out as it does the GPU's
+    /// (<see cref="CpuFrameLessItsWaits"/>). Zero for a frame drawn into an offscreen target, which is every
+    /// frame of a hidden scene.
     /// </summary>
-    public TimeSpan CpuFrameLessItsWait =>
-        CpuFrameTime > WaitedForAFrameInFlight ? CpuFrameTime - WaitedForAFrameInFlight : TimeSpan.Zero;
+    public TimeSpan WaitedForTheWindowsNextImage { get; init; }
+
+    /// <summary>
+    /// The CPU frame with both of its waits taken out of it: what the frame itself cost the CPU, whatever the
+    /// driver underneath took to finish the frame before it and whatever the display took to hand it an
+    /// image. Never below zero, because the spans come from separate clocks and each wait is a part of the
+    /// frame, not a span measured beside it.
+    /// </summary>
+    public TimeSpan CpuFrameLessItsWaits =>
+        CpuFrameTime > this.ItsWaits ? CpuFrameTime - this.ItsWaits : TimeSpan.Zero;
+
+    private TimeSpan ItsWaits => WaitedForAFrameInFlight + WaitedForTheWindowsNextImage;
 
     /// <summary>
     /// The frame the renderer's report holds, as the scene that drew it submitted it: every number a frame
-    /// carries comes from that one report, the wait among them, so no scene can build its evidence without
-    /// the wait the nightly's judging takes out (<see cref="CpuFrameLessItsWait"/>).
+    /// carries comes from that one report, both waits among them, so no scene can build its evidence without
+    /// the waits a pass judging the CPU frame takes out (<see cref="CpuFrameLessItsWaits"/>).
     /// <see cref="CpuFrameTime"/> is the pass's to fill, because the pass holds the frame's clock.
     /// </summary>
     /// <param name="report">The renderer's report, read straight after the frame it describes was submitted.</param>
@@ -73,6 +86,7 @@ internal readonly record struct FrameEvidence(
             report.MeshInstancesDrawn)
         {
             WaitedForAFrameInFlight = report.WaitedForAFrameInFlight,
+            WaitedForTheWindowsNextImage = report.WaitedForTheWindowsNextImage,
         };
     }
 }

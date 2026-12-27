@@ -61,6 +61,8 @@ Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.
 Economicon.Core.BenchmarkScenario.Systems.init -> void
 Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.get -> bool
 Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.init -> void
+Economicon.Core.BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits.get -> bool
+Economicon.Core.BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits.init -> void
 Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.get -> bool
 Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.init -> void
 Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int

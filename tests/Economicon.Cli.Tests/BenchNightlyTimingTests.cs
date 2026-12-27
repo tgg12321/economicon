@@ -19,15 +19,18 @@ public class BenchNightlyTimingTests
 {
     private const int ScenarioFailed = 1;
 
-    // The three spans one frame of the scenario below takes, in microseconds: the whole CPU frame, the part
-    // of it the GPU made the frame wait, and the GPU-inclusive interval between completions. The CPU frame
-    // less its wait is 200 us, which is inside TestBench's median budget, while the interval is far over its
-    // maximum: a run judged on the interval fails and a nightly run does not.
-    private const long CpuFrameMicroseconds = 500;
-    private const long WaitedMicroseconds = 300;
-    private const long GpuIntervalMicroseconds = 9_000;
+    // The CPU frame less its waits is 200 us, which is inside TestBench's median budget, while the interval
+    // between completions is far over its maximum: a run judged on the interval fails and a nightly run does
+    // not (DrawnScenarioOnTheTestBench).
+    private const long JudgedNanoseconds =
+        (DrawnScenarioOnTheTestBench.CpuFrameMicroseconds
+            - DrawnScenarioOnTheTestBench.WaitedForTheGpuMicroseconds) * 1_000;
 
-    private const long JudgedNanoseconds = (CpuFrameMicroseconds - WaitedMicroseconds) * 1_000;
+    private const long GpuIntervalMicroseconds = DrawnScenarioOnTheTestBench.GpuIntervalMicroseconds;
+
+    private const string TheScenario = DrawnScenarioOnTheTestBench.TheScenario;
+
+    private const string TheShape = DrawnScenarioOnTheTestBench.TheShape;
 
     [Test]
     public void BenchJson_ANightlyRunOfADrawnScenario_TimesTheCpuFrameLessTheWaitItsFramesInFlightPutInIt()
@@ -45,7 +48,7 @@ public class BenchNightlyTimingTests
             Assert.That(scenario.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(JudgedNanoseconds));
             Assert.That(
                 scenario.GetProperty("judged").GetProperty("baselineIdentity").GetString(),
-                Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWait));
+                Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWaits));
         });
     }
 
@@ -201,18 +204,13 @@ public class BenchNightlyTimingTests
         {
             Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed), run.Output + run.Error);
             Assert.That(run.Output, Does.Contain("not comparable with this run"));
-            Assert.That(run.Output, Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWait));
+            Assert.That(run.Output, Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWaits));
         });
     }
 
     // A path nothing is at, so no stored baseline of this machine takes any part in a run.
     private static readonly string NoBaselines =
         Path.Combine(Path.GetTempPath(), "economicon-nightly-timing-tests", "no-baselines.jsonl");
-
-    private const string TheScenario = "test:frames";
-
-    // What the scenario below says it drew under, which its baseline is stored under beside the clock.
-    private const string TheShape = "test backend, 8x8, 2 frames in flight";
 
     // One nightly run of the drawn scenario against a baseline file holding `baseline` for every one of its
     // three times, under the shape and the clock a nightly pass measures it under.
@@ -226,60 +224,14 @@ public class BenchNightlyTimingTests
             TestBench.Machine,
             TheScenario,
             new ScenarioBaseline(baseline, baseline, baseline),
-            $"{TheShape}, {ScenarioMeasurement.TheCpuFrameLessItsWait}");
+            $"{TheShape}, {ScenarioMeasurement.TheCpuFrameLessItsWaits}");
 
         return TestBench.Run(
             ["bench", "test", "--json", "--nightly", "--baselines", path],
             clock => [ADrawnScenario(clock, allocatingFrames)]);
     }
 
-    // A drawn scenario on the test rig, whose every frame takes the same three spans: the clock moves on by
-    // the whole CPU frame while the frame draws, the evidence says how much of that the GPU made it wait, and
-    // the GPU finishes each frame while the next one draws, nine milliseconds after the one before it.
     private static BenchmarkScenario ADrawnScenario(
         FakeClock clock, bool allocatingFrames = false, string? shape = TheShape) =>
-        new(
-            TheScenario,
-            TestBench.WarmUpTicks,
-            TestBench.MeasuredTicks,
-            TestBench.Budget,
-            _ =>
-            {
-                long submitted = 0;
-                long completed = 0;
-                var frames = new FramePass(
-                    () =>
-                    {
-                        // Three microseconds less: the pass reads the clock before the frame and after it,
-                        // and the frame zone it opens around the draw reads it twice more. Each reading moves
-                        // this clock on by one (FakeClock).
-                        clock.Advance(CpuFrameMicroseconds - 3);
-                        submitted++;
-                        completed = submitted - 1;
-                        if (allocatingFrames)
-                        {
-                            GC.KeepAlive(new object());
-                        }
-                    },
-                    () => new FrameEvidence(
-                        submitted,
-                        submitted * 2,
-                        default,
-                        default,
-                        3,
-                        7,
-                        11)
-                    {
-                        WaitedForAFrameInFlight = TimeSpan.FromMicroseconds(WaitedMicroseconds),
-                    },
-                    () => completed,
-                    _ => TimeSpan.FromMicroseconds(GpuIntervalMicroseconds),
-                    () => completed = submitted,
-                    clock);
-                return frames.Tick;
-            })
-        {
-            MeasuredUnder = shape is null ? null : () => shape,
-            TickThreadMustAllocateNothing = true,
-        };
+        DrawnScenarioOnTheTestBench.Of(clock, allocatingFrames, shape);
 }

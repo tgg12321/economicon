@@ -172,4 +172,32 @@ public class FramePassTests
         Assert.That(pass.Slowest.CpuFrameTime, Is.EqualTo(TimeSpan.FromMicroseconds(100)));
         Assert.That(pass.Slowest.CpuTimeToSubmit, Is.EqualTo(TimeSpan.FromMicroseconds(1)));
     }
+
+    [Test]
+    public void Collect_FramesHeldBackByTheDisplay_TimesTheEnginesOwnFrameWithThatWaitLeftOut()
+    {
+        // A frame of 400 us that waited 100 for the GPU and 200 for the window's next image did 100 us of the
+        // engine's own work. A pass that took only the GPU's wait out would call 300 us engine work, and in a
+        // visible window the display's pacing is most of every frame: 13.9 ms of a 13.9 ms frame at 72 Hz.
+        var clock = new FakeClock(default);
+        var frames = new FakeFrames
+        {
+            WaitedForAFrameInFlight = TimeSpan.FromMicroseconds(100),
+            WaitedForTheWindowsNextImage = TimeSpan.FromMicroseconds(200),
+        };
+        var pass = frames.Pass(clock, beforeTheFrame: () => clock.Advance(400 - 1));
+        var times = new long[1];
+        pass.TimeTheCpuFrame(new long[1]);
+
+        pass.Tick(0);
+        pass.Collect(times, times.Length, final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pass.Slowest.CpuFrameTime, Is.EqualTo(TimeSpan.FromMicroseconds(400)));
+            Assert.That(pass.Slowest.CpuFrameLessItsWaits, Is.EqualTo(TimeSpan.FromMicroseconds(100)));
+            Assert.That(pass.WaitedForTheWindowsNextImage, Is.EqualTo(TimeSpan.FromMicroseconds(200)));
+            Assert.That(times[0], Is.EqualTo(TimeSpan.FromMicroseconds(100).Ticks));
+        });
+    }
 }

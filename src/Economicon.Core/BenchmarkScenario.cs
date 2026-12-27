@@ -254,6 +254,18 @@ public sealed class BenchmarkScenario
     public bool TimesTooSmallToJudgeAgainstABaseline { get; init; }
 
     /// <summary>
+    /// Whether the scenario's frames are judged on the engine's own CPU frame - from the frame's start to its
+    /// submission, with the waits for the GPU and for the display taken out - rather than on the intervals
+    /// between its frames' completions. A drawn scene that presents into a visible window declares it,
+    /// because those intervals are then the screen's refresh rate and no measure of the engine at all: the
+    /// scene would read the same whatever its frames cost, up to the refresh. The intervals are reported
+    /// beside the judged times either way, and a baseline is stored under the clock it was taken on, so a
+    /// scene measured both ways is never read against itself. A scenario that draws nothing is timed on the
+    /// host clock whatever it declares. <see langword="false"/> by default.
+    /// </summary>
+    public bool TimedOnTheCpuFrameLessItsWaits { get; init; }
+
+    /// <summary>
     /// What the scenario itself found wrong with the latest pass, one line each: a promise about the pass
     /// that only the scenario can check, such as a garbage collection its budget does not allow. Each line
     /// fails the scenario, as a broken time budget does. <c>econ bench</c> reads it once, after the pass, as
@@ -380,6 +392,7 @@ public sealed class BenchmarkScenario
             MeasuredUnder = measuredUnder ?? MeasuredUnder,
             JudgedAgainstItsBaseline = judgedAgainstItsBaseline || JudgedAgainstItsBaseline,
             TimesTooSmallToJudgeAgainstABaseline = TimesTooSmallToJudgeAgainstABaseline,
+            TimedOnTheCpuFrameLessItsWaits = TimedOnTheCpuFrameLessItsWaits,
             Publications = Publications,
             WritePictures = WritePictures,
             SavePicture = SavePicture,

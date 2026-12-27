@@ -19,6 +19,12 @@ internal sealed class FakeFrames
 
     internal Func<long, TimeSpan> IntervalOf { get; init; } = frame => TimeSpan.FromMicroseconds(frame);
 
+    // The two waits the renderer puts inside a frame, which a test about the engine's own frame sets: no
+    // wait at all unless it says so (FrameEvidence.CpuFrameLessItsWaits).
+    internal TimeSpan WaitedForAFrameInFlight { get; init; }
+
+    internal TimeSpan WaitedForTheWindowsNextImage { get; init; }
+
     internal FramePass Pass(TimeProvider time, Action? beforeTheFrame = null) =>
         new(
             () =>
@@ -33,7 +39,11 @@ internal sealed class FakeFrames
                 default,
                 DrawCalls: (int)_submitted,
                 SpritesDrawn: (int)_submitted * 2,
-                MeshInstancesDrawn: (int)_submitted * 3),
+                MeshInstancesDrawn: (int)_submitted * 3)
+            {
+                WaitedForAFrameInFlight = this.WaitedForAFrameInFlight,
+                WaitedForTheWindowsNextImage = this.WaitedForTheWindowsNextImage,
+            },
             () => Completed,
             frame =>
             {
