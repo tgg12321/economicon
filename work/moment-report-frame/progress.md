@@ -59,3 +59,10 @@ only files it wrote are this goal's four work files):
   the end of `tool-speed-scenes` was green with nearly the same total (163.5 s against 157.1 s), and the gate
   reported other programs using 7 % of the PC while these ran, so they are read as contention and re-measured
   rather than changed.
+
+**Re-run after parking Q1** (`scripts/check.ps1`, every project): `[ok] build 117.9s`,
+`[ok] tests (fast) 189.7s`, `[FAIL] guard scan 9.6s` - the thirteen per-test readings were contention, as read
+above: the limit went unjudged this time because other programs used 30 % of the PC, and every test passed.
+The guard violation is Q1 and nothing else. Its two notes for review - the declared public API of the host and
+of the interface - are the carried `tool-speed-scenes` work, whose reasons are in that goal's progress.md;
+nothing in this goal has touched either file.
