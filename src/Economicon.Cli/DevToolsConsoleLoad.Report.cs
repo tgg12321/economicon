@@ -31,6 +31,14 @@ internal sealed partial class DevToolsConsoleLoad
     /// <summary>The characters of the tools the last frame drew, or none on a frame with them shut.</summary>
     internal int ToolsGlyphsDrawn => _toolsGlyphs;
 
+    /// <summary>
+    /// The characters that reached the glyph atlas after the setup frames, which is none: the setup draws every
+    /// character the scene can show, so no frame of a pass rasterizes one.
+    /// </summary>
+    internal long GlyphsAddedSinceTheSetup => GlyphsCached - _glyphsAtTheStart;
+
+    private long GlyphsCached => _text?.Report.Atlas.GlyphsCached ?? 0;
+
     /// <summary>The draw calls the last frame's interface pass issued.</summary>
     internal int UiDrawCalls => _render is { } frame ? frame.Passes[(int)RenderPass.Ui].DrawCalls : 0;
 
@@ -103,6 +111,7 @@ internal sealed partial class DevToolsConsoleLoad
             ["toolsQuads"] = _toolsQuads,
             ["toolsGlyphs"] = _toolsGlyphs,
             ["uiDrawCalls"] = UiDrawCalls,
+            ["glyphsAddedSinceTheSetup"] = GlyphsAddedSinceTheSetup,
         };
 
     /// <summary>
@@ -115,6 +124,12 @@ internal sealed partial class DevToolsConsoleLoad
         if (_work.Failure is { } failure)
         {
             faults.Add($"the scene could not carry its glyphs to the GPU: {failure.Message}");
+        }
+
+        if (GlyphsAddedSinceTheSetup is > 0 and var added)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"{added} characters were first drawn after the setup, which draws every character the scene shows"));
         }
 
         if (_linesRefused > 0)

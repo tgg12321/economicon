@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
@@ -110,6 +111,7 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
     private readonly ToolsScreen _screen = null!;
     private readonly DevelopmentTools _tools = null!;
     private readonly TextWorkThread _work = null!;
+    private readonly LaidOutGlyph[] _everyCharacter = null!;
 
     // Made on the frame the host first hands a renderer over, because a renderer exists only inside a view's
     // own frame, and kept from then on: a measured frame makes nothing.
@@ -118,7 +120,9 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
 
     private FrameReport? _render;
     private long _frame;
+    private bool _drawsEveryCharacter;
     private long _framesRun;
+    private long _glyphsAtTheStart;
     private long _linesRun;
     private long _linesRefused;
     private InputRefusal _lastRefusal;
@@ -158,6 +162,7 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
                 size.AreaHeight);
             _screen = ToolsOverAHost.Opened(_host, TheConsole(), NoTunableIsChanged);
             _tools = new DevelopmentTools(_screen, _host, face, ToolsPixelSize);
+            _everyCharacter = EveryCharacterOf(face);
             _work = new TextWorkThread(RunOneGlyphPass);
             StartTheFrames(toolsOpen);
         }
@@ -280,6 +285,11 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
             RenderPass.Ui, OrthographicCamera.OverPixels(_size.AreaWidth, _size.AreaHeight));
         _table.RunFrame(_frame);
         drawer.Draw(_table.DrawList, UiScale.One, Font);
+        if (_drawsEveryCharacter)
+        {
+            _text!.Draw(RenderPass.Ui, _everyCharacter, Font, ToolsPixelSize, Vector2.Zero, SeenByNobody);
+            _text.Draw(RenderPass.Ui, _everyCharacter, Font, TableLoad.PixelSize, Vector2.Zero, SeenByNobody);
+        }
     }
 
     // The tools' own view, opened after the table's so that their widgets land over its rows. Nothing to do on

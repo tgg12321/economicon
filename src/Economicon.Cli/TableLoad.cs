@@ -31,7 +31,7 @@ internal sealed class TableLoad
 
     // The text's size in pixels. Small enough that eight columns of a 2,560-unit area hold the longest value
     // a cell can show, so no frame is cheap for having cut text off at a column's edge.
-    private const int PixelSize = 8;
+    internal const int PixelSize = 8;
 
     // A table lays out the rows the area shows and up to two beyond it, so the buffers a caller hands in are
     // sized for that many rows of quads, runs and glyphs and never grown again.

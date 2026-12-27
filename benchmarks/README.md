@@ -41,7 +41,8 @@ Not from that day:
 - `presentation-acceptance:testmod-floor-frame` and the three `testmod:` rows, which `econ bench <suite>` does not
   reach, keep their older numbers;
 - `presentation:devtools-console` is from the round before the table fix. In the round after it, its times read the
-  same (185 us), but three of five runs allocated 19,088 bytes where its budget is zero, so they recorded nothing.
-  That is an open fault in the scene or the tools, not a budget to loosen;
+  same (185 us), but three of five runs allocated 19,088 bytes where its budget is zero, so they recorded nothing:
+  three letters of the table were first drawn after the setup. The setup now draws every character, and five
+  quiet runs since allocated nothing;
 - `presentation:moment-report` has no row: it is over its budget, which is the work of
   `work/moment-report-frame/`.
