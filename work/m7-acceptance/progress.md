@@ -934,3 +934,20 @@ reasoned about above.
 - A slice's budget is in milliseconds and a tick's in microseconds, so the two scenarios of `econ bench idle`
   cannot be read against each other without dividing by 200. A later goal could report a scenario's unit
   beside its times.
+
+## T9 may run after T8, and task text stays as planned (orchestrator, 2026-12-26)
+
+- The autopilot stopped because T7's session wrote its command and proposed budget into T9's acceptance. The planned
+  text is back: a task's wording never changes after planning. The command and the numbers T9 needs are T7's entry above
+  and `A3` in questions.md: `econ bench idle --only idle:catch-up`, median 6 ms a slice, 99th percentile 30 ms, maximum
+  250 ms over 2,880 slices.
+- The owner has said the PC is free for tests, so T9 is no longer blocked. Do T8 first. For T9:
+  1. Do everything that needs no quiet first: build Release and have the exact commands ready.
+  2. Create the empty file `tmp/quiet-wanted` in this worktree and wait for `tmp/quiet-granted` (poll every few seconds; it
+     can take some minutes, as the other lanes are frozen for you). Build and test nothing while the window is open.
+  3. The window lasts 40 minutes at most; `tmp/quiet-granted` goes away when it closes, and a run under way then does not
+     count. Ask for a second window the same way if one is not enough. One run at a time.
+  4. Delete `tmp/quiet-wanted` as soon as the last run ends, before writing anything up.
+  5. Record first baselines only, from five `--record` runs, for rows inside all their limits. Nothing already stored is
+     re-recorded and no limit is loosened; a miss is recorded as a miss with its suspected cause.
+- Once T9 is measured, refresh the rows of acceptance.md that waited on it.

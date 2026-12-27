@@ -143,7 +143,7 @@
       "acceptance": [
         "The 1,000,000-tick soak over all 16 seeds passes with every invariant on, with the command, the minutes and the per-seed numbers in progress.md.",
         "A normal game of up to 1,000 workshops at 2560x1440 holds 144 fps with no hitch, and the large save of 100,000 workshops holds design section 9's tick budget at 0 bytes per tick and per frame, measured in Release on the quiet PC.",
-        "Catching up eight hours away is measured on that PC against the budget T7 proposed - `econ bench idle --only idle:catch-up --record`, median 6 ms a slice, 99th percentile 30 ms, maximum 250 ms over 2,880 slices - and either meets it or is reported as missed with a breakdown, the budget left as it is.",
+        "Catching up eight hours away is measured on that PC against the budget T7 proposed, and either meets it or is reported as missed with a breakdown, the budget left as it is.",
         "The first baseline of each new scenario is recorded from quiet passes and committed (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md)."
       ],
       "depends": [
@@ -151,7 +151,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "the owner's pause of 2026-12-22 on heavy performance runs on his PC; never run early"
+      "blocked_by": null
     }
   ]
 }
