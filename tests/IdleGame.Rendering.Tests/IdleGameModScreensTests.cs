@@ -2,10 +2,10 @@
 
 using System.Collections.Immutable;
 using System.Text.Json;
-using Economicon.Platform;
-using Economicon.Quality.Tests;
-using Economicon.Render;
-using Economicon.UI;
+using Mercator.Platform;
+using Mercator.Quality.Tests;
+using Mercator.Render;
+using Mercator.UI;
 using IdleGame.Run;
 using NUnit.Framework;
 

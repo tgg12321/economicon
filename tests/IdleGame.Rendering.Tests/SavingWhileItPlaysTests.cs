@@ -24,7 +24,7 @@ public class SavingWhileItPlaysTests
 
     [SetUp]
     public void MakeAContentRootOfItsOwn() =>
-        _root = Path.Combine(Path.GetTempPath(), $"economicon-idle-crowd-{Guid.NewGuid():N}");
+        _root = Path.Combine(Path.GetTempPath(), $"mercator-idle-crowd-{Guid.NewGuid():N}");
 
     [TearDown]
     public void RemoveTheContentRoot()

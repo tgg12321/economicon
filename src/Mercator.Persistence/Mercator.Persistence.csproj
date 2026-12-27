@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Persistence</RootNamespace>
+    <!-- Tier L because it decides state bytes (work/m2-commands-persistence/goal.md, Decisions, Tiers). -->
+    <MercatorSimTier>L</MercatorSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Mercator.Persistence are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The chunk framing and the chunk index are internal: their tests read them directly, since a page
+         read's cost is in which chunks it takes and the public API does not show that. -->
+    <InternalsVisibleTo Include="Mercator.Persistence.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A simulation assembly needs Mercator.Core for its tier stamp. -->
+    <ProjectReference Include="../Mercator.Core/Mercator.Core.csproj" />
+    <!-- Every snapshot carries the table that maps its dense integers back to pack:name (design section
+         4.3), which lives in Mercator.Content. -->
+    <ProjectReference Include="../Mercator.Content/Mercator.Content.csproj" />
+    <!-- Persistence saves and restores the world (design section 3: Sim, Persistence). -->
+    <ProjectReference Include="../Mercator.Sim/Mercator.Sim.csproj" />
+  </ItemGroup>
+</Project>

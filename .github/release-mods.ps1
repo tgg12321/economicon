@@ -41,7 +41,7 @@ if (-not (Test-Path -LiteralPath $Build -PathType Container)) {
 }
 
 # The folder a player makes beside the program, under the one name every game on this engine reads
-# (src/Economicon.Content/InstalledMods.cs). A folder already there is removed first, so a job that installs
+# (src/Mercator.Content/InstalledMods.cs). A folder already there is removed first, so a job that installs
 # twice installs into an empty folder rather than over what an earlier run left.
 $mods = Join-Path $Build 'mods'
 Remove-Item -LiteralPath $mods -Recurse -Force -ErrorAction SilentlyContinue

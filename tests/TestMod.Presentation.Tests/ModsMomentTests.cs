@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Core.Tests;
-using Economicon.Persistence;
-using Economicon.Render;
-using Economicon.Reports;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Core.Tests;
+using Mercator.Persistence;
+using Mercator.Render;
+using Mercator.Reports;
+using Mercator.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -153,7 +153,7 @@ public class ModsMomentTests
     /// surface alone: the manifest says it was published and names every artifact beside it, and each of
     /// those files is on disk and readable. The engine's own report fixture proves the same for the first
     /// game, and neither game is named anywhere in the engine's own sources
-    /// (Economicon.Quality.Tests.PresentationArchitectureTests).
+    /// (Mercator.Quality.Tests.PresentationArchitectureTests).
     /// </summary>
     [Test]
     public void TheBundle_OfAMomentASecondGameReported_HoldsEveryArtifactItsManifestNames()

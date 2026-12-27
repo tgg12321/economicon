@@ -11,7 +11,7 @@ namespace IdleGame.Rendering.Tests;
 internal sealed class SavesOfItsOwn : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), $"economicon-idle-{Guid.NewGuid():N}");
+        Path.Combine(Path.GetTempPath(), $"mercator-idle-{Guid.NewGuid():N}");
 
     /// <summary>Where this test's slots live. Nothing is made until a save is written.</summary>
     public string Folder => Path.Combine(_root, "saves");

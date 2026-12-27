@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Benchmarks.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The committed real font the font check reads (FontLoadCheckTests), copied beside the tests as
+         Mercator.UI.Tests copies it, so a read gets the same bytes from a path no checkout layout decides. -->
+    <Content Include="../../src/Mercator.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../benchmarks/Mercator.Benchmarks/Mercator.Benchmarks.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
+  </ItemGroup>
+</Project>

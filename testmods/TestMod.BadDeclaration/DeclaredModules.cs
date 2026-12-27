@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 using TestMod.BadDeclaration;
 
 // A declaration with every mistake a modder can make in one: a type that is no module at all, a hole where a

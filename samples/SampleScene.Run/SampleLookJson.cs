@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
-using Economicon.Audio;
-using Economicon.Platform;
-using Economicon.Render;
+using Mercator.Audio;
+using Mercator.Platform;
+using Mercator.Render;
 
 namespace SampleScene.Run;
 

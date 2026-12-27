@@ -2,8 +2,8 @@
 
 using System.Diagnostics;
 using System.Text.Json;
-using Economicon.Cli.Tests;
-using Economicon.Quality.Tests;
+using Mercator.Cli.Tests;
+using Mercator.Quality.Tests;
 using NUnit.Framework;
 using SampleScene.Presentation;
 using SampleScene.Run;
@@ -36,10 +36,10 @@ public sealed class DataModReloadedOverTheSampleTests
     private const long Tick = 5;
 
     /// <summary>The widget of the tools' console this mod patches the text of.</summary>
-    private const string TheHeading = "economicon.devtools:console-heading";
+    private const string TheHeading = "mercator.devtools:console-heading";
 
     /// <summary>And the widget a refused read of the packs leaves its pack, file and line in.</summary>
-    private const string TheFaultStrip = "economicon.devtools:reload-fault";
+    private const string TheFaultStrip = "mercator.devtools:reload-fault";
 
     /// <summary>The file of the mod a modder edits, under its own pack folder.</summary>
     private const string TheLayoutFile = "defs/tools.json";
@@ -163,7 +163,7 @@ public sealed class DataModReloadedOverTheSampleTests
 
     // What one widget of the tools' screen says, read over the control API out of the widget tree the frame
     // the request was served at had laid out.
-    private static string TextOf(Economicon.Cli.ControlClient client, string widget)
+    private static string TextOf(Mercator.Cli.ControlClient client, string widget)
     {
         using var answer = JsonDocument.Parse(client.Call("ui:tree"));
         foreach (var each in answer.RootElement.GetProperty("result").GetProperty("widgets").EnumerateArray())

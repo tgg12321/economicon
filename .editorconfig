@@ -1,4 +1,4 @@
-# Editor basics only. Analyzer severities and C# style live in quality/Economicon.globalconfig.
+# Editor basics only. Analyzer severities and C# style live in quality/Mercator.globalconfig.
 root = true
 
 [*]

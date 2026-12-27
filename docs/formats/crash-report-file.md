@@ -32,7 +32,7 @@ manifest still has whatever evidence reached the folder.
 {
   "formatVersion": 1,
   "uncleanExit": false,
-  "engine": { "name": "Economicon", "build": "0.1.0+9f3ac1", "contractVersion": 1, "simulationVersion": 1 },
+  "engine": { "name": "Mercator", "build": "0.1.0+9f3ac1", "contractVersion": 1, "simulationVersion": 1 },
   "game": "the till 1.4.0",
   "mods": [ { "id": "testthrows", "version": "1.4.0" } ],
   "packs": [ { "id": "sample", "version": "1.0.0" } ],

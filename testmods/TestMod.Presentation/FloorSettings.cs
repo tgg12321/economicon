@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Core;
-using Economicon.Platform;
+using Mercator.Core;
+using Mercator.Platform;
 
 namespace TestMod.Presentation;
 
@@ -10,7 +10,7 @@ namespace TestMod.Presentation;
 /// The player settings the mod declares for itself: how many of the floor's rows its ledger lists, and which
 /// of the floor's readings the cells show. Declared on the mod's presentation side, which is the only side
 /// that may name the registry at all - the mod's simulation module
-/// (<see cref="Economicon.Sim.IModule"/>) never sees a player's choices, because the world a sim ticks may
+/// (<see cref="Mercator.Sim.IModule"/>) never sees a player's choices, because the world a sim ticks may
 /// not depend on them (work/window-settings/goal.md, *Never in the simulation*).
 /// </summary>
 /// <remarks>

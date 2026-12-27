@@ -1,0 +1,184 @@
+#nullable enable
+Mercator.Session.ConnectionFile
+Mercator.Session.ConnectionFile.<Clone>$() -> Mercator.Session.ConnectionFile!
+Mercator.Session.ConnectionFile.ConnectionFile(int FormatVersion, string! RunId, string! Endpoint, string! Token) -> void
+Mercator.Session.ConnectionFile.Deconstruct(out int FormatVersion, out string! RunId, out string! Endpoint, out string! Token) -> void
+Mercator.Session.ConnectionFile.Endpoint.get -> string!
+Mercator.Session.ConnectionFile.Endpoint.init -> void
+Mercator.Session.ConnectionFile.Equals(Mercator.Session.ConnectionFile? other) -> bool
+Mercator.Session.ConnectionFile.FormatVersion.get -> int
+Mercator.Session.ConnectionFile.FormatVersion.init -> void
+Mercator.Session.ConnectionFile.RunId.get -> string!
+Mercator.Session.ConnectionFile.RunId.init -> void
+Mercator.Session.ConnectionFile.Token.get -> string!
+Mercator.Session.ConnectionFile.Token.init -> void
+Mercator.Session.ConsoleRegistry
+Mercator.Session.ConsoleRegistry.ConsoleRegistry(System.Collections.Generic.IReadOnlyList<Mercator.Core.RunnableEntry>! methods, Mercator.Sim.World! world) -> void
+Mercator.Session.ConsoleRegistry.Entries.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.ConsoleEntry!>!
+Mercator.Session.ConsoleRegistry.IndexOf(System.ReadOnlySpan<char> name) -> int
+Mercator.Session.ConsoleRegistry.NamesStartingWith(System.ReadOnlySpan<char> prefix) -> System.Range
+Mercator.Session.ConsoleRegistry.Runs(int index) -> Mercator.Core.ControlMethod!
+Mercator.Session.ControlConnection
+Mercator.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Mercator.Core.ControlMethod!>! methods) -> void
+Mercator.Session.ControlConnection.Dispose() -> void
+Mercator.Session.ControlConnection.IsAnswering.get -> bool
+Mercator.Session.ControlConnection.Serve() -> void
+Mercator.Session.ControlRefusal
+Mercator.Session.ControlRefusal.Code.get -> int
+Mercator.Session.ControlRefusal.Code.init -> void
+Mercator.Session.ControlRefusal.ControlRefusal() -> void
+Mercator.Session.ControlRefusal.ControlRefusal(int Code, string! Message) -> void
+Mercator.Session.ControlRefusal.Deconstruct(out int Code, out string! Message) -> void
+Mercator.Session.ControlRefusal.Equals(Mercator.Session.ControlRefusal other) -> bool
+Mercator.Session.ControlRefusal.Message.get -> string!
+Mercator.Session.ControlRefusal.Message.init -> void
+Mercator.Session.ControlRequestReader
+Mercator.Session.ControlRequestReader.ControlRequestReader(System.IO.Stream! from, System.ReadOnlySpan<byte> token) -> void
+Mercator.Session.ControlRequestReader.Refusal.get -> Mercator.Session.ControlRefusal?
+Mercator.Session.ControlRequestReader.TryRead(out Mercator.Core.ControlRequest request) -> bool
+Mercator.Session.ControlServer
+Mercator.Session.ControlServer.ClientCount.get -> int
+Mercator.Session.ControlServer.ControlServer(string! runFolder, string! runId, System.IO.TextWriter! error, System.Collections.Generic.IReadOnlyList<(string! Name, Mercator.Core.ControlMethod! Method)>! methods, int requestCapacity, Mercator.Net.ControlListener? listener = null) -> void
+Mercator.Session.ControlServer.Dispose() -> void
+Mercator.Session.ControlServer.EndTheServe() -> void
+Mercator.Session.ControlServer.Endpoint.get -> string!
+Mercator.Session.ControlServer.Failed.get -> string?
+Mercator.Session.ControlServer.OpenTheServe() -> void
+Mercator.Session.ControlServer.RequestsWaiting.get -> int
+Mercator.Session.ControlServer.RunWhatArrived() -> void
+Mercator.Session.ControlServer.Serve() -> void
+Mercator.Session.ControlServer.Stop() -> void
+Mercator.Session.DeveloperConsole
+Mercator.Session.DeveloperConsole.Answer.get -> System.ReadOnlySpan<byte>
+Mercator.Session.DeveloperConsole.DeveloperConsole(Mercator.Session.ConsoleRegistry! registry, System.Func<string?>? whyNoCommandIsTaken = null) -> void
+Mercator.Session.DeveloperConsole.Dispose() -> void
+Mercator.Session.DeveloperConsole.LineRun(int index) -> System.ReadOnlySpan<char>
+Mercator.Session.DeveloperConsole.LinesRun.get -> int
+Mercator.Session.DeveloperConsole.NamesStartingWith(System.ReadOnlySpan<char> prefix) -> System.Range
+Mercator.Session.DeveloperConsole.RefusedBecause.get -> string?
+Mercator.Session.DeveloperConsole.Run(System.ReadOnlySpan<char> line) -> bool
+Mercator.Session.PeerGroup
+Mercator.Session.PeerGroup.CheckpointsCompared.get -> long
+Mercator.Session.PeerGroup.Mismatches.get -> System.Collections.Generic.IReadOnlyList<Mercator.Session.PeerHashMismatch>!
+Mercator.Session.PeerGroup.PeerAt(int peer) -> Mercator.Session.PlaySession!
+Mercator.Session.PeerGroup.PeerCount.get -> int
+Mercator.Session.PeerGroup.PeerOwning(int playerSlot) -> int
+Mercator.Session.PeerGroup.SlotCount.get -> int
+Mercator.Session.PeerGroup.Submit(int playerSlot, Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Session.PeerGroup.TryAdvance() -> bool
+Mercator.Session.PeerGroup.TurnDelay.get -> int
+Mercator.Session.PeerGroupBuilder
+Mercator.Session.PeerGroupBuilder.Build() -> Mercator.Session.PeerGroup!
+Mercator.Session.PeerGroupBuilder.CommandLogs.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.CommandLogWriter!>?
+Mercator.Session.PeerGroupBuilder.CommandLogs.init -> void
+Mercator.Session.PeerGroupBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Session.PeerGroupBuilder.CommandTypes.init -> void
+Mercator.Session.PeerGroupBuilder.Fingerprints.get -> System.Collections.Generic.IReadOnlyList<Mercator.Sim.ContentFingerprint!>!
+Mercator.Session.PeerGroupBuilder.Fingerprints.init -> void
+Mercator.Session.PeerGroupBuilder.PeerGroupBuilder(System.Collections.Generic.IReadOnlyList<Mercator.Sim.World!>! worlds) -> void
+Mercator.Session.PeerGroupBuilder.SlotCount.get -> int
+Mercator.Session.PeerGroupBuilder.SlotCount.init -> void
+Mercator.Session.PeerGroupBuilder.TurnDelay.get -> int
+Mercator.Session.PeerGroupBuilder.TurnDelay.init -> void
+Mercator.Session.PeerHashMismatch
+Mercator.Session.PeerHashMismatch.Deconstruct(out long Tick, out int Peer, out Mercator.Core.NamespacedId Store, out ulong Expected, out ulong Found) -> void
+Mercator.Session.PeerHashMismatch.Equals(Mercator.Session.PeerHashMismatch other) -> bool
+Mercator.Session.PeerHashMismatch.Expected.get -> ulong
+Mercator.Session.PeerHashMismatch.Expected.init -> void
+Mercator.Session.PeerHashMismatch.Found.get -> ulong
+Mercator.Session.PeerHashMismatch.Found.init -> void
+Mercator.Session.PeerHashMismatch.Peer.get -> int
+Mercator.Session.PeerHashMismatch.Peer.init -> void
+Mercator.Session.PeerHashMismatch.PeerHashMismatch() -> void
+Mercator.Session.PeerHashMismatch.PeerHashMismatch(long Tick, int Peer, Mercator.Core.NamespacedId Store, ulong Expected, ulong Found) -> void
+Mercator.Session.PeerHashMismatch.Store.get -> Mercator.Core.NamespacedId
+Mercator.Session.PeerHashMismatch.Store.init -> void
+Mercator.Session.PeerHashMismatch.Tick.get -> long
+Mercator.Session.PeerHashMismatch.Tick.init -> void
+Mercator.Session.PlaySession
+Mercator.Session.PlaySession.LastGatheredTurnTick.get -> long
+Mercator.Session.PlaySession.NextSequenceFor(int playerSlot) -> long
+Mercator.Session.PlaySession.RecordsCommands.get -> bool
+Mercator.Session.PlaySession.RestoreFrom(Mercator.Persistence.SaveSession! saved) -> void
+Mercator.Session.PlaySession.SlotCount.get -> int
+Mercator.Session.PlaySession.StateToSave() -> Mercator.Persistence.SaveSession!
+Mercator.Session.PlaySession.Submit(int playerSlot, Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
+Mercator.Session.PlaySession.Tick.get -> long
+Mercator.Session.PlaySession.TryAdvance() -> bool
+Mercator.Session.PlaySession.TurnDelay.get -> int
+Mercator.Session.PlaySession.WaitingOnTurnForTick.get -> long
+Mercator.Session.PlaySessionBuilder
+Mercator.Session.PlaySessionBuilder.Build() -> Mercator.Session.PlaySession!
+Mercator.Session.PlaySessionBuilder.CommandLog.get -> Mercator.Persistence.CommandLogWriter?
+Mercator.Session.PlaySessionBuilder.CommandLog.init -> void
+Mercator.Session.PlaySessionBuilder.CommandPayloadByteLimit.get -> int
+Mercator.Session.PlaySessionBuilder.CommandPayloadByteLimit.init -> void
+Mercator.Session.PlaySessionBuilder.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Session.PlaySessionBuilder.CommandTypes.init -> void
+Mercator.Session.PlaySessionBuilder.GatheredCommandCapacity.get -> int
+Mercator.Session.PlaySessionBuilder.GatheredCommandCapacity.init -> void
+Mercator.Session.PlaySessionBuilder.GatheredPayloadByteCapacity.get -> int
+Mercator.Session.PlaySessionBuilder.GatheredPayloadByteCapacity.init -> void
+Mercator.Session.PlaySessionBuilder.OrderingPeer.get -> int
+Mercator.Session.PlaySessionBuilder.OrderingPeer.init -> void
+Mercator.Session.PlaySessionBuilder.PlaySessionBuilder(Mercator.Sim.World! world, Mercator.Net.ITransport! transport) -> void
+Mercator.Session.PlaySessionBuilder.SlotCount.get -> int
+Mercator.Session.PlaySessionBuilder.SlotCount.init -> void
+Mercator.Session.PlaySessionBuilder.TurnDelay.get -> int
+Mercator.Session.PlaySessionBuilder.TurnDelay.init -> void
+Mercator.Session.SessionStartRefusedException
+Mercator.Session.SessionStartRefusedException.Expected.get -> string?
+Mercator.Session.SessionStartRefusedException.Expected.init -> void
+Mercator.Session.SessionStartRefusedException.ExpectedContent.get -> string?
+Mercator.Session.SessionStartRefusedException.ExpectedContent.init -> void
+Mercator.Session.SessionStartRefusedException.Found.get -> string!
+Mercator.Session.SessionStartRefusedException.Found.init -> void
+Mercator.Session.SessionStartRefusedException.FoundContent.get -> string?
+Mercator.Session.SessionStartRefusedException.FoundContent.init -> void
+Mercator.Session.SessionStartRefusedException.Peer.get -> int
+Mercator.Session.SessionStartRefusedException.Peer.init -> void
+Mercator.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
+Mercator.Session.SessionStartRefusedException.What.get -> string!
+Mercator.Session.SessionStartRefusedException.What.init -> void
+Mercator.Session.ControlServer.Token.get -> string!
+const Mercator.Session.ConnectionFile.Format = 1 -> int
+const Mercator.Session.ConnectionFile.Name = "control.json" -> string!
+const Mercator.Session.ConnectionFile.SharedSoTheServeCanWithdrawIt = System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete -> System.IO.FileShare
+const Mercator.Session.ConsoleRegistry.NoEntry = -1 -> int
+const Mercator.Session.ControlRefusal.InternalError = -32603 -> int
+const Mercator.Session.ControlRefusal.InvalidRequest = -32600 -> int
+const Mercator.Session.ControlRefusal.MethodNotFound = -32601 -> int
+const Mercator.Session.ControlRefusal.ParseError = -32700 -> int
+const Mercator.Session.ControlRefusal.Unauthorized = -32001 -> int
+const Mercator.Session.ControlRequestReader.ContentByteLimit = 65536 -> int
+const Mercator.Session.ControlRequestReader.HeaderByteLimit = 256 -> int
+const Mercator.Session.ControlServer.DefaultRequestCapacity = 16 -> int
+const Mercator.Session.DeveloperConsole.LinesOfHistoryKept = 64 -> int
+const Mercator.Session.DeveloperConsole.MostCharactersALineHolds = 256 -> int
+const Mercator.Session.PeerGroup.FewestPeers = 2 -> int
+const Mercator.Session.PeerGroup.MostPeers = 16 -> int
+const Mercator.Session.PeerGroup.OrderingPeer = 0 -> int
+const Mercator.Session.PlaySessionBuilder.DefaultCommandPayloadByteLimit = 1024 -> int
+const Mercator.Session.PlaySessionBuilder.DefaultGatheredCommandCapacity = 4096 -> int
+const Mercator.Session.PlaySessionBuilder.DefaultGatheredPayloadByteCapacity = 65536 -> int
+const Mercator.Session.PlaySessionBuilder.DefaultMessageByteLimit = 163853 -> int
+override Mercator.Session.ConnectionFile.Equals(object? obj) -> bool
+override Mercator.Session.ConnectionFile.GetHashCode() -> int
+override Mercator.Session.ConnectionFile.ToString() -> string!
+override Mercator.Session.ControlRefusal.GetHashCode() -> int
+override Mercator.Session.PeerHashMismatch.GetHashCode() -> int
+static Mercator.Session.ConnectionFile.NewToken() -> string!
+static Mercator.Session.ConnectionFile.NewestServedIn(string! runsFolder) -> string?
+static Mercator.Session.ConnectionFile.ReadFrom(string! runFolder) -> Mercator.Session.ConnectionFile?
+static Mercator.Session.ConnectionFile.Remove(string! runFolder) -> void
+static Mercator.Session.ConnectionFile.Write(string! runFolder, string! runId, string! endpoint, string! token) -> void
+static Mercator.Session.ConnectionFile.operator !=(Mercator.Session.ConnectionFile? left, Mercator.Session.ConnectionFile? right) -> bool
+static Mercator.Session.ConnectionFile.operator ==(Mercator.Session.ConnectionFile? left, Mercator.Session.ConnectionFile? right) -> bool
+static Mercator.Session.ControlRefusal.operator !=(Mercator.Session.ControlRefusal left, Mercator.Session.ControlRefusal right) -> bool
+static Mercator.Session.ControlRefusal.operator ==(Mercator.Session.ControlRefusal left, Mercator.Session.ControlRefusal right) -> bool
+static Mercator.Session.PeerHashMismatch.operator !=(Mercator.Session.PeerHashMismatch left, Mercator.Session.PeerHashMismatch right) -> bool
+static Mercator.Session.PeerHashMismatch.operator ==(Mercator.Session.PeerHashMismatch left, Mercator.Session.PeerHashMismatch right) -> bool
+~override Mercator.Session.ControlRefusal.Equals(object obj) -> bool
+~override Mercator.Session.ControlRefusal.ToString() -> string
+~override Mercator.Session.PeerHashMismatch.Equals(object obj) -> bool
+~override Mercator.Session.PeerHashMismatch.ToString() -> string

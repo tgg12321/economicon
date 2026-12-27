@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
-using Economicon.Testing;
+using Mercator.Sim;
+using Mercator.Testing;
 using NUnit.Framework;
 
 namespace IdleGame.Soak.Tests;

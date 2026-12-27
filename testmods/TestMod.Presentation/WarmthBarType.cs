@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.UI;
 
 namespace TestMod.Presentation;
 
@@ -101,7 +101,7 @@ public sealed class WarmthBarType : WidgetType
     /// mod's own def type and its warmth is one a bar can be full at.
     /// </summary>
     protected override object? StateFrom(
-        Economicon.UI.WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) =>
+        Mercator.UI.WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) =>
         new WarmthBar(face, pixelSize, ((WarmthBarDef)written).Warmest);
 
     /// <summary>Lays the bar's number out inside the box the tree gave the bar.</summary>

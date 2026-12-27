@@ -5,10 +5,10 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.UI;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// What a client asked one of <see cref="ScreenControl"/>'s methods for, read off the request itself. An

@@ -9,7 +9,7 @@ What you need:
 
 - The .NET SDK the engine is built with (`global.json` in the engine's repository pins the version).
 - The engine's packages. They are not published yet, so build them from a checkout of the engine:
-  `dotnet pack Economicon.slnx -c Release --output packages` writes the four of them into a `packages` folder.
+  `dotnet pack Mercator.slnx -c Release --output packages` writes the four of them into a `packages` folder.
   That folder is the one written as `PATH-TO-THE-ENGINE-PACKAGES` below.
 
 ## Mod code is not sandboxed
@@ -34,17 +34,17 @@ half of the engine your code runs in, and the one package it installs.
     <!-- Which half of the engine this mod's code runs in, and the rules it is held to: L is lockstep, where
          every machine in a multiplayer game has to reach the same numbers, so the package turns the
          determinism rules into build errors and stamps the assembly with the tier the engine reads at load. -->
-    <EconomiconSimTier>L</EconomiconSimTier>
+    <MercatorSimTier>L</MercatorSimTier>
   </PropertyGroup>
   <ItemGroup>
     <!-- The one thing a mod installs. It brings the engine assemblies to compile against, the rules above and
          the build step that lays out the pack/ folder a game loads. -->
-    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+    <PackageReference Include="Mercator.ModSdk" Version="0.1.0-alpha" />
   </ItemGroup>
 </Project>
 ```
 
-`EconomiconSimTier` is not optional. `L` is for code the simulation ticks in a game that may be multiplayer,
+`MercatorSimTier` is not optional. `L` is for code the simulation ticks in a game that may be multiplayer,
 where every machine has to reach the same numbers; `A` is for code the simulation ticks on one machine only;
 `P` is for code that only draws. A project that names none of them does not build, because a mod the
 simulation ticks with no tier would have none of the determinism rules on it and no stamp for the engine to
@@ -125,9 +125,9 @@ that: a system reads its numbers out of the store it was handed.
 ```csharp title="TallyModule.cs"
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace SampleCodeMod;
 
@@ -263,7 +263,7 @@ Nothing is found by scanning. Say once which modules the assembly brings, and th
 ```csharp title="DeclaredModules.cs"
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 using SampleCodeMod;
 
 // The modules this assembly brings, written once. The loader makes exactly these and looks at no other type

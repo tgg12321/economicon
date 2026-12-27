@@ -36,7 +36,7 @@ reports beyond the twenty that are kept.
 {
   "formatVersion": 1,
   "kind": "moment",
-  "engine": { "name": "Economicon", "build": "0.1.0+9f3ac1", "contractVersion": 1, "simulationVersion": 1 },
+  "engine": { "name": "Mercator", "build": "0.1.0+9f3ac1", "contractVersion": 1, "simulationVersion": 1 },
   "game": "the till 1.4.0",
   "mods": [ { "id": "testmod", "version": "2.0.0" } ],
   "packs": [ { "id": "sample", "version": "1.0.0" } ],

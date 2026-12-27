@@ -4,7 +4,7 @@
   // ones the tools' own pack declared.
   {
     "type": "engine:widget",
-    "id": "economicon.devtools:console-heading",
+    "id": "mercator.devtools:console-heading",
     "patch": { "text": "Console, restyled by a mod" }
   }
 ]

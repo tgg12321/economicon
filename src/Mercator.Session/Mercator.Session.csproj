@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Session</RootNamespace>
+    <!-- Tier L because the session decides command order (work/m2-play-sessions/goal.md, Decisions). -->
+    <MercatorSimTier>L</MercatorSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Mercator.Session are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For the test assembly alone: a peer's session-start claim is read off the transport before any
+         session exists, so no public call reads one, and the fuzz and fault tests of that read call it
+         directly (work/m2-multi-peer-checks/progress.md, T4). -->
+    <InternalsVisibleTo Include="Mercator.Session.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A simulation assembly needs Mercator.Core for its tier stamp. -->
+    <ProjectReference Include="../Mercator.Core/Mercator.Core.csproj" />
+    <!-- The world a session runs (design section 3: Sim is below Net and Session). -->
+    <ProjectReference Include="../Mercator.Sim/Mercator.Sim.csproj" />
+    <!-- The command log every run records (design section 3: Persistence is below Net and Session). -->
+    <ProjectReference Include="../Mercator.Persistence/Mercator.Persistence.csproj" />
+    <!-- The session sits on the transport its peers talk through (design section 3: Net, Session). -->
+    <ProjectReference Include="../Mercator.Net/Mercator.Net.csproj" />
+  </ItemGroup>
+</Project>

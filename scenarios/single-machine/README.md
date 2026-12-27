@@ -12,5 +12,5 @@ these files are kept out of `scenarios/` itself, where every file is also
 Run one the way any other scenario is run:
 
 ```
-dotnet run --project src/Economicon.Cli -- run scenarios/single-machine/decimal-load.json
+dotnet run --project src/Mercator.Cli -- run scenarios/single-machine/decimal-load.json
 ```

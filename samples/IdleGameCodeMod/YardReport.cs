@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace IdleGameCodeMod;
 

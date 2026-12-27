@@ -23,19 +23,19 @@
 [CmdletBinding()]
 param([switch]$Show)
 
-if (-not ('Economicon.AgentJob' -as [type])) {
+if (-not ('Mercator.AgentJob' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Economicon
+namespace Mercator
 {
     public static class AgentJob
     {
         // One job per user session, shared by every autopilot run, so limits are set in one place.
-        public const string Name = "Economicon.Agents";
+        public const string Name = "Mercator.Agents";
 
         const int JobObjectBasicLimitInformation = 2;
         const int JobObjectBasicProcessIdList = 3;
@@ -250,7 +250,7 @@ namespace Economicon
 
 function Enter-AgentJob([int]$ProcessId = $PID) {
     if (-not $IsWindows) { return }
-    [Economicon.AgentJob]::Enter($ProcessId, [Economicon.AgentJob]::ProcessorsAwayFromLargestCache())
+    [Mercator.AgentJob]::Enter($ProcessId, [Mercator.AgentJob]::ProcessorsAwayFromLargestCache())
     # A compiler server or MSBuild node started outside the job would be reused by builds inside it and run
     # unconfined, so agent builds start their own and keep none: seconds per build, not minutes.
     $env:MSBUILDDISABLENODEREUSE = '1'
@@ -266,7 +266,7 @@ function Enter-AgentJob([int]$ProcessId = $PID) {
 # Everything this process starts from here on ends with it, however it ends: a test host, a build helper or a
 # program a session left behind cannot stay on the PC. Call it after Enter-AgentJob, whose job this one sits in.
 function Enter-RunJob {
-    if ($IsWindows) { [Economicon.AgentJob]::EnterRun() }
+    if ($IsWindows) { [Mercator.AgentJob]::EnterRun() }
 }
 
 # Ends what this process started and has not finished, after giving it a moment to finish by itself (git tidies its
@@ -274,12 +274,12 @@ function Enter-RunJob {
 function Stop-RunLeftovers([int]$GraceSeconds = 30) {
     if (-not $IsWindows) { return }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    while (@([Economicon.AgentJob]::RunMembers() | Where-Object { $_ -ne $PID }) -and $clock.Elapsed.TotalSeconds -lt $GraceSeconds) {
+    while (@([Mercator.AgentJob]::RunMembers() | Where-Object { $_ -ne $PID }) -and $clock.Elapsed.TotalSeconds -lt $GraceSeconds) {
         Start-Sleep -Milliseconds 500
     }
     # Twice: a process may start another while it is being ended.
     foreach ($pass in 1..2) {
-        foreach ($id in [Economicon.AgentJob]::RunMembers()) {
+        foreach ($id in [Mercator.AgentJob]::RunMembers()) {
             if ($id -eq $PID) { continue }
             $left = Get-Process -Id $id -ErrorAction SilentlyContinue
             if ($left) { $left.ProcessName; Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
@@ -288,10 +288,10 @@ function Stop-RunLeftovers([int]$GraceSeconds = 30) {
 }
 
 if ($Show) {
-    $mask = [Economicon.AgentJob]::ProcessorsAwayFromLargestCache()
+    $mask = [Mercator.AgentJob]::ProcessorsAwayFromLargestCache()
     $cpus = @(0..63 | Where-Object { $mask -band ([uint64]1 -shl $_) })
     if ($cpus) { "agents get processors $($cpus[0])-$($cpus[-1]) (mask 0x{0:X})" -f $mask } else { 'agents get every processor (all L3 caches are the same size); priority limit only' }
-    $members = [Economicon.AgentJob]::Members()
+    $members = [Mercator.AgentJob]::Members()
     "processes in the job: $($members.Count)"
     $members | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } |
         ForEach-Object { '  {0}({1}) priority {2} affinity 0x{3:X}' -f $_.ProcessName, $_.Id, $_.PriorityClass, ($_.ProcessorAffinity.ToInt64() -band 0xFFFFFFFFL) }

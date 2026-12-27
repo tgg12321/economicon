@@ -66,7 +66,7 @@ jobs:
       # ships it. The comparison builds the other commit itself, in a worktree of its own.
       - name: Build econ for the head commit
         if: steps.against.outputs.skip != 'true'
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       # No pipe after econ: the step fails on the verb's own exit code - a byte allocated on the tick's thread,
       # or a crash. --nightly makes a slowdown a note, which the next step puts on the run's page: speed is
       # judged on the owner's PC (the owner, 2026-12-27). No --record and no --baselines: a comparison reads
@@ -78,7 +78,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/nightly"
           echo "$AGAINST" > "$RUNNER_TEMP/nightly/against.txt"
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --against "$AGAINST" --nightly --json > "$RUNNER_TEMP/nightly/report.json"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll bench engine --against "$AGAINST" --nightly --json > "$RUNNER_TEMP/nightly/report.json"
       # The report in the log of the run as well, whether the benchmark passed or failed: an artifact is no
       # use to whoever opens a red run to see which scenario moved.
       - name: The report
@@ -151,7 +151,7 @@ jobs:
           ls -l /tmp/.X11-unix/
       # econ refuses to measure a build the JIT did not optimise, so it is built the way a game ships it.
       - name: Build econ
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       # econ owns the process's starting thread (Program.Main calls Run on it), which is where macOS allows a
       # GPU device to be made at all; nothing here moves the pass to another thread.
       #
@@ -178,7 +178,7 @@ jobs:
           # back from the first run's own report, so this file holds no second copy of that number.
           $run = 1
           while ($true) {
-            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
+            dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
             $measured = $LASTEXITCODE
             # A pass whose program died mid-frame leaves a report that is not an object yet. The run is over
             # either way and its exit code is the verdict; the step below prints whatever the file does hold.

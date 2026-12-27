@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace Economicon.Samples;
+namespace Mercator.Samples;
 
 /// <summary>
 /// The thread a sample program's heavy one-off work runs on: reading a font file, rasterizing the glyphs a frame

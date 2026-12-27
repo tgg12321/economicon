@@ -34,7 +34,7 @@ namespace IdleGame.Run;
 /// <param name="PlayerFolder">
 /// The folder the player's own settings live in, or null for the place this system keeps them. A run handed
 /// one never reaches the real folder, which is what every test and a portable install want
-/// (<see cref="Economicon.Platform.PlayerFolder"/>).
+/// (<see cref="Mercator.Platform.PlayerFolder"/>).
 /// </param>
 /// <param name="Window">
 /// Whether the window is shown and can be typed into, which is how a person sits down and plays. A run that

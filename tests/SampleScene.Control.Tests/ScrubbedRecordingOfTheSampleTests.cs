@@ -3,11 +3,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Cli.Tests;
-using Economicon.Persistence;
+using Mercator.Cli.Tests;
+using Mercator.Persistence;
 using NUnit.Framework;
 using SampleScene.Run;
-using ControlClient = Economicon.Cli.ControlClient;
+using ControlClient = Mercator.Cli.ControlClient;
 
 namespace SampleScene.Control.Tests;
 
@@ -36,22 +36,22 @@ public sealed class ScrubbedRecordingOfTheSampleTests
     private const long Tick = 5;
 
     /// <summary>The field a run folder to scrub is typed into.</summary>
-    private const string Name = "economicon.devtools:scrub-name";
+    private const string Name = "mercator.devtools:scrub-name";
 
     /// <summary>The button that opens the recording in the folder named.</summary>
-    private const string OpenIt = "economicon.devtools:scrub-open";
+    private const string OpenIt = "mercator.devtools:scrub-open";
 
     /// <summary>The field a tick is typed into, which is the scrubber's own slider.</summary>
-    private const string TickField = "economicon.devtools:scrub-tick";
+    private const string TickField = "mercator.devtools:scrub-tick";
 
     /// <summary>The button that jumps the playback to that tick.</summary>
-    private const string GoToTheTick = "economicon.devtools:scrub-go";
+    private const string GoToTheTick = "mercator.devtools:scrub-go";
 
     /// <summary>Where the playback stands: the recording, its ticks and a jump's progress.</summary>
-    private const string State = "economicon.devtools:scrub-state";
+    private const string State = "mercator.devtools:scrub-state";
 
     /// <summary>What the last opening or jump was answered with.</summary>
-    private const string Answer = "economicon.devtools:scrub-answer";
+    private const string Answer = "mercator.devtools:scrub-answer";
 
     /// <summary>A tick of the recording past the one its recorded command lands on, to jump forward to.</summary>
     private const long AheadOfTheCommand = TheRecordingTheSampleScrubs.TicksRecorded - 1;
@@ -326,8 +326,8 @@ public sealed class ScrubbedRecordingOfTheSampleTests
     private void Emptied(ControlClient client, string widget)
     {
         this.Drove(client, "ui:focus", widget, $$"""{"widget":"{{widget}}"}""");
-        this.Edited(client, "economicon.ui:select-all", widget);
-        this.Edited(client, "economicon.ui:delete-back", widget);
+        this.Edited(client, "mercator.ui:select-all", widget);
+        this.Edited(client, "mercator.ui:delete-back", widget);
     }
 
     // One editing action, which must be answered by the field that holds the keyboard: an action no widget
@@ -373,7 +373,7 @@ public sealed class ScrubbedRecordingOfTheSampleTests
             "--seed", "1",
             "--tick", Tick.ToString(CultureInfo.InvariantCulture),
             "--size", $"{Width}x{Height}",
-            Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
+            Mercator.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
             .. scrubbing ? new[] { "--scrub", _folder } : [],
         ];
         var printed = new StringWriter();

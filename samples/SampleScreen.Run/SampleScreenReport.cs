@@ -4,7 +4,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Economicon.UI;
+using Mercator.UI;
 
 namespace SampleScreen.Run;
 

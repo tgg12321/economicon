@@ -86,11 +86,11 @@ econ inspect world.snapshot idle.code:heap --pack samples/IdleGame/pack --pack <
 
 ## From an empty folder to a built pack
 
-**1. Get the mod kit.** `Economicon.ModSdk` is the one package a mod installs; everything else arrives with
+**1. Get the mod kit.** `Mercator.ModSdk` is the one package a mod installs; everything else arrives with
 it. It is not on a public feed yet, so produce it from a checkout of the engine and keep the output folder:
 
 ```
-dotnet pack Economicon.slnx --configuration Release --output <a folder of yours>
+dotnet pack Mercator.slnx --configuration Release --output <a folder of yours>
 ```
 
 Then tell your own folder to restore from it, by writing a `NuGet.config` beside your project that adds that
@@ -99,11 +99,11 @@ folder as a package source. Keep nuget.org in the list: the engine's own depende
 **2. Write the project.** Four lines matter, and they are all in `IdleGameCodeMod.csproj`:
 
 - `<TargetFramework>` - `net10.0`, the framework the engine is built for.
-- `<EconomiconSimTier>` - `L` if the simulation ticks your code and every machine must reach the same result
+- `<MercatorSimTier>` - `L` if the simulation ticks your code and every machine must reach the same result
   from it, `A` if it ticks on one machine only, `P` if your code only draws. There is no default: a build
   that names none of the three stops and tells you so. The kit stamps the tier on the assembly, and the
   engine reads that stamp at load.
-- `<PackageReference Include="Economicon.ModSdk" ...>` - the kit. It brings the engine to compile against,
+- `<PackageReference Include="Mercator.ModSdk" ...>` - the kit. It brings the engine to compile against,
   the determinism rules your tier is held to (a banned call is a build error, not a warning), and the step
   that lays your pack out. Add package and project references of your own freely; the build copies what they
   produce into the pack beside your assembly.

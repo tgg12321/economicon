@@ -31,7 +31,7 @@ public class IdleGameFailureTests
     [Test]
     public void Run_WithNoPackInItsContentFolder_NamesTheFolderItLookedIn()
     {
-        var empty = Path.Combine(Path.GetTempPath(), $"economicon-idle-no-pack-{Guid.NewGuid():N}");
+        var empty = Path.Combine(Path.GetTempPath(), $"mercator-idle-no-pack-{Guid.NewGuid():N}");
         Directory.CreateDirectory(empty);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -58,7 +58,7 @@ public class IdleGameFailureTests
     [Test]
     public void Run_WithAModFolderThatHoldsNoPack_NamesThatFolderAndWritesNothing()
     {
-        var nowhere = Path.Combine(Path.GetTempPath(), $"economicon-idle-no-mod-{Guid.NewGuid():N}");
+        var nowhere = Path.Combine(Path.GetTempPath(), $"mercator-idle-no-mod-{Guid.NewGuid():N}");
         using var output = new StringWriter();
         using var error = new StringWriter();
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Session;
+using Mercator.Session;
 using NUnit.Framework;
 using SampleScene.Run;
 
@@ -89,7 +89,7 @@ internal sealed class ControlledRun : IDisposable
                 "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
                 "--tick", tick.ToString(CultureInfo.InvariantCulture),
                 "--variant", modded ? "modded" : "base",
-                Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
+                Mercator.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
             ],
             runFolder,
             content);
@@ -104,7 +104,7 @@ internal sealed class ControlledRun : IDisposable
             [
                 "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
                 "--tick", tick.ToString(CultureInfo.InvariantCulture),
-                Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
+                Mercator.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
                 "--scrub", runFolder,
             ],
             runFolder);
@@ -130,7 +130,7 @@ internal sealed class ControlledRun : IDisposable
         // host still drawing would hold the device the next test needs.
         if (_thread.IsAlive && ConnectionFile.ReadFrom(_runFolder) is { } file)
         {
-            using var client = Economicon.Cli.ControlClient.ConnectTo(file.Endpoint, file.Token);
+            using var client = Mercator.Cli.ControlClient.ConnectTo(file.Endpoint, file.Token);
             _ = client.Call("host:stop");
         }
 

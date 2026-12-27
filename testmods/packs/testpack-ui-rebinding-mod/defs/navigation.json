@@ -3,7 +3,7 @@
   // engine's navigation pack declared and leaves the action and the device alone.
   {
     "type": "engine:input-binding",
-    "id": "economicon.ui:focus-the-next-on-tab",
+    "id": "mercator.ui:focus-the-next-on-tab",
     "patch": { "input": "F6" }
   },
   // Moving the focus back on the mod's own action, on the same key with Shift held: an add, because the ID
@@ -22,7 +22,7 @@
   // because the mod named neither of them.
   {
     "type": "engine:input-binding",
-    "id": "economicon.ui:activate-on-space",
+    "id": "mercator.ui:activate-on-space",
     "remove": {}
   }
 ]

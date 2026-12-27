@@ -36,7 +36,7 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 ```json
 {
   "formatVersion": 1,
-  "engine": { "name": "Economicon", "contractVersion": 0 },
+  "engine": { "name": "Mercator", "contractVersion": 0 },
   "run": {
     "id": "20261210-180405-9a1c7f",
     "folder": "/tmp/runs/20261210-180405-9a1c7f",

@@ -2,13 +2,13 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Core.Tests;
-using Economicon.Persistence;
-using Economicon.Reports;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Core.Tests;
+using Mercator.Persistence;
+using Mercator.Reports;
+using Mercator.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SampleBasePack;

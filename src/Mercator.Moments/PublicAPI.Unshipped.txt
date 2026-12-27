@@ -1,0 +1,50 @@
+#nullable enable
+Mercator.Moments.HowTheReportIsGoing
+Mercator.Moments.HowTheReportIsGoing.Deconstruct(out string! Id, out string! Folder, out Mercator.Reports.HowAMomentEnded? Ended, out string? Stage, out System.TimeSpan Elapsed, out string? Why) -> void
+Mercator.Moments.HowTheReportIsGoing.Elapsed.get -> System.TimeSpan
+Mercator.Moments.HowTheReportIsGoing.Elapsed.init -> void
+Mercator.Moments.HowTheReportIsGoing.Ended.get -> Mercator.Reports.HowAMomentEnded?
+Mercator.Moments.HowTheReportIsGoing.Ended.init -> void
+Mercator.Moments.HowTheReportIsGoing.Equals(Mercator.Moments.HowTheReportIsGoing other) -> bool
+Mercator.Moments.HowTheReportIsGoing.Folder.get -> string!
+Mercator.Moments.HowTheReportIsGoing.Folder.init -> void
+Mercator.Moments.HowTheReportIsGoing.HowTheReportIsGoing() -> void
+Mercator.Moments.HowTheReportIsGoing.HowTheReportIsGoing(string! Id, string! Folder, Mercator.Reports.HowAMomentEnded? Ended, string? Stage, System.TimeSpan Elapsed, string? Why) -> void
+Mercator.Moments.HowTheReportIsGoing.Id.get -> string!
+Mercator.Moments.HowTheReportIsGoing.Id.init -> void
+Mercator.Moments.HowTheReportIsGoing.Stage.get -> string?
+Mercator.Moments.HowTheReportIsGoing.Stage.init -> void
+Mercator.Moments.HowTheReportIsGoing.Why.get -> string?
+Mercator.Moments.HowTheReportIsGoing.Why.init -> void
+Mercator.Moments.MomentReporting
+Mercator.Moments.MomentReporting.AskForAReport() -> void
+Mercator.Moments.MomentReporting.Cancel() -> void
+Mercator.Moments.MomentReporting.Collecting.get -> Mercator.Reports.MomentBeingCollected?
+Mercator.Moments.MomentReporting.ThePressIsPreparedFor.get -> bool
+Mercator.Moments.MomentReporting.OneTimePiecesMade.get -> int
+Mercator.Moments.MomentReporting.TheLongestPieceTookToMake.get -> System.TimeSpan
+Mercator.Moments.MomentReporting.MomentReporting(Mercator.Host.GameHost! host, Mercator.Reports.MomentRequests! requests, Mercator.Moments.NoteBox! box, Mercator.Reports.RunFacts! run, Mercator.Reports.MachineFacts! machine, Mercator.Host.CopyTheState! copyTheWorld, Mercator.Core.JsonLinesLogger! log) -> void
+Mercator.Moments.MomentReporting.Refused.get -> string?
+Mercator.Moments.MomentReporting.Submit(string! note) -> void
+Mercator.Moments.MomentReporting.TheReport.get -> Mercator.Moments.HowTheReportIsGoing?
+Mercator.Moments.MomentReporting.WhatTheReportTook(Mercator.Platform.InputState! input) -> Mercator.Platform.TakenInput
+Mercator.Moments.NoteBox
+Mercator.Moments.NoteBox.IsOpen.get -> bool
+Mercator.Moments.NoteBox.NoteBox(Mercator.UI.ScreenLibrary! screens, Mercator.UI.ThemeLibrary! themes, System.TimeProvider! clock, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.Moments.NoteBox.Tree.get -> Mercator.UI.WidgetTree!
+const Mercator.Moments.NoteBox.Cancel = "mercator.moments:note-cancel" -> string!
+const Mercator.Moments.NoteBox.Field = "mercator.moments:note-field" -> string!
+const Mercator.Moments.NoteBox.Said = "mercator.moments:note-said" -> string!
+const Mercator.Moments.NoteBox.Submit = "mercator.moments:note-submit" -> string!
+override Mercator.Moments.HowTheReportIsGoing.GetHashCode() -> int
+static Mercator.Moments.HowTheReportIsGoing.operator !=(Mercator.Moments.HowTheReportIsGoing left, Mercator.Moments.HowTheReportIsGoing right) -> bool
+static Mercator.Moments.HowTheReportIsGoing.operator ==(Mercator.Moments.HowTheReportIsGoing left, Mercator.Moments.HowTheReportIsGoing right) -> bool
+static Mercator.Moments.MomentReporting.PackFolder.get -> string!
+static Mercator.Moments.MomentReporting.ReportAction.get -> Mercator.Core.NamespacedId
+static Mercator.Moments.NoteBox.HowLongItsLastWordStands.get -> System.TimeSpan
+static Mercator.Moments.NoteBox.RegisterTheViewModel(Mercator.UI.ViewModelTypes! views) -> void
+static Mercator.Moments.NoteBox.Screen.get -> Mercator.Core.NamespacedId
+static Mercator.Moments.NoteBox.Theme.get -> Mercator.Core.NamespacedId
+static Mercator.Moments.NoteBox.ViewModel.get -> Mercator.Core.NamespacedId
+~override Mercator.Moments.HowTheReportIsGoing.Equals(object obj) -> bool
+~override Mercator.Moments.HowTheReportIsGoing.ToString() -> string

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
-using Economicon.Core;
+using Mercator.Core;
 using Microsoft.Extensions.Logging;
 
 namespace TestMod;
 
 /// <summary>
 /// Stands in for a C# mod until the mod loader exists: a workshop that builds widgets each tick, sells them
-/// at the price their batch earns, and reports both through Economicon.Core's public API alone, with metrics,
+/// at the price their batch earns, and reports both through Mercator.Core's public API alone, with metrics,
 /// a log category and a zone of its own. <see cref="WorkshopModule"/> is what puts it in a world, which names
 /// its system on every line it writes.
 /// </summary>
@@ -69,7 +69,7 @@ public sealed partial class Workshop
     }
 
     // Declared the way a mod declares one: the build writes the body as one typed call, so the line costs
-    // the tick no allocation (Economicon.Core, LogMessageAttribute).
+    // the tick no allocation (Mercator.Core, LogMessageAttribute).
     [LogMessage(LogLevel.Information, "Built {Widgets} widgets")]
     private static partial void LogWidgetsBuilt(JsonLinesLogger logger, long widgets);
 }

@@ -16,6 +16,6 @@ which a run that is meant to fail would redden.
 Run one, and reproduce what it left, from the root of the repository:
 
 ```
-dotnet run --project src/Economicon.Cli -- run scenarios/planted-faults/idle-planted-fault.json --runs runs
-dotnet run --project src/Economicon.Cli -- replay runs/<run id>/failure.ebun --pack samples/IdleGame/pack
+dotnet run --project src/Mercator.Cli -- run scenarios/planted-faults/idle-planted-fault.json --runs runs
+dotnet run --project src/Mercator.Cli -- replay runs/<run id>/failure.ebun --pack samples/IdleGame/pack
 ```

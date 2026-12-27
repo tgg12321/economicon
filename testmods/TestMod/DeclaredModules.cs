@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 using TestMod;
 
 // The modules this mod brings, as a mod declares them: one line, listing the types, so the loader makes these

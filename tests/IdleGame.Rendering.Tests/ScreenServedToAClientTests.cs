@@ -2,7 +2,7 @@
 
 using System.Diagnostics;
 using System.Text.Json;
-using Economicon.UI;
+using Mercator.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using NUnit.Framework;

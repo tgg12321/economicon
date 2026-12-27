@@ -3,11 +3,11 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Text;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.UI;
 
 namespace IdleGame.Presentation;
 

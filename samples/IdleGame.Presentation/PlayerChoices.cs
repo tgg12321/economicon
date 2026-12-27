@@ -2,8 +2,8 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Platform;
+using Mercator.Core;
+using Mercator.Platform;
 
 namespace IdleGame.Presentation;
 

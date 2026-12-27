@@ -1,0 +1,19 @@
+#nullable enable
+Mercator.Net.ControlListener
+Mercator.Net.ControlListener.AcceptAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Mercator.Net.ControlListener.AccessRuleIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Mercator.Net.ControlListener.Dispose() -> void
+Mercator.Net.ControlListener.Endpoint.get -> string!
+Mercator.Net.ControlListener.LimitedToCurrentUser.get -> bool
+Mercator.Net.ITransport
+Mercator.Net.ITransport.LocalPeer.get -> int
+Mercator.Net.ITransport.MessageByteLimit.get -> int
+Mercator.Net.ITransport.PeerCount.get -> int
+Mercator.Net.ITransport.Send(int toPeer, System.ReadOnlySpan<byte> message) -> void
+Mercator.Net.ITransport.TryReceive(System.Span<byte> into, out int fromPeer, out int byteCount) -> bool
+Mercator.Net.LoopbackNetwork
+Mercator.Net.LoopbackNetwork.LoopbackNetwork(int peerCount, int messageByteLimit, int inboxByteCapacity) -> void
+Mercator.Net.LoopbackNetwork.PeerAt(int peer) -> Mercator.Net.ITransport!
+const Mercator.Net.LoopbackNetwork.DefaultInboxByteCapacity = 1048576 -> int
+static Mercator.Net.ControlListener.Drain(System.IO.Stream! connection) -> void
+static Mercator.Net.ControlListener.Start(string! name) -> Mercator.Net.ControlListener!

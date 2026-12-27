@@ -14,7 +14,7 @@ validates first and then changes the world), and the line that ties the two toge
 
 ```csharp file=src/Game/BoostSwitch.cs
 using System.Runtime.InteropServices;
-using Economicon.Core;
+using Mercator.Core;
 
 namespace Game;
 
@@ -34,7 +34,7 @@ objects. It has to mean the same thing on every machine that reads it.
 ## What it does
 
 ```csharp file=src/Game/SwitchingBoost.cs
-using Economicon.Sim;
+using Mercator.Sim;
 
 namespace Game;
 
@@ -96,7 +96,7 @@ wire can never reach your action.
 ## Prove it
 
 ```csharp file=tests/Game.Tests/BoostCommandTests.cs
-using Economicon.Core;
+using Mercator.Core;
 using NUnit.Framework;
 
 namespace Game.Tests;

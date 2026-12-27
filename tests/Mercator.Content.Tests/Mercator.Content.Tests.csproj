@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Content.Tests</RootNamespace>
+    <!-- Proof that binding uses no reflection, and not only that the AOT analyzer saw none: with this off,
+         System.Text.Json throws instead of falling back to a reflection-collected contract, so any binding
+         that is not source-generated fails the test run outright. The AOT and trim analyzers run on
+         Mercator.Content itself, where the binder lives; this covers what they cannot see at run time. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (ContentPackAllocationTests, CompiledRuleAllocationTests; Allocation.Measure refuses to measure in such a host). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The culture tests of the database and of the operations need a culture object named tr-TR;
+         invariant globalization refuses to make one unless this is off (WhileTheCultureIs,
+         work/m1-rng-ids/questions.md A6). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The test helper these tests share with Mercator.Core.Tests, rather than a copy of it: several
+         threads reading one thing at once. The culture held for the length of a test, WhileTheCultureIs,
+         comes from Mercator.Testing, referenced below. -->
+    <Compile Include="../Mercator.Core.Tests/Jobs/CallerThreads.cs" Link="CallerThreads.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fuzz target for the reader (design section 11; the version line is already in quality/Packages.props). -->
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <!-- The sample base pack: its def types and its def files are what these tests read, through the same
+         public registry a mod's pack goes through. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <!-- Allocation.Measure, for the allocation tests of a pack file read and of a compiled rule. -->
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
+    <!-- The stand-in mod's def type, so the schema is held to the registry for a mod's kind of content as
+         well as the sample pack's, through the same public registration and no code of its own
+         (DefSchemaRegistryTests). -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The committed test packs (ModPackTests): copied beside the tests so a load reads the same bytes on every
+      machine and from a path no checkout layout decides, as TestMod.dll is copied for the benchmark tests.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!--
+      Every sample pack that brings no def types of its own - a data mod is files alone - copied the same way
+      and for the same reason. The base pack is excluded because it arrives through its project reference,
+      which is how its def types get here; this line names no mod, so nothing in the build says which mod's
+      files it carries.
+    -->
+    <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

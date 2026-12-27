@@ -4,7 +4,7 @@
   // (work/m5-inspector-profiler/goal.md, Mods).
   {
     "type": "engine:widget",
-    "id": "economicon.devtools:inspector-heading",
+    "id": "mercator.devtools:inspector-heading",
     "patch": { "text": "Inspector, restyled by a mod" }
   }
 ]

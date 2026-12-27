@@ -9,10 +9,10 @@ Nothing in your game has to be taught to be saved. Stores are saved because they
 ## The engine half
 
 ```xml change=src/Game.Run/Game.Run.csproj
-     <ProjectReference Include="$(EngineRoot)src/Economicon.Host/Economicon.Host.csproj" />
+     <ProjectReference Include="$(EngineRoot)src/Mercator.Host/Mercator.Host.csproj" />
 +    <!-- Saves, and the replays and command logs built on the same format. A simulation assembly may not
 +         reference this either: writing a file is a host's job. -->
-+    <ProjectReference Include="$(EngineRoot)src/Economicon.Persistence/Economicon.Persistence.csproj" />
++    <ProjectReference Include="$(EngineRoot)src/Mercator.Persistence/Mercator.Persistence.csproj" />
 ```
 
 ## What a save says it needs
@@ -75,8 +75,8 @@ its packs:
 ## Writing one and reading it back
 
 ```csharp file=src/Game.Run/GameSave.cs
-using Economicon.Core;
-using Economicon.Persistence;
+using Mercator.Core;
+using Mercator.Persistence;
 
 namespace Game.Run;
 
@@ -295,7 +295,7 @@ between ticks - which is where everything that is not the simulation belongs.
 ## Prove it
 
 ```csharp file=tests/Game.Tests/SaveTests.cs
-using Economicon.Core;
+using Mercator.Core;
 using Game.Run;
 using NUnit.Framework;
 

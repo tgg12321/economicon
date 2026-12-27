@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Platform.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (PlayerSettingsAllocationTests). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Mercator.Platform/Mercator.Platform.csproj" />
+    <!-- Allocation.Measure, for the test that a setting is read without allocating. -->
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
+  </ItemGroup>
+</Project>

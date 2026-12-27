@@ -10,7 +10,7 @@
          it plots. Nothing here opens a GPU device or a window, so these run on every system the gate covers. -->
     <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
     <!-- The allocation counter the filling of the view model is measured with. -->
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The face a screen is laid out in where what its buttons say does not matter: it measures text and

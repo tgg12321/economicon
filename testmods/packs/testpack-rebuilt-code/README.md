@@ -28,7 +28,7 @@ so `CommittedCodePackTests` has to be given the new number; nothing else is reco
 ```
 dotnet build testmods/TestMod.Rebuilt.One -c Release -p:DebugType=none -o tmp/rebuilt-one
 cp tmp/rebuilt-one/TestMod.Rebuilt.dll testmods/packs/testpack-rebuilt-code/code/TestMod.Rebuilt.dll
-dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll content code testmods/packs/testpack-rebuilt-code
+dotnet src/Mercator.Cli/bin/Debug/net10.0/econ.dll content code testmods/packs/testpack-rebuilt-code
 ```
 
 `-p:DebugType=none` is what keeps the machine out of the file: with the default debug files, the assembly

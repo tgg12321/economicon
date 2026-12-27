@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>IdleGame.Soak</AssemblyName>
     <RootNamespace>IdleGame.Soak</RootNamespace>
-    <!-- No EconomiconSimTier: the program writes its report to the console, which a simulation assembly may
+    <!-- No MercatorSimTier: the program writes its report to the console, which a simulation assembly may
          not reach. The world it builds is the game's own, whose project carries the tier. -->
     <!-- While a background collection runs, a thread's byte count can hold bytes nobody allocated
          (work/m1-measurement/progress.md, T2), and a pass of the soak is measured for them. -->
@@ -21,12 +21,12 @@
   <ItemGroup>
     <!-- What a soak composes: the world, the content it is built from, and the game whose bots play it. No
          host, no renderer and no session, because a soak draws nothing and plays on one machine. -->
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
     <!-- The replay and the failure bundle a broken seed leaves, which is the same file a failed econ run
          leaves beside its report: a red nightly shard hands back something that plays the failure again. -->
-    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <ProjectReference Include="../../src/Mercator.Persistence/Mercator.Persistence.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
   </ItemGroup>
 </Project>

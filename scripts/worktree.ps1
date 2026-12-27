@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # One worktree per goal, so agents working in parallel never share a checkout.
-# Worktrees are siblings of the repo (<repo>--<goal>), which keeps relative paths such as ../economicon valid.
+# Worktrees are siblings of the repo (<repo>--<goal>), which keeps relative paths such as ../mercator valid.
 #
 #   pwsh scripts/worktree.ps1 new <goal>      # create (or reuse) ../<repo>--<goal> on branch goal/<goal>; prints its path
 #   pwsh scripts/worktree.ps1 list

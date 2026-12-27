@@ -10,13 +10,13 @@
          beside these binaries through its own references, so a soak here finds content as the program does. -->
     <ProjectReference Include="../../samples/IdleGame.Soak/IdleGame.Soak.csproj" />
     <!-- The allocation counter a pass of the soak is measured with. -->
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- NightlySoakJobTests reads the nightly workflow's soak job through the same reader the engine's own
          workflow tests use, rather than a second reader of the same files. The shards it checks are read
          through the soak's own command line, which lives here and not beside those tests. -->
-    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
-    <Compile Include="../Economicon.Quality.Tests/CiWorkflow.cs" Link="CiWorkflow.cs" />
+    <Compile Include="../Mercator.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+    <Compile Include="../Mercator.Quality.Tests/CiWorkflow.cs" Link="CiWorkflow.cs" />
   </ItemGroup>
 </Project>

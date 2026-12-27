@@ -8,6 +8,6 @@
   "id": "testpack.devtools-unknown-style",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["economicon.devtools"],
+  "dependencies": ["mercator.devtools"],
   "carriesCode": false
 }

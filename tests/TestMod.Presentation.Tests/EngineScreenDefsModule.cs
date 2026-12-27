@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.Sim;
+using Mercator.UI;
 
 namespace TestMod.Presentation.Tests;
 
@@ -32,7 +32,7 @@ internal sealed class EngineScreenDefsModule : IModule
 
         // Named in full: the mod this project tests has a simulation side that declares a WidgetDef of its
         // own (a widget in the shop's sense), and the enclosing namespace finds that one first.
-        defTypes.Add<Economicon.UI.WidgetDef>(ScreenLibrary.WidgetDefType, EngineScreenDefs.Default);
+        defTypes.Add<Mercator.UI.WidgetDef>(ScreenLibrary.WidgetDefType, EngineScreenDefs.Default);
         defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, EngineScreenDefs.Default);
         defTypes.Add<ThemeDef>(ThemeLibrary.ThemeDefType, EngineScreenDefs.Default);
         defTypes.Add<StyleDef>(ThemeLibrary.StyleDefType, EngineScreenDefs.Default);

@@ -3,7 +3,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Economicon.Cli.Tests;
+using Mercator.Cli.Tests;
 using SampleScene.Run;
 using NUnit.Framework;
 
@@ -407,7 +407,7 @@ public sealed class SampleSceneControlTests
 
     // The firstPicture reading taken again once the run has submitted more frames, so what is compared is
     // the same object a later reader sees and not the same answer read twice.
-    private static string FirstPictureAfterMoreFrames(Economicon.Cli.ControlClient client, long submitted)
+    private static string FirstPictureAfterMoreFrames(Mercator.Cli.ControlClient client, long submitted)
     {
         var waited = Stopwatch.StartNew();
         while (waited.Elapsed < Patience)

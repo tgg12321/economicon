@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Platform;
+using Mercator.Platform;
 
 namespace SampleScene.Run;
 

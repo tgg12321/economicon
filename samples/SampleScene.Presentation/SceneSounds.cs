@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Audio;
-using Economicon.Content;
-using Economicon.Core;
+using Mercator.Audio;
+using Mercator.Content;
+using Mercator.Core;
 
 namespace SampleScene.Presentation;
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.FloatMath;
-using Economicon.Sim;
+using Mercator.FloatMath;
+using Mercator.Sim;
 
 namespace TestMod.Authority;
 

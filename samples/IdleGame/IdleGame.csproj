@@ -2,13 +2,13 @@
 
   <PropertyGroup>
     <RootNamespace>IdleGame</RootNamespace>
-    <EconomiconSimTier>L</EconomiconSimTier>
+    <MercatorSimTier>L</MercatorSimTier>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
   </ItemGroup>
 
   <ItemGroup>

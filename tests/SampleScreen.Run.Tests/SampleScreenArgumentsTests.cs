@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.UI;
+using Mercator.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;

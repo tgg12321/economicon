@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Core;
+using Mercator.Core;
 
 namespace SampleScreen.Presentation;
 
@@ -33,9 +33,9 @@ public static class SampleScreenPacks
     /// <summary>
     /// What the engine's own navigation keys call themselves. They ship as an ordinary data pack, so the
     /// sample names the folder in its load order and a mod or a player patches those keys like any other
-    /// pack's (packs/economicon.ui/pack.json).
+    /// pack's (packs/mercator.ui/pack.json).
     /// </summary>
-    public const string NavigationPackId = "economicon.ui";
+    public const string NavigationPackId = "mercator.ui";
 
     /// <summary>
     /// The font the screen's text is set in, which the base pack ships and a later pack may replace.

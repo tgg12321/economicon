@@ -2,18 +2,18 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Host;
-using Economicon.Mods;
-using Economicon.Net;
-using Economicon.Persistence;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.Session;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Host;
+using Mercator.Mods;
+using Mercator.Net;
+using Mercator.Persistence;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.Session;
+using Mercator.Sim;
+using Mercator.UI;
 using IdleGame.Presentation;
 using Microsoft.Extensions.Logging;
 
@@ -46,7 +46,7 @@ internal sealed class IdleGameRun : IDisposable
     private const int TimedTicks = 1;
 
     // The game's content is read into chunks of this many rows, the size every other load of the game uses
-    // (src/Economicon.Cli/IdleGameLoad.cs).
+    // (src/Mercator.Cli/IdleGameLoad.cs).
     private const int ChunkSize = CoreLoadModule.ScenarioChunkSize;
 
     // What the screens are read and drawn with. The atlas holds one page wide enough for the two sizes the
@@ -58,7 +58,7 @@ internal sealed class IdleGameRun : IDisposable
     private const int MostFramesAWarmingTakes = 60;
 
     // How long a run draws on at its end while the atlas's last rows reach the GPU. A write lands a frame or
-    // two after it is given (Economicon.Render, Texture), but on a busy PC the thread that carries it may not
+    // two after it is given (Mercator.Render, Texture), but on a busy PC the thread that carries it may not
     // run for many frames, so this is a time and not a count: it bounds a GPU that has stopped answering.
     private const int SecondsAnAtlasPageMayTakeToLand = 10;
 
@@ -75,7 +75,7 @@ internal sealed class IdleGameRun : IDisposable
     /// (<see cref="PlayerFolder.ForGame"/>); the saves have a nesting of their own
     /// (<see cref="SaveSlots.DefaultFolder"/>), which predates the player folder.
     /// </summary>
-    private const string TheGamesOwnFolder = "EconomiconIdleGame";
+    private const string TheGamesOwnFolder = "MercatorIdleGame";
 
     /// <summary>
     /// The earliest tick a frame can have drawn the game at. Before the world's first publication a frame is
@@ -117,7 +117,7 @@ internal sealed class IdleGameRun : IDisposable
 
     // Where the interface's own copying, cutting and pasting go. A player cutting and pasting inside the
     // game's one field is cutting and pasting inside the game, as a developer in the engine's tools is
-    // (src/Economicon.DevTools/DevelopmentTools.cs); reaching the PC's clipboard needs a seam the engine does
+    // (src/Mercator.DevTools/DevelopmentTools.cs); reaching the PC's clipboard needs a seam the engine does
     // not have yet (work/m7-idle-game/questions.md, A17).
     private readonly InMemoryClipboard _clipboard = new();
 
@@ -177,7 +177,7 @@ internal sealed class IdleGameRun : IDisposable
     public static Rgba Background => new(16, 16, 20, 255);
 
     /// <summary>What the player sees in the title bar of a run that was asked to show its window.</summary>
-    public static string WindowTitle => "Economicon idle game";
+    public static string WindowTitle => "Mercator idle game";
 
     /// <summary>
     /// Where the program's content sits: beside the program itself, never relative to the folder it was
@@ -633,7 +633,7 @@ internal sealed class IdleGameRun : IDisposable
 
     // Draws frames until the glyph atlas is carrying nothing to the GPU, which is what lets its pages be
     // given up: a page whose rows are still in flight refuses, because a frame the GPU has not finished may
-    // be reading those pixels (Economicon.Render, Texture.Dispose). The loading thread has stopped by the
+    // be reading those pixels (Mercator.Render, Texture.Dispose). The loading thread has stopped by the
     // time this runs, so no new rows are written and the count only falls. A run that drew its last frame
     // moments after the atlas was refilled is the case this is here for: the frames below are the ones it
     // would have drawn had it played on.
@@ -754,10 +754,10 @@ internal sealed class IdleGameRun : IDisposable
     /// <summary>
     /// Where the engine's own navigation keys sit under a content folder. They ship as an ordinary data
     /// pack, so a game that wants its screens walked by the keyboard names the folder in its load order and
-    /// a mod or a player patches those keys like any other pack's (packs/economicon.ui/pack.json).
+    /// a mod or a player patches those keys like any other pack's (packs/mercator.ui/pack.json).
     /// </summary>
     private static string TheNavigationRootUnder(string contentRoot) =>
-        Path.Combine(contentRoot, "economicon.ui");
+        Path.Combine(contentRoot, "mercator.ui");
 
     // The packs named here and nothing else, or a failure naming where they were looked for and what was
     // wrong with them: nothing else the run does makes sense without its content. The look and the screens

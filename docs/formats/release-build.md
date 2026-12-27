@@ -5,7 +5,7 @@ program, the .NET runtime it needs, the engine's native library, the game's cont
 everything in it, a readme, and `release.json` saying what was packed. The debug symbols of the same build go
 into a folder of their own beside it, with `symbols.json` saying which build they belong to.
 
-The step is `quality/Economicon.Pack.targets`, shared by the engine and every game repo built on it as the
+The step is `quality/Mercator.Pack.targets`, shared by the engine and every game repo built on it as the
 rest of `quality/` is. It is a plain MSBuild project with no SDK, so it imports none of a repo's settings and
 is run by name; nothing a game repo's ordinary build does reaches it.
 
@@ -15,12 +15,12 @@ From the repo's own folder, naming its own project - the one whose program a pla
 to pack for:
 
 ```
-dotnet msbuild ../economicon/quality/Economicon.Pack.targets \
-  -p:EconomiconPackProject=src/Game/Game.csproj \
-  -p:EconomiconPackSystem=win-x64
+dotnet msbuild ../mercator/quality/Mercator.Pack.targets \
+  -p:MercatorPackProject=src/Game/Game.csproj \
+  -p:MercatorPackSystem=win-x64
 ```
 
-`EconomiconPackSystem` is `win-x64`, `linux-x64` or `osx-arm64`; the engine runs on nothing else and the step
+`MercatorPackSystem` is `win-x64`, `linux-x64` or `osx-arm64`; the engine runs on nothing else and the step
 refuses anything else by name. A project path is read from the folder the command was started in, so the line
 above works from the root of a game repo.
 
@@ -28,8 +28,8 @@ Two optional properties say where the output goes. Without them the build lands 
 beside the project and the symbols in `bin/pack/<system>-symbols/`:
 
 ```
-  -p:EconomiconPackFolder=<where the build goes>
-  -p:EconomiconPackSymbolsFolder=<where the symbols go>
+  -p:MercatorPackFolder=<where the build goes>
+  -p:MercatorPackSymbolsFolder=<where the symbols go>
 ```
 
 The build is self-contained, JIT and untrimmed, because that is the only shape a C# mod survives. The step
@@ -65,7 +65,7 @@ the same numbers.
 
 | Field | What it is |
 |-------|------------|
-| `system` | the system the build is for, as `EconomiconPackSystem` named it |
+| `system` | the system the build is for, as `MercatorPackSystem` named it |
 | `version` | the informational version stamped into the game's own assembly, without the commit |
 | `files` | how many files the folder holds, not counting this one |
 | `bytes` | how many bytes those files come to |

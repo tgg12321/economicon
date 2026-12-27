@@ -59,7 +59,7 @@ Two things have to be true of the file, and both are read from the assembly's ow
 code runs:
 
 - **It is stamped with a determinism tier.** A simulation assembly is built from a project that sets
-  `<EconomiconSimTier>` (`L` for lockstep, `A` for authority), which writes the stamp. The manifest saying
+  `<MercatorSimTier>` (`L` for lockstep, `A` for authority), which writes the stamp. The manifest saying
   `"simulation"` is a claim; the stamp is what the assembly was *compiled* under, with the determinism bans
   enforced by the compiler (design section 5). A simulation assembly with no stamp is refused. A presentation
   assembly carries none and is held to none: the sim never ticks it, which is what tier `P` says.

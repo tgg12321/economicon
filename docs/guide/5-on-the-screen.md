@@ -279,7 +279,7 @@ The screen's own tests count the widgets the layout declares and check what the 
 publication. Both change, so that file now reads:
 
 ```csharp file=tests/Game.Tests/ScreenTests.cs
-using Economicon.Sim;
+using Mercator.Sim;
 using Game.Run;
 using NUnit.Framework;
 

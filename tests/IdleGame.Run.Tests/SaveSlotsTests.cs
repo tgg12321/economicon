@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Persistence;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Persistence;
+using Mercator.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -20,7 +20,7 @@ public class SaveSlotsTests
 
     [SetUp]
     public void MakeAFolderOfItsOwn() =>
-        _folder = Path.Combine(Path.GetTempPath(), $"economicon-idle-slots-{Guid.NewGuid():N}");
+        _folder = Path.Combine(Path.GetTempPath(), $"mercator-idle-slots-{Guid.NewGuid():N}");
 
     [TearDown]
     public void RemoveTheFolder()
@@ -47,7 +47,7 @@ public class SaveSlotsTests
             Assert.That(
                 folder,
                 Does.StartWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
-            Assert.That(folder, Does.Contain("Economicon"));
+            Assert.That(folder, Does.Contain("Mercator"));
             Assert.That(folder, Does.Contain("IdleGame"));
         });
     }

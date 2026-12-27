@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>SampleScreen.Run</AssemblyName>
     <RootNamespace>SampleScreen.Run</RootNamespace>
-    <!-- No EconomiconSimTier: the program composes the sample's presentation side, where the floating point
+    <!-- No MercatorSimTier: the program composes the sample's presentation side, where the floating point
          a frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
     <!-- The report says what a frame drew, read from the host's own frame report. While a background
          collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
@@ -21,7 +21,7 @@
     <InternalsVisibleTo Include="SampleScreen.Control.Tests" />
     <!-- The tests that start this program and read the picture it wrote: they open the same packs and lay
          the same screen out to learn where each widget's box is, rather than writing those boxes down. -->
-    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+    <InternalsVisibleTo Include="Mercator.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
@@ -44,13 +44,13 @@
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
          sim is advanced through, the packs its content comes out of, the loader that reads the code a pack
          carries, the renderer the interface is drawn through, and the sample's own two sides. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
-    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
-    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
-    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Mods/Mercator.Mods.csproj" />
+    <ProjectReference Include="../../src/Mercator.Session/Mercator.Session.csproj" />
+    <ProjectReference Include="../../src/Mercator.Net/Mercator.Net.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
     <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
     <ProjectReference Include="../SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
   </ItemGroup>

@@ -7,13 +7,13 @@
     <!-- The simulation never ticks this half: it reads what the other half published and hands a game the
          screen that shows it. The mod kit reads this, leaves the determinism bans off and stamps no tier on
          the assembly, which is what tells the engine this code only draws. -->
-    <EconomiconSimTier>P</EconomiconSimTier>
+    <MercatorSimTier>P</MercatorSimTier>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- The same one package the other half installs: it brings the engine to compile against, the rules the
          code is held to, and the step that lays out the pack folder beside this build. -->
-    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+    <PackageReference Include="Mercator.ModSdk" Version="0.1.0-alpha" />
   </ItemGroup>
 
   <ItemGroup>

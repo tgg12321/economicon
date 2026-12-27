@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
-using Economicon.UI;
+using Mercator.UI;
 
 namespace IdleGame.Run;
 

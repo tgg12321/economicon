@@ -2,9 +2,9 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Platform;
-using Economicon.Quality.Tests;
-using Economicon.UI;
+using Mercator.Platform;
+using Mercator.Quality.Tests;
+using Mercator.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using NUnit.Framework;
@@ -317,7 +317,7 @@ public class SettingsScreenFromThePackTests
     {
         using var game = AGameOnTheSettingsScreen();
 
-        var bytes = Economicon.Testing.Allocation.Measure(
+        var bytes = Mercator.Testing.Allocation.Measure(
             warmUpRuns: 32, measuredRuns: 32, _ => game.Frame());
 
         var shown = game.Report().Screen;
@@ -331,7 +331,7 @@ public class SettingsScreenFromThePackTests
 
     /// <summary>
     /// The line about the keys reads the wording the packs give the action, not the ID the engine's own pack
-    /// knows it by: before this task it said "economicon.ui:activate answers to Return", which is the
+    /// knows it by: before this task it said "mercator.ui:activate answers to Return", which is the
     /// engine's own name for a thing and nothing a player can read
     /// (work/idle-game-polish/goal.md, <i>The settings read plainly</i>).
     /// </summary>

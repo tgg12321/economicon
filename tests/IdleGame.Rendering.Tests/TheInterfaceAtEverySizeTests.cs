@@ -3,7 +3,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Economicon.UI;
+using Mercator.UI;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -208,7 +208,7 @@ public class TheInterfaceAtEverySizeTests
             {
               "formatVersion": 1,
               "settings": {
-                "economicon:interface-scale": {{chosen}}
+                "mercator:interface-scale": {{chosen}}
               }
             }
 

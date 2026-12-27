@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Moments;
+using Mercator.Core;
+using Mercator.Moments;
 using Microsoft.Extensions.Logging;
 
 namespace TestMod.Presentation;
@@ -95,7 +95,7 @@ public sealed partial class FloorMoment
     }
 
     // Declared the way a mod declares one: the build writes the body as one typed call, so the mod's own
-    // diagnostics cost the frame no allocation (Economicon.Core, LogMessageAttribute).
+    // diagnostics cost the frame no allocation (Mercator.Core, LogMessageAttribute).
     [LogMessage(LogLevel.Information, "The floor reached {Warmth} warmth, so the mod is reporting the moment")]
     private static partial void LogTheFloorIsTooHot(JsonLinesLogger logger, long warmth);
 }

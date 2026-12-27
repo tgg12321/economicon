@@ -1,6 +1,6 @@
 # Engine Design — v1.0
 
-**Date:** 2026-12-04 · **Status:** approved by the owner 2026-12-05 · **Name:** Economicon
+**Date:** 2026-12-04 · **Status:** approved by the owner 2026-12-05 · **Name:** Mercator
 
 Changing this document is an owner decision. Goals check themselves against it.
 
@@ -42,7 +42,7 @@ scarce and held every merge up). Expected to work but untested until CI covers t
 
 **Consoles are not a goal.** These are mouse-and-keyboard games with deep menus. No decision is made for a
 console, no work is deferred for one, and agents do not weigh console support. Three habits that cost little now
-keep a port possible if that ever changes: all platform access goes through `Economicon.Platform` (SDL3), the
+keep a port possible if that ever changes: all platform access goes through `Mercator.Platform` (SDL3), the
 code stays AOT-compatible (principle 8), and content stays in data.
 
 ## 2. Principles
@@ -102,18 +102,18 @@ code stays AOT-compatible (principle 8), and content stays in data.
  ─────────────────────────────────────────────────────────────────────────────
  Optional modules                  reusable feature modules, added only when a second game needs them
  ─────────────────────────────────────────────────────────────────────────────
- Presentation (client only)        Economicon.Platform  Economicon.Render  Economicon.UI  Economicon.Audio  Economicon.DevTools
+ Presentation (client only)        Mercator.Platform  Mercator.Render  Mercator.UI  Mercator.Audio  Mercator.DevTools
  ─────────────────────────────────────────────────────────────────────────────
- Session              (headless)   Economicon.Session: lockstep, loopback, server
- Network                           Economicon.Net: transports
- Persistence                       Economicon.Persistence: snapshots, saves, replays, hash trail, versioning
- Simulation runtime                Economicon.Sim: World, Tick, Schedule, Systems, Commands, State, Events
- Content                           Economicon.Content: packs (base game and mods), defs database, loading,
+ Session              (headless)   Mercator.Session: lockstep, loopback, server
+ Network                           Mercator.Net: transports
+ Persistence                       Mercator.Persistence: snapshots, saves, replays, hash trail, versioning
+ Simulation runtime                Mercator.Sim: World, Tick, Schedule, Systems, Commands, State, Events
+ Content                           Mercator.Content: packs (base game and mods), defs database, loading,
                                    validation, hot reload
- Foundation                        Economicon.Core: fixed-point & deterministic math, RNG, IDs, collections,
+ Foundation                        Mercator.Core: fixed-point & deterministic math, RNG, IDs, collections,
                                    jobs/scheduler, logging, metrics, profiling, diagnostics
  ─────────────────────────────────────────────────────────────────────────────
- Tooling                           Economicon.Cli (`econ`), Economicon.Analyzers, Economicon.Testing
+ Tooling                           Mercator.Cli (`econ`), Mercator.Analyzers, Mercator.Testing
 ```
 
 **Dependency rule:** a project may reference only projects in rows below its own. The headless stack, bottom to
@@ -124,7 +124,7 @@ graphics libraries present.
 **Projects appear when needed.** The diagram is the target, not the starting scaffold: each project is created by
 the milestone that first puts code in it (section 13).
 
-## 4. Simulation runtime (Economicon.Sim)
+## 4. Simulation runtime (Mercator.Sim)
 
 ### 4.1 World
 
@@ -185,7 +185,7 @@ module; whether data-only mods get per-entity variables is decided with the rule
 - Structural changes (spawn, despawn, add component) go through **command buffers**, applied at the phase boundary
   sorted by (system order, entity ID, sequence).
 
-### 4.5 Jobs and parallelism (Economicon.Core.Jobs)
+### 4.5 Jobs and parallelism (Mercator.Core.Jobs)
 
 Our own scheduler over a fixed worker pool (configurable thread count, default cores − 1):
 - **Fixed partitioning**: work split into chunks of constant size, never sized by core count.
@@ -239,12 +239,12 @@ population, an empire's output). Counts and money are therefore `long` integers,
 rates and ratios. Overflow is an invariant failure in debug and test runs, never a silent wrap. M1 proves the
 choice with economy-scale tests before anything is built on it.
 
-**Enforcement** applies to assemblies that set `<EconomiconSimTier>` (L or A) in their project file; the build
+**Enforcement** applies to assemblies that set `<MercatorSimTier>` (L or A) in their project file; the build
 stamps the tier on the assembly as `[SimAssembly]` so the engine can read it at run time. What catches what:
 - **Build error today** (banned symbols, `quality/BannedSymbols.Sim.txt`): `System.Math`/`MathF` (use `DMath`),
   `Vector<T>`, `Random`, `DateTime.Now` and the other wall clocks, `Stopwatch`, `Environment.TickCount` and
   `ProcessorCount`, `Guid.NewGuid`, `Parallel.*`, `Task.Run`, `ThreadLocal<T>`, `Console`.
-- **Custom analyzers, due in M1** (`Economicon.Analyzers`): `float`/`double` in tier L state and arithmetic
+- **Custom analyzers, due in M1** (`Mercator.Analyzers`): `float`/`double` in tier L state and arithmetic
   (allowed only in explicit conversion at the presentation boundary), enumeration of `Dictionary`/`HashSet`,
   statics with mutable state, `async` in sim code, `GetHashCode()` of strings/objects in logic, culture-dependent
   parsing/formatting. Until each analyzer exists, its rule is enforced by review (`.claude/rules/determinism.md`).
@@ -260,7 +260,7 @@ matrix has a Linux ARM64 runner on every pull request and the ARM64 Mac every ni
 the matrix as a report, not a gate: if x64 and ARM64 agree in practice, single-machine games get cross-platform
 replays for free, and we learn it early.
 
-## 6. Persistence (Economicon.Persistence)
+## 6. Persistence (Mercator.Persistence)
 
 - **Snapshots**: each store serializes canonical bytes (blittable SoA blocks are memcpy; everything else through our own
   source-generated binary writers). Chunked + compressed with .NET's built-in compression (Brotli or Deflate,
@@ -283,7 +283,7 @@ replays for free, and we learn it early.
   shown by `pack:name`.
 - **Bisect**: given two divergent runs/replays, find the first tick and first store that differ.
 
-## 7. Content and mods (Economicon.Content)
+## 7. Content and mods (Mercator.Content)
 
 - **Packs**: all content arrives in packs, and the base game is the first one. A pack is a folder or archive of
   defs, text, UI layouts, art and audio, with a manifest: ID, version, dependencies on other packs, compatible
@@ -324,7 +324,7 @@ Consequences:
   which breaks "one path for the game and for mods"; interpreters are slow for per-tick work; and Lua numbers are
   floats.
 
-## 8. Session and networking (Economicon.Session, Economicon.Net)
+## 8. Session and networking (Mercator.Session, Mercator.Net)
 
 - **Model**: deterministic lockstep with an authoritative relay. Clients send commands for tick T+k; the host/server
   orders them and broadcasts the turn; everyone simulates. Periodic hashes detect desync → client receives a snapshot.
@@ -366,7 +366,7 @@ Consequences:
 
 **How performance is tested** — as part of every feature, by the agents that build it:
 - **Allocation tests** (exact, machine-independent, in the fast test tier): a per-tick or per-frame path is run
-  repeatedly and must allocate zero bytes. `Economicon.Testing` provides the helper.
+  repeatedly and must allocate zero bytes. `Mercator.Testing` provides the helper.
 - **Benchmark scenarios** (`econ bench`): sim scenarios (N ticks of a standard world) and, from M4, offscreen
   1440p presentation scenes. Each reports median, 99th percentile and maximum tick or frame time and the hitch
   count, compares them with the stored baseline for the same machine, and fails beyond a regression budget.
@@ -381,7 +381,7 @@ Consequences:
 **Logging** — `Microsoft.Extensions.Logging` API with our own sinks. Its source-generated log methods allocate
 nothing for a message without parameters; with parameters they allocate on every call (measured in
 `work/m0-diagnostics`, Q1), so the engine's logger also offers a typed log call that writes the values straight
-into the line, for messages with parameters on a tick path. From M1 a generator in `Economicon.Analyzers` writes
+into the line, for messages with parameters on a tick path. From M1 a generator in `Mercator.Analyzers` writes
 those typed calls from attributed partial methods, so authors see one way to log (owner, 2026-12-06). Structured JSON lines with
 `world`, `tick`, `system`, `entity` context. Console output human-readable; files JSONL. Per-world scopes.
 
@@ -402,7 +402,7 @@ retail. Metrics accumulate in plain fields and are published every N ticks, not 
 is rate-limited.
 
 **Shipping compilation** (owner, 2026-12-06) — games ship as NativeAOT, so no code is compiled while a player
-plays. Development runs use the JIT with settings in `quality/Economicon.props` that keep a compile from stalling
+plays. Development runs use the JIT with settings in `quality/Mercator.props` that keep a compile from stalling
 a tick, so every program on the engine gets them, not only `econ`.
 
 **Assertions and invariants** — modules register invariants (money conserved, no negative stock, no NaN); checked
@@ -450,7 +450,7 @@ metrics summary, hash trail, errors with tick/system), `log.jsonl`, optional `tr
 On any failure: a **failure bundle** (replay + snapshot before failure + last log lines + hash trail) reproducible
 with one command.
 
-**In-game dev tools** (built on Economicon.UI, so they arrive with M5 and are themselves moddable): console (same
+**In-game dev tools** (built on Mercator.UI, so they arrive with M5 and are themselves moddable): console (same
 command registry as the CLI), world inspector (entities, stores, defs), metric plots, profiler view with per-module timing, tunables panel, time controls, replay
 scrubber. Present in desktop dev builds, and in release desktop builds when the player turns on **mod-development
 mode**, which also enables hot reload (section 7).
@@ -460,10 +460,10 @@ Their default values live in packs, so a mod patches them like any other content
 
 ## 10. Presentation
 
-- **Platform (Economicon.Platform)**: SDL3 via ppy/SDL3-CS — window, input (keyboard, mouse, gamepad), audio, storage.
+- **Platform (Mercator.Platform)**: SDL3 via ppy/SDL3-CS — window, input (keyboard, mouse, gamepad), audio, storage.
   One API across Windows, Linux and macOS. Input bindings are data in packs, so
   players and mods can rebind.
-- **Rendering (Economicon.Render)**: `IRenderer` with a deliberately small model, designed for the 3D scope in
+- **Rendering (Mercator.Render)**: `IRenderer` with a deliberately small model, designed for the 3D scope in
   section 1:
   - *Drawn things*: textured quads and sprites (lit or unlit), instanced meshes, large generated meshes updated
     from sim data (planets, terrain), lines, text, render targets. Materials are data: they select an
@@ -478,7 +478,7 @@ Their default values live in packs, so a mod patches them like any other content
   First backend: **SDL_gpu** (D3D12, Vulkan, Metal).
   Shaders in HLSL, precompiled per platform with SDL_shadercross. GPU compute is optional (desktop extras like map
   overlays), never required. **Offscreen rendering** for headless screenshots and benchmark scenes in tests/CI.
-- **Game UI (Economicon.UI)**: our own retained UI — layout (flex-like), widgets (text, buttons, lists, tables, tabs,
+- **Game UI (Mercator.UI)**: our own retained UI — layout (flex-like), widgets (text, buttons, lists, tables, tabs,
   tooltips, charts), themes, data binding via source-generated view models, keyboard navigation (gamepad navigation when a game
   needs it), localization hooks. Strategy games live or die on UI; this is where we want full control.
   - *Fast by design* (section 9 targets): layout is cached and recomputed only for what changed; long lists and
@@ -490,7 +490,7 @@ Their default values live in packs, so a mod patches them like any other content
     1440p and 4K.
 - **Text**: font rasterization is the one part we adopt (FontStashSharp, pure C#); the glyph atlas and text layout
   are ours. HarfBuzz shaping when localization needs complex scripts.
-- **Audio (Economicon.Audio)**: SDL3 audio behind `IAudio`; revisit (FAudio, miniaudio) when needs grow.
+- **Audio (Mercator.Audio)**: SDL3 audio behind `IAudio`; revisit (FAudio, miniaudio) when needs grow.
 
 ## 11. Library choices
 
@@ -501,9 +501,9 @@ what comes with .NET, and the few outside libraries adopted because the work is 
 
 | Need | Choice | Behind | Why not our own |
 |------|--------|--------|-----------------|
-| Window, input, audio, storage | SDL3 (ppy/SDL3-CS bindings) | Economicon.Platform | Per-platform OS integration on three operating systems |
+| Window, input, audio, storage | SDL3 (ppy/SDL3-CS bindings) | Mercator.Platform | Per-platform OS integration on three operating systems |
 | GPU | SDL_gpu (part of SDL3), SDL_shadercross at build time | IRenderer | One API over D3D12, Vulkan and Metal; spike first, FNA3D as alternate |
-| Font rasterization | FontStashSharp | Economicon.UI | TrueType parsing and rasterizing; HarfBuzz later for complex scripts |
+| Font rasterization | FontStashSharp | Mercator.UI | TrueType parsing and rasterizing; HarfBuzz later for complex scripts |
 | Store services | Steamworks.NET, later | A platform-services module | Proprietary store SDK |
 | Encryption and authentication for online play | .NET's TLS and the platform's networking first; a proven third-party library where those do not reach | ITransport, the platform-services module | A mistake here is a vulnerability |
 
@@ -532,7 +532,7 @@ banned-API and public-API analyzers. Listed in `quality/Packages.props`.
 - Projects under `src/` per section 3; tests per project under `tests/`; `samples/` holds small sample games that
   exercise the engine (the first one is the acceptance test for the core), plus a sample data mod and a sample C#
   mod that the tests load.
-- `Economicon.Analyzers` (Roslyn analyzers + source generators) ships with the engine and runs in every build.
+- `Mercator.Analyzers` (Roslyn analyzers + source generators) ships with the engine and runs in every build.
 - **Mod SDK**: the analyzers, the banned-symbol list and the build settings are published as one package, so a C#
   mod builds under the same rules as the game (section 7.1).
 - **Declared public API**: each public engine assembly lists its public types and members in
@@ -559,7 +559,7 @@ performance budget and a moddability statement (the goal template requires both)
 
 | # | Milestone | Delivers | Acceptance |
 |---|-----------|----------|-----------|
-| **M0** | Foundations | Project layout, CI matrix (3 OS, plus one NativeAOT publish job), `Economicon.Analyzers` with the first banned-API rules, the tier stamp (`[SimAssembly]`), logging/metrics/profiler skeleton, declared public API files | CI green on 3 OS; a banned call fails the build; a public API change fails the build |
+| **M0** | Foundations | Project layout, CI matrix (3 OS, plus one NativeAOT publish job), `Mercator.Analyzers` with the first banned-API rules, the tier stamp (`[SimAssembly]`), logging/metrics/profiler skeleton, declared public API files | CI green on 3 OS; a banned call fails the build; a public API change fails the build |
 | **M1** | Core sim runtime | `Fixed64` + `DMath`, counter-based RNG, IDs, World/WorldBuilder, modules (ID, version, dependencies), schedule with phases and ordering constraints, job scheduler with ordered reductions, our own entity tables and table stores, command buffers, per-store hashing, the custom determinism analyzers, `econ bench` with baselines, the allocation-test helper | 1/2/8/32-thread hash equality; 8 worlds in one process (lowered from 64 by the owner, 2026-12-06); cross-arch equal hashes in CI; a steady-state tick allocates nothing; economy-scale numbers do not overflow; benchmark baselines recorded |
 | **M2** | Commands, persistence, tooling | Actions, commands + validation, sim events, loopback session, command log, snapshots with the ID table, saves, replays, diff, bisect, invariants, `econ run/sweep/replay/diff/bisect/inspect`, report.json, failure bundles, state queries, field images, watches, the headless control API (`econ serve`) | Record→replay hash equality; a seeded desync is bisected to the right tick/store automatically; each sample scenario passes as several in-process peers; an autosave of a large world causes no tick over budget; Claude can step a headless world, query it and get a field image |
 | **M3** | Content and data mods | Packs and manifests, defs database, validation with pack/file/line errors, inheritance, patch operations, load order, fingerprint, hot reload, `econ content validate` and `schema`, the first rules layer, loading a save with a changed pack list | Sample content round-trips; broken refs fail with precise errors; a sample data mod adds, patches and removes base content; a save loads after a mod is added, and is refused with a precise list after a mod it needs is removed |
@@ -607,7 +607,7 @@ field images (M2) make its output visible without a renderer.
 
 1. ~~CI cost~~ — decided 2026-12-04: the engine repo is public, so the CI matrix runs for free; since
    2026-12-23 its Mac runs every night, and the rest on pull requests and `main`, not on every push.
-2. ~~Engine name~~ — decided 2026-12-04: **Economicon**.
+2. ~~Engine name~~ — decided 2026-12-04: **Mercator**.
 3. ~~Planet sim placement~~ — decided 2026-12-04: it lives in the game repo (`tradegame-game`).
 4. ~~Reference hardware~~ — decided 2026-12-05: the performance targets in section 9 are measured on the owner's
    development PC. Minimum hardware is deliberately not set yet; it becomes a question when a game nears release.

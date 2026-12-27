@@ -72,8 +72,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 $theMod = 'SampleToolsModPack'
 $theModsId = 'sample.tools.mod'
 $theLayoutFile = 'defs/tools.json'
-$theHeading = 'economicon.devtools:console-heading'
-$theFaultStrip = 'economicon.devtools:reload-fault'
+$theHeading = 'mercator.devtools:console-heading'
+$theFaultStrip = 'mercator.devtools:reload-fault'
 $whatTheModShips = "Console, from the sample's mod"
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }

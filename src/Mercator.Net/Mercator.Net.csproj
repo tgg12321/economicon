@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.Net</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The loopback path is taken on Linux and macOS only, so a test on Windows reaches it through
+         ControlListener.StartOnLoopback. -->
+    <InternalsVisibleTo Include="Mercator.Net.Tests" />
+    <InternalsVisibleTo Include="Mercator.Cli.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Mercator.Net are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Net sits on Persistence in design section 3 (Core, Content, Sim, Persistence, Net, Session). It sets
+         no tier: it carries bytes and decides nothing. -->
+    <ProjectReference Include="../Mercator.Persistence/Mercator.Persistence.csproj" />
+  </ItemGroup>
+</Project>

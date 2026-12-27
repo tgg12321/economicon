@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Sim;
+using Mercator.Sim;
 
 namespace IdleGame.Soak;
 

@@ -1,0 +1,1118 @@
+#nullable enable
+Mercator.Sim.ActionDeclaration<TInput>
+Mercator.Sim.ActionDeclaration<TInput>.Action.get -> Mercator.Sim.IAction<TInput>!
+Mercator.Sim.ActionDeclaration<TInput>.ActionDeclaration(Mercator.Core.NamespacedId id, Mercator.Sim.IAction<TInput>! action) -> void
+Mercator.Sim.ActionDeclaration<TInput>.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.ActionDeclaration<TInput>.Reads.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.ActionDeclaration<TInput>.Reads.init -> void
+Mercator.Sim.ActionDeclaration<TInput>.Writes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.ActionDeclaration<TInput>.Writes.init -> void
+Mercator.Sim.ActionVerdict
+Mercator.Sim.ActionVerdict.ActionVerdict() -> void
+Mercator.Sim.ActionVerdict.IsAccepted.get -> bool
+Mercator.Sim.ActionVerdict.Reason.get -> Mercator.Core.NamespacedId
+Mercator.Sim.AppliedReload
+Mercator.Sim.AppliedReload.AppliedReload() -> void
+Mercator.Sim.AppliedReload.AppliedReload(long Tick, long Number, ulong Fingerprint) -> void
+Mercator.Sim.AppliedReload.Deconstruct(out long Tick, out long Number, out ulong Fingerprint) -> void
+Mercator.Sim.AppliedReload.Equals(Mercator.Sim.AppliedReload other) -> bool
+Mercator.Sim.AppliedReload.Fingerprint.get -> ulong
+Mercator.Sim.AppliedReload.Fingerprint.init -> void
+Mercator.Sim.AppliedReload.Number.get -> long
+Mercator.Sim.AppliedReload.Number.init -> void
+Mercator.Sim.AppliedReload.Tick.get -> long
+Mercator.Sim.AppliedReload.Tick.init -> void
+Mercator.Sim.Archetype
+Mercator.Sim.AutosaveLoadModule
+Mercator.Sim.AutosaveLoadModule.AutosaveLoadModule() -> void
+Mercator.Sim.AutosaveLoadModule.AutosaveLoadModule(int gridWidth, int gridHeight) -> void
+Mercator.Sim.AutosaveLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.AutosaveLoadModule.FillStep.get -> Mercator.Sim.Tunable<long>!
+Mercator.Sim.AutosaveLoadModule.Grid.get -> Mercator.Sim.TableStore!
+Mercator.Sim.AutosaveLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.AutosaveLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.AutosaveLoadModule.Rows.get -> int
+Mercator.Sim.AutosaveLoadModule.Shape.get -> Mercator.Sim.GridShape
+Mercator.Sim.AutosaveLoadModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.Command
+Mercator.Sim.Command.Command() -> void
+Mercator.Sim.Command.Command(Mercator.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Sim.Command.Payload.get -> System.ReadOnlySpan<byte>
+Mercator.Sim.Command.PlayerSlot.get -> int
+Mercator.Sim.Command.Sequence.get -> long
+Mercator.Sim.Command.TargetTick.get -> long
+Mercator.Sim.Command.Type.get -> Mercator.Core.NamespacedId
+Mercator.Sim.CommandEntityTarget<TInput>
+Mercator.Sim.CommandLoadEvent
+Mercator.Sim.CommandLoadEvent.CommandLoadEvent() -> void
+Mercator.Sim.CommandLoadEvent.CommandLoadEvent(long Value) -> void
+Mercator.Sim.CommandLoadEvent.Deconstruct(out long Value) -> void
+Mercator.Sim.CommandLoadEvent.Equals(Mercator.Sim.CommandLoadEvent other) -> bool
+Mercator.Sim.CommandLoadEvent.Value.get -> long
+Mercator.Sim.CommandLoadEvent.Value.init -> void
+Mercator.Sim.CommandLoadModule
+Mercator.Sim.CommandLoadModule.CommandLoadModule() -> void
+Mercator.Sim.CommandLoadModule.CommandsApplied.get -> long
+Mercator.Sim.CommandLoadModule.CommandsRejected.get -> long
+Mercator.Sim.CommandLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.CommandLoadModule.EventTotal.get -> long
+Mercator.Sim.CommandLoadModule.EventsPublished.get -> long
+Mercator.Sim.CommandLoadModule.EventsRead.get -> long
+Mercator.Sim.CommandLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.CommandLoadModule.OrderTotal.get -> long
+Mercator.Sim.CommandLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.CommandLoadModule.StartCounting() -> void
+Mercator.Sim.CommandLoadModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.CommandLoadOrder
+Mercator.Sim.CommandLoadOrder.Amount.get -> long
+Mercator.Sim.CommandLoadOrder.Amount.init -> void
+Mercator.Sim.CommandLoadOrder.CommandLoadOrder() -> void
+Mercator.Sim.CommandLoadOrder.CommandLoadOrder(int Row, long Amount) -> void
+Mercator.Sim.CommandLoadOrder.Deconstruct(out int Row, out long Amount) -> void
+Mercator.Sim.CommandLoadOrder.Equals(Mercator.Sim.CommandLoadOrder other) -> bool
+Mercator.Sim.CommandLoadOrder.Row.get -> int
+Mercator.Sim.CommandLoadOrder.Row.init -> void
+Mercator.Sim.CommandPayloadReader<TInput>
+Mercator.Sim.CommandPayloadWriter<TInput>
+Mercator.Sim.CommandRejected
+Mercator.Sim.CommandRejected.CommandRejected() -> void
+Mercator.Sim.CommandRejected.CommandRejected(ulong CommandTypeKey, int PlayerSlot, long TargetTick, long Sequence, ulong ReasonKey) -> void
+Mercator.Sim.CommandRejected.CommandTypeKey.get -> ulong
+Mercator.Sim.CommandRejected.CommandTypeKey.init -> void
+Mercator.Sim.CommandRejected.Deconstruct(out ulong CommandTypeKey, out int PlayerSlot, out long TargetTick, out long Sequence, out ulong ReasonKey) -> void
+Mercator.Sim.CommandRejected.Equals(Mercator.Sim.CommandRejected other) -> bool
+Mercator.Sim.CommandRejected.PlayerSlot.get -> int
+Mercator.Sim.CommandRejected.PlayerSlot.init -> void
+Mercator.Sim.CommandRejected.ReasonKey.get -> ulong
+Mercator.Sim.CommandRejected.ReasonKey.init -> void
+Mercator.Sim.CommandRejected.Sequence.get -> long
+Mercator.Sim.CommandRejected.Sequence.init -> void
+Mercator.Sim.CommandRejected.TargetTick.get -> long
+Mercator.Sim.CommandRejected.TargetTick.init -> void
+Mercator.Sim.CommandRejections
+Mercator.Sim.Component
+Mercator.Sim.Component.FieldCount.get -> int
+Mercator.Sim.Component.FieldTypeAt(int field) -> System.Type!
+Mercator.Sim.Component.Hash() -> ulong
+Mercator.Sim.Component.HashCount.get -> long
+Mercator.Sim.Component.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.Component.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Mercator.Sim.Component.TryReadField(Mercator.Core.EntityId entity, int field, out long value) -> bool
+Mercator.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Mercator.Sim.Component.WrittenSinceItsLastHash.get -> bool
+Mercator.Sim.Component<T>
+Mercator.Sim.Component<T>.Read(Mercator.Core.EntityId entity) -> T
+Mercator.Sim.Component<T>.Read(Mercator.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
+Mercator.Sim.Component<T>.Write(Mercator.Core.EntityId entity) -> T
+Mercator.Sim.Component<T>.Write(Mercator.Sim.EntityRows rows) -> System.Span<T>
+Mercator.Sim.ContentDifference
+Mercator.Sim.ContentDifference.ContentDifference() -> void
+Mercator.Sim.ContentDifference.ContentDifference(string! Part, string! Expected, string! Found) -> void
+Mercator.Sim.ContentDifference.Deconstruct(out string! Part, out string! Expected, out string! Found) -> void
+Mercator.Sim.ContentDifference.Equals(Mercator.Sim.ContentDifference other) -> bool
+Mercator.Sim.ContentDifference.Expected.get -> string!
+Mercator.Sim.ContentDifference.Expected.init -> void
+Mercator.Sim.ContentDifference.Found.get -> string!
+Mercator.Sim.ContentDifference.Found.init -> void
+Mercator.Sim.ContentDifference.Part.get -> string!
+Mercator.Sim.ContentDifference.Part.init -> void
+Mercator.Sim.ContentDifference.Reason.get -> string!
+Mercator.Sim.ContentFingerprint
+Mercator.Sim.ContentFingerprint.Code.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.FingerprintedCode>
+Mercator.Sim.ContentFingerprint.ContentHash.get -> ulong
+Mercator.Sim.ContentFingerprint.FirstDifferenceFrom(Mercator.Sim.ContentFingerprint! other) -> Mercator.Sim.ContentDifference?
+Mercator.Sim.ContentFingerprint.Modules.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.FingerprintedModule>
+Mercator.Sim.ContentFingerprint.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.FingerprintedPack>
+Mercator.Sim.ContentFingerprint.ReasonItDiffersFrom(Mercator.Sim.ContentFingerprint! other) -> string?
+Mercator.Sim.ContentFingerprint.TheCodeDifferenceFrom(Mercator.Sim.ContentFingerprint! other) -> Mercator.Sim.ContentDifference?
+Mercator.Sim.ContentFingerprint.Value.get -> ulong
+Mercator.Sim.ContentFingerprint.WithItsParts() -> string!
+Mercator.Sim.ContentReload
+Mercator.Sim.ContentReload.ContentReload() -> void
+Mercator.Sim.ContentReload.ContentReload(long Number, ulong Fingerprint) -> void
+Mercator.Sim.ContentReload.Deconstruct(out long Number, out ulong Fingerprint) -> void
+Mercator.Sim.ContentReload.Equals(Mercator.Sim.ContentReload other) -> bool
+Mercator.Sim.ContentReload.Fingerprint.get -> ulong
+Mercator.Sim.ContentReload.Fingerprint.init -> void
+Mercator.Sim.ContentReload.Number.get -> long
+Mercator.Sim.ContentReload.Number.init -> void
+Mercator.Sim.ContentReloads
+Mercator.Sim.CoreLoadModule
+Mercator.Sim.CoreLoadModule.ChunksPerTick(int chunkSize) -> int
+Mercator.Sim.CoreLoadModule.ChurnPerTick.get -> int
+Mercator.Sim.CoreLoadModule.CoreLoadModule() -> void
+Mercator.Sim.CoreLoadModule.CoreLoadModule(int entities, int churnPerTick, int fieldRows) -> void
+Mercator.Sim.CoreLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.CoreLoadModule.Entities.get -> int
+Mercator.Sim.CoreLoadModule.EntitiesPerArchetype.get -> int
+Mercator.Sim.CoreLoadModule.FieldBoundInvariants.get -> int
+Mercator.Sim.CoreLoadModule.FieldBoundInvariants.init -> void
+Mercator.Sim.CoreLoadModule.FieldRows.get -> int
+Mercator.Sim.CoreLoadModule.FillTicks.get -> int
+Mercator.Sim.CoreLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.CoreLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.CoreLoadModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.DecimalFieldDrawing
+Mercator.Sim.DeclaredModulesAttribute
+Mercator.Sim.DeclaredModulesAttribute.DeclaredModulesAttribute(params System.Type![]! modules) -> void
+Mercator.Sim.DeclaredModulesAttribute.Modules.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Mercator.Sim.DesyncDemoModule
+Mercator.Sim.DesyncDemoModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.DesyncDemoModule.DesyncDemoModule() -> void
+Mercator.Sim.DesyncDemoModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.DesyncDemoModule.LedgerAt(int row) -> long
+Mercator.Sim.DesyncDemoModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.DesyncDemoModule.StockAt(int entity) -> long
+Mercator.Sim.DesyncDemoModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.DesyncPlant
+Mercator.Sim.DesyncPlant.Deconstruct(out int Plants) -> void
+Mercator.Sim.DesyncPlant.DesyncPlant() -> void
+Mercator.Sim.DesyncPlant.DesyncPlant(int Plants) -> void
+Mercator.Sim.DesyncPlant.Equals(Mercator.Sim.DesyncPlant other) -> bool
+Mercator.Sim.DesyncPlant.Plants.get -> int
+Mercator.Sim.DesyncPlant.Plants.init -> void
+Mercator.Sim.EngineDefsModule
+Mercator.Sim.EngineDefsModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.EngineDefsModule.EngineDefsModule() -> void
+Mercator.Sim.EngineDefsModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.EngineDefsModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.EngineDefsModule.RegisterDefTypes(Mercator.Content.DefTypeRegistry! defTypes) -> void
+Mercator.Sim.EngineDefsModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.EntityQuery
+Mercator.Sim.EntityQuery.Enumerator
+Mercator.Sim.EntityQuery.Enumerator.Current.get -> Mercator.Sim.EntityRows
+Mercator.Sim.EntityQuery.Enumerator.Enumerator() -> void
+Mercator.Sim.EntityQuery.Enumerator.MoveNext() -> bool
+Mercator.Sim.EntityQuery.GetEnumerator() -> Mercator.Sim.EntityQuery.Enumerator
+Mercator.Sim.EntityRows
+Mercator.Sim.EntityRows.EntityRows() -> void
+Mercator.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Mercator.Core.EntityId>
+Mercator.Sim.FingerprintedCode
+Mercator.Sim.FingerprintedCode.CompareTo(Mercator.Sim.FingerprintedCode other) -> int
+Mercator.Sim.FingerprintedCode.Deconstruct(out string! PackId, out string! Path, out ulong Hash) -> void
+Mercator.Sim.FingerprintedCode.Equals(Mercator.Sim.FingerprintedCode other) -> bool
+Mercator.Sim.FingerprintedCode.FingerprintedCode() -> void
+Mercator.Sim.FingerprintedCode.FingerprintedCode(string! PackId, string! Path, ulong Hash) -> void
+Mercator.Sim.FingerprintedCode.Hash.get -> ulong
+Mercator.Sim.FingerprintedCode.Hash.init -> void
+Mercator.Sim.FingerprintedCode.PackId.get -> string!
+Mercator.Sim.FingerprintedCode.PackId.init -> void
+Mercator.Sim.FingerprintedCode.Path.get -> string!
+Mercator.Sim.FingerprintedCode.Path.init -> void
+Mercator.Sim.FingerprintedModule
+Mercator.Sim.FingerprintedModule.Deconstruct(out Mercator.Core.NamespacedId Id, out Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Sim.FingerprintedModule.Equals(Mercator.Sim.FingerprintedModule other) -> bool
+Mercator.Sim.FingerprintedModule.FingerprintedModule() -> void
+Mercator.Sim.FingerprintedModule.FingerprintedModule(Mercator.Core.NamespacedId Id, Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Sim.FingerprintedModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.FingerprintedModule.Id.init -> void
+Mercator.Sim.FingerprintedModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.FingerprintedModule.Version.init -> void
+Mercator.Sim.FingerprintedPack
+Mercator.Sim.FingerprintedPack.Deconstruct(out string! Id, out Mercator.Content.PackVersion Version) -> void
+Mercator.Sim.FingerprintedPack.Equals(Mercator.Sim.FingerprintedPack other) -> bool
+Mercator.Sim.FingerprintedPack.FingerprintedPack() -> void
+Mercator.Sim.FingerprintedPack.FingerprintedPack(string! Id, Mercator.Content.PackVersion Version) -> void
+Mercator.Sim.FingerprintedPack.Id.get -> string!
+Mercator.Sim.FingerprintedPack.Id.init -> void
+Mercator.Sim.FingerprintedPack.Version.get -> Mercator.Content.PackVersion
+Mercator.Sim.FingerprintedPack.Version.init -> void
+Mercator.Sim.GridShape
+Mercator.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
+Mercator.Sim.GridShape.Equals(Mercator.Sim.GridShape other) -> bool
+Mercator.Sim.GridShape.GridShape() -> void
+Mercator.Sim.GridShape.GridShape(int Width, int Height) -> void
+Mercator.Sim.GridShape.Height.get -> int
+Mercator.Sim.GridShape.Height.init -> void
+Mercator.Sim.GridShape.Width.get -> int
+Mercator.Sim.GridShape.Width.init -> void
+Mercator.Sim.GridStoreImage
+Mercator.Sim.HashTrail
+Mercator.Sim.HashTrail.Count.get -> int
+Mercator.Sim.HashTrail.StoreCount.get -> int
+Mercator.Sim.HashTrail.TickCapacity.get -> int
+Mercator.Sim.HashTrail.this[int index].get -> Mercator.Sim.HashTrailEntry
+Mercator.Sim.HashTrailEntry
+Mercator.Sim.HashTrailEntry.Deconstruct(out long Tick, out Mercator.Core.NamespacedId Store, out ulong Hash) -> void
+Mercator.Sim.HashTrailEntry.Equals(Mercator.Sim.HashTrailEntry other) -> bool
+Mercator.Sim.HashTrailEntry.Hash.get -> ulong
+Mercator.Sim.HashTrailEntry.Hash.init -> void
+Mercator.Sim.HashTrailEntry.HashTrailEntry() -> void
+Mercator.Sim.HashTrailEntry.HashTrailEntry(long Tick, Mercator.Core.NamespacedId Store, ulong Hash) -> void
+Mercator.Sim.HashTrailEntry.Store.get -> Mercator.Core.NamespacedId
+Mercator.Sim.HashTrailEntry.Store.init -> void
+Mercator.Sim.HashTrailEntry.Tick.get -> long
+Mercator.Sim.HashTrailEntry.Tick.init -> void
+Mercator.Sim.IAction<TInput>
+Mercator.Sim.IAction<TInput>.Apply(in Mercator.Sim.SystemContext context, in TInput input) -> void
+Mercator.Sim.IAction<TInput>.Validate(in Mercator.Sim.SystemContext context, in TInput input) -> Mercator.Sim.ActionVerdict
+Mercator.Sim.IInvariant
+Mercator.Sim.IInvariant.Check(in Mercator.Sim.InvariantContext context) -> void
+Mercator.Sim.IModule
+Mercator.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.IModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.IModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.IModule.RegisterDefTypes(Mercator.Content.DefTypeRegistry! defTypes) -> void
+Mercator.Sim.IModule.RegisterRuleValues(Mercator.Content.RuleValueRegistry! values) -> void
+Mercator.Sim.IModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.IPublicationWriter<T>
+Mercator.Sim.IPublicationWriter<T>.Write(System.ReadOnlySpan<Mercator.Core.EntityId> ids, System.Span<T> rows) -> void
+Mercator.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<Mercator.Core.Fixed64> values, System.Span<T> rows) -> void
+Mercator.Sim.IPublicationWriter<T>.Write(int column, System.ReadOnlySpan<long> values, System.Span<T> rows) -> void
+Mercator.Sim.ISavedCommandsToCome
+Mercator.Sim.ISavedCommandsToCome.CommandCount.get -> int
+Mercator.Sim.ISavedCommandsToCome.GetCommand(int at) -> Mercator.Sim.Command
+Mercator.Sim.ISavedCommandsToCome.ReplacePayload(int at, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Sim.ISavedWorldState
+Mercator.Sim.ISavedWorldState.ContentNames.get -> Mercator.Content.IdTableSection?
+Mercator.Sim.ISavedWorldState.GetQueuedCommand(int index) -> Mercator.Sim.Command
+Mercator.Sim.ISavedWorldState.QueuedCommandCount.get -> int
+Mercator.Sim.ISavedWorldState.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Sim.ISavedWorldState.StoreBytesAt(int index) -> System.ReadOnlySpan<byte>
+Mercator.Sim.ISavedWorldState.StoreCount.get -> int
+Mercator.Sim.ISavedWorldState.StoreIdAt(int index) -> Mercator.Core.NamespacedId
+Mercator.Sim.ISavedWorldState.StoreWrittenMarkAt(int index) -> bool
+Mercator.Sim.ISavedWorldState.Tick.get -> long
+Mercator.Sim.IStateStore
+Mercator.Sim.IStateStore.Hash() -> ulong
+Mercator.Sim.IStateStore.HashCount.get -> long
+Mercator.Sim.IStateStore.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.IStateStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Mercator.Sim.IStateStore.WrittenSinceItsLastHash.get -> bool
+Mercator.Sim.ISystem
+Mercator.Sim.ISystem.Run(in Mercator.Sim.SystemContext context) -> void
+Mercator.Sim.IWorldPart
+Mercator.Sim.IWorldPart.Build(Mercator.Sim.WorldPartBuilder! builder) -> void
+Mercator.Sim.IWorldPart.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantContext
+Mercator.Sim.InvariantContext.Fail(string! message) -> void
+Mercator.Sim.InvariantContext.Invariant.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantContext.InvariantContext() -> void
+Mercator.Sim.InvariantContext.Tick.get -> long
+Mercator.Sim.InvariantDeclaration
+Mercator.Sim.InvariantDeclaration.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantDeclaration.Invariant.get -> Mercator.Sim.IInvariant!
+Mercator.Sim.InvariantDeclaration.InvariantDeclaration(Mercator.Core.NamespacedId id, Mercator.Sim.IInvariant! invariant) -> void
+Mercator.Sim.InvariantDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.InvariantDeclaration.Reads.init -> void
+Mercator.Sim.InvariantFailedException
+Mercator.Sim.InvariantFailedException.Failures.get -> System.Collections.Generic.IReadOnlyList<Mercator.Sim.InvariantFailure>!
+Mercator.Sim.InvariantFailedException.InvariantFailedException(string! message, System.Exception? innerException = null) -> void
+Mercator.Sim.InvariantFailedException.Tick.get -> long
+Mercator.Sim.InvariantFailure
+Mercator.Sim.InvariantFailure.Invariant.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantFailure.InvariantFailure() -> void
+Mercator.Sim.InvariantFailure.Message.get -> string!
+Mercator.Sim.InvariantFailure.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantFailure.Source.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantFailure.Tick.get -> long
+Mercator.Sim.InvariantThrewException
+Mercator.Sim.InvariantThrewException.Invariant.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantThrewException.InvariantThrewException(string! message, System.Exception? innerException = null) -> void
+Mercator.Sim.InvariantThrewException.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InvariantThrewException.Tick.get -> long
+Mercator.Sim.MissingContent
+Mercator.Sim.MissingContent.Ids.get -> System.Collections.Generic.IReadOnlyList<Mercator.Sim.MissingContentId>!
+Mercator.Sim.MissingContent.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Mercator.Sim.MissingContent.Reason.get -> string!
+Mercator.Sim.MissingContentId
+Mercator.Sim.MissingContentId.CommandReferences.get -> long
+Mercator.Sim.MissingContentId.CommandReferences.init -> void
+Mercator.Sim.MissingContentId.Deconstruct(out Mercator.Core.NamespacedId Name, out long StateReferences, out long CommandReferences) -> void
+Mercator.Sim.MissingContentId.Equals(Mercator.Sim.MissingContentId other) -> bool
+Mercator.Sim.MissingContentId.MissingContentId() -> void
+Mercator.Sim.MissingContentId.MissingContentId(Mercator.Core.NamespacedId Name, long StateReferences, long CommandReferences) -> void
+Mercator.Sim.MissingContentId.Name.get -> Mercator.Core.NamespacedId
+Mercator.Sim.MissingContentId.Name.init -> void
+Mercator.Sim.MissingContentId.StateReferences.get -> long
+Mercator.Sim.MissingContentId.StateReferences.init -> void
+Mercator.Sim.ModuleBuilder
+Mercator.Sim.ModuleBuilder.AddAction<TInput>(Mercator.Sim.ActionDeclaration<TInput>! action) -> Mercator.Sim.WorldAction<TInput>!
+Mercator.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Mercator.Sim.Component!> components) -> Mercator.Sim.Archetype!
+Mercator.Sim.ModuleBuilder.AddCommandType<TInput>(Mercator.Core.NamespacedId id, Mercator.Sim.WorldAction<TInput>! action, Mercator.Sim.CommandPayloadReader<TInput>! read, Mercator.Sim.CommandEntityTarget<TInput>? target = null) -> void
+Mercator.Sim.ModuleBuilder.AddConsoleCommand(Mercator.Core.NamespacedId id, string! means, Mercator.Core.ControlMethod! runs, params System.ReadOnlySpan<Mercator.Core.ConsoleArgument> takes) -> void
+Mercator.Sim.ModuleBuilder.AddComponent<T>(Mercator.Core.NamespacedId id) -> Mercator.Sim.Component<T>!
+Mercator.Sim.ModuleBuilder.AddEventType<T>(Mercator.Core.NamespacedId id) -> Mercator.Sim.WorldEvent<T>!
+Mercator.Sim.ModuleBuilder.AddInvariant(Mercator.Sim.InvariantDeclaration! invariant) -> void
+Mercator.Sim.ModuleBuilder.AddOutboundEventType<T>(Mercator.Core.NamespacedId id) -> Mercator.Sim.WorldEvent<T>!
+Mercator.Sim.ModuleBuilder.AddPart(Mercator.Sim.IWorldPart! part) -> void
+Mercator.Sim.ModuleBuilder.AddPublication(Mercator.Sim.PublicationDeclaration! publication) -> void
+Mercator.Sim.ModuleBuilder.AddQuery(params System.ReadOnlySpan<Mercator.Sim.Component!> components) -> Mercator.Sim.EntityQuery!
+Mercator.Sim.ModuleBuilder.AddSystem(Mercator.Sim.SystemDeclaration! system) -> void
+Mercator.Sim.ModuleBuilder.AddTableStore(Mercator.Core.NamespacedId id, int rowCount, Mercator.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Mercator.Sim.TableStore!
+Mercator.Sim.ModuleBuilder.AddTableStore(Mercator.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Mercator.Sim.TableStore!
+Mercator.Sim.ModuleBuilder.AddTunable<T>(Mercator.Core.NamespacedId id, T minimum, T maximum, T default) -> Mercator.Sim.Tunable<T>!
+Mercator.Sim.ModuleBuilder.BindRuleValue(string! name, Mercator.Sim.TableStore! store, int column) -> void
+Mercator.Sim.ModuleBuilder.Defs.get -> Mercator.Content.DefDatabase!
+Mercator.Sim.ModuleBuilder.GetEventType<T>(Mercator.Core.NamespacedId id) -> Mercator.Sim.WorldEvent<T>!
+Mercator.Sim.ModuleBuilder.HashEvery(Mercator.Sim.IStateStore! store, int ticks) -> void
+Mercator.Sim.ModuleBuilder.Log.get -> Mercator.Core.JsonLinesLog!
+Mercator.Sim.ModuleBuilder.Metrics.get -> Mercator.Core.MetricSampler!
+Mercator.Sim.ModuleBuilder.MigrateStore(Mercator.Sim.TableStore! store, int fromVersion, Mercator.Sim.StoreMigration! migration) -> void
+Mercator.Sim.ModuleBuilder.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.ModuleBuilder.Profiler.get -> Mercator.Core.Profiler!
+Mercator.Sim.ModuleBuilder.Rules.get -> Mercator.Sim.WorldRules!
+Mercator.Sim.ModuleBuilder.VersionStore(Mercator.Sim.IStateStore! store, int version) -> void
+Mercator.Sim.ModuleDefTypes
+Mercator.Sim.ModuleRuleValues
+Mercator.Sim.ModuleVersion
+Mercator.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
+Mercator.Sim.ModuleVersion.Equals(Mercator.Sim.ModuleVersion other) -> bool
+Mercator.Sim.ModuleVersion.Major.get -> int
+Mercator.Sim.ModuleVersion.Major.init -> void
+Mercator.Sim.ModuleVersion.Minor.get -> int
+Mercator.Sim.ModuleVersion.Minor.init -> void
+Mercator.Sim.ModuleVersion.ModuleVersion() -> void
+Mercator.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> void
+Mercator.Sim.ModuleVersion.Patch.get -> int
+Mercator.Sim.ModuleVersion.Patch.init -> void
+Mercator.Sim.NewEntity
+Mercator.Sim.NewEntity.NewEntity() -> void
+Mercator.Sim.NewEntity.Set<T>(Mercator.Sim.Component<T>! component, in T value) -> void
+Mercator.Sim.Publication
+Mercator.Sim.Publication.Publish(long tick) -> void
+Mercator.Sim.Publication<T>
+Mercator.Sim.Publication<T>.Publication(Mercator.Sim.PublicationHandover<T>! handover, Mercator.Sim.IPublicationWriter<T>! writer) -> void
+Mercator.Sim.PublicationDeclaration
+Mercator.Sim.PublicationDeclaration.Columns.get -> System.ReadOnlySpan<Mercator.Sim.PublishedColumn>
+Mercator.Sim.PublicationDeclaration.Components.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.PublicationDeclaration.Components.init -> void
+Mercator.Sim.PublicationDeclaration.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.PublicationDeclaration.PreviousValues.get -> bool
+Mercator.Sim.PublicationDeclaration.PreviousValues.init -> void
+Mercator.Sim.PublicationDeclaration.PublicationDeclaration(Mercator.Core.NamespacedId id, params System.ReadOnlySpan<Mercator.Sim.PublishedColumn> columns) -> void
+Mercator.Sim.PublicationDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.PublicationDeclaration.Reads.init -> void
+Mercator.Sim.PublicationHandover<T>
+Mercator.Sim.PublicationHandover<T>.BufferCount.get -> int
+Mercator.Sim.PublicationHandover<T>.PreviousValues.get -> bool
+Mercator.Sim.PublicationHandover<T>.PublicationHandover(int bufferCount, int rowCapacity, bool previousValues = false) -> void
+Mercator.Sim.PublicationHandover<T>.Publish(long tick, int rowCount) -> void
+Mercator.Sim.PublicationHandover<T>.ReaderWaits.get -> long
+Mercator.Sim.PublicationHandover<T>.Release() -> void
+Mercator.Sim.PublicationHandover<T>.RowCapacity.get -> int
+Mercator.Sim.PublicationHandover<T>.RowsToFill() -> System.Span<T>
+Mercator.Sim.PublicationHandover<T>.SimWaits.get -> long
+Mercator.Sim.PublicationHandover<T>.TryTake(out Mercator.Sim.PublishedRows<T> publication) -> bool
+Mercator.Sim.PublishLoadModule
+Mercator.Sim.PublishLoadModule.ChurnPerTick.get -> int
+Mercator.Sim.PublishLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.PublishLoadModule.Entities.get -> int
+Mercator.Sim.PublishLoadModule.EntitiesPerArchetype.get -> int
+Mercator.Sim.PublishLoadModule.FillTicks.get -> int
+Mercator.Sim.PublishLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.PublishLoadModule.PublishLoadModule() -> void
+Mercator.Sim.PublishLoadModule.PublishLoadModule(int entities, int churnPerTick) -> void
+Mercator.Sim.PublishLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.PublishLoadModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.PublishedColumn
+Mercator.Sim.PublishedColumn.Column.get -> int
+Mercator.Sim.PublishedColumn.Column.init -> void
+Mercator.Sim.PublishedColumn.Deconstruct(out Mercator.Core.NamespacedId Store, out int Column) -> void
+Mercator.Sim.PublishedColumn.Equals(Mercator.Sim.PublishedColumn other) -> bool
+Mercator.Sim.PublishedColumn.PublishedColumn() -> void
+Mercator.Sim.PublishedColumn.PublishedColumn(Mercator.Core.NamespacedId Store, int Column) -> void
+Mercator.Sim.PublishedColumn.Store.get -> Mercator.Core.NamespacedId
+Mercator.Sim.PublishedColumn.Store.init -> void
+Mercator.Sim.PublishedRows<T>
+Mercator.Sim.PublishedRows<T>.Previous.get -> System.ReadOnlySpan<T>
+Mercator.Sim.PublishedRows<T>.PreviousTick.get -> long
+Mercator.Sim.PublishedRows<T>.PublishedRows() -> void
+Mercator.Sim.PublishedRows<T>.PublishedRows(long tick, System.ReadOnlySpan<T> rows, long previousTick, System.ReadOnlySpan<T> previous) -> void
+Mercator.Sim.PublishedRows<T>.Rows.get -> System.ReadOnlySpan<T>
+Mercator.Sim.PublishedRows<T>.Tick.get -> long
+Mercator.Sim.RegisteredInvariant
+Mercator.Sim.RegisteredInvariant.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RegisteredInvariant.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RegisteredInvariant.RegisteredInvariant() -> void
+Mercator.Sim.RegisteredSystem
+Mercator.Sim.RegisteredSystem.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RegisteredSystem.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RegisteredSystem.Phase.get -> Mercator.Sim.SystemPhase
+Mercator.Sim.RegisteredSystem.RegisteredSystem() -> void
+Mercator.Sim.RejectedCommand
+Mercator.Sim.RejectedCommand.Deconstruct(out long Tick, out int PlayerSlot, out long Sequence, out Mercator.Core.NamespacedId Type, out Mercator.Core.NamespacedId Reason) -> void
+Mercator.Sim.RejectedCommand.Equals(Mercator.Sim.RejectedCommand other) -> bool
+Mercator.Sim.RejectedCommand.PlayerSlot.get -> int
+Mercator.Sim.RejectedCommand.PlayerSlot.init -> void
+Mercator.Sim.RejectedCommand.Reason.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RejectedCommand.Reason.init -> void
+Mercator.Sim.RejectedCommand.RejectedCommand() -> void
+Mercator.Sim.RejectedCommand.RejectedCommand(long Tick, int PlayerSlot, long Sequence, Mercator.Core.NamespacedId Type, Mercator.Core.NamespacedId Reason) -> void
+Mercator.Sim.RejectedCommand.Sequence.get -> long
+Mercator.Sim.RejectedCommand.Sequence.init -> void
+Mercator.Sim.RejectedCommand.Tick.get -> long
+Mercator.Sim.RejectedCommand.Tick.init -> void
+Mercator.Sim.RejectedCommand.Type.get -> Mercator.Core.NamespacedId
+Mercator.Sim.RejectedCommand.Type.init -> void
+Mercator.Sim.ReloadLimits
+Mercator.Sim.ReloadRefusal
+Mercator.Sim.ReloadRefusal.<Clone>$() -> Mercator.Sim.ReloadRefusal!
+Mercator.Sim.ReloadRefusal.Deconstruct(out Mercator.Core.NamespacedId Reason, out System.Collections.Immutable.ImmutableArray<string!> Ids, out string! Message) -> void
+Mercator.Sim.ReloadRefusal.Equals(Mercator.Sim.ReloadRefusal? other) -> bool
+Mercator.Sim.ReloadRefusal.Ids.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Sim.ReloadRefusal.Ids.init -> void
+Mercator.Sim.ReloadRefusal.Message.get -> string!
+Mercator.Sim.ReloadRefusal.Message.init -> void
+Mercator.Sim.ReloadRefusal.Reason.get -> Mercator.Core.NamespacedId
+Mercator.Sim.ReloadRefusal.Reason.init -> void
+Mercator.Sim.ReloadRefusal.ReloadRefusal(Mercator.Core.NamespacedId Reason, System.Collections.Immutable.ImmutableArray<string!> Ids, string! Message) -> void
+Mercator.Sim.RestoredContentNames
+Mercator.Sim.RestoredContentNames.NamesNothing.get -> bool
+Mercator.Sim.RestoredContentNames.Renumbered.get -> bool
+Mercator.Sim.RestoredContentNames.TryGetName(int denseId, out Mercator.Core.NamespacedId name) -> bool
+Mercator.Sim.SetTunable
+Mercator.Sim.SetTunable.Deconstruct(out ulong TunableKey, out Mercator.Sim.TunableValueType Type, out long Value) -> void
+Mercator.Sim.SetTunable.Equals(Mercator.Sim.SetTunable other) -> bool
+Mercator.Sim.SetTunable.SetTunable() -> void
+Mercator.Sim.SetTunable.SetTunable(ulong TunableKey, Mercator.Sim.TunableValueType Type, long Value) -> void
+Mercator.Sim.SetTunable.TunableKey.get -> ulong
+Mercator.Sim.SetTunable.TunableKey.init -> void
+Mercator.Sim.SetTunable.Type.get -> Mercator.Sim.TunableValueType
+Mercator.Sim.SetTunable.Type.init -> void
+Mercator.Sim.SetTunable.Value.get -> long
+Mercator.Sim.SetTunable.Value.init -> void
+Mercator.Sim.StateDifference
+Mercator.Sim.StateDifference.Entity.get -> Mercator.Core.EntityId?
+Mercator.Sim.StateDifference.Equals(Mercator.Sim.StateDifference other) -> bool
+Mercator.Sim.StateDifference.Field.get -> int
+Mercator.Sim.StateDifference.First.get -> Mercator.Core.StoredValue?
+Mercator.Sim.StateDifference.Row.get -> int
+Mercator.Sim.StateDifference.Second.get -> Mercator.Core.StoredValue?
+Mercator.Sim.StateDifference.Side.get -> Mercator.Sim.StateDifferenceSide
+Mercator.Sim.StateDifference.StateDifference() -> void
+Mercator.Sim.StateDifference.Store.get -> Mercator.Core.NamespacedId
+Mercator.Sim.StateDifferenceSide
+Mercator.Sim.StateDifferenceSide.Both = 0 -> Mercator.Sim.StateDifferenceSide
+Mercator.Sim.StateDifferenceSide.TheFirst = 1 -> Mercator.Sim.StateDifferenceSide
+Mercator.Sim.StateDifferenceSide.TheSecond = 2 -> Mercator.Sim.StateDifferenceSide
+Mercator.Sim.StateDifferences
+Mercator.Sim.StateDifferences.Add(in Mercator.Sim.StateDifference difference) -> void
+Mercator.Sim.StateDifferences.Count.get -> int
+Mercator.Sim.StateDifferences.From.get -> int
+Mercator.Sim.StateDifferences.Next.get -> int?
+Mercator.Sim.StateDifferences.Total.get -> int
+Mercator.Sim.StateDifferences.this[int index].get -> Mercator.Sim.StateDifference
+Mercator.Sim.StateHash
+Mercator.Sim.StoreAccessException
+Mercator.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
+Mercator.Sim.StoreByteRange
+Mercator.Sim.StoreMigration
+Mercator.Sim.SystemContext
+Mercator.Sim.SystemContext.ChunkSize.get -> int
+Mercator.Sim.SystemContext.ChunkStream(in Mercator.Core.Jobs.Chunk chunk) -> Mercator.Core.RandomSource
+Mercator.Sim.SystemContext.Defs.get -> Mercator.Content.DefDatabase!
+Mercator.Sim.SystemContext.Jobs.get -> Mercator.Core.Jobs.JobScheduler!
+Mercator.Sim.SystemContext.LogAbout(Mercator.Core.EntityId entity) -> Mercator.Core.LoggedEntity
+Mercator.Sim.SystemContext.Remove(Mercator.Core.EntityId entity) -> void
+Mercator.Sim.SystemContext.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Sim.SystemContext.Spawn(Mercator.Sim.Archetype! archetype) -> Mercator.Sim.NewEntity
+Mercator.Sim.SystemContext.System.get -> Mercator.Core.NamespacedId
+Mercator.Sim.SystemContext.SystemContext() -> void
+Mercator.Sim.SystemContext.Tick.get -> long
+Mercator.Sim.SystemDeclaration
+Mercator.Sim.SystemDeclaration.After.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.SystemDeclaration.After.init -> void
+Mercator.Sim.SystemDeclaration.Before.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.SystemDeclaration.Before.init -> void
+Mercator.Sim.SystemDeclaration.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.SystemDeclaration.Phase.get -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.SystemDeclaration.Reads.init -> void
+Mercator.Sim.SystemDeclaration.System.get -> Mercator.Sim.ISystem!
+Mercator.Sim.SystemDeclaration.SystemDeclaration(Mercator.Core.NamespacedId id, Mercator.Sim.SystemPhase phase, Mercator.Sim.ISystem! system) -> void
+Mercator.Sim.SystemDeclaration.Writes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.SystemDeclaration.Writes.init -> void
+Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.ApplyCommands = 0 -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.ApplyStructuralChanges = 4 -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.PostUpdate = 3 -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.PreUpdate = 1 -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.Publish = 5 -> Mercator.Sim.SystemPhase
+Mercator.Sim.SystemPhase.Update = 2 -> Mercator.Sim.SystemPhase
+Mercator.Sim.TableStore
+Mercator.Sim.TableStore.ColumnCount.get -> int
+Mercator.Sim.TableStore.ColumnTypeAt(int column) -> System.Type!
+Mercator.Sim.TableStore.Hash() -> ulong
+Mercator.Sim.TableStore.HashCount.get -> long
+Mercator.Sim.TableStore.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.TableStore.Read<T>(int column) -> System.ReadOnlySpan<T>
+Mercator.Sim.TableStore.ReadBytes(System.ReadOnlySpan<byte> bytes) -> void
+Mercator.Sim.TableStore.ReadRowsOfBytes(int from, int count, long storeByteCount, Mercator.Sim.StoreByteRange! bytes) -> void
+Mercator.Sim.TableStore.RowCount.get -> int
+Mercator.Sim.TableStore.Shape.get -> Mercator.Sim.GridShape?
+Mercator.Sim.TableStore.TableStore(Mercator.Core.NamespacedId id, int rowCount, Mercator.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+Mercator.Sim.TableStore.TableStore(Mercator.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+Mercator.Sim.TableStore.Write<T>(int column) -> System.Span<T>
+Mercator.Sim.TableStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Mercator.Sim.TableStore.WrittenSinceItsLastHash.get -> bool
+Mercator.Sim.Tunable<T>
+Mercator.Sim.Tunable<T>.Default.get -> T
+Mercator.Sim.Tunable<T>.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.Tunable<T>.Maximum.get -> T
+Mercator.Sim.Tunable<T>.Minimum.get -> T
+Mercator.Sim.Tunable<T>.Value.get -> T
+Mercator.Sim.TunableSetting
+Mercator.Sim.TunableSetting.Deconstruct(out Mercator.Core.NamespacedId Id, out Mercator.Sim.TunableValueType Type, out long Minimum, out long Maximum, out long Value) -> void
+Mercator.Sim.TunableSetting.Equals(Mercator.Sim.TunableSetting other) -> bool
+Mercator.Sim.TunableSetting.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.TunableSetting.Id.init -> void
+Mercator.Sim.TunableSetting.Maximum.get -> long
+Mercator.Sim.TunableSetting.Maximum.init -> void
+Mercator.Sim.TunableSetting.Minimum.get -> long
+Mercator.Sim.TunableSetting.Minimum.init -> void
+Mercator.Sim.TunableSetting.TunableSetting() -> void
+Mercator.Sim.TunableSetting.TunableSetting(Mercator.Core.NamespacedId Id, Mercator.Sim.TunableValueType Type, long Minimum, long Maximum, long Value) -> void
+Mercator.Sim.TunableSetting.Type.get -> Mercator.Sim.TunableValueType
+Mercator.Sim.TunableSetting.Type.init -> void
+Mercator.Sim.TunableSetting.Value.get -> long
+Mercator.Sim.TunableSetting.Value.init -> void
+Mercator.Sim.TunableValueType
+Mercator.Sim.TunableValueType.Fixed = 2 -> Mercator.Sim.TunableValueType
+Mercator.Sim.TunableValueType.None = 0 -> Mercator.Sim.TunableValueType
+Mercator.Sim.TunableValueType.Whole = 1 -> Mercator.Sim.TunableValueType
+Mercator.Sim.Tunables
+Mercator.Sim.TurnOrderMark
+Mercator.Sim.TurnOrderMark.Deconstruct(out int Mark) -> void
+Mercator.Sim.TurnOrderMark.Equals(Mercator.Sim.TurnOrderMark other) -> bool
+Mercator.Sim.TurnOrderMark.Mark.get -> int
+Mercator.Sim.TurnOrderMark.Mark.init -> void
+Mercator.Sim.TurnOrderMark.TurnOrderMark() -> void
+Mercator.Sim.TurnOrderMark.TurnOrderMark(int Mark) -> void
+Mercator.Sim.TurnOrderModule
+Mercator.Sim.TurnOrderModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.TurnOrderModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.TurnOrderModule.MarksApplied.get -> long
+Mercator.Sim.TurnOrderModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.TurnOrderModule.Trail.get -> long
+Mercator.Sim.TurnOrderModule.TurnOrderModule() -> void
+Mercator.Sim.TurnOrderModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Sim.WatchedChange
+Mercator.Sim.WatchedChange.Changed.get -> Mercator.Core.StateQuery
+Mercator.Sim.WatchedChange.Equals(Mercator.Sim.WatchedChange other) -> bool
+Mercator.Sim.WatchedChange.Gone.get -> bool
+Mercator.Sim.WatchedChange.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WatchedChange.Now.get -> Mercator.Core.StoredValue
+Mercator.Sim.WatchedChange.System.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WatchedChange.Tick.get -> long
+Mercator.Sim.WatchedChange.Was.get -> Mercator.Core.StoredValue
+Mercator.Sim.WatchedChange.Watched.get -> Mercator.Core.StateQuery
+Mercator.Sim.WatchedChange.WatchedChange() -> void
+Mercator.Sim.World
+Mercator.Sim.World.Advance() -> void
+Mercator.Sim.World.CheckARestoreFrom(Mercator.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
+Mercator.Sim.World.CheckInterval.get -> int
+Mercator.Sim.World.CheckpointInterval.get -> int
+Mercator.Sim.World.ChecksRun.get -> long
+Mercator.Sim.World.ChecksStoreAccess.get -> bool
+Mercator.Sim.World.ChunkSize.get -> int
+Mercator.Sim.World.CommandPayloadReads(Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
+Mercator.Sim.World.CommandTypeCount.get -> int
+Mercator.Sim.World.ConsoleCommandCount.get -> int
+Mercator.Sim.World.CopyCountOf(Mercator.Core.NamespacedId publication) -> long
+Mercator.Sim.World.Defs.get -> Mercator.Content.DefDatabase!
+Mercator.Sim.World.Entities.get -> Mercator.Sim.WorldEntityIds!
+Mercator.Sim.World.EntityCommandBufferIsEmpty.get -> bool
+Mercator.Sim.World.EventQueueIsEmpty.get -> bool
+Mercator.Sim.World.Fault.get -> Mercator.Sim.WorldFault?
+Mercator.Sim.World.FinalStateHash() -> ulong
+Mercator.Sim.World.GetCommandType(int order) -> Mercator.Core.NamespacedId
+Mercator.Sim.World.GetConsoleCommand(int index) -> Mercator.Core.RunnableEntry
+Mercator.Sim.World.GetInvariant(int order) -> Mercator.Sim.RegisteredInvariant
+Mercator.Sim.World.GetModule(int order) -> Mercator.Core.NamespacedId
+Mercator.Sim.World.GetPhase(int order) -> Mercator.Sim.SystemPhase
+Mercator.Sim.World.GetPublication(int order) -> Mercator.Core.NamespacedId
+Mercator.Sim.World.GetQueuedCommand(int index) -> Mercator.Sim.Command
+Mercator.Sim.World.GetRejectedCommand(int index) -> Mercator.Sim.RejectedCommand
+Mercator.Sim.World.GetStore(Mercator.Core.NamespacedId id) -> Mercator.Sim.IStateStore!
+Mercator.Sim.World.GetStore(int order) -> Mercator.Sim.IStateStore!
+Mercator.Sim.World.GetSystem(int order) -> Mercator.Core.NamespacedId
+Mercator.Sim.World.GetSystemTier(int order) -> Mercator.Core.SimTier?
+Mercator.Sim.World.GetSystemTime(int order, int timedTick) -> long
+Mercator.Sim.World.GetTunable(int index) -> Mercator.Sim.TunableSetting
+Mercator.Sim.World.GetWatchedChange(int index) -> Mercator.Sim.WatchedChange
+Mercator.Sim.World.HashTrail.get -> Mercator.Sim.HashTrail!
+Mercator.Sim.World.HashesEveryStoreEveryTick.get -> bool
+Mercator.Sim.World.InvariantCount.get -> int
+Mercator.Sim.World.LastReload.get -> Mercator.Sim.AppliedReload?
+Mercator.Sim.World.Log.get -> Mercator.Core.JsonLinesLog!
+Mercator.Sim.World.Metrics.get -> Mercator.Core.MetricSampler!
+Mercator.Sim.World.ModuleCount.get -> int
+Mercator.Sim.World.ModuleIdAt(int order) -> Mercator.Core.NamespacedId
+Mercator.Sim.World.ModuleVersionAt(int order) -> Mercator.Sim.ModuleVersion
+Mercator.Sim.World.Profiler.get -> Mercator.Core.Profiler!
+Mercator.Sim.World.PublicationCount.get -> int
+Mercator.Sim.World.QueuedCommandCount.get -> int
+Mercator.Sim.World.RejectedCommandCount.get -> int
+Mercator.Sim.World.Reloads.get -> long
+Mercator.Sim.World.RemapWhatWasChecked(Mercator.Sim.ISavedCommandsToCome? forTicksToCome = null) -> Mercator.Sim.MissingContent?
+Mercator.Sim.World.Restore(Mercator.Sim.ISavedWorldState! saved) -> void
+Mercator.Sim.World.Restore(Mercator.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
+Mercator.Sim.World.RestoreWhatWasChecked() -> void
+Mercator.Sim.World.Rules.get -> Mercator.Sim.WorldRules!
+Mercator.Sim.World.RunningSystem.get -> Mercator.Core.NamespacedId
+Mercator.Sim.World.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Sim.World.StageReload(Mercator.Content.DefDatabase! defs, Mercator.Sim.ContentFingerprint! fingerprint) -> Mercator.Sim.ContentReload
+Mercator.Sim.World.StateHashNow() -> ulong
+Mercator.Sim.World.StoreCount.get -> int
+Mercator.Sim.World.StoreHashInterval.get -> int
+Mercator.Sim.World.StoreVersionAt(int order) -> int
+Mercator.Sim.World.StoresOfDecimalNumbers.get -> System.ReadOnlySpan<Mercator.Core.NamespacedId>
+Mercator.Sim.World.Submit(in Mercator.Sim.Command command) -> void
+Mercator.Sim.World.Submit<TInput>(Mercator.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, in TInput input, Mercator.Sim.CommandPayloadWriter<TInput>! write) -> void
+Mercator.Sim.World.Subscribe(Mercator.Core.NamespacedId publication, Mercator.Sim.Publication! reader) -> void
+Mercator.Sim.World.SystemCount.get -> int
+Mercator.Sim.World.ThrowIfFaulted(string! refusedCall) -> void
+Mercator.Sim.World.Tick.get -> long
+Mercator.Sim.World.TimedTickCapacity.get -> int
+Mercator.Sim.World.TimedTickCount.get -> int
+Mercator.Sim.World.TimestampFrequency.get -> long
+Mercator.Sim.World.TunableCount.get -> int
+Mercator.Sim.World.Unsubscribe(Mercator.Core.NamespacedId publication) -> void
+Mercator.Sim.World.Watch(Mercator.Core.StateQuery query) -> void
+Mercator.Sim.World.WatchedChangeCapacity.get -> int
+Mercator.Sim.World.WatchedChangeCount.get -> int
+Mercator.Sim.World.WatchedChangesLogged.get -> long
+Mercator.Sim.WorldAction<TInput>
+Mercator.Sim.WorldAction<TInput>.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WorldAction<TInput>.Run(in Mercator.Sim.SystemContext context, in TInput input) -> Mercator.Sim.ActionVerdict
+Mercator.Sim.WorldBuilder
+Mercator.Sim.WorldBuilder.Build() -> Mercator.Sim.World!
+Mercator.Sim.WorldBuilder.CheckInterval.get -> int?
+Mercator.Sim.WorldBuilder.CheckInterval.init -> void
+Mercator.Sim.WorldBuilder.CheckpointInterval.get -> int
+Mercator.Sim.WorldBuilder.CheckpointInterval.init -> void
+Mercator.Sim.WorldBuilder.ChecksStoreAccess.get -> bool
+Mercator.Sim.WorldBuilder.ChecksStoreAccess.init -> void
+Mercator.Sim.WorldBuilder.ChunkSize.get -> int
+Mercator.Sim.WorldBuilder.ChunkSize.init -> void
+Mercator.Sim.WorldBuilder.CommandCapacity.get -> int
+Mercator.Sim.WorldBuilder.CommandCapacity.init -> void
+Mercator.Sim.WorldBuilder.CommandPayloadByteCapacity.get -> int
+Mercator.Sim.WorldBuilder.CommandPayloadByteCapacity.init -> void
+Mercator.Sim.WorldBuilder.CommandPayloadByteLimit.get -> int
+Mercator.Sim.WorldBuilder.CommandPayloadByteLimit.init -> void
+Mercator.Sim.WorldBuilder.Defs.get -> Mercator.Content.DefDatabase!
+Mercator.Sim.WorldBuilder.Defs.init -> void
+Mercator.Sim.WorldBuilder.EventCapacity.get -> int
+Mercator.Sim.WorldBuilder.EventCapacity.init -> void
+Mercator.Sim.WorldBuilder.HashTickCapacity.get -> int
+Mercator.Sim.WorldBuilder.HashTickCapacity.init -> void
+Mercator.Sim.WorldBuilder.HashesEveryStoreEveryTick.get -> bool
+Mercator.Sim.WorldBuilder.HashesEveryStoreEveryTick.init -> void
+Mercator.Sim.WorldBuilder.Jobs.get -> Mercator.Core.Jobs.JobScheduler!
+Mercator.Sim.WorldBuilder.Jobs.init -> void
+Mercator.Sim.WorldBuilder.Log.get -> Mercator.Core.JsonLinesLog!
+Mercator.Sim.WorldBuilder.Log.init -> void
+Mercator.Sim.WorldBuilder.MaximumLiveEntityIds.get -> int
+Mercator.Sim.WorldBuilder.MaximumLiveEntityIds.init -> void
+Mercator.Sim.WorldBuilder.Metrics.get -> Mercator.Core.MetricSampler!
+Mercator.Sim.WorldBuilder.Metrics.init -> void
+Mercator.Sim.WorldBuilder.Profiler.get -> Mercator.Core.Profiler!
+Mercator.Sim.WorldBuilder.Profiler.init -> void
+Mercator.Sim.WorldBuilder.RuleFailureCapacity.get -> int
+Mercator.Sim.WorldBuilder.RuleFailureCapacity.init -> void
+Mercator.Sim.WorldBuilder.Rules.get -> Mercator.Content.CompiledRules!
+Mercator.Sim.WorldBuilder.Rules.init -> void
+Mercator.Sim.WorldBuilder.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Sim.WorldBuilder.Seed.init -> void
+Mercator.Sim.WorldBuilder.StartingEntityCommands.get -> int
+Mercator.Sim.WorldBuilder.StartingEntityCommands.init -> void
+Mercator.Sim.WorldBuilder.StartingEntityRows.get -> int
+Mercator.Sim.WorldBuilder.StartingEntityRows.init -> void
+Mercator.Sim.WorldBuilder.StoreHashInterval.get -> int
+Mercator.Sim.WorldBuilder.StoreHashInterval.init -> void
+Mercator.Sim.WorldBuilder.Time.get -> System.TimeProvider!
+Mercator.Sim.WorldBuilder.Time.init -> void
+Mercator.Sim.WorldBuilder.TimedTickCapacity.get -> int
+Mercator.Sim.WorldBuilder.TimedTickCapacity.init -> void
+Mercator.Sim.WorldBuilder.WatchedChangeCapacity.get -> int
+Mercator.Sim.WorldBuilder.WatchedChangeCapacity.init -> void
+Mercator.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Mercator.Sim.IModule!>! modules) -> void
+Mercator.Sim.WorldEntityIds
+Mercator.Sim.WorldEntityIds.Allocate() -> Mercator.Core.EntityId
+Mercator.Sim.WorldEntityIds.CopyFreeSlots(System.Span<int> destination) -> int
+Mercator.Sim.WorldEntityIds.IsAlive(Mercator.Core.EntityId id) -> bool
+Mercator.Sim.WorldEntityIds.LiveCount.get -> int
+Mercator.Sim.WorldEntityIds.MaximumLiveIds.get -> int
+Mercator.Sim.WorldEntityIds.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Mercator.Sim.WorldEntityIds.Remove(Mercator.Core.EntityId id) -> void
+Mercator.Sim.WorldEntityIds.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
+Mercator.Sim.WorldEntityIds.ReuseCounters.get -> System.ReadOnlySpan<uint>
+Mercator.Sim.WorldEvent<T>
+Mercator.Sim.WorldEvent<T>.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WorldEvent<T>.OutboundLastTick.get -> System.ReadOnlySpan<T>
+Mercator.Sim.WorldEvent<T>.Publish(in Mercator.Sim.SystemContext publisher, in T payload) -> void
+Mercator.Sim.WorldEvent<T>.PublishedThisTick.get -> System.ReadOnlySpan<T>
+Mercator.Sim.WorldFault
+Mercator.Sim.WorldFault.ErrorMessage.get -> string!
+Mercator.Sim.WorldFault.ErrorType.get -> string!
+Mercator.Sim.WorldFault.Module.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WorldFault.Source.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WorldFault.Tick.get -> long
+Mercator.Sim.WorldFaultedException
+Mercator.Sim.WorldFaultedException.Fault.get -> Mercator.Sim.WorldFault?
+Mercator.Sim.WorldFaultedException.RefusedCall.get -> string!
+Mercator.Sim.WorldFaultedException.WorldFaultedException(string! message, System.Exception? innerException = null) -> void
+Mercator.Sim.WorldLoadException
+Mercator.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void
+Mercator.Sim.WorldPartBuilder
+Mercator.Sim.WorldPartBuilder.AddStep(Mercator.Sim.SystemDeclaration! step) -> void
+Mercator.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Mercator.Sim.RegisteredSystem>
+Mercator.Sim.WorldRuleFailure
+Mercator.Sim.WorldRuleFailure.Deconstruct(out Mercator.Core.NamespacedId System, out Mercator.Content.RuleFailure Rule, out long FirstTick, out long LatestTick, out long Rows) -> void
+Mercator.Sim.WorldRuleFailure.Equals(Mercator.Sim.WorldRuleFailure other) -> bool
+Mercator.Sim.WorldRuleFailure.FirstTick.get -> long
+Mercator.Sim.WorldRuleFailure.FirstTick.init -> void
+Mercator.Sim.WorldRuleFailure.LatestTick.get -> long
+Mercator.Sim.WorldRuleFailure.LatestTick.init -> void
+Mercator.Sim.WorldRuleFailure.Rows.get -> long
+Mercator.Sim.WorldRuleFailure.Rows.init -> void
+Mercator.Sim.WorldRuleFailure.Rule.get -> Mercator.Content.RuleFailure
+Mercator.Sim.WorldRuleFailure.Rule.init -> void
+Mercator.Sim.WorldRuleFailure.System.get -> Mercator.Core.NamespacedId
+Mercator.Sim.WorldRuleFailure.System.init -> void
+Mercator.Sim.WorldRuleFailure.WorldRuleFailure() -> void
+Mercator.Sim.WorldRuleFailure.WorldRuleFailure(Mercator.Core.NamespacedId System, Mercator.Content.RuleFailure Rule, long FirstTick, long LatestTick, long Rows) -> void
+Mercator.Sim.WorldRules
+Mercator.Sim.WorldRules.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
+Mercator.Sim.WorldRules.Compiled.get -> Mercator.Content.CompiledRules!
+Mercator.Sim.WorldRules.FailureCapacity.get -> int
+Mercator.Sim.WorldRules.FailureCount.get -> int
+Mercator.Sim.WorldRules.FailuresDropped.get -> long
+Mercator.Sim.WorldRules.GetFailure(int index) -> Mercator.Sim.WorldRuleFailure
+Mercator.Sim.WorldRules.ReportAbandonedRows(in Mercator.Sim.SystemContext context, Mercator.Content.ValueEffects! effects, System.ReadOnlySpan<Mercator.Content.EffectFailure> failures) -> long
+Mercator.Sim.WorldRules.ReportAbandonedRows(in Mercator.Sim.SystemContext context, in Mercator.Content.RuleFailure failure, long rows) -> long
+Mercator.Sim.WorldRules.RowsAbandoned.get -> long
+Mercator.Sim.WorldRules.Target(int value, int firstRow, int count) -> System.Span<long>
+Mercator.Sim.WorldState
+Mercator.Sim.WorldStateDiff
+Mercator.Sim.WorldStateHashes
+Mercator.Sim.WorldStateJson
+Mercator.Sim.WorldSystemTimes
+abstract Mercator.Sim.Publication.Copy(int column, System.ReadOnlySpan<Mercator.Core.Fixed64> values) -> void
+abstract Mercator.Sim.Publication.Copy(int column, System.ReadOnlySpan<long> values) -> void
+const Mercator.Sim.AutosaveLoadModule.Columns = 4 -> int
+const Mercator.Sim.AutosaveLoadModule.ScenarioGridHeight = 1000 -> int
+const Mercator.Sim.AutosaveLoadModule.ScenarioGridWidth = 1000 -> int
+const Mercator.Sim.CommandLoadModule.AmountNotPositive = "engine:command-load-amount-not-positive" -> string!
+const Mercator.Sim.CommandLoadModule.Column = 0 -> int
+const Mercator.Sim.CommandLoadModule.EventsPerTick = 10000 -> int
+const Mercator.Sim.CommandLoadModule.LogLinesPerTick = 200 -> int
+const Mercator.Sim.CommandLoadModule.NoSuchRow = "engine:command-load-no-such-row" -> string!
+const Mercator.Sim.CommandLoadModule.OrdersPerTick = 1000 -> int
+const Mercator.Sim.CommandLoadModule.RejectedPerTick = 100 -> int
+const Mercator.Sim.CommandLoadModule.Rows = 1024 -> int
+const Mercator.Sim.CommandLoadOrder.ByteCount = 12 -> int
+const Mercator.Sim.CommandRejections.EventType = "engine:command-rejected" -> string!
+const Mercator.Sim.CommandRejections.NoSuchCommandType = "engine:no-such-command-type" -> string!
+const Mercator.Sim.CommandRejections.NoSuchEntity = "engine:no-such-entity" -> string!
+const Mercator.Sim.CommandRejections.UnreadablePayload = "engine:unreadable-payload" -> string!
+const Mercator.Sim.ContentDifference.TheContentHash = "the content hash" -> string!
+const Mercator.Sim.ContentDifference.TheModuleList = "the module list" -> string!
+const Mercator.Sim.ContentDifference.ThePackCode = "the pack code" -> string!
+const Mercator.Sim.ContentDifference.ThePackList = "the pack list" -> string!
+const Mercator.Sim.ContentReload.ByteCount = 16 -> int
+const Mercator.Sim.ContentReloads.CommandType = "engine:reload-content" -> string!
+const Mercator.Sim.ContentReloads.DefSlotsChanged = "engine:reload-changes-def-slots" -> string!
+const Mercator.Sim.ContentReloads.DefTypesChanged = "engine:reload-changes-def-types" -> string!
+const Mercator.Sim.ContentReloads.DefsAdded = "engine:reload-adds-defs" -> string!
+const Mercator.Sim.ContentReloads.DefsRemoved = "engine:reload-removes-defs" -> string!
+const Mercator.Sim.ContentReloads.Module = "engine:content" -> string!
+const Mercator.Sim.ContentReloads.NoCandidate = "engine:no-reload-candidate" -> string!
+const Mercator.Sim.ContentReloads.RulesChanged = "engine:reload-changes-a-rule" -> string!
+const Mercator.Sim.ContentReloads.SeveralPeers = "engine:reload-in-a-session-of-several-peers" -> string!
+const Mercator.Sim.ContentReloads.TunableDefaultChanged = "engine:reload-changes-a-tunable-default" -> string!
+const Mercator.Sim.ContentReloads.WorldSettingsChanged = "engine:reload-changes-world-settings" -> string!
+const Mercator.Sim.CoreLoadModule.Archetypes = 4 -> int
+const Mercator.Sim.CoreLoadModule.ScenarioChunkSize = 1024 -> int
+const Mercator.Sim.CoreLoadModule.ScenarioChurnPerTick = 1000 -> int
+const Mercator.Sim.CoreLoadModule.ScenarioEntities = 100000 -> int
+const Mercator.Sim.CoreLoadModule.ScenarioFieldBoundInvariants = 10 -> int
+const Mercator.Sim.CoreLoadModule.ScenarioFieldRows = 65536 -> int
+const Mercator.Sim.CoreLoadModule.VisitSystems = 10 -> int
+const Mercator.Sim.DesyncDemoModule.Entities = 4 -> int
+const Mercator.Sim.DesyncDemoModule.LedgerColumn = 0 -> int
+const Mercator.Sim.DesyncDemoModule.LedgerRows = 4 -> int
+const Mercator.Sim.DesyncDemoModule.NoSuchPlant = "engine:desync-demo-no-such-plant" -> string!
+const Mercator.Sim.DesyncDemoModule.PlantedAmount = 1 -> long
+const Mercator.Sim.DesyncDemoModule.PlantedEntity = 2 -> int
+const Mercator.Sim.DesyncDemoModule.PlantedRow = 2 -> int
+const Mercator.Sim.DesyncDemoModule.PlantsInAStock = 2 -> int
+const Mercator.Sim.DesyncDemoModule.PlantsInTheLedger = 1 -> int
+const Mercator.Sim.DesyncDemoModule.PlantsNothing = 0 -> int
+const Mercator.Sim.DesyncPlant.ByteCount = 4 -> int
+const Mercator.Sim.PublicationHandover<T>.MinimumBufferCount = 3 -> int
+const Mercator.Sim.PublicationHandover<T>.NothingPublished = -1 -> long
+const Mercator.Sim.PublishLoadModule.Archetypes = 4 -> int
+const Mercator.Sim.PublishLoadModule.EastColumn = 0 -> int
+const Mercator.Sim.PublishLoadModule.NorthColumn = 1 -> int
+const Mercator.Sim.PublishLoadModule.ScenarioChurnPerTick = 1000 -> int
+const Mercator.Sim.PublishLoadModule.ScenarioEntities = 100000 -> int
+const Mercator.Sim.ReloadLimits.MostIdsNamed = 10 -> int
+const Mercator.Sim.SetTunable.ByteCount = 17 -> int
+const Mercator.Sim.Tunables.CommandType = "engine:set-tunable" -> string!
+const Mercator.Sim.Tunables.Module = "engine:tunables" -> string!
+const Mercator.Sim.Tunables.NoSuchTunable = "engine:no-such-tunable" -> string!
+const Mercator.Sim.Tunables.OutOfRange = "engine:tunable-out-of-range" -> string!
+const Mercator.Sim.Tunables.Store = "engine:tunables" -> string!
+const Mercator.Sim.Tunables.WrongType = "engine:tunable-wrong-type" -> string!
+const Mercator.Sim.TurnOrderMark.ByteCount = 4 -> int
+const Mercator.Sim.TurnOrderModule.AppliedColumn = 1 -> int
+const Mercator.Sim.TurnOrderModule.HighestMark = 9 -> int
+const Mercator.Sim.TurnOrderModule.LowestMark = 1 -> int
+const Mercator.Sim.TurnOrderModule.NoSuchMark = "engine:turn-order-no-such-mark" -> string!
+const Mercator.Sim.TurnOrderModule.TrailBound = 1000000000000 -> long
+const Mercator.Sim.TurnOrderModule.TrailColumn = 0 -> int
+const Mercator.Sim.TurnOrderModule.TrailDigitValues = 10 -> int
+const Mercator.Sim.World.PublicationByteSeries = "engine:publications.bytes" -> string!
+const Mercator.Sim.World.PublicationCopyNanosecondSeries = "engine:publications.copy_nanoseconds" -> string!
+const Mercator.Sim.World.PublicationRowSeries = "engine:publications.rows" -> string!
+const Mercator.Sim.World.PublicationSimWaitSeries = "engine:publications.sim_waits" -> string!
+override Mercator.Sim.AppliedReload.GetHashCode() -> int
+override Mercator.Sim.CommandLoadEvent.GetHashCode() -> int
+override Mercator.Sim.CommandLoadOrder.GetHashCode() -> int
+override Mercator.Sim.CommandRejected.GetHashCode() -> int
+override Mercator.Sim.ContentDifference.GetHashCode() -> int
+override Mercator.Sim.ContentFingerprint.ToString() -> string!
+override Mercator.Sim.ContentReload.GetHashCode() -> int
+override Mercator.Sim.DesyncPlant.GetHashCode() -> int
+override Mercator.Sim.FingerprintedCode.GetHashCode() -> int
+override Mercator.Sim.FingerprintedModule.GetHashCode() -> int
+override Mercator.Sim.FingerprintedPack.GetHashCode() -> int
+override Mercator.Sim.GridShape.GetHashCode() -> int
+override Mercator.Sim.HashTrailEntry.GetHashCode() -> int
+override Mercator.Sim.MissingContentId.GetHashCode() -> int
+override Mercator.Sim.ModuleVersion.GetHashCode() -> int
+override Mercator.Sim.ModuleVersion.ToString() -> string!
+override Mercator.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<Mercator.Core.Fixed64> values) -> void
+override Mercator.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<long> values) -> void
+override Mercator.Sim.PublishedColumn.GetHashCode() -> int
+override Mercator.Sim.RejectedCommand.GetHashCode() -> int
+override Mercator.Sim.ReloadRefusal.Equals(object? obj) -> bool
+override Mercator.Sim.ReloadRefusal.GetHashCode() -> int
+override Mercator.Sim.ReloadRefusal.ToString() -> string!
+override Mercator.Sim.SetTunable.GetHashCode() -> int
+override Mercator.Sim.StateDifference.GetHashCode() -> int
+override Mercator.Sim.StateDifference.ToString() -> string!
+override Mercator.Sim.TunableSetting.GetHashCode() -> int
+override Mercator.Sim.TurnOrderMark.GetHashCode() -> int
+override Mercator.Sim.WatchedChange.GetHashCode() -> int
+override Mercator.Sim.WatchedChange.ToString() -> string!
+override Mercator.Sim.WorldRuleFailure.GetHashCode() -> int
+override Mercator.Sim.WorldRuleFailure.ToString() -> string!
+static Mercator.Sim.ActionVerdict.Accepted.get -> Mercator.Sim.ActionVerdict
+static Mercator.Sim.ActionVerdict.RejectedBecause(Mercator.Core.NamespacedId reason) -> Mercator.Sim.ActionVerdict
+static Mercator.Sim.AppliedReload.operator !=(Mercator.Sim.AppliedReload left, Mercator.Sim.AppliedReload right) -> bool
+static Mercator.Sim.AppliedReload.operator ==(Mercator.Sim.AppliedReload left, Mercator.Sim.AppliedReload right) -> bool
+static Mercator.Sim.AutosaveLoadModule.FillStepId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.AutosaveLoadModule.GridId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadEvent.operator !=(Mercator.Sim.CommandLoadEvent left, Mercator.Sim.CommandLoadEvent right) -> bool
+static Mercator.Sim.CommandLoadEvent.operator ==(Mercator.Sim.CommandLoadEvent left, Mercator.Sim.CommandLoadEvent right) -> bool
+static Mercator.Sim.CommandLoadModule.EventId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadModule.EventTotalId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadModule.OrderId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadModule.OrderOf(int sequence) -> Mercator.Sim.CommandLoadOrder
+static Mercator.Sim.CommandLoadModule.OrdersId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadModule.PublishId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadModule.ReadId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CommandLoadOrder.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Sim.CommandLoadOrder
+static Mercator.Sim.CommandLoadOrder.Write(Mercator.Core.ByteWriter! writer, in Mercator.Sim.CommandLoadOrder value) -> void
+static Mercator.Sim.CommandLoadOrder.operator !=(Mercator.Sim.CommandLoadOrder left, Mercator.Sim.CommandLoadOrder right) -> bool
+static Mercator.Sim.CommandLoadOrder.operator ==(Mercator.Sim.CommandLoadOrder left, Mercator.Sim.CommandLoadOrder right) -> bool
+static Mercator.Sim.CommandRejected.operator !=(Mercator.Sim.CommandRejected left, Mercator.Sim.CommandRejected right) -> bool
+static Mercator.Sim.CommandRejected.operator ==(Mercator.Sim.CommandRejected left, Mercator.Sim.CommandRejected right) -> bool
+static Mercator.Sim.ContentDifference.operator !=(Mercator.Sim.ContentDifference left, Mercator.Sim.ContentDifference right) -> bool
+static Mercator.Sim.ContentDifference.operator ==(Mercator.Sim.ContentDifference left, Mercator.Sim.ContentDifference right) -> bool
+static Mercator.Sim.ContentFingerprint.Of(Mercator.Content.ContentLoad! content, Mercator.Content.PackSet! packs, Mercator.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Mercator.Sim.FingerprintedModule>! modules, System.Collections.Generic.IReadOnlyList<Mercator.Sim.FingerprintedCode>! code) -> Mercator.Sim.ContentFingerprint!
+static Mercator.Sim.ContentFingerprint.Of(System.Collections.Generic.IReadOnlyList<Mercator.Sim.FingerprintedPack>! packs, System.Collections.Generic.IReadOnlyList<Mercator.Sim.FingerprintedModule>! modules, System.Collections.Generic.IReadOnlyList<Mercator.Sim.FingerprintedCode>! code, ulong contentHash) -> Mercator.Sim.ContentFingerprint!
+static Mercator.Sim.ContentFingerprint.OfNoPacks(System.Collections.Generic.IReadOnlyList<Mercator.Sim.IModule!>! modules) -> Mercator.Sim.ContentFingerprint!
+static Mercator.Sim.ContentReload.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Sim.ContentReload
+static Mercator.Sim.ContentReload.Write(Mercator.Core.ByteWriter! writer, in Mercator.Sim.ContentReload value) -> void
+static Mercator.Sim.ContentReload.operator !=(Mercator.Sim.ContentReload left, Mercator.Sim.ContentReload right) -> bool
+static Mercator.Sim.ContentReload.operator ==(Mercator.Sim.ContentReload left, Mercator.Sim.ContentReload right) -> bool
+static Mercator.Sim.CoreLoadModule.ChurnId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.ExtentId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.FieldBoundId(int bound) -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.FieldId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.FoldSystemId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.LevelId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.TotalId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.VisitId(int visit) -> Mercator.Core.NamespacedId
+static Mercator.Sim.CoreLoadModule.WeightId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.DesyncDemoModule.AdvanceId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.DesyncDemoModule.LedgerId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.DesyncDemoModule.PlantId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.DesyncDemoModule.StockId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.DesyncPlant.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Sim.DesyncPlant
+static Mercator.Sim.DesyncPlant.Write(Mercator.Core.ByteWriter! writer, in Mercator.Sim.DesyncPlant value) -> void
+static Mercator.Sim.DesyncPlant.operator !=(Mercator.Sim.DesyncPlant left, Mercator.Sim.DesyncPlant right) -> bool
+static Mercator.Sim.DesyncPlant.operator ==(Mercator.Sim.DesyncPlant left, Mercator.Sim.DesyncPlant right) -> bool
+static Mercator.Sim.EngineDefsModule.TunableDefaultFixedType.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.EngineDefsModule.TunableDefaultWholeType.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.EngineDefsModule.WorldSettingsType.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.FingerprintedCode.operator !=(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedCode.operator <(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedCode.operator <=(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedCode.operator ==(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedCode.operator >(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedCode.operator >=(Mercator.Sim.FingerprintedCode left, Mercator.Sim.FingerprintedCode right) -> bool
+static Mercator.Sim.FingerprintedModule.operator !=(Mercator.Sim.FingerprintedModule left, Mercator.Sim.FingerprintedModule right) -> bool
+static Mercator.Sim.FingerprintedModule.operator ==(Mercator.Sim.FingerprintedModule left, Mercator.Sim.FingerprintedModule right) -> bool
+static Mercator.Sim.FingerprintedPack.operator !=(Mercator.Sim.FingerprintedPack left, Mercator.Sim.FingerprintedPack right) -> bool
+static Mercator.Sim.FingerprintedPack.operator ==(Mercator.Sim.FingerprintedPack left, Mercator.Sim.FingerprintedPack right) -> bool
+static Mercator.Sim.GridShape.operator !=(Mercator.Sim.GridShape left, Mercator.Sim.GridShape right) -> bool
+static Mercator.Sim.GridShape.operator ==(Mercator.Sim.GridShape left, Mercator.Sim.GridShape right) -> bool
+static Mercator.Sim.GridStoreImage.Of(Mercator.Core.FieldRasterizer! rasterizer, Mercator.Sim.World! world, Mercator.Core.NamespacedId store, int column, Mercator.Sim.DecimalFieldDrawing? drawingDecimals = null) -> Mercator.Core.FieldImage
+static Mercator.Sim.HashTrailEntry.operator !=(Mercator.Sim.HashTrailEntry left, Mercator.Sim.HashTrailEntry right) -> bool
+static Mercator.Sim.HashTrailEntry.operator ==(Mercator.Sim.HashTrailEntry left, Mercator.Sim.HashTrailEntry right) -> bool
+static Mercator.Sim.InvariantFailure.Overflow.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.MissingContentId.operator !=(Mercator.Sim.MissingContentId left, Mercator.Sim.MissingContentId right) -> bool
+static Mercator.Sim.MissingContentId.operator ==(Mercator.Sim.MissingContentId left, Mercator.Sim.MissingContentId right) -> bool
+static Mercator.Sim.ModuleDefTypes.Of(params System.ReadOnlySpan<Mercator.Sim.IModule!> modules) -> Mercator.Content.DefTypeRegistry!
+static Mercator.Sim.ModuleRuleValues.Of(params System.ReadOnlySpan<Mercator.Sim.IModule!> modules) -> Mercator.Content.RuleValueCatalogue!
+static Mercator.Sim.ModuleVersion.TryParse(string? text, out Mercator.Sim.ModuleVersion version) -> bool
+static Mercator.Sim.ModuleVersion.operator !=(Mercator.Sim.ModuleVersion left, Mercator.Sim.ModuleVersion right) -> bool
+static Mercator.Sim.ModuleVersion.operator ==(Mercator.Sim.ModuleVersion left, Mercator.Sim.ModuleVersion right) -> bool
+static Mercator.Sim.PublishLoadModule.AgeId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.ChurnId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.EastId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.MoveId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.NorthId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.PlacesId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishLoadModule.WeightId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.PublishedColumn.operator !=(Mercator.Sim.PublishedColumn left, Mercator.Sim.PublishedColumn right) -> bool
+static Mercator.Sim.PublishedColumn.operator ==(Mercator.Sim.PublishedColumn left, Mercator.Sim.PublishedColumn right) -> bool
+static Mercator.Sim.RejectedCommand.operator !=(Mercator.Sim.RejectedCommand left, Mercator.Sim.RejectedCommand right) -> bool
+static Mercator.Sim.RejectedCommand.operator ==(Mercator.Sim.RejectedCommand left, Mercator.Sim.RejectedCommand right) -> bool
+static Mercator.Sim.ReloadLimits.RefusalForPeers(int peers) -> Mercator.Sim.ReloadRefusal?
+static Mercator.Sim.ReloadLimits.RefusalsForContent(Mercator.Content.DefDatabase! inUse, Mercator.Content.CompiledRules! inUseRules, Mercator.Content.DefDatabase! candidate, Mercator.Content.CompiledRules! candidateRules) -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!>
+static Mercator.Sim.ReloadRefusal.operator !=(Mercator.Sim.ReloadRefusal? left, Mercator.Sim.ReloadRefusal? right) -> bool
+static Mercator.Sim.ReloadRefusal.operator ==(Mercator.Sim.ReloadRefusal? left, Mercator.Sim.ReloadRefusal? right) -> bool
+static Mercator.Sim.RestoredContentNames.Of(Mercator.Content.IdTableSection? savedNames, Mercator.Sim.World! world) -> Mercator.Sim.RestoredContentNames!
+static Mercator.Sim.SetTunable.Of(Mercator.Core.NamespacedId tunable, Mercator.Core.Fixed64 value) -> Mercator.Sim.SetTunable
+static Mercator.Sim.SetTunable.Of(Mercator.Core.NamespacedId tunable, long value) -> Mercator.Sim.SetTunable
+static Mercator.Sim.SetTunable.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Sim.SetTunable
+static Mercator.Sim.SetTunable.Write(Mercator.Core.ByteWriter! writer, in Mercator.Sim.SetTunable value) -> void
+static Mercator.Sim.SetTunable.operator !=(Mercator.Sim.SetTunable left, Mercator.Sim.SetTunable right) -> bool
+static Mercator.Sim.SetTunable.operator ==(Mercator.Sim.SetTunable left, Mercator.Sim.SetTunable right) -> bool
+static Mercator.Sim.StateDifference.OfAField(Mercator.Core.NamespacedId store, Mercator.Core.EntityId entity, int field, Mercator.Core.StoredValue first, Mercator.Core.StoredValue second) -> Mercator.Sim.StateDifference
+static Mercator.Sim.StateDifference.OfARow(Mercator.Core.NamespacedId store, int row, int column, Mercator.Core.StoredValue first, Mercator.Core.StoredValue second) -> Mercator.Sim.StateDifference
+static Mercator.Sim.StateDifference.OfAStoreOnlyIn(Mercator.Core.NamespacedId store, Mercator.Sim.StateDifferenceSide side) -> Mercator.Sim.StateDifference
+static Mercator.Sim.StateDifference.OfAStoreWhoseFormDiffers(Mercator.Core.NamespacedId store) -> Mercator.Sim.StateDifference
+static Mercator.Sim.StateDifference.OfAnEntityOnlyIn(Mercator.Core.NamespacedId store, Mercator.Core.EntityId entity, Mercator.Sim.StateDifferenceSide side) -> Mercator.Sim.StateDifference
+static Mercator.Sim.StateDifference.TextOf(Mercator.Sim.StateDifferenceSide side) -> string!
+static Mercator.Sim.StateDifference.operator !=(Mercator.Sim.StateDifference left, Mercator.Sim.StateDifference right) -> bool
+static Mercator.Sim.StateDifference.operator ==(Mercator.Sim.StateDifference left, Mercator.Sim.StateDifference right) -> bool
+static Mercator.Sim.StateDifferences.On(Mercator.Core.StatePage page) -> Mercator.Sim.StateDifferences!
+static Mercator.Sim.StateHash.Of(System.ReadOnlySpan<byte> bytes) -> ulong
+static Mercator.Sim.TunableSetting.operator !=(Mercator.Sim.TunableSetting left, Mercator.Sim.TunableSetting right) -> bool
+static Mercator.Sim.TunableSetting.operator ==(Mercator.Sim.TunableSetting left, Mercator.Sim.TunableSetting right) -> bool
+static Mercator.Sim.TurnOrderMark.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Sim.TurnOrderMark
+static Mercator.Sim.TurnOrderMark.Write(Mercator.Core.ByteWriter! writer, in Mercator.Sim.TurnOrderMark value) -> void
+static Mercator.Sim.TurnOrderMark.operator !=(Mercator.Sim.TurnOrderMark left, Mercator.Sim.TurnOrderMark right) -> bool
+static Mercator.Sim.TurnOrderMark.operator ==(Mercator.Sim.TurnOrderMark left, Mercator.Sim.TurnOrderMark right) -> bool
+static Mercator.Sim.TurnOrderModule.MarkId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.TurnOrderModule.TrailId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.WatchedChange.operator !=(Mercator.Sim.WatchedChange left, Mercator.Sim.WatchedChange right) -> bool
+static Mercator.Sim.WatchedChange.operator ==(Mercator.Sim.WatchedChange left, Mercator.Sim.WatchedChange right) -> bool
+static Mercator.Sim.WorldRuleFailure.operator !=(Mercator.Sim.WorldRuleFailure left, Mercator.Sim.WorldRuleFailure right) -> bool
+static Mercator.Sim.WorldRuleFailure.operator ==(Mercator.Sim.WorldRuleFailure left, Mercator.Sim.WorldRuleFailure right) -> bool
+static Mercator.Sim.WorldState.WhatAnswers(Mercator.Sim.World! world, Mercator.Core.StateQuery query, int pageSize, out string? whyNot) -> Mercator.Sim.IStateStore?
+static Mercator.Sim.WorldStateDiff.Between(Mercator.Sim.World! first, Mercator.Sim.World! second, Mercator.Core.NamespacedId id, Mercator.Sim.StateDifferences! into) -> void
+static Mercator.Sim.WorldStateDiff.Between(Mercator.Sim.World! first, Mercator.Sim.World! second, Mercator.Core.NamespacedId id, Mercator.Sim.StateDifferences! into, Mercator.Sim.RestoredContentNames! firstNames, Mercator.Sim.RestoredContentNames! secondNames) -> bool
+static Mercator.Sim.WorldStateHashes.Of(Mercator.Sim.World! world) -> Mercator.Core.ScenarioStateHashes!
+static Mercator.Sim.WorldStateHashes.Over(System.Collections.Generic.IReadOnlyList<Mercator.Sim.World!>! worlds) -> Mercator.Core.ScenarioStateHashes!
+static Mercator.Sim.WorldStateJson.Write(Mercator.Sim.World! world, Mercator.Core.StateQuery query, Mercator.Core.StatePage page, System.IO.Stream! output, Mercator.Core.DecimalNumberText? asText = null) -> void
+static Mercator.Sim.WorldSystemTimes.Of(Mercator.Sim.World! world) -> Mercator.Core.ScenarioSystemTimes![]!
+static Mercator.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnlyList<Mercator.Sim.World!>! worlds) -> Mercator.Core.ScenarioSystemTimes![]!
+virtual Mercator.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Mercator.Core.EntityId
+virtual Mercator.Sim.CommandPayloadReader<TInput>.Invoke(ref Mercator.Core.ByteReader reader) -> TInput
+virtual Mercator.Sim.CommandPayloadWriter<TInput>.Invoke(Mercator.Core.ByteWriter! writer, in TInput input) -> void
+virtual Mercator.Sim.DecimalFieldDrawing.Invoke(Mercator.Core.FieldRasterizer! rasterizer, Mercator.Sim.TableStore! table, int column, Mercator.Sim.GridShape shape) -> Mercator.Core.FieldImage
+virtual Mercator.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
+virtual Mercator.Sim.StoreMigration.Invoke(Mercator.Sim.TableStore! from) -> Mercator.Sim.TableStore!
+~override Mercator.Sim.AppliedReload.Equals(object obj) -> bool
+~override Mercator.Sim.AppliedReload.ToString() -> string
+~override Mercator.Sim.CommandLoadEvent.Equals(object obj) -> bool
+~override Mercator.Sim.CommandLoadEvent.ToString() -> string
+~override Mercator.Sim.CommandLoadOrder.Equals(object obj) -> bool
+~override Mercator.Sim.CommandLoadOrder.ToString() -> string
+~override Mercator.Sim.CommandRejected.Equals(object obj) -> bool
+~override Mercator.Sim.CommandRejected.ToString() -> string
+~override Mercator.Sim.ContentDifference.Equals(object obj) -> bool
+~override Mercator.Sim.ContentDifference.ToString() -> string
+~override Mercator.Sim.ContentReload.Equals(object obj) -> bool
+~override Mercator.Sim.ContentReload.ToString() -> string
+~override Mercator.Sim.DesyncPlant.Equals(object obj) -> bool
+~override Mercator.Sim.DesyncPlant.ToString() -> string
+~override Mercator.Sim.FingerprintedCode.Equals(object obj) -> bool
+~override Mercator.Sim.FingerprintedCode.ToString() -> string
+~override Mercator.Sim.FingerprintedModule.Equals(object obj) -> bool
+~override Mercator.Sim.FingerprintedModule.ToString() -> string
+~override Mercator.Sim.FingerprintedPack.Equals(object obj) -> bool
+~override Mercator.Sim.FingerprintedPack.ToString() -> string
+~override Mercator.Sim.GridShape.Equals(object obj) -> bool
+~override Mercator.Sim.GridShape.ToString() -> string
+~override Mercator.Sim.HashTrailEntry.Equals(object obj) -> bool
+~override Mercator.Sim.HashTrailEntry.ToString() -> string
+~override Mercator.Sim.MissingContentId.Equals(object obj) -> bool
+~override Mercator.Sim.MissingContentId.ToString() -> string
+~override Mercator.Sim.ModuleVersion.Equals(object obj) -> bool
+~override Mercator.Sim.PublishedColumn.Equals(object obj) -> bool
+~override Mercator.Sim.PublishedColumn.ToString() -> string
+~override Mercator.Sim.RejectedCommand.Equals(object obj) -> bool
+~override Mercator.Sim.RejectedCommand.ToString() -> string
+~override Mercator.Sim.SetTunable.Equals(object obj) -> bool
+~override Mercator.Sim.SetTunable.ToString() -> string
+~override Mercator.Sim.StateDifference.Equals(object obj) -> bool
+~override Mercator.Sim.TunableSetting.Equals(object obj) -> bool
+~override Mercator.Sim.TunableSetting.ToString() -> string
+~override Mercator.Sim.TurnOrderMark.Equals(object obj) -> bool
+~override Mercator.Sim.TurnOrderMark.ToString() -> string
+~override Mercator.Sim.WatchedChange.Equals(object obj) -> bool
+~override Mercator.Sim.WorldRuleFailure.Equals(object obj) -> bool
+Mercator.Sim.BindLoadModule
+Mercator.Sim.BindLoadModule.BindLoadModule() -> void
+Mercator.Sim.BindLoadModule.BindLoadModule(int rows, int changedPerTick) -> void
+Mercator.Sim.BindLoadModule.ChangedPerTick.get -> int
+Mercator.Sim.BindLoadModule.ChangedRowStride.get -> int
+Mercator.Sim.BindLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Sim.BindLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.BindLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Sim.BindLoadModule.Rows.get -> int
+Mercator.Sim.BindLoadModule.Version.get -> Mercator.Sim.ModuleVersion
+const Mercator.Sim.BindLoadModule.ScenarioChangedPerTick = 1000 -> int
+const Mercator.Sim.BindLoadModule.ScenarioRows = 10000 -> int
+const Mercator.Sim.BindLoadModule.ValuesPerEntity = 7 -> int
+static Mercator.Sim.BindLoadModule.ChangeId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.BindLoadModule.RowsId.get -> Mercator.Core.NamespacedId
+static Mercator.Sim.BindLoadModule.ValueId(int value) -> Mercator.Core.NamespacedId
+Mercator.Sim.IModule.WriteCrashReportLines(System.IO.TextWriter! lines) -> void
+Mercator.Sim.InspectorRowWriter
+Mercator.Sim.InspectorRows
+Mercator.Sim.InspectorRows.Add(string! label, string! value) -> void
+Mercator.Sim.InspectorView
+Mercator.Sim.InspectorView.Deconstruct(out Mercator.Core.NamespacedId Id, out string! Title, out Mercator.Sim.InspectorRowWriter! Writes) -> void
+Mercator.Sim.InspectorView.Equals(Mercator.Sim.InspectorView other) -> bool
+Mercator.Sim.InspectorView.Id.get -> Mercator.Core.NamespacedId
+Mercator.Sim.InspectorView.Id.init -> void
+Mercator.Sim.InspectorView.InspectorView() -> void
+Mercator.Sim.InspectorView.InspectorView(Mercator.Core.NamespacedId Id, string! Title, Mercator.Sim.InspectorRowWriter! Writes) -> void
+Mercator.Sim.InspectorView.Title.get -> string!
+Mercator.Sim.InspectorView.Title.init -> void
+Mercator.Sim.InspectorView.Writes.get -> Mercator.Sim.InspectorRowWriter!
+Mercator.Sim.InspectorView.Writes.init -> void
+Mercator.Sim.ModuleBuilder.AddInspectorView(Mercator.Core.NamespacedId id, string! title, Mercator.Sim.InspectorRowWriter! writes) -> void
+Mercator.Sim.World.GetInspectorView(int index) -> Mercator.Sim.InspectorView
+Mercator.Sim.World.InspectorViewCount.get -> int
+Mercator.Sim.World.ModuleOfInspectorView(int index) -> Mercator.Core.NamespacedId
+const Mercator.Sim.InspectorRows.MostRowsAViewMayWrite = 4096 -> int
+const Mercator.Sim.Tunables.View = "engine:tunables" -> string!
+const Mercator.Sim.Tunables.ViewTitle = "Tunables, with what each is set to" -> string!
+override Mercator.Sim.InspectorView.GetHashCode() -> int
+static Mercator.Sim.InspectorView.operator !=(Mercator.Sim.InspectorView left, Mercator.Sim.InspectorView right) -> bool
+static Mercator.Sim.InspectorView.operator ==(Mercator.Sim.InspectorView left, Mercator.Sim.InspectorView right) -> bool
+virtual Mercator.Sim.InspectorRowWriter.Invoke(Mercator.Sim.InspectorRows! rows) -> void
+~override Mercator.Sim.InspectorView.Equals(object obj) -> bool
+~override Mercator.Sim.InspectorView.ToString() -> string

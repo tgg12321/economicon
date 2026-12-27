@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-#if ECONOMICON_ZONES && ECONOMICON_DEVELOPMENT_TOOLS
-using Economicon.Core;
+#if MERCATOR_ZONES && MERCATOR_DEVELOPMENT_TOOLS
+using Mercator.Core;
 #endif
-using Economicon.Host;
+using Mercator.Host;
 
 namespace SampleScene.Run;
 
@@ -12,7 +12,7 @@ namespace SampleScene.Run;
 /// frame's own numbers put it down to, and a development build also keeps the zones a frame over the budget
 /// was in, which the tools' profiler panel lists. A client reads both off <c>host:frame</c>, with no switch
 /// for the developer to find and whether or not the run is in mod-development mode. The zones, and the
-/// capture that keeps them, are compiled out of a shipped build (quality/Economicon.props, design section 9);
+/// capture that keeps them, are compiled out of a shipped build (quality/Mercator.props, design section 9);
 /// the counting is not, because it keeps nothing and costs a frame one judgement.
 /// </summary>
 internal static class WatchedFrames
@@ -25,7 +25,7 @@ internal static class WatchedFrames
     /// </summary>
     private const double TheLateFrameBudgetMilliseconds = 14.5;
 
-#if ECONOMICON_ZONES && ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_ZONES && MERCATOR_DEVELOPMENT_TOOLS
     /// <summary>
     /// What a frame of this run has to pass to be a hitch: twice the 6.9 ms a frame has at 144 fps, which is
     /// the "no frame over" half of the goal's own budget (work/m5-inspector-profiler/goal.md,
@@ -44,7 +44,7 @@ internal static class WatchedFrames
     internal static GameHost Of(GameHost host, bool onlyTakesAPicture)
     {
         host.CountLateFramesOver(TimeSpan.FromMilliseconds(TheLateFrameBudgetMilliseconds));
-#if ECONOMICON_ZONES && ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_ZONES && MERCATOR_DEVELOPMENT_TOOLS
         if (!onlyTakesAPicture)
         {
             host.Profiler = new Profiler(TimeProvider.System, CapturedHitches.ZonesAHitch);

@@ -120,7 +120,7 @@ $theUpgradesPurse = 'idle.screens:upgrades-purse'
 # their fields in (IdleGame.Presentation, KindRow and UpgradeRow): the name content gave the row comes first,
 # so its numbers start at the column after. Named here because a column read one place along asks for a whole
 # number and is handed a name, which ends this script in its first seconds
-# (Economicon.Quality.Tests, IdleControlColumnsTests).
+# (Mercator.Quality.Tests, IdleControlColumnsTests).
 $standingColumn = 1
 $nextCostColumn = 2
 $upgradeCostColumn = 1

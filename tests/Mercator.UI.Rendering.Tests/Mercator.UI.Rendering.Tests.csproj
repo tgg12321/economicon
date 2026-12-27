@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Mercator.UI.Rendering.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The text that is drawn rather than laid out or rasterized. A project of its own because these need a
+         GPU device, which the macOS build server gives only to a program's main thread, where no test runs:
+         the macOS gate's solution filter leaves these out as it leaves the render tests out
+         (work/m4-gpu-spike, question 3). -->
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
+    <!-- Themes reach these pictures as pack content: a theme is resolved out of def files through the content
+         loader, which is the only way a game or a mod has one (work/m5-themes-text, T7). -->
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
+    <!-- The pictures for the owner hold the mod's own widget kind beside the engine's, which is the registry
+         the widget pictures are drawn through. -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The box font the other text tests lay out and rasterize, so what is drawn here is the same glyphs
+         with the same metrics, and the pixel helpers the render tests read a target back with. -->
+    <Compile Include="../Mercator.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Mercator.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Mercator.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
+    <!-- Writing, loading and resolving a theme the way the layout tests do, so a picture is drawn from the
+         same style defs a modder's pack would ship. -->
+    <Compile Include="../Mercator.UI.Tests/Themes.cs" Link="Themes.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Mercator.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Mercator.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
+    <Compile Include="../Mercator.Render.Tests/Pixels.cs" Link="Pixels.cs" />
+    <Compile Include="../Mercator.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <Compile Include="../Mercator.Render.Tests/Uploads.cs" Link="Uploads.cs" />
+    <!-- The committed real font the drawing is checked against, read from beside the tests. -->
+    <Compile Include="../Mercator.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
+    <!-- Reads a written atlas page back the way the PNG specification says it is laid out, without trusting
+         the encoder that wrote it. -->
+    <Compile Include="../Mercator.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- Finds the checkout the tests were built in, so the pictures a test writes for the owner land beside
+         the goal's own files rather than in the build output. -->
+    <Compile Include="../Mercator.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The committed real font, copied beside the tests so a read gets the same bytes on every machine and
+         from a path no checkout layout decides, as Mercator.UI.Tests copies it. -->
+    <Content Include="../../src/Mercator.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The font test packs, copied beside the tests so the drawing reads the same pack files the layout
+         tests read, as Mercator.UI.Tests copies them. -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

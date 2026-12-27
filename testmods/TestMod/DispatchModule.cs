@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -10,7 +10,7 @@ namespace TestMod;
 /// The stand-in mod's orders from outside: a dispatch desk of a few lanes in a table store the mod
 /// registers, an action that sends crates down a lane with a validation of its own, a command type a player
 /// or a peer submits to run it, and a system of the mod that runs the same action directly, as a mod's AI
-/// does. All of it goes through the public API of Economicon.Core and Economicon.Sim, which is all a mod
+/// does. All of it goes through the public API of Mercator.Core and Mercator.Sim, which is all a mod
 /// has: the world applies the mod's command in the tick it targets, refuses what the mod's validation
 /// refuses for the mod's own reason, and holds the mod's action to the stores it declared, as it does the
 /// engine's own.

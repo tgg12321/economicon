@@ -1,0 +1,103 @@
+#nullable enable
+Mercator.DevTools.ConsoleRun
+Mercator.DevTools.DevelopmentTools
+Mercator.DevTools.DevelopmentTools.AtMilliseconds.get -> long
+Mercator.DevTools.DevelopmentTools.DevelopmentTools(Mercator.DevTools.ToolsScreen! tools, Mercator.Host.GameHost! host, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.DevTools.DevelopmentTools.WhatTheToolsTook(Mercator.Platform.InputState! input) -> Mercator.Platform.TakenInput
+Mercator.DevTools.TimeControls
+Mercator.DevTools.TimeControls.AnsweredAt.get -> long
+Mercator.DevTools.TimeControls.ChangeSpeedTo(int speed) -> bool
+Mercator.DevTools.TimeControls.Pause() -> bool
+Mercator.DevTools.TimeControls.Paused.get -> bool
+Mercator.DevTools.TimeControls.ReadWhatTheRunAnswered() -> bool
+Mercator.DevTools.TimeControls.Resume() -> bool
+Mercator.DevTools.TimeControls.Speed.get -> int
+Mercator.DevTools.TimeControls.StepOneTick() -> bool
+Mercator.DevTools.TimeControls.TicksPerSecond.get -> int
+Mercator.DevTools.TimeControls.TimeControls(Mercator.Host.GameHost! host) -> void
+Mercator.DevTools.TimeControls.Waiting.get -> bool
+Mercator.DevTools.ToolsScreen
+Mercator.DevTools.ToolsScreen.BuildItAgain(Mercator.UI.IFontFace! face, int pixelSize) -> bool
+Mercator.DevTools.ToolsScreen.ClickAndGiveWhatIsBound(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
+Mercator.DevTools.ToolsScreen.Close() -> void
+Mercator.DevTools.ToolsScreen.GiveWhatIsBoundTo(int clicked) -> void
+Mercator.DevTools.ToolsScreen.IsOpen.get -> bool
+Mercator.DevTools.ToolsScreen.ListTheTunables(string! listing) -> void
+Mercator.DevTools.ToolsScreen.Open(Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.DevTools.ToolsScreen.PutOnViewWhatWasBuiltAgain() -> bool
+Mercator.DevTools.ToolsScreen.Refresh(long tick) -> int
+Mercator.DevTools.ToolsScreen.ShowWhatAReloadReported(Mercator.Content.ContentError? fault) -> bool
+Mercator.DevTools.ToolsScreen.ShowWhyTheWorldKeptItsContent(string? reason) -> bool
+Mercator.DevTools.ToolsScreen.ToolsScreen(Mercator.UI.ScreenLibrary! screens, Mercator.UI.ThemeLibrary! themes, Mercator.DevTools.TimeControls! time, Mercator.DevTools.ConsoleRun! run, Mercator.DevTools.TunableChange! change, Mercator.DevTools.StateQueries! state, System.Action<System.Action!>? inTheBackground = null, Mercator.DevTools.ReplayScrubbing? scrubbing = null) -> void
+Mercator.DevTools.ToolsScreen.Tree.get -> Mercator.UI.WidgetTree!
+Mercator.DevTools.TunableChange
+const Mercator.DevTools.TimeControls.FastestSpeed = 5 -> int
+const Mercator.DevTools.TimeControls.NormalSpeed = 3 -> int
+const Mercator.DevTools.TimeControls.SlowestSpeed = 1 -> int
+const Mercator.DevTools.ToolsScreen.MostCharactersALineHolds = 256 -> int
+static Mercator.DevTools.DevelopmentTools.OpenAction.get -> Mercator.Core.NamespacedId
+static Mercator.DevTools.ToolsScreen.PackFolder.get -> string!
+static Mercator.DevTools.ToolsScreen.RegisterTheViewModel(Mercator.UI.ViewModelTypes! views) -> void
+static Mercator.DevTools.ToolsScreen.Screen.get -> Mercator.Core.NamespacedId
+static Mercator.DevTools.ToolsScreen.Theme.get -> Mercator.Core.NamespacedId
+static Mercator.DevTools.ToolsScreen.ViewModel.get -> Mercator.Core.NamespacedId
+virtual Mercator.DevTools.ConsoleRun.Invoke(System.ReadOnlySpan<char> line, System.Span<char> answer) -> int
+virtual Mercator.DevTools.TunableChange.Invoke(System.ReadOnlySpan<char> tunable, System.ReadOnlySpan<char> value, System.Span<char> answer) -> int
+Mercator.DevTools.StateQueries
+Mercator.DevTools.StateQueries.Answer.get -> System.ReadOnlyMemory<byte>
+Mercator.DevTools.StateQueries.AnsweredAt.get -> long
+Mercator.DevTools.StateQueries.Ask(string! query, int from) -> bool
+Mercator.DevTools.StateQueries.Asked.get -> string!
+Mercator.DevTools.StateQueries.From.get -> int
+Mercator.DevTools.StateQueries.ReadWhatTheRunAnswered() -> bool
+Mercator.DevTools.StateQueries.Refusal.get -> string?
+Mercator.DevTools.StateQueries.StateQueries(Mercator.Host.GameHost! host) -> void
+Mercator.DevTools.StateQueries.Waiting.get -> bool
+const Mercator.DevTools.StateQueries.MostAnswerBytes = 65536 -> int
+const Mercator.DevTools.StateQueries.RowsAPage = 16 -> int
+const Mercator.DevTools.ToolsScreen.MostPlots = 32 -> int
+const Mercator.DevTools.StateQueries.SamplesAPlotReads = 128 -> int
+Mercator.DevTools.RecordingToScrub
+Mercator.DevTools.ReplayScrubbing
+Mercator.DevTools.ReplayScrubbing.<Clone>$() -> Mercator.DevTools.ReplayScrubbing!
+Mercator.DevTools.ReplayScrubbing.Equals(Mercator.DevTools.ReplayScrubbing? other) -> bool
+Mercator.DevTools.ReplayScrubbing.JumpTo.get -> System.Action<long>!
+Mercator.DevTools.ReplayScrubbing.JumpTo.init -> void
+Mercator.DevTools.ReplayScrubbing.Open.get -> Mercator.DevTools.RecordingToScrub!
+Mercator.DevTools.ReplayScrubbing.Open.init -> void
+Mercator.DevTools.ReplayScrubbing.ReplayScrubbing() -> void
+Mercator.DevTools.ReplayScrubbing.WhereItStands.get -> System.Func<Mercator.DevTools.ScrubbedPlayback>!
+Mercator.DevTools.ReplayScrubbing.WhereItStands.init -> void
+Mercator.DevTools.ScrubbedPlayback
+Mercator.DevTools.ScrubbedPlayback.Equals(Mercator.DevTools.ScrubbedPlayback other) -> bool
+Mercator.DevTools.ScrubbedPlayback.GoingTo.get -> long
+Mercator.DevTools.ScrubbedPlayback.GoingTo.init -> void
+Mercator.DevTools.ScrubbedPlayback.Jumping.get -> bool
+Mercator.DevTools.ScrubbedPlayback.Jumping.init -> void
+Mercator.DevTools.ScrubbedPlayback.LastTick.get -> long
+Mercator.DevTools.ScrubbedPlayback.LastTick.init -> void
+Mercator.DevTools.ScrubbedPlayback.OrdersCarried.get -> long
+Mercator.DevTools.ScrubbedPlayback.OrdersCarried.init -> void
+Mercator.DevTools.ScrubbedPlayback.ScrubbedPlayback() -> void
+Mercator.DevTools.ScrubbedPlayback.Stopped.get -> string?
+Mercator.DevTools.ScrubbedPlayback.Stopped.init -> void
+Mercator.DevTools.ScrubbedPlayback.StoppedAt.get -> long
+Mercator.DevTools.ScrubbedPlayback.StoppedAt.init -> void
+Mercator.DevTools.ScrubbedPlayback.TakesNoCommand.get -> string?
+Mercator.DevTools.ScrubbedPlayback.TakesNoCommand.init -> void
+Mercator.DevTools.ScrubbedPlayback.Tick.get -> long
+Mercator.DevTools.ScrubbedPlayback.Tick.init -> void
+const Mercator.DevTools.ScrubbedPlayback.BeforeTheFirstTick = -1 -> long
+override Mercator.DevTools.ReplayScrubbing.Equals(object? obj) -> bool
+override Mercator.DevTools.ReplayScrubbing.GetHashCode() -> int
+override Mercator.DevTools.ReplayScrubbing.ToString() -> string!
+override Mercator.DevTools.ScrubbedPlayback.GetHashCode() -> int
+static Mercator.DevTools.ReplayScrubbing.operator !=(Mercator.DevTools.ReplayScrubbing? left, Mercator.DevTools.ReplayScrubbing? right) -> bool
+static Mercator.DevTools.ReplayScrubbing.operator ==(Mercator.DevTools.ReplayScrubbing? left, Mercator.DevTools.ReplayScrubbing? right) -> bool
+static Mercator.DevTools.ScrubbedPlayback.operator !=(Mercator.DevTools.ScrubbedPlayback left, Mercator.DevTools.ScrubbedPlayback right) -> bool
+static Mercator.DevTools.ScrubbedPlayback.operator ==(Mercator.DevTools.ScrubbedPlayback left, Mercator.DevTools.ScrubbedPlayback right) -> bool
+virtual Mercator.DevTools.RecordingToScrub.Invoke(System.ReadOnlySpan<char> named, System.Span<char> answer) -> int
+~override Mercator.DevTools.ScrubbedPlayback.Equals(object obj) -> bool
+~override Mercator.DevTools.ScrubbedPlayback.ToString() -> string
+Mercator.DevTools.ScrubbedPlayback.Failure.get -> string?
+Mercator.DevTools.ScrubbedPlayback.Failure.init -> void

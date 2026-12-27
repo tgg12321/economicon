@@ -74,17 +74,17 @@ reset() { git checkout -q -- . ; git clean -q -fd -- tests quality .github src >
 
 echo "== hook: the formerly grantable files are allowed"
 hook ALLOW quality/Packages.props
-hook ALLOW quality/Economicon.props
+hook ALLOW quality/Mercator.props
 hook ALLOW quality/BannedSymbols.txt
 hook ALLOW .editorconfig
 hook ALLOW Directory.Build.props
 hook ALLOW global.json
 hook ALLOW .github/workflows/ci.yml
-hook ALLOW tests/Economicon.Core.Tests/Api.verified.txt
+hook ALLOW tests/Mercator.Core.Tests/Api.verified.txt
 hook ALLOW Root.verified.txt
 hook ALLOW tests/x.verified.json
-hook ALLOW src/Economicon.Core/PublicAPI.Unshipped.txt
-hook ALLOW src/Economicon.Core/EngineInfo.cs
+hook ALLOW src/Mercator.Core/PublicAPI.Unshipped.txt
+hook ALLOW src/Mercator.Core/EngineInfo.cs
 echo "== hook: the process files stay with the owner"
 hook ASK   .claude/hooks/guard.py
 hook ASK   .claude/settings.local.json
@@ -96,10 +96,10 @@ hook ASK   CLA.md
 hook ASK   quality/protected-paths.txt
 hook ASK   quality/approved-exceptions.txt
 hook ASK   work/demo/goal.md
-hook ASK   src/Economicon.Core/Economicon.Core.csproj.user
+hook ASK   src/Mercator.Core/Mercator.Core.csproj.user
 hook ASK   /outside-the-repo.txt
 printf '(^|/)onecolumn/\n' >> quality/protected-paths.txt
-hook ALLOW src/Economicon.Core/EngineInfo.cs
+hook ALLOW src/Mercator.Core/EngineInfo.cs
 hook ASK   onecolumn/file.txt
 git checkout -q -- quality/protected-paths.txt
 echo "== hook: dangerous commands"
@@ -120,11 +120,11 @@ echo "== gate: notes, not failures"
 gate GREEN "goal.md only" "!Notes for review"
 sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Example.Package" Version="1.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props
 printf '\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' >> .github/workflows/ci.yml
-echo "api" > tests/Economicon.Core.Tests/Api.verified.txt
+echo "api" > tests/Mercator.Core.Tests/Api.verified.txt
 gate GREEN "a package, a CI job and a golden file are notes" "Notes for review (not failures)" \
   "quality/Packages.props:14 : changes package versions: +<PackageVersion Include=\"Example.Package\"" \
   "quality/Packages.props : changed (quality settings)" ".github/workflows/ci.yml : changed (CI)" \
-  "tests/Economicon.Core.Tests/Api.verified.txt : changed (golden files)" "!owner-controlled"
+  "tests/Mercator.Core.Tests/Api.verified.txt : changed (golden files)" "!owner-controlled"
 reset
 sed -i 's|  <ItemGroup>|  <PropertyGroup>\n    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>\n  </PropertyGroup>\n  <ItemGroup>|' quality/Packages.props
 gate GREEN "a quality file that switches analysis off is a note" "changes analysis settings: +<TreatWarningsAsErrors>false"
@@ -132,14 +132,14 @@ reset
 sed -i 's|Include="CsCheck" Version="5.0.2"|Include="CsCheck" Version="5.0.1"|' quality/Packages.props
 gate GREEN "a changed package version is a note" "changes package versions: -<PackageVersion Include=\"CsCheck\" Version=\"5.0.2\" />"
 reset
-printf '\ndotnet_diagnostic.CA1062.severity = none\n' >> quality/Economicon.globalconfig
+printf '\ndotnet_diagnostic.CA1062.severity = none\n' >> quality/Mercator.globalconfig
 gate GREEN "a lowered analyzer rule is a note" "lowers an analyzer rule"
 reset
 echo "" >> global.json
 gate GREEN "the SDK pin is a note" "global.json : changed (SDK pin)"
 reset
-echo "" >> src/Economicon.Core/PublicAPI.Unshipped.txt
-gate GREEN "a declared public API file is a note" "src/Economicon.Core/PublicAPI.Unshipped.txt : changed (the declared public API)"
+echo "" >> src/Mercator.Core/PublicAPI.Unshipped.txt
+gate GREEN "a declared public API file is a note" "src/Mercator.Core/PublicAPI.Unshipped.txt : changed (the declared public API)"
 reset
 sed -i '/global-json-file: global.json/d' .github/workflows/ci.yml
 git diff --quiet -- .github/workflows/ci.yml && echo 'FAIL  setup: the CI workflow line to remove was not found'
@@ -149,37 +149,37 @@ printf '        continue-on-error: true\n' >> .github/workflows/ci.yml
 # CiWorkflowTests also fails on this one, so the check is red and still lists the note.
 gate RED "a CI step allowed to fail is a note, and fails the workflow test" "lets a CI step fail" "Workflows_LetNoStepOrJobFailWithoutFailingTheRun"
 reset
-sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Persistence/Economicon.Persistence.csproj
-gate GREEN "a forged diff header does not hide a csproj note" "src/Economicon.Persistence/Economicon.Persistence.csproj:" "changes analysis settings: +<NoWarn>"
+sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Mercator.Persistence/Mercator.Persistence.csproj
+gate GREEN "a forged diff header does not hide a csproj note" "src/Mercator.Persistence/Mercator.Persistence.csproj:" "changes analysis settings: +<NoWarn>"
 reset
-sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <IsAotCompatible>false</IsAotCompatible>|' src/Economicon.Core/Economicon.Core.csproj
+sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <IsAotCompatible>false</IsAotCompatible>|' src/Mercator.Core/Mercator.Core.csproj
 gate GREEN "a project switching AOT analysis off is a note" "changes analysis settings: +<IsAotCompatible>false"
 reset
-sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>|' src/Economicon.Core/Economicon.Core.csproj
+sed -i '0,/<PropertyGroup>/s||<PropertyGroup>\n    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>|' src/Mercator.Core/Mercator.Core.csproj
 gate GREEN "a project silencing the trim analysis is a note" "changes analysis settings: +<SuppressTrimAnalysisWarnings>"
 reset
-printf '// SPDX-License-Identifier: AGPL-3.0-only\nnamespace Economicon.Core;\n\n// context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);\n' > src/Economicon.Core/Analyzer.cs
-gate GREEN "an analyzer's generated-code setting is a note" "src/Economicon.Core/Analyzer.cs:4 : switches off analysis or nullability"
+printf '// SPDX-License-Identifier: AGPL-3.0-only\nnamespace Mercator.Core;\n\n// context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);\n' > src/Mercator.Core/Analyzer.cs
+gate GREEN "an analyzer's generated-code setting is a note" "src/Mercator.Core/Analyzer.cs:4 : switches off analysis or nullability"
 reset
-printf '// SPDX-License-Identifier: AGPL-3.0-only\n# pragma warning disable CA1822\nnamespace Economicon.Core;\n' > src/Economicon.Core/Quiet.cs
-gate GREEN "a pragma with a space after the hash is a note" "src/Economicon.Core/Quiet.cs:2 : suppresses a warning"
+printf '// SPDX-License-Identifier: AGPL-3.0-only\n# pragma warning disable CA1822\nnamespace Mercator.Core;\n' > src/Mercator.Core/Quiet.cs
+gate GREEN "a pragma with a space after the hash is a note" "src/Mercator.Core/Quiet.cs:2 : suppresses a warning"
 reset
-printf '// SPDX-License-Identifier: AGPL-3.0-only\nnamespace Economicon.Core;\n' > src/Economicon.Core/Stamp.g.cs
-gate GREEN "a generated-code file name is a note" "src/Economicon.Core/Stamp.g.cs : generated-code files skip the analyzers"
+printf '// SPDX-License-Identifier: AGPL-3.0-only\nnamespace Mercator.Core;\n' > src/Mercator.Core/Stamp.g.cs
+gate GREEN "a generated-code file name is a note" "src/Mercator.Core/Stamp.g.cs : generated-code files skip the analyzers"
 reset
-sed -i 's/ErrorInUlps_ForTheValueNearestTheReference_IsZero/ErrorInUlps_ForTheNearestValue_IsZero/' tests/Economicon.Core.Tests/AccuracyReferenceErrorTests.cs
+sed -i 's/ErrorInUlps_ForTheValueNearestTheReference_IsZero/ErrorInUlps_ForTheNearestValue_IsZero/' tests/Mercator.Core.Tests/AccuracyReferenceErrorTests.cs
 gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInUlps_ForTheValueNearestTheReference_IsZero"
 reset
 
 echo "== gate: the fast-test time limit, judged directly and not when nested or when the PC is busy"
 # One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
-cat > tests/Economicon.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
+cat > tests/Mercator.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using NUnit.Framework;
 
-namespace Economicon.Core.Tests;
+namespace Mercator.Core.Tests;
 
 /// <summary>Scenario probe for the gate's fast-test time limit.</summary>
 public class TimeLimitProbeTests
@@ -220,15 +220,15 @@ reset
 
 echo "== gate: the fast check covers what changed"
 green_tree="$(git rev-parse --git-path econ-green-tree)"; rm -f "$green_tree"
-sed -i 's/^namespace /\/\/ touched\nnamespace /' src/Economicon.DevTools/Inspector.cs
+sed -i 's/^namespace /\/\/ touched\nnamespace /' src/Mercator.DevTools/Inspector.cs
 gate GREEN "a change in one project" "Checking what changed since this branch left main" "[ok  ] build" "!Checking every project"
 gate GREEN "the same tree again: nothing to build or test" "since the last green check here: 0 of" "guard scan" "![ok  ] build"
-cat > tests/Economicon.DevTools.Tests/RedProbeTests.cs <<'EOF'
+cat > tests/Mercator.DevTools.Tests/RedProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
-namespace Economicon.DevTools.Tests;
+namespace Mercator.DevTools.Tests;
 
 public class RedProbeTests
 {
@@ -244,12 +244,12 @@ kept() { # kept <yes|no> <label>: whether the last red tests' records are in thi
   if [ "$got" = "$1" ]; then pass=$((pass+1)); echo "ok    $2"; else fail=$((fail+1)); echo "FAIL  $2 (expected $1, got $got)"; fi
 }
 kept yes "red tests leave their results behind"
-rm tests/Economicon.DevTools.Tests/RedProbeTests.cs
+rm tests/Mercator.DevTools.Tests/RedProbeTests.cs
 echo "a note" >> work/demo/progress.md
 gate GREEN "a goal's own notes" "since the last green check here: 1 of"
 kept no "green tests clear them"
 rm -f work/demo/progress.md
-echo "" >> quality/Economicon.globalconfig
+echo "" >> quality/Mercator.globalconfig
 gate GREEN "a build setting reaches every project" "Checking every project"
 reset; rm -f "$green_tree"
 
@@ -266,9 +266,9 @@ reset
 echo '{}' > .claude/settings.local.json
 gate RED "local Claude settings in a goal worktree" ".claude/settings.local.json : local Claude settings can disable the hooks"
 rm -f .claude/settings.local.json
-printf '<Project><PropertyGroup><IsAotCompatible>false</IsAotCompatible></PropertyGroup></Project>\n' > src/Economicon.Core/Economicon.Core.csproj.user
-gate RED "a git-ignored .user project file" "src/Economicon.Core/Economicon.Core.csproj.user : a .user project file"
-rm -f src/Economicon.Core/Economicon.Core.csproj.user
+printf '<Project><PropertyGroup><IsAotCompatible>false</IsAotCompatible></PropertyGroup></Project>\n' > src/Mercator.Core/Mercator.Core.csproj.user
+gate RED "a git-ignored .user project file" "src/Mercator.Core/Mercator.Core.csproj.user : a .user project file"
+rm -f src/Mercator.Core/Mercator.Core.csproj.user
 sed -i 's/approved/draft/' work/demo/goal.md
 gate RED "goal.md edited after its first commit" "work/demo/goal.md : owner-controlled"
 reset
@@ -312,10 +312,10 @@ git reset -q --hard "$demo" && git update-ref refs/remotes/origin/main "$mainlin
 
 echo "== gate: an owner-approved exception gives no note"
 git switch -q --detach refs/remotes/origin/main
-echo 'src/Economicon.Core/Quiet.cs|+# pragma warning disable CA1822' >> quality/approved-exceptions.txt
+echo 'src/Mercator.Core/Quiet.cs|+# pragma warning disable CA1822' >> quality/approved-exceptions.txt
 git commit -q -am "chore: the owner approves an exception" && git update-ref refs/remotes/origin/main HEAD
 git switch -q goal/demo && git merge -q -m "merge main" refs/remotes/origin/main
-printf '// SPDX-License-Identifier: AGPL-3.0-only\n# pragma warning disable CA1822\nnamespace Economicon.Core;\n' > src/Economicon.Core/Quiet.cs
+printf '// SPDX-License-Identifier: AGPL-3.0-only\n# pragma warning disable CA1822\nnamespace Mercator.Core;\n' > src/Mercator.Core/Quiet.cs
 gate GREEN "an approved line" "!Notes for review"
 reset
 git reset -q --hard "$demo" && git update-ref refs/remotes/origin/main "$mainline"

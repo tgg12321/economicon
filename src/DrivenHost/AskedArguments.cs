@@ -4,9 +4,9 @@
 // this folder is (src/DrivenHost/DrivenTicks.cs says why).
 
 using System.Text.Json;
-using Economicon.Core;
+using Mercator.Core;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// The arguments of one control request, opened for reading. Every method of this folder reads what it was

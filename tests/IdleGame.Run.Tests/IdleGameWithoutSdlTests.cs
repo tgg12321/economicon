@@ -27,7 +27,7 @@ public sealed class IdleGameWithoutSdlTests
     [Test]
     public void Run_WithRenderingUnavailable_SaysSoAndWritesNoReport()
     {
-        var report = Path.Combine(Path.GetTempPath(), $"economicon-idle-no-sdl-{Guid.NewGuid():N}.json");
+        var report = Path.Combine(Path.GetTempPath(), $"mercator-idle-no-sdl-{Guid.NewGuid():N}.json");
         using var output = new StringWriter();
         using var error = new StringWriter();
 

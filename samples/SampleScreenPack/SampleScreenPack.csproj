@@ -3,14 +3,14 @@
     <RootNamespace>SampleScreenPack</RootNamespace>
     <!-- A content pack's def types are read into a simulation's state, so this assembly is held to the
          determinism bans as any mod that brings def types is. -->
-    <EconomiconSimTier>L</EconomiconSimTier>
+    <MercatorSimTier>L</MercatorSimTier>
   </PropertyGroup>
   <ItemGroup>
     <!-- Nothing but the public API a game or a mod has: the numbers and IDs defs are made of, the registry
          def types are registered through, and the module they are declared in. -->
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The pack ships beside the binaries, as a game's own content pack does, so whatever loads it finds it
@@ -19,15 +19,15 @@
     <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScreenPack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The font the screen's text is set in, on the path the font library derives from an ID, and its
-         licence beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather
+         licence beside it. It is the one font the repository holds (src/Mercator.Cli/fonts), linked rather
          than copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->
-    <Content Include="../../src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+    <Content Include="../../src/Mercator.Cli/fonts/syncopate/Syncopate-Regular.ttf"
              CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate.ttf" />
-    <Content Include="../../src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+    <Content Include="../../src/Mercator.Cli/fonts/syncopate/LICENSE.txt"
              CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate-LICENSE.txt" />
-    <Content Include="../../src/Economicon.Cli/fonts/syncopate/README.md"
+    <Content Include="../../src/Mercator.Cli/fonts/syncopate/README.md"
              CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScreenPack/pack/fonts/samplescreen/syncopate-README.md" />
   </ItemGroup>

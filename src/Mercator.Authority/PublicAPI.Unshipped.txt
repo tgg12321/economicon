@@ -1,0 +1,7 @@
+#nullable enable
+Mercator.Authority.DecimalLoadModule
+Mercator.Authority.DecimalLoadModule.DecimalLoadModule() -> void
+Mercator.Authority.DecimalLoadModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Authority.DecimalLoadModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Authority.DecimalLoadModule.Register(Mercator.Sim.ModuleBuilder! builder) -> void
+Mercator.Authority.DecimalLoadModule.Version.get -> Mercator.Sim.ModuleVersion

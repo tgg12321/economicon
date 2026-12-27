@@ -19,7 +19,7 @@ Every goal agents work on is a `work/<goal-name>/goal.md` written from this temp
 - **Size:** tweak | feature | epic
 - **Created:** <YYYY-MM-DD> with the owner
 - **Parent:** <epic goal name, if this is a child goal>
-- **Repo:** economicon | tradegame-game
+- **Repo:** mercator | tradegame-game
 
 ## For the owner
 <The owner layer, in plain words for the owner (workflow doc, *Write for the owner*: no codes, ids, file or

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace SampleScreenPack;
 
@@ -222,7 +222,7 @@ public sealed class SampleScreenModule : IModule
     }
 
     // The payload reader of the module's command type, an instance method for the reason
-    // Economicon.Sim.CommandLoadModule.ReadOrder gives: Roslyn keeps the delegate it makes of a static
+    // Mercator.Sim.CommandLoadModule.ReadOrder gives: Roslyn keeps the delegate it makes of a static
     // method in a static field, and a simulation assembly holds no static state a world could reach
     // (.claude/rules/determinism.md).
     private long ReadSteps(ref ByteReader reader) => reader.ReadInt64("steps");

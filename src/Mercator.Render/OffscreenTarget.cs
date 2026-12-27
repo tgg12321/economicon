@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Mercator.Platform;
+using SDL;
+using static SDL.SDL3;
+
+namespace Mercator.Render;
+
+/// <summary>
+/// A picture on the GPU with no window, which a frame draws into and whose pixels can be read back to
+/// memory. Made by <see cref="IRenderer.CreateOffscreenTarget"/>; dispose it before its <see cref="App"/>.
+/// </summary>
+public sealed unsafe class OffscreenTarget : IDisposable
+{
+    /// <summary>Red, green, blue and alpha, one byte each, in that order.</summary>
+    public const int BytesPerPixel = 4;
+
+    // Plain 8-bit RGBA, which every backend can draw to: the bytes read back are the colour's own, in the
+    // order a picture file keeps them, with no sRGB curve in between.
+    internal const SDL_GPUTextureFormat Format = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+    // The largest value of a colour channel, which the GPU takes as a fraction of it.
+    private const float ChannelMax = byte.MaxValue;
+
+    private readonly App _app;
+    private readonly int _byteCount;
+    private SDL_GPUTexture* _texture;
+    private SDL_GPUTexture* _depth;
+    private SDL_GPUTransferBuffer* _download;
+
+    /// <summary>
+    /// Creates the target on the App's GPU device, its pixels undefined until a frame clears it. The
+    /// renderer has already judged the size against its limit. A target that is <paramref name="copiedOn"/>
+    /// can also be the source of a blit, which a window target needs to put the frame on its swapchain.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not create the target on the GPU.</exception>
+    internal OffscreenTarget(App app, int width, int height, bool copiedOn)
+    {
+        _app = app;
+        Width = width;
+        Height = height;
+        _byteCount = checked(width * height * BytesPerPixel);
+
+        // A blit is a draw that samples its source, so the source needs the sampler usage as well.
+        var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        if (copiedOn)
+        {
+            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        }
+
+        var texture = new SDL_GPUTextureCreateInfo
+        {
+            type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
+            format = Format,
+            usage = usage,
+            width = (uint)width,
+            height = (uint)height,
+            layer_count_or_depth = 1,
+            num_levels = 1,
+        };
+        _texture = SDL_CreateGPUTexture(app.Device, &texture);
+        if (_texture is null)
+        {
+            throw GpuCommands.Failure($"create a {width} by {height} colour target");
+        }
+
+        // One buffer for every read: creating one per frame would be work on the frame path.
+        var download = new SDL_GPUTransferBufferCreateInfo
+        {
+            usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+            size = (uint)_byteCount,
+        };
+        _download = SDL_CreateGPUTransferBuffer(app.Device, &download);
+        if (_download is null)
+        {
+            var failure = GpuCommands.Failure($"create a download buffer of {_byteCount} bytes");
+            Dispose();
+            throw failure;
+        }
+    }
+
+    public int Width { get; }
+
+    public int Height { get; }
+
+    /// <summary>
+    /// Copies the target's pixels, top row first, into a buffer of exactly its size, waiting for the GPU to
+    /// finish what it was given first.
+    /// </summary>
+    /// <exception cref="ArgumentException">The buffer is not the target's size.</exception>
+    /// <exception cref="PlatformException">SDL could not download the pixels.</exception>
+    public void ReadPixels(Span<byte> pixels)
+    {
+        ThrowIfDisposed();
+        if (pixels.Length != _byteCount)
+        {
+            throw new ArgumentException(
+                $"A {Width} by {Height} target reads back into {_byteCount} bytes, not {pixels.Length}.",
+                nameof(pixels));
+        }
+
+        var commands = GpuCommands.Acquire(_app);
+        var copy = SDL_BeginGPUCopyPass(commands);
+        var source = new SDL_GPUTextureRegion { texture = _texture, w = (uint)Width, h = (uint)Height, d = 1 };
+        var destination = new SDL_GPUTextureTransferInfo { transfer_buffer = _download };
+        SDL_DownloadFromGPUTexture(copy, &source, &destination);
+        SDL_EndGPUCopyPass(copy);
+
+        // The download buffer holds the pixels only once the GPU has run the copy, which the fence tells.
+        var fence = GpuCommands.SubmitWithFence(commands, "the download");
+        GpuCommands.WaitForAndRelease(_app, fence, "the download");
+
+        var downloaded = SDL_MapGPUTransferBuffer(_app.Device, _download, cycle: false);
+        if (downloaded == 0)
+        {
+            throw GpuCommands.Failure("map the download buffer");
+        }
+
+        new ReadOnlySpan<byte>((void*)downloaded, _byteCount).CopyTo(pixels);
+        SDL_UnmapGPUTransferBuffer(_app.Device, _download);
+    }
+
+    public void Dispose()
+    {
+        if (_download is not null)
+        {
+            SDL_ReleaseGPUTransferBuffer(_app.Device, _download);
+            _download = null;
+        }
+
+        if (_depth is not null)
+        {
+            SDL_ReleaseGPUTexture(_app.Device, _depth);
+            _depth = null;
+        }
+
+        if (_texture is not null)
+        {
+            SDL_ReleaseGPUTexture(_app.Device, _texture);
+            _texture = null;
+        }
+    }
+
+    /// <summary>The device the target was made on, which a capture acquires its command buffer from.</summary>
+    internal SDL_GPUDevice* Device => _app.Device;
+
+    /// <summary>The colour texture a capture copies its pixels out of.</summary>
+    internal SDL_GPUTexture* Texture => _texture;
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_texture is null, this);
+
+    /// <summary>A pass that starts by setting every pixel of the target to one colour.</summary>
+    internal SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands, Rgba colour) =>
+        BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour);
+
+    /// <summary>A pass that draws over what the target already holds.</summary>
+    internal SDL_GPURenderPass* BeginLoadedPass(SDL_GPUCommandBuffer* commands) =>
+        BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default);
+
+    /// <summary>
+    /// Copies the whole target onto another texture of the given size, scaling it if the sizes differ. Must
+    /// not be called inside a pass.
+    /// </summary>
+    internal void BlitOnto(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* destination, int width, int height)
+    {
+        var blit = new SDL_GPUBlitInfo
+        {
+            source = new SDL_GPUBlitRegion
+            {
+                texture = _texture,
+                w = (uint)Width,
+                h = (uint)Height,
+            },
+            destination = new SDL_GPUBlitRegion
+            {
+                texture = destination,
+                w = (uint)width,
+                h = (uint)height,
+            },
+
+            // The blit covers the whole destination, so what it held before does not have to be loaded.
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE,
+            filter = SDL_GPUFilter.SDL_GPU_FILTER_NEAREST,
+        };
+        SDL_BlitGPUTexture(commands, &blit);
+    }
+
+    internal const SDL_GPUTextureFormat DepthFormat = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+
+    internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
+    {
+        if (_depth is null)
+        {
+            var info = new SDL_GPUTextureCreateInfo
+            {
+                type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
+                format = DepthFormat,
+                usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+                width = (uint)Width,
+                height = (uint)Height,
+                layer_count_or_depth = 1,
+                num_levels = 1,
+            };
+            _depth = SDL_CreateGPUTexture(_app.Device, &info);
+            if (_depth is null)
+            {
+                throw GpuCommands.Failure("create the scene depth target");
+            }
+        }
+
+        var depth = new SDL_GPUDepthStencilTargetInfo
+        {
+            texture = _depth,
+            clear_depth = 1,
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
+            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_DONT_CARE,
+            stencil_load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE,
+            stencil_store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_DONT_CARE,
+        };
+        return BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
+    }
+
+    private SDL_GPURenderPass* BeginPass(
+        SDL_GPUCommandBuffer* commands, SDL_GPULoadOp load, Rgba colour, SDL_GPUDepthStencilTargetInfo* depth = null)
+    {
+        var target = new SDL_GPUColorTargetInfo
+        {
+            texture = _texture,
+            clear_color = new SDL_FColor
+            {
+                r = colour.Red / ChannelMax,
+                g = colour.Green / ChannelMax,
+                b = colour.Blue / ChannelMax,
+                a = colour.Alpha / ChannelMax,
+            },
+            load_op = load,
+            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
+        };
+        return SDL_BeginGPURenderPass(commands, &target, 1, depth);
+    }
+}

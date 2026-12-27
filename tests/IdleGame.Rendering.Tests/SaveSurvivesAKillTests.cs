@@ -2,10 +2,10 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Sim;
 using IdleGame.Run;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -41,7 +41,7 @@ public class SaveSurvivesAKillTests
 
     [SetUp]
     public void MakeAFolderOfItsOwn() =>
-        _saves = Path.Combine(Path.GetTempPath(), $"economicon-idle-killed-{Guid.NewGuid():N}");
+        _saves = Path.Combine(Path.GetTempPath(), $"mercator-idle-killed-{Guid.NewGuid():N}");
 
     [TearDown]
     public void RemoveTheFolder()

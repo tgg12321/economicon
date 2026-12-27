@@ -10,7 +10,7 @@ check it and print it while no code of yours touches it at all.
 ## The fields a boost has
 
 ```csharp file=src/Game/BoostDef.cs
-using Economicon.Content;
+using Mercator.Content;
 
 namespace Game;
 
@@ -103,7 +103,7 @@ by being there.
 ## Prove it
 
 ```csharp file=tests/Game.Tests/BoostTests.cs
-using Economicon.Core;
+using Mercator.Core;
 using NUnit.Framework;
 
 namespace Game.Tests;

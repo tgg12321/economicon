@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 using TestMod.Authority;
 
 // The authority-tier mod's own modules, declared exactly as the lockstep mod's are: the tier a loader reports

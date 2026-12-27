@@ -1,4 +1,4 @@
-# Agent workflow (shared by Economicon and every game repo built on it)
+# Agent workflow (shared by Mercator and every game repo built on it)
 
 ## How work happens
 
@@ -12,8 +12,8 @@ The owner hands over goals and expects agents to work for long stretches without
 - **Review once per goal, for whether it works.** A task is done when its tests and the fast check are green
   and its author has seen it working; there is no per-task review. The full check runs on CI, on
   the goal's pull request, and nothing merges until it is green; a push to a branch without one starts nothing. It also
-  runs once locally at finish when the goal changed what the graphics card draws (`src/Economicon.Render`,
-  `src/Economicon.UI`, `src/Economicon.Host`, a shader or a presentation bench), because CI draws in software (owner,
+  runs once locally at finish when the goal changed what the graphics card draws (`src/Mercator.Render`,
+  `src/Mercator.UI`, `src/Mercator.Host`, a shader or a presentation bench), because CI draws in software (owner,
   2026-12-23). Each goal is reviewed once, as a whole, by
   the `adversary` agent before it goes to the owner as a pull request. Reviews block only on what changes
   whether the work functions (a goal item not met, a bug, important untested behavior, a broken speed budget,

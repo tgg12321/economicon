@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Sim;
 using SampleBasePack;
 
 namespace TestMod;
@@ -13,7 +13,7 @@ namespace TestMod;
 /// each widget's batch, what the base pack's thing it is made in counts, and how many batches are on order.
 /// The widgets come from the mod's own def type, the thing from following that widget's reference into the
 /// base pack's def type, and the number on order from a tunable the mod registers and its pack sets the
-/// starting value of - all through the public API of Economicon.Core, Economicon.Sim and Economicon.Content,
+/// starting value of - all through the public API of Mercator.Core, Mercator.Sim and Mercator.Content,
 /// which is all a mod has. Nothing in the engine names this class; whoever builds the world lists it.
 /// </summary>
 public sealed class CatalogueModule : IModule

@@ -1,0 +1,41 @@
+#nullable enable
+Mercator.Testing.Allocation
+Mercator.Testing.AllocatedBytes
+Mercator.Testing.AllocatedBytes.AllocatedBytes() -> void
+Mercator.Testing.AllocatedBytes.AllocatedBytes(long OnTheCallingThread, long OnOtherThreads) -> void
+Mercator.Testing.AllocatedBytes.Deconstruct(out long OnTheCallingThread, out long OnOtherThreads) -> void
+Mercator.Testing.AllocatedBytes.OnOtherThreads.get -> long
+Mercator.Testing.AllocatedBytes.OnOtherThreads.init -> void
+Mercator.Testing.AllocatedBytes.OnTheCallingThread.get -> long
+Mercator.Testing.AllocatedBytes.OnTheCallingThread.init -> void
+Mercator.Testing.AllocatedBytes.Equals(Mercator.Testing.AllocatedBytes other) -> bool
+Mercator.Testing.WatchFolder
+Mercator.Testing.WatchFolder.CopyFrom(string! relativePath, string! sourceFolder) -> void
+Mercator.Testing.WatchFolder.Dispose() -> void
+Mercator.Testing.WatchFolder.Path.get -> string!
+Mercator.Testing.WatchFolder.PathOf(string! relativePath) -> string!
+Mercator.Testing.WatchFolder.SaveAtomically(string! relativePath, string! text) -> void
+Mercator.Testing.WatchFolder.Write(string! relativePath, string! text) -> void
+Mercator.Testing.WatchFolder.WriteFolder(string! relativePath) -> void
+override Mercator.Testing.AllocatedBytes.GetHashCode() -> int
+static Mercator.Testing.AllocatedBytes.operator !=(Mercator.Testing.AllocatedBytes left, Mercator.Testing.AllocatedBytes right) -> bool
+static Mercator.Testing.AllocatedBytes.operator ==(Mercator.Testing.AllocatedBytes left, Mercator.Testing.AllocatedBytes right) -> bool
+~override Mercator.Testing.AllocatedBytes.Equals(object obj) -> bool
+~override Mercator.Testing.AllocatedBytes.ToString() -> string
+static Mercator.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
+Mercator.Testing.WhileTheCultureIs
+Mercator.Testing.WhileTheCultureIs.Dispose() -> void
+Mercator.Testing.WhileTheCultureIs.WhileTheCultureIs(string! name) -> void
+Mercator.Testing.WhileTheCultureIs.WhileTheCultureIs(System.Globalization.CultureInfo! culture) -> void
+static Mercator.Testing.WhileTheCultureIs.WhereNumbersReadDifferently() -> System.Globalization.CultureInfo!
+const Mercator.Testing.WhileTheCultureIs.Invariant = "" -> string!
+static Mercator.Testing.Allocation.MeasureEveryThread(int warmUpRuns, int measuredRuns, System.Action<int>! run, System.Func<long>! onOtherThreads) -> Mercator.Testing.AllocatedBytes
+Mercator.Testing.Golden
+static Mercator.Testing.Golden.Verify(string! actual, string! name, string! testFile = "") -> void
+Mercator.Testing.StaticState
+static Mercator.Testing.StaticState.FieldsThatCouldChange(string! assemblyFileName) -> System.Collections.Generic.IReadOnlyList<string!>!
+Mercator.Testing.Rendezvous
+Mercator.Testing.Rendezvous.Arrive(int threadNumber) -> void
+Mercator.Testing.Rendezvous.Rendezvous(int threadCount) -> void
+Mercator.Testing.Rendezvous.Reset() -> void
+static Mercator.Testing.WatchFolder.Create() -> Mercator.Testing.WatchFolder!

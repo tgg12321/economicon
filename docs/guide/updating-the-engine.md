@@ -11,7 +11,7 @@ the engine has something you want.
 
 Your game names the engine twice, and only one of them is a version.
 
-- **Beside your game.** `Directory.Build.props` walks up for a folder called `economicon` and builds against
+- **Beside your game.** `Directory.Build.props` walks up for a folder called `mercator` and builds against
   whatever is in it. There is no version in that: your game is built against the engine checkout you have,
   whichever commit it happens to be on.
 - **`engine-version.txt`.** One line, one commit. This is the version, and the only thing that reads it is
@@ -32,15 +32,15 @@ Three steps, in this order. Nothing here is automatic: you choose when the engin
 **1. Move your checkout.** From your game's folder:
 
 ```pwsh
-git -C ../economicon fetch origin
-git -C ../economicon switch main
-git -C ../economicon pull --ff-only
-git -C ../economicon rev-parse HEAD
+git -C ../mercator fetch origin
+git -C ../mercator switch main
+git -C ../mercator pull --ff-only
+git -C ../mercator rev-parse HEAD
 ```
 
 The last line prints the commit you are now on. Keep it - it is what you write down in step 3.
 
-To move to a particular commit rather than the newest, `git -C ../economicon switch --detach <commit>`.
+To move to a particular commit rather than the newest, `git -C ../mercator switch --detach <commit>`.
 
 **2. Run your gate.** This is the whole of the check, and it is where a problem shows up:
 
@@ -84,7 +84,7 @@ Your game imports two files from the engine checkout, and neither of them is you
 
 | What you import | What it carries |
 |-----------------|-----------------|
-| `quality/Economicon.props`, from your `Directory.Build.props` | The target framework, the analyzers, warnings as errors, the determinism bans on your simulation half, and the settings a game on this engine is built with. |
+| `quality/Mercator.props`, from your `Directory.Build.props` | The target framework, the analyzers, warnings as errors, the determinism bans on your simulation half, and the settings a game on this engine is built with. |
 | `quality/Packages.props`, from your `Directory.Packages.props` | Every package version your game uses. Your game pins none of its own. |
 
 That is deliberate - a game on this engine is built and checked exactly the way the engine is - and it is why
@@ -108,7 +108,7 @@ To see what actually changed in those two files between the engine you were on a
 ask git for exactly that:
 
 ```pwsh
-git -C ../economicon diff <the old commit>..<the new commit> -- quality
+git -C ../mercator diff <the old commit>..<the new commit> -- quality
 ```
 
 It is usually a short read, and it tells you what to expect before you spend a build finding out.
@@ -156,7 +156,7 @@ and not a promise that a newer engine reads anything older.
 If a move turns out badly, both halves go back the way they came:
 
 ```pwsh
-git -C ../economicon switch --detach <the old commit>
+git -C ../mercator switch --detach <the old commit>
 git revert <the commit that moved the pin>
 pwsh -NoProfile -File scripts/check.ps1 -Full
 ```

@@ -5,6 +5,6 @@
   "id": "testpack.momentkey",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["economicon.moments"],
+  "dependencies": ["mercator.moments"],
   "carriesCode": false
 }

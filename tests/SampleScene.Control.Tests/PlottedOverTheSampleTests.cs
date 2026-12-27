@@ -2,11 +2,11 @@
 
 using System.Diagnostics;
 using System.Text.Json;
-using Economicon.Cli.Tests;
-using Economicon.Sim;
+using Mercator.Cli.Tests;
+using Mercator.Sim;
 using NUnit.Framework;
 using SampleScene.Run;
-using ControlClient = Economicon.Cli.ControlClient;
+using ControlClient = Mercator.Cli.ControlClient;
 
 namespace SampleScene.Control.Tests;
 
@@ -37,16 +37,16 @@ public sealed class PlottedOverTheSampleTests
     private const long Tick = 5;
 
     /// <summary>The field a metric series is named in.</summary>
-    private const string Series = "economicon.devtools:plot-series";
+    private const string Series = "mercator.devtools:plot-series";
 
     /// <summary>The button that adds a plot of the series named.</summary>
-    private const string AddIt = "economicon.devtools:plot-add";
+    private const string AddIt = "mercator.devtools:plot-add";
 
     /// <summary>What the panel says it is plotting.</summary>
-    private const string Plotted = "economicon.devtools:plots-plotted";
+    private const string Plotted = "mercator.devtools:plots-plotted";
 
     /// <summary>The chart widget the first plot draws into.</summary>
-    private const string FirstPlot = "economicon.devtools:plot-1";
+    private const string FirstPlot = "mercator.devtools:plot-1";
 
     // How long the panel is given to show the plot a click asked for. Generous: a deadline against a hang on
     // a PC other agents are working on, not a budget.

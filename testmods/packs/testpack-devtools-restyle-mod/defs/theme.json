@@ -4,7 +4,7 @@
   // the size and the spacing the tools shipped with.
   {
     "type": "engine:ui-style",
-    "id": "economicon.devtools:plain-text-heading",
+    "id": "mercator.devtools:plain-text-heading",
     "patch": { "foreground": "#e08a2b" }
   }
 ]

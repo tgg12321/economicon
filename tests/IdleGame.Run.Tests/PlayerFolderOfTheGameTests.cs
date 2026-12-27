@@ -14,7 +14,7 @@ public class PlayerFolderOfTheGameTests
     [Test]
     public void ThePlayerFolder_WithAFolderOnTheLine_IsThatFolderAndNotWhereTheSystemKeepsTheGames()
     {
-        var handed = Path.Combine(Path.GetTempPath(), "economicon-idle-player-folder-test");
+        var handed = Path.Combine(Path.GetTempPath(), "mercator-idle-player-folder-test");
 
         var folder = IdleGameRun.ThePlayerFolder(
             new IdleGameArguments(1, 1, PlayerFolder: handed));

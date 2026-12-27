@@ -1,0 +1,177 @@
+#nullable enable
+Mercator.Mods.CodeAssembly
+Mercator.Mods.CodeAssembly.CodeAssembly() -> void
+Mercator.Mods.CodeAssembly.CodeAssembly(string! Path, Mercator.Content.PackAssemblyRuns Runs, Mercator.Core.SimTier? Tier, string? Skipped) -> void
+Mercator.Mods.CodeAssembly.Deconstruct(out string! Path, out Mercator.Content.PackAssemblyRuns Runs, out Mercator.Core.SimTier? Tier, out string? Skipped) -> void
+Mercator.Mods.CodeAssembly.Equals(Mercator.Mods.CodeAssembly other) -> bool
+Mercator.Mods.CodeAssembly.Loaded.get -> bool
+Mercator.Mods.CodeAssembly.Path.get -> string!
+Mercator.Mods.CodeAssembly.Path.init -> void
+Mercator.Mods.CodeAssembly.Runs.get -> Mercator.Content.PackAssemblyRuns
+Mercator.Mods.CodeAssembly.Runs.init -> void
+Mercator.Mods.CodeAssembly.Skipped.get -> string?
+Mercator.Mods.CodeAssembly.Skipped.init -> void
+Mercator.Mods.CodeAssembly.Tier.get -> Mercator.Core.SimTier?
+Mercator.Mods.CodeAssembly.Tier.init -> void
+Mercator.Mods.CodePack
+Mercator.Mods.CodePack.Assemblies.get -> System.Collections.Immutable.ImmutableArray<Mercator.Mods.CodeAssembly>
+Mercator.Mods.CodePack.Assemblies.init -> void
+Mercator.Mods.CodePack.CodePack() -> void
+Mercator.Mods.CodePack.CodePack(string! Id, Mercator.Content.PackVersion Version, System.Collections.Immutable.ImmutableArray<Mercator.Mods.CodeAssembly> Assemblies, System.Collections.Immutable.ImmutableArray<Mercator.Mods.HashedAssembly> Hashed) -> void
+Mercator.Mods.CodePack.Deconstruct(out string! Id, out Mercator.Content.PackVersion Version, out System.Collections.Immutable.ImmutableArray<Mercator.Mods.CodeAssembly> Assemblies, out System.Collections.Immutable.ImmutableArray<Mercator.Mods.HashedAssembly> Hashed) -> void
+Mercator.Mods.CodePack.Equals(Mercator.Mods.CodePack other) -> bool
+Mercator.Mods.CodePack.Hashed.get -> System.Collections.Immutable.ImmutableArray<Mercator.Mods.HashedAssembly>
+Mercator.Mods.CodePack.Hashed.init -> void
+Mercator.Mods.CodePack.Id.get -> string!
+Mercator.Mods.CodePack.Id.init -> void
+Mercator.Mods.CodePack.Version.get -> Mercator.Content.PackVersion
+Mercator.Mods.CodePack.Version.init -> void
+Mercator.Mods.DeclaredModule
+Mercator.Mods.DeclaredModule.DeclaredModule() -> void
+Mercator.Mods.DeclaredModule.DeclaredModule(string! Name, System.Func<Mercator.Sim.IModule!>! New) -> void
+Mercator.Mods.DeclaredModule.Deconstruct(out string! Name, out System.Func<Mercator.Sim.IModule!>! New) -> void
+Mercator.Mods.DeclaredModule.Equals(Mercator.Mods.DeclaredModule other) -> bool
+Mercator.Mods.DeclaredModule.Name.get -> string!
+Mercator.Mods.DeclaredModule.Name.init -> void
+Mercator.Mods.DeclaredModule.New.get -> System.Func<Mercator.Sim.IModule!>!
+Mercator.Mods.DeclaredModule.New.init -> void
+Mercator.Mods.DeclaredScreens
+Mercator.Mods.DeclaredScreens.DeclaredScreens() -> void
+Mercator.Mods.DeclaredScreens.DeclaredScreens(string! Name, System.Func<Mercator.Mods.IPackScreens!>! New) -> void
+Mercator.Mods.DeclaredScreens.Deconstruct(out string! Name, out System.Func<Mercator.Mods.IPackScreens!>! New) -> void
+Mercator.Mods.DeclaredScreens.Equals(Mercator.Mods.DeclaredScreens other) -> bool
+Mercator.Mods.DeclaredScreens.Name.get -> string!
+Mercator.Mods.DeclaredScreens.Name.init -> void
+Mercator.Mods.DeclaredScreens.New.get -> System.Func<Mercator.Mods.IPackScreens!>!
+Mercator.Mods.DeclaredScreens.New.init -> void
+Mercator.Mods.DeclaredScreensAttribute
+Mercator.Mods.DeclaredScreensAttribute.DeclaredScreensAttribute(params System.Type![]! screens) -> void
+Mercator.Mods.DeclaredScreensAttribute.Screens.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Mercator.Mods.HashedAssembly
+Mercator.Mods.HashedAssembly.Deconstruct(out string! Path, out ulong Hash) -> void
+Mercator.Mods.HashedAssembly.Equals(Mercator.Mods.HashedAssembly other) -> bool
+Mercator.Mods.HashedAssembly.Hash.get -> ulong
+Mercator.Mods.HashedAssembly.Hash.init -> void
+Mercator.Mods.HashedAssembly.HashedAssembly() -> void
+Mercator.Mods.HashedAssembly.HashedAssembly(string! Path, ulong Hash) -> void
+Mercator.Mods.HashedAssembly.Path.get -> string!
+Mercator.Mods.HashedAssembly.Path.init -> void
+Mercator.Mods.IPackScreens
+Mercator.Mods.IPackScreens.Bindings(Mercator.UI.TextLibrary! texts) -> Mercator.UI.ScreenBindings!
+Mercator.Mods.IPackScreens.Id.get -> Mercator.Core.NamespacedId
+Mercator.Mods.IPackScreens.Register(Mercator.UI.ViewModelTypes! views) -> void
+Mercator.Mods.IPackScreens.Subscribe(Mercator.Sim.World! world) -> void
+Mercator.Mods.IPackScreens.TakeTheNewest() -> void
+Mercator.Mods.LoadedCode
+Mercator.Mods.LoadedCode.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Mods.LoadedCode.Fingerprinted.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.FingerprintedCode>
+Mercator.Mods.LoadedCode.Ok.get -> bool
+Mercator.Mods.LoadedCode.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Mods.CodePack>
+Mercator.Mods.PackAssemblyResult
+Mercator.Mods.PackAssemblyResult.Assembly.get -> System.Reflection.Assembly?
+Mercator.Mods.PackAssemblyResult.Assembly.init -> void
+Mercator.Mods.PackAssemblyResult.Bytes.get -> System.ReadOnlyMemory<byte>
+Mercator.Mods.PackAssemblyResult.Bytes.init -> void
+Mercator.Mods.PackAssemblyResult.Deconstruct(out string! Path, out System.Reflection.Assembly? Assembly, out System.ReadOnlyMemory<byte> Bytes, out Mercator.Core.SimTier? Tier, out Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackAssemblyResult.Equals(Mercator.Mods.PackAssemblyResult other) -> bool
+Mercator.Mods.PackAssemblyResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Mods.PackAssemblyResult.Error.init -> void
+Mercator.Mods.PackAssemblyResult.Ok.get -> bool
+Mercator.Mods.PackAssemblyResult.PackAssemblyResult() -> void
+Mercator.Mods.PackAssemblyResult.PackAssemblyResult(string! Path, System.Reflection.Assembly? Assembly, System.ReadOnlyMemory<byte> Bytes, Mercator.Core.SimTier? Tier, Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackAssemblyResult.Path.get -> string!
+Mercator.Mods.PackAssemblyResult.Path.init -> void
+Mercator.Mods.PackAssemblyResult.Tier.get -> Mercator.Core.SimTier?
+Mercator.Mods.PackAssemblyResult.Tier.init -> void
+Mercator.Mods.PackCode
+Mercator.Mods.PackCode.Declared(Mercator.Mods.PackAssemblyResult loaded) -> Mercator.Mods.PackModuleDeclaration
+Mercator.Mods.PackCode.DeclaredScreens(Mercator.Mods.PackAssemblyResult loaded) -> Mercator.Mods.PackScreensDeclaration
+Mercator.Mods.PackCode.Load(string! path, Mercator.Content.PackAssemblyRuns runs = Mercator.Content.PackAssemblyRuns.Simulation) -> Mercator.Mods.PackAssemblyResult
+Mercator.Mods.PackCode.PackCode(Mercator.Content.ContentPack! pack) -> void
+Mercator.Mods.PackModule
+Mercator.Mods.PackModule.Deconstruct(out string! Pack, out Mercator.Core.NamespacedId Id, out System.Func<Mercator.Sim.IModule!>! New) -> void
+Mercator.Mods.PackModule.Equals(Mercator.Mods.PackModule other) -> bool
+Mercator.Mods.PackModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Mods.PackModule.Id.init -> void
+Mercator.Mods.PackModule.New.get -> System.Func<Mercator.Sim.IModule!>!
+Mercator.Mods.PackModule.New.init -> void
+Mercator.Mods.PackModule.Pack.get -> string!
+Mercator.Mods.PackModule.Pack.init -> void
+Mercator.Mods.PackModule.PackModule() -> void
+Mercator.Mods.PackModule.PackModule(string! Pack, Mercator.Core.NamespacedId Id, System.Func<Mercator.Sim.IModule!>! New) -> void
+Mercator.Mods.PackModuleDeclaration
+Mercator.Mods.PackModuleDeclaration.Deconstruct(out System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredModule>! Modules, out Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackModuleDeclaration.Equals(Mercator.Mods.PackModuleDeclaration other) -> bool
+Mercator.Mods.PackModuleDeclaration.Error.get -> Mercator.Content.ContentError?
+Mercator.Mods.PackModuleDeclaration.Error.init -> void
+Mercator.Mods.PackModuleDeclaration.Modules.get -> System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredModule>!
+Mercator.Mods.PackModuleDeclaration.Modules.init -> void
+Mercator.Mods.PackModuleDeclaration.Ok.get -> bool
+Mercator.Mods.PackModuleDeclaration.PackModuleDeclaration() -> void
+Mercator.Mods.PackModuleDeclaration.PackModuleDeclaration(System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredModule>! Modules, Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackModules
+Mercator.Mods.PackModules.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Mods.PackModules.Modules.get -> System.Collections.Immutable.ImmutableArray<Mercator.Mods.PackModule>
+Mercator.Mods.PackModules.Ok.get -> bool
+Mercator.Mods.PackScreens
+Mercator.Mods.PackScreens.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Mods.PackScreens.Ok.get -> bool
+Mercator.Mods.PackScreens.Screens.get -> System.Collections.Immutable.ImmutableArray<Mercator.Mods.IPackScreens!>
+Mercator.Mods.PackScreensDeclaration
+Mercator.Mods.PackScreensDeclaration.Deconstruct(out System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredScreens>! Screens, out Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackScreensDeclaration.Equals(Mercator.Mods.PackScreensDeclaration other) -> bool
+Mercator.Mods.PackScreensDeclaration.Error.get -> Mercator.Content.ContentError?
+Mercator.Mods.PackScreensDeclaration.Error.init -> void
+Mercator.Mods.PackScreensDeclaration.Ok.get -> bool
+Mercator.Mods.PackScreensDeclaration.PackScreensDeclaration() -> void
+Mercator.Mods.PackScreensDeclaration.PackScreensDeclaration(System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredScreens>! Screens, Mercator.Content.ContentError? Error) -> void
+Mercator.Mods.PackScreensDeclaration.Screens.get -> System.Collections.Generic.IReadOnlyList<Mercator.Mods.DeclaredScreens>!
+Mercator.Mods.PackScreensDeclaration.Screens.init -> void
+override Mercator.Mods.CodeAssembly.GetHashCode() -> int
+override Mercator.Mods.CodePack.GetHashCode() -> int
+override Mercator.Mods.DeclaredModule.GetHashCode() -> int
+override Mercator.Mods.DeclaredScreens.GetHashCode() -> int
+override Mercator.Mods.HashedAssembly.GetHashCode() -> int
+override Mercator.Mods.PackAssemblyResult.GetHashCode() -> int
+override Mercator.Mods.PackModule.GetHashCode() -> int
+override Mercator.Mods.PackModuleDeclaration.GetHashCode() -> int
+override Mercator.Mods.PackScreensDeclaration.GetHashCode() -> int
+static Mercator.Mods.CodeAssembly.operator !=(Mercator.Mods.CodeAssembly left, Mercator.Mods.CodeAssembly right) -> bool
+static Mercator.Mods.CodeAssembly.operator ==(Mercator.Mods.CodeAssembly left, Mercator.Mods.CodeAssembly right) -> bool
+static Mercator.Mods.CodePack.operator !=(Mercator.Mods.CodePack left, Mercator.Mods.CodePack right) -> bool
+static Mercator.Mods.CodePack.operator ==(Mercator.Mods.CodePack left, Mercator.Mods.CodePack right) -> bool
+static Mercator.Mods.DeclaredModule.operator !=(Mercator.Mods.DeclaredModule left, Mercator.Mods.DeclaredModule right) -> bool
+static Mercator.Mods.DeclaredModule.operator ==(Mercator.Mods.DeclaredModule left, Mercator.Mods.DeclaredModule right) -> bool
+static Mercator.Mods.DeclaredScreens.operator !=(Mercator.Mods.DeclaredScreens left, Mercator.Mods.DeclaredScreens right) -> bool
+static Mercator.Mods.DeclaredScreens.operator ==(Mercator.Mods.DeclaredScreens left, Mercator.Mods.DeclaredScreens right) -> bool
+static Mercator.Mods.HashedAssembly.operator !=(Mercator.Mods.HashedAssembly left, Mercator.Mods.HashedAssembly right) -> bool
+static Mercator.Mods.HashedAssembly.operator ==(Mercator.Mods.HashedAssembly left, Mercator.Mods.HashedAssembly right) -> bool
+static Mercator.Mods.LoadedCode.Of(Mercator.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>), bool draws = false) -> Mercator.Mods.LoadedCode!
+static Mercator.Mods.PackAssemblyResult.operator !=(Mercator.Mods.PackAssemblyResult left, Mercator.Mods.PackAssemblyResult right) -> bool
+static Mercator.Mods.PackAssemblyResult.operator ==(Mercator.Mods.PackAssemblyResult left, Mercator.Mods.PackAssemblyResult right) -> bool
+static Mercator.Mods.PackModule.operator !=(Mercator.Mods.PackModule left, Mercator.Mods.PackModule right) -> bool
+static Mercator.Mods.PackModule.operator ==(Mercator.Mods.PackModule left, Mercator.Mods.PackModule right) -> bool
+static Mercator.Mods.PackModuleDeclaration.operator !=(Mercator.Mods.PackModuleDeclaration left, Mercator.Mods.PackModuleDeclaration right) -> bool
+static Mercator.Mods.PackModuleDeclaration.operator ==(Mercator.Mods.PackModuleDeclaration left, Mercator.Mods.PackModuleDeclaration right) -> bool
+static Mercator.Mods.PackModules.Of(Mercator.Mods.LoadedCode! code) -> Mercator.Mods.PackModules!
+static Mercator.Mods.PackScreens.Of(Mercator.Mods.LoadedCode! code) -> Mercator.Mods.PackScreens!
+static Mercator.Mods.PackScreensDeclaration.operator !=(Mercator.Mods.PackScreensDeclaration left, Mercator.Mods.PackScreensDeclaration right) -> bool
+static Mercator.Mods.PackScreensDeclaration.operator ==(Mercator.Mods.PackScreensDeclaration left, Mercator.Mods.PackScreensDeclaration right) -> bool
+~override Mercator.Mods.CodeAssembly.Equals(object obj) -> bool
+~override Mercator.Mods.CodeAssembly.ToString() -> string
+~override Mercator.Mods.CodePack.Equals(object obj) -> bool
+~override Mercator.Mods.CodePack.ToString() -> string
+~override Mercator.Mods.DeclaredModule.Equals(object obj) -> bool
+~override Mercator.Mods.DeclaredModule.ToString() -> string
+~override Mercator.Mods.DeclaredScreens.Equals(object obj) -> bool
+~override Mercator.Mods.DeclaredScreens.ToString() -> string
+~override Mercator.Mods.HashedAssembly.Equals(object obj) -> bool
+~override Mercator.Mods.HashedAssembly.ToString() -> string
+~override Mercator.Mods.PackAssemblyResult.Equals(object obj) -> bool
+~override Mercator.Mods.PackAssemblyResult.ToString() -> string
+~override Mercator.Mods.PackModule.Equals(object obj) -> bool
+~override Mercator.Mods.PackModule.ToString() -> string
+~override Mercator.Mods.PackModuleDeclaration.Equals(object obj) -> bool
+~override Mercator.Mods.PackModuleDeclaration.ToString() -> string
+~override Mercator.Mods.PackScreensDeclaration.Equals(object obj) -> bool
+~override Mercator.Mods.PackScreensDeclaration.ToString() -> string

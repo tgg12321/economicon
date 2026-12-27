@@ -1,7 +1,7 @@
 # The licence of everything a release build ships
 
 One folder per dependency, named exactly as the package that brings it, holding that dependency's licence
-text verbatim. The packing step (`quality/Economicon.Pack.targets`) copies the folder of every package a
+text verbatim. The packing step (`quality/Mercator.Pack.targets`) copies the folder of every package a
 build ships into `licences/` inside the build, and refuses to pack a project that brings a package with no
 folder here.
 

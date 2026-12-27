@@ -3,18 +3,18 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.DrivenHost;
-using Economicon.Host;
-using Economicon.Net;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.Samples;
-using Economicon.Session;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.DrivenHost;
+using Mercator.Host;
+using Mercator.Net;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.Samples;
+using Mercator.Session;
+using Mercator.Sim;
+using Mercator.UI;
 using SampleScreen.Presentation;
 using SampleScreenPack;
 
@@ -63,7 +63,7 @@ internal static class SampleScreenRun
     public static Rgba Background => new(12, 12, 12, 255);
 
     /// <summary>What the owner sees in the title bar of a shown run.</summary>
-    public static string WindowTitle => "Economicon sample screen";
+    public static string WindowTitle => "Mercator sample screen";
 
     /// <summary>The font the screen's text is set in, which the pack ships and a later pack may replace.</summary>
     public static NamespacedId ScreenFont => SampleScreenPacks.Font;

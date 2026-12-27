@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# The single pass/fail gate for this repo (and for game repos built on Economicon).
+# The single pass/fail gate for this repo (and for game repos built on Mercator).
 # Fast by default: build + fast tests + guard scan. -Full adds slow tests and builds Release.
 # Exit code 0 = green, 1 = red. Prints what failed, then changes a reviewer should look at as notes (never a failure).
 #
@@ -97,7 +97,7 @@ function Invoke-Git([string[]]$Arguments) {
 # another gate runs, a named solution, half of the tests and a game's repo (which builds on engine sources this
 # cannot see) are all checked whole.
 # ---------------------------------------------------------------------------------------------------------
-$qualityProject = 'tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj'
+$qualityProject = 'tests/Mercator.Quality.Tests/Mercator.Quality.Tests.csproj'
 $ownRepo = $repo -eq [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $plain = -not ($Full -or $solutionNamed -or $nested -or $Tests -ne 'All') -and $ownRepo
 $workingTree = if ($plain) { Get-WorkingTree $repo } else { '' }
@@ -187,14 +187,14 @@ function Test-Suite {
     # The quality tests build and run whole copies of the repo against fixed time limits. Run beside every other
     # test project they starve for cores (a 4-core CI runner timed them out at 60 s on a 7 s build), so they run
     # second, on their own. Owner decision, 2026-12-10.
-    $qualityTests = 'FullyQualifiedName~Economicon.Quality.Tests.'
+    $qualityTests = 'FullyQualifiedName~Mercator.Quality.Tests.'
     # The control API's round-trip test holds a wait to a budget, and beside other test projects a small CI runner
     # makes it wait for a core instead: 7 ms and 86 ms there against 0.35 ms alone, on a 5 ms budget. It is a slow
     # test, so only the full gate has it to run, last and on its own. Owner decision, 2026-12-22.
-    $roundTripTest = 'FullyQualifiedName~Economicon.Cli.Tests.ServedRoundTripTests.'
+    $roundTripTest = 'FullyQualifiedName~Mercator.Cli.Tests.ServedRoundTripTests.'
     $passes = @()
     if ($Tests -ne 'Quality' -and $engineSolution) {
-        $passes += @{ In = $engineSolution; Filter = "FullyQualifiedName!~Economicon.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
+        $passes += @{ In = $engineSolution; Filter = "FullyQualifiedName!~Mercator.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
     }
     if ($Tests -ne 'Engine' -and ($null -eq $checkedProjects -or $qualityProject -in $checkedProjects)) {
         $passes += @{ In = $(if ($qualityApart) { Join-Path $repo $qualityProject } else { $Solution }); Filter = $qualityTests }
@@ -282,7 +282,7 @@ $codeGuards = @(
     @{ Pattern = '\b(Assert\.(Pass|Inconclusive|Ignore|Warn)|Assume\.That)\s*\('; Why = 'short-circuits a test' }
 )
 $buildGuards = @(
-    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable|IsAotCompatible|IsTrimmable|Enable(Trim|Aot|SingleFile)Analyzer|SuppressTrimAnalysisWarnings|WarningLevel|_RequiresILLinkPack|EditorConfigFiles|<Analyzer\s+Remove'; Why = 'changes analysis settings' }
+    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|MercatorQualityDir|GenerateDocumentationFile|<Nullable|IsAotCompatible|IsTrimmable|Enable(Trim|Aot|SingleFile)Analyzer|SuppressTrimAnalysisWarnings|WarningLevel|_RequiresILLinkPack|EditorConfigFiles|<Analyzer\s+Remove'; Why = 'changes analysis settings' }
     @{ Pattern = 'VersionOverride|CentralPackage|PackageVersion'; Why = 'changes package versions' }
     @{ Pattern = '<Compile\s+Remove|<Import\b'; Why = 'changes what gets compiled or imported' }
     @{ Pattern = 'severity\s*=\s*(none|silent|suggestion)'; Why = 'lowers an analyzer rule' }
@@ -411,7 +411,7 @@ function Test-GuardScan {
             foreach ($guard in $buildGuards) {
                 if ($change.Text -match $guard.Pattern) { Add-Note $change.File $key "$($guard.Why): $key" $where }
             }
-            if ($change.Sign -eq '-' -and $change.Text -match 'EconomiconSimTier') { Add-Note $change.File $key "removes a determinism tier: $key" $where }
+            if ($change.Sign -eq '-' -and $change.Text -match 'MercatorSimTier') { Add-Note $change.File $key "removes a determinism tier: $key" $where }
         }
     }
 

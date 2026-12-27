@@ -3,18 +3,18 @@
 // A composition root's own control wiring, compiled into every program that serves a game host showing a
 // screen: the host check includes this folder (its .csproj links it), so there is one copy of the logic and
 // no assembly between them. An engine library cannot hold it - the control serve lives in
-// Economicon.Session, which no presentation project reaches (PresentationArchitectureTests) - so the programs
+// Mercator.Session, which no presentation project reaches (PresentationArchitectureTests) - so the programs
 // that compose both are where it lives, as the rest of this folder does
 // (src/DrivenHost/DrivenTicks.cs says why).
 
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.UI;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// The screen of a hosted run as its control client reaches it: the tree read as JSON, a click, a focus

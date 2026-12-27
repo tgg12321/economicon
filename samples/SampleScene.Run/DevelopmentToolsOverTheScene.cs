@@ -7,16 +7,16 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.DevTools;
-using Economicon.Host;
-using Economicon.HotReload;
-using Economicon.Persistence;
-using Economicon.Platform;
-using Economicon.Samples;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.DevTools;
+using Mercator.Host;
+using Mercator.HotReload;
+using Mercator.Persistence;
+using Mercator.Platform;
+using Mercator.Samples;
+using Mercator.Sim;
+using Mercator.UI;
 using SampleBasePack;
 using SampleScene.Presentation;
 
@@ -27,7 +27,7 @@ namespace SampleScene.Run;
 /// writes to have them: the two packs their screens and their keys come out of added to the load order, the
 /// tools handed to the host as its interface step, and one more view that draws their widget tree over
 /// whatever the scene drew. This file is compiled only into a development build of the sample
-/// (<c>EconomiconDevelopmentTools</c> in the project file), so a release build of the same program has
+/// (<c>MercatorDevelopmentTools</c> in the project file), so a release build of the same program has
 /// neither this composition nor the assembly it reaches (work/m5-devtools-console/progress.md, T6).
 /// </summary>
 /// <remarks>
@@ -158,7 +158,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// The view the tools are drawn as, which is registered after the scene's so that their widgets land over
     /// its figures.
     /// </summary>
-    internal static NamespacedId View => new("economicon.devtools:over-the-scene");
+    internal static NamespacedId View => new("mercator.devtools:over-the-scene");
 
     /// <summary>
     /// The pack folders a development build adds to its load order: the tools' own, which travels beside the
@@ -170,11 +170,11 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         // Never inlined: this body names the tools' own screen, and a release build put it inside
         // SampleSceneRun.ThePacksTheToolsAdd, which every run compiles whether the mode is on or off.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        get => [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "economicon.ui")];
+        get => [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "mercator.ui")];
     }
 
     /// <summary>What those packs call themselves, which is how a load order names them.</summary>
-    internal static ImmutableArray<string> ThePackIdsItAdds => ["economicon.devtools", "economicon.ui"];
+    internal static ImmutableArray<string> ThePackIdsItAdds => ["mercator.devtools", "mercator.ui"];
 
     /// <summary>How many sprites one frame of the tools may put on the GPU, on top of the scene's own.</summary>
     internal static int MostSpritesAFrame => MostQuads + MostGlyphs;

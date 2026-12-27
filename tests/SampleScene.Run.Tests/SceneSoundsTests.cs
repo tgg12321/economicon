@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Audio;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Audio;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Sim;
 using NUnit.Framework;
 using SampleScene.Presentation;
 

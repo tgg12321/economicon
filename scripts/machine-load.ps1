@@ -13,13 +13,13 @@
 # Source: https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information
 
 function Initialize-MachineLoad {
-    if ('Economicon.MachineLoad' -as [type]) { return }
+    if ('Mercator.MachineLoad' -as [type]) { return }
     Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Economicon
+namespace Mercator
 {
     public static class MachineLoad
     {
@@ -86,14 +86,14 @@ function Start-LoadMeasure {
     if (-not $IsWindows) { return $null }
     try {
         Initialize-MachineLoad
-        , [Economicon.MachineLoad]::Read()
+        , [Mercator.MachineLoad]::Read()
     }
     catch { $null }
 }
 
 function Get-OtherProgramsLoad([long[]]$Start) {
     if (-not $Start) { return $null }
-    try { $end = [Economicon.MachineLoad]::Read() } catch { return $null }
+    try { $end = [Mercator.MachineLoad]::Read() } catch { return $null }
     $all = $end[0] - $Start[0]
     if ($all -le 0) { return $null }
     [Math]::Max(0.0, (($end[1] - $Start[1]) - ($end[2] - $Start[2])) / $all)

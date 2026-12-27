@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Platform;
+using Mercator.Platform;
 using NUnit.Framework;
 
 namespace IdleGame.Presentation.Tests;

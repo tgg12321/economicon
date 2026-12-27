@@ -57,7 +57,7 @@ goal owns it yet. Items already fixed on `main` are left out. Where things stand
 18. **The trading game's CI lives in the game repo** (owner, 2026-12-17, `m2-tooling-acceptance` Q2):
     `tgg12321/tradegame-game` `.github/workflows/check.yml` runs the game's own full gate
     (`pwsh scripts/check.ps1 -Full`) on every push and pull request against the engine commit pinned in the
-    game's `engine-version.txt`, with the engine checked out as the sibling folder `economicon` the game walks
+    game's `engine-version.txt`, with the engine checked out as the sibling folder `mercator` the game walks
     up for; a nightly run (06:17 UTC) and a manual run do the same against engine `main`, so a coming break
     shows up before the pin moves. No engine workflow checks out the game, and the engine needed no secret or
     visibility change. Proved by `gh run view`: green 50120562519 (push, 1m2s) and the controlled red

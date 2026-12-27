@@ -2,12 +2,12 @@
 
 using System.Globalization;
 using System.Text;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Sim;
-using Economicon.Testing;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Sim;
+using Mercator.Testing;
+using Mercator.UI;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SampleScreen.Presentation;

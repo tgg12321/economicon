@@ -4,6 +4,6 @@
   "id": "testpack.ui-rebind",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["economicon.ui"],
+  "dependencies": ["mercator.ui"],
   "carriesCode": false
 }

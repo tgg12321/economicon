@@ -5,7 +5,7 @@ paths:
 
 # Determinism (simulation assemblies)
 
-Applies to projects with `<EconomiconSimTier>` set (L = lockstep, A = authority). A simulation run must be a
+Applies to projects with `<MercatorSimTier>` set (L = lockstep, A = authority). A simulation run must be a
 pure function of (content, parameters, seed, command log, engine version). Tier L: identical across OS, CPU
 (x64/ARM64), JIT vs NativeAOT, and thread count. Tier A: identical across runs, thread counts and record/replay
 on the same binary and CPU family. See docs/design (section 5) for the full policy.

@@ -4,9 +4,9 @@
     "type": "engine:widget",
     "id": "testpack.devtools-unknown-kind:gauge",
     "add": {
-      "screen": "economicon.devtools:tools",
+      "screen": "mercator.devtools:tools",
       "kind": "testpack.devtools-unknown-kind:gauge",
-      "holder": "economicon.devtools:panel",
+      "holder": "mercator.devtools:panel",
       "height": { "pixels": 20 }
     }
   }

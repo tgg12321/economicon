@@ -5,11 +5,11 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Host;
-using Economicon.Render;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Host;
+using Mercator.Render;
+using Mercator.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace TestMod.Presentation;

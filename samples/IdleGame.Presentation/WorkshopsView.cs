@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Render;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Render;
+using Mercator.Sim;
 
 namespace IdleGame.Presentation;
 

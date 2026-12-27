@@ -116,9 +116,9 @@ its version and the one the build reads.
 
 ## Reading one
 
-`Economicon.Persistence.Replay.ReadFrom` reads a replay back: its versions, its modules, the world inputs,
+`Mercator.Persistence.Replay.ReadFrom` reads a replay back: its versions, its modules, the world inputs,
 the command log as one span for `CommandLogReader`, and the checkpoints. A replay is a file, so it is
-untrusted input however it was made. Every number is read with `Economicon.Core`'s bounds-checked
+untrusted input however it was made. Every number is read with `Mercator.Core`'s bounds-checked
 `ByteReader`, and anything else - the wrong four opening bytes, a version this build does not read, a
 module list or a chunk longer than the file, a chunk cut short, bytes after the last chunk that cannot open
 a chunk of their own - is a `ByteFormatException` naming the byte it was refused at, never another exception
@@ -148,7 +148,7 @@ is made, so reading a replay holds the file and one copy of its command log.
 
 ## Playing one back
 
-`Economicon.Persistence.ReplayedRun.Of` rebuilds the world from the replay and plays it, and `econ replay`
+`Mercator.Persistence.ReplayedRun.Of` rebuilds the world from the replay and plays it, and `econ replay`
 is that call from a command line. Where the replay's start is a snapshot it is restored into that world
 before a tick runs, and a snapshot that does not restore into the world the replay's modules build is
 refused as a saved world is, naming what differs. A replay means nothing on a build that is not the one it

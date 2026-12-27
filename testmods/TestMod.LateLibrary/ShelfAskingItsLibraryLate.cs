@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 using TestLibrary;
 
 namespace TestMod.LateLibrary;
@@ -10,7 +10,7 @@ namespace TestMod.LateLibrary;
 /// A module that names itself without its private library and reads the library only when it registers into a
 /// world. Making a module reads its ID, so a module whose ID comes out of its library has the library loaded
 /// while its pack is still open; this one has nothing touch the library until a world is built out of it,
-/// which is where a host that closed its packs on the way (src/Economicon.Cli/ScenarioCode.cs does) finds the
+/// which is where a host that closed its packs on the way (src/Mercator.Cli/ScenarioCode.cs does) finds the
 /// library gone (goal m6-mod-loader, T9).
 /// </summary>
 public sealed class ShelfAskingItsLibraryLate : IModule

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
 /// <summary>
 /// How the stand-in mod's entities join a world: a module of its own pack that registers the mod's
 /// <see cref="Order"/> component and one system over the bench of orders, which places new ones and takes
-/// finished ones off through the world's command buffer. Both go through the public API of Economicon.Core
-/// and Economicon.Sim, which is all a mod has: the world hands out and takes back the entity IDs, applies the
+/// finished ones off through the world's command buffer. Both go through the public API of Mercator.Core
+/// and Mercator.Sim, which is all a mod has: the world hands out and takes back the entity IDs, applies the
 /// mod's commands in its own sorted order, hashes the mod's component into its trail, and holds the mod's
 /// system to the stores it declared, as it does the engine's own.
 /// </summary>

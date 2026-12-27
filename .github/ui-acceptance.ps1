@@ -22,8 +22,8 @@
 #
 #   a click on a button          ui:click    on the toolbar's bound button
 #   a click on a table header    ui:sort     on the ten thousand row table, by one of its columns
-#   focus                       ui:navigate economicon.ui:focus-the-next
-#   an arrow key                ui:navigate economicon.ui:move-down, inside the focused table
+#   focus                       ui:navigate mercator.ui:focus-the-next
+#   an arrow key                ui:navigate mercator.ui:move-down, inside the focused table
 #   typed text                  ui:type     into the toolbar's field
 #
 # What it drives over the scene's running screen, with the tools opened by the key their own pack binds to
@@ -126,43 +126,43 @@ $readingColumn = 2
 # What is typed into the field.
 $typed = 'note'
 
-# The widgets of the development tools' own layout, as the economicon.devtools pack names them, tool by tool.
-$consoleEntry = 'economicon.devtools:console-entry'
-$consoleRun = 'economicon.devtools:console-run'
-$consoleTranscript = 'economicon.devtools:console-transcript'
-$inspectorQuery = 'economicon.devtools:inspector-query'
-$inspectorOpen = 'economicon.devtools:inspector-open'
-$inspectorHolds = 'economicon.devtools:inspector-what-it-holds'
-$inspectorForward = 'economicon.devtools:inspector-forward'
-$inspectorBack = 'economicon.devtools:inspector-back'
-$inspectorPage = 'economicon.devtools:inspector-page'
-$inspectorRows = 'economicon.devtools:inspector-rows'
-$inspectorStores = 'economicon.devtools:inspector-stores'
-$inspectorDef = 'economicon.devtools:inspector-def'
-$plotSeries = 'economicon.devtools:plot-series'
-$plotAdd = 'economicon.devtools:plot-add'
-$plotted = 'economicon.devtools:plots-plotted'
-$firstPlot = 'economicon.devtools:plot-1'
-$profilerSystemsButton = 'economicon.devtools:profiler-systems-button'
-$profilerSystems = 'economicon.devtools:profiler-systems'
-$profilerFramePasses = 'economicon.devtools:profiler-frame-passes'
-$tunableName = 'economicon.devtools:tunable-name'
-$tunableValue = 'economicon.devtools:tunable-value'
-$tunableSet = 'economicon.devtools:tunable-set'
-$tunablesAnswer = 'economicon.devtools:tunables-answer'
-$timeState = 'economicon.devtools:time-state'
-$hold = 'economicon.devtools:pause'
-$goOn = 'economicon.devtools:resume'
-$stepOnce = 'economicon.devtools:step'
-$fastest = 'economicon.devtools:speed-5'
-$scrubName = 'economicon.devtools:scrub-name'
-$scrubOpen = 'economicon.devtools:scrub-open'
-$scrubTick = 'economicon.devtools:scrub-tick'
-$scrubGo = 'economicon.devtools:scrub-go'
-$scrubState = 'economicon.devtools:scrub-state'
-$scrubAnswer = 'economicon.devtools:scrub-answer'
-$scrubStopped = 'economicon.devtools:scrub-stop'
-$scrubFailure = 'economicon.devtools:scrub-failure'
+# The widgets of the development tools' own layout, as the mercator.devtools pack names them, tool by tool.
+$consoleEntry = 'mercator.devtools:console-entry'
+$consoleRun = 'mercator.devtools:console-run'
+$consoleTranscript = 'mercator.devtools:console-transcript'
+$inspectorQuery = 'mercator.devtools:inspector-query'
+$inspectorOpen = 'mercator.devtools:inspector-open'
+$inspectorHolds = 'mercator.devtools:inspector-what-it-holds'
+$inspectorForward = 'mercator.devtools:inspector-forward'
+$inspectorBack = 'mercator.devtools:inspector-back'
+$inspectorPage = 'mercator.devtools:inspector-page'
+$inspectorRows = 'mercator.devtools:inspector-rows'
+$inspectorStores = 'mercator.devtools:inspector-stores'
+$inspectorDef = 'mercator.devtools:inspector-def'
+$plotSeries = 'mercator.devtools:plot-series'
+$plotAdd = 'mercator.devtools:plot-add'
+$plotted = 'mercator.devtools:plots-plotted'
+$firstPlot = 'mercator.devtools:plot-1'
+$profilerSystemsButton = 'mercator.devtools:profiler-systems-button'
+$profilerSystems = 'mercator.devtools:profiler-systems'
+$profilerFramePasses = 'mercator.devtools:profiler-frame-passes'
+$tunableName = 'mercator.devtools:tunable-name'
+$tunableValue = 'mercator.devtools:tunable-value'
+$tunableSet = 'mercator.devtools:tunable-set'
+$tunablesAnswer = 'mercator.devtools:tunables-answer'
+$timeState = 'mercator.devtools:time-state'
+$hold = 'mercator.devtools:pause'
+$goOn = 'mercator.devtools:resume'
+$stepOnce = 'mercator.devtools:step'
+$fastest = 'mercator.devtools:speed-5'
+$scrubName = 'mercator.devtools:scrub-name'
+$scrubOpen = 'mercator.devtools:scrub-open'
+$scrubTick = 'mercator.devtools:scrub-tick'
+$scrubGo = 'mercator.devtools:scrub-go'
+$scrubState = 'mercator.devtools:scrub-state'
+$scrubAnswer = 'mercator.devtools:scrub-answer'
+$scrubStopped = 'mercator.devtools:scrub-stop'
+$scrubFailure = 'mercator.devtools:scrub-failure'
 
 # What the tools are asked for over the scene's own world: a store of it with rows to show, a def of its
 # content whose fields each name the pack they came from, and a metric series the engine publishes every tick.
@@ -350,7 +350,7 @@ function Get-WidgetText {
 
 # What the world itself holds its one tunable at, and the tick it answered at. Read off the engine's own
 # store through a state query, not off the panel: the panel lists what the run was last told to set, so only
-# this says whether a change reached the world (src/Economicon.Cli/ServedWorld.Queries.cs).
+# this says whether a change reached the world (src/Mercator.Cli/ServedWorld.Queries.cs).
 function Get-TunableInTheWorld {
     $answer = Invoke-ServedMethod -Method 'world:query' -Takes @('--query', $theTunablesStore)
     if ($null -eq $answer -or $null -eq $answer.state -or $answer.state.rows.Count -lt 1) {
@@ -420,8 +420,8 @@ function Clear-Field {
     param([string]$Widget)
 
     $null = Invoke-ServedMethod -Method 'ui:focus' -Takes @('--widget', $Widget)
-    $null = Invoke-ServedMethod -Method 'ui:edit' -Takes @('--action', 'economicon.ui:select-all')
-    $null = Invoke-ServedMethod -Method 'ui:edit' -Takes @('--action', 'economicon.ui:delete-back')
+    $null = Invoke-ServedMethod -Method 'ui:edit' -Takes @('--action', 'mercator.ui:select-all')
+    $null = Invoke-ServedMethod -Method 'ui:edit' -Takes @('--action', 'mercator.ui:delete-back')
 }
 
 # Starts one of the samples and waits until a client could find it through its run folder.
@@ -560,7 +560,7 @@ if ($screenRun.served) {
             "not the $readingColumn its header was pressed on.")
     }
 
-    $tabbed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'economicon.ui:focus-the-next')
+    $tabbed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'mercator.ui:focus-the-next')
     $afterTab = Read-Tree -After 'the focus moved on'
     Test-LandedAfterTheFrameItNamed -Answer $tabbed -Tree $afterTab -What 'the focus moved on'
     if ($null -ne $tabbed) {
@@ -583,7 +583,7 @@ if ($screenRun.served) {
     $onTheTable = Read-Tree -After 'the keyboard given to the table'
     $rowBefore = (Get-Widget -Tree $onTheTable -Id $table).state.selectedRow
 
-    $arrowed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'economicon.ui:move-down')
+    $arrowed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'mercator.ui:move-down')
     $afterArrow = Read-Tree -After 'the arrow key'
     Test-LandedAfterTheFrameItNamed -Answer $arrowed -Tree $afterArrow -What 'the arrow key'
     if ($null -ne $arrowed -and $arrowed.widget -ne $table) {
@@ -870,7 +870,7 @@ if ($null -ne $toolsReport) {
 # The one tool whose world is a recording and not a game: the sample scene started to scrub, which records
 # the 32 ticks of itself its own program records and plays them back behind the tools. The playback holds
 # every checkpoint it plays against the hash the recording holds for that tick and stops with the engine's own
-# sentence where one differs (src/Economicon.Persistence/ReplayScrubStop.cs), so a jump that lands with
+# sentence where one differs (src/Mercator.Persistence/ReplayScrubStop.cs), so a jump that lands with
 # nothing stopped is the world standing at the state the recording recorded there.
 # ----------------------------------------------------------------------------------------------------------
 $scrubbed = Join-Path $runsPath 'scrubber'

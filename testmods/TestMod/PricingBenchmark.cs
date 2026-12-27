@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
+using Mercator.Core;
 
 namespace TestMod;
 
@@ -9,7 +9,7 @@ namespace TestMod;
 /// The stand-in mod's second benchmark scenario, <c>testmod:pricing</c>: a tick that prices and sells ten
 /// thousand batches of widgets, so what the mod's use of <see cref="Fixed64"/>, <see cref="DMath"/> and the
 /// money helpers costs has a number of its own, apart from the zone, the metrics and the log line
-/// <c>testmod:workshop</c> times. Named and budgeted through Economicon.Core's public API alone, as a mod
+/// <c>testmod:workshop</c> times. Named and budgeted through Mercator.Core's public API alone, as a mod
 /// declares its own, and handed to <c>econ bench</c> in-process until the mod loader exists (M6).
 /// It keeps what the latest pass made, so nothing a pass made outlives it.
 /// </summary>

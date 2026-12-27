@@ -10,6 +10,6 @@
   "id": "sample.sound",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["economicon.audio"],
+  "dependencies": ["mercator.audio"],
   "carriesCode": false
 }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 
 namespace TestMod;
 
 /// <summary>
 /// The stand-in mod's entities: a bench of orders, each an entity carrying the mod's own
 /// <see cref="Order"/> component, which places new orders and takes finished ones off through the world's
-/// command buffer. It reaches the entities through Economicon.Sim's public API alone, as a mod does;
+/// command buffer. It reaches the entities through Mercator.Sim's public API alone, as a mod does;
 /// <see cref="OrdersModule"/> is what puts it in a world.
 /// </summary>
 internal sealed class Workbench

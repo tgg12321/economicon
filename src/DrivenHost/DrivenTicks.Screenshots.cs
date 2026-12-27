@@ -3,11 +3,11 @@
 // Compiled into the programs that compile DrivenTicks.cs, which says why this folder is no assembly.
 
 using System.Diagnostics;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Render;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Render;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 // The pictures a control client asks a run for, and what the frames drawn meanwhile cost.
 internal sealed partial class DrivenTicks

@@ -3,42 +3,42 @@ SampleScreen.Presentation.PublishedEntry
 SampleScreen.Presentation.PublishedEntry.Group -> long
 SampleScreen.Presentation.PublishedEntry.Number -> long
 SampleScreen.Presentation.PublishedEntry.PublishedEntry() -> void
-SampleScreen.Presentation.PublishedEntry.Reading -> Economicon.Core.Fixed64
-SampleScreen.Presentation.PublishedEntry.Share -> Economicon.Core.Fixed64
+SampleScreen.Presentation.PublishedEntry.Reading -> Mercator.Core.Fixed64
+SampleScreen.Presentation.PublishedEntry.Share -> Mercator.Core.Fixed64
 SampleScreen.Presentation.PublishedLine
 SampleScreen.Presentation.PublishedLine.PublishedLine() -> void
-SampleScreen.Presentation.PublishedLine.Reading -> Economicon.Core.Fixed64
+SampleScreen.Presentation.PublishedLine.Reading -> Mercator.Core.Fixed64
 SampleScreen.Presentation.ScreenView
-SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Economicon.UI.UiDrawList! list) -> void
-SampleScreen.Presentation.ScreenView.EntryHandover.get -> Economicon.Sim.PublicationHandover<SampleScreen.Presentation.PublishedEntry>!
-SampleScreen.Presentation.ScreenView.Frame(Economicon.Host.ViewLease<SampleScreen.Presentation.PublishedLine> lease, int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale, Economicon.UI.UiDrawList! list) -> void
-SampleScreen.Presentation.ScreenView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScreen.Presentation.PublishedLine>!
-SampleScreen.Presentation.ScreenView.Screen.get -> Economicon.Core.NamespacedId?
-SampleScreen.Presentation.ScreenView.ScreenView(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, int lines, int entries, int bufferCount, Economicon.UI.ResolvedTheme! theme, System.Action! stepTheLines, System.Func<Economicon.Core.NamespacedId, Economicon.UI.ScreenBindings?>? whatAPackBinds = null) -> void
+SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Mercator.UI.UiDrawList! list) -> void
+SampleScreen.Presentation.ScreenView.EntryHandover.get -> Mercator.Sim.PublicationHandover<SampleScreen.Presentation.PublishedEntry>!
+SampleScreen.Presentation.ScreenView.Frame(Mercator.Host.ViewLease<SampleScreen.Presentation.PublishedLine> lease, int widthInPixels, int heightInPixels, Mercator.UI.UiScale scale, Mercator.UI.UiDrawList! list) -> void
+SampleScreen.Presentation.ScreenView.Handover.get -> Mercator.Sim.PublicationHandover<SampleScreen.Presentation.PublishedLine>!
+SampleScreen.Presentation.ScreenView.Screen.get -> Mercator.Core.NamespacedId?
+SampleScreen.Presentation.ScreenView.ScreenView(Mercator.UI.ScreenLibrary! screens, Mercator.Core.NamespacedId screen, Mercator.UI.IFontFace! face, int pixelSize, int lines, int entries, int bufferCount, Mercator.UI.ResolvedTheme! theme, System.Action! stepTheLines, System.Func<Mercator.Core.NamespacedId, Mercator.UI.ScreenBindings?>? whatAPackBinds = null) -> void
 SampleScreen.Presentation.ScreenView.Show(long tick, System.ReadOnlySpan<SampleScreen.Presentation.PublishedLine> lines) -> void
 SampleScreen.Presentation.ScreenView.ShowEntries(long tick, System.ReadOnlySpan<SampleScreen.Presentation.PublishedEntry> entries) -> void
 SampleScreen.Presentation.ScreenView.ShownEntryTick.get -> long?
 SampleScreen.Presentation.ScreenView.ShownTick.get -> long?
-SampleScreen.Presentation.ScreenView.SubscribeToEntries(Economicon.Sim.World! world) -> void
-SampleScreen.Presentation.ScreenView.SubscribeToLines(Economicon.Sim.World! world) -> void
-SampleScreen.Presentation.ScreenView.Tree.get -> Economicon.UI.WidgetTree!
+SampleScreen.Presentation.ScreenView.SubscribeToEntries(Mercator.Sim.World! world) -> void
+SampleScreen.Presentation.ScreenView.SubscribeToLines(Mercator.Sim.World! world) -> void
+SampleScreen.Presentation.ScreenView.Tree.get -> Mercator.UI.WidgetTree!
 SampleScreen.Presentation.ScreenView.Widgets.get -> int
-static SampleScreen.Presentation.ScreenView.UnsubscribeFromEntries(Economicon.Sim.World! world) -> void
-static SampleScreen.Presentation.ScreenView.UnsubscribeFromLines(Economicon.Sim.World! world) -> void
-static SampleScreen.Presentation.ScreenView.ViewModels() -> Economicon.UI.ViewModelTypes!
-SampleScreen.Presentation.ScreenView.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+static SampleScreen.Presentation.ScreenView.UnsubscribeFromEntries(Mercator.Sim.World! world) -> void
+static SampleScreen.Presentation.ScreenView.UnsubscribeFromLines(Mercator.Sim.World! world) -> void
+static SampleScreen.Presentation.ScreenView.ViewModels() -> Mercator.UI.ViewModelTypes!
+SampleScreen.Presentation.ScreenView.Click(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
 SampleScreen.Presentation.PublishedRange
-SampleScreen.Presentation.PublishedRange.Highest -> Economicon.Core.Fixed64
-SampleScreen.Presentation.PublishedRange.Lowest -> Economicon.Core.Fixed64
+SampleScreen.Presentation.PublishedRange.Highest -> Mercator.Core.Fixed64
+SampleScreen.Presentation.PublishedRange.Lowest -> Mercator.Core.Fixed64
 SampleScreen.Presentation.PublishedRange.PublishedRange() -> void
-SampleScreen.Presentation.ScreenView.RangeHandover.get -> Economicon.Sim.PublicationHandover<SampleScreen.Presentation.PublishedRange>!
+SampleScreen.Presentation.ScreenView.RangeHandover.get -> Mercator.Sim.PublicationHandover<SampleScreen.Presentation.PublishedRange>!
 SampleScreen.Presentation.ScreenView.ShowTheRange(long tick, System.ReadOnlySpan<SampleScreen.Presentation.PublishedRange> range) -> void
 SampleScreen.Presentation.ScreenView.ShownRangeTick.get -> long?
-SampleScreen.Presentation.ScreenView.SubscribeToTheRange(Economicon.Sim.World! world) -> void
-static SampleScreen.Presentation.ScreenView.UnsubscribeFromTheRange(Economicon.Sim.World! world) -> void
-SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale, Economicon.UI.UiDrawList! list) -> void
+SampleScreen.Presentation.ScreenView.SubscribeToTheRange(Mercator.Sim.World! world) -> void
+static SampleScreen.Presentation.ScreenView.UnsubscribeFromTheRange(Mercator.Sim.World! world) -> void
+SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Mercator.UI.UiScale scale, Mercator.UI.UiDrawList! list) -> void
 
-SampleScreen.Presentation.ScreenView.Open(Economicon.Core.NamespacedId screen) -> void
+SampleScreen.Presentation.ScreenView.Open(Mercator.Core.NamespacedId screen) -> void
 SampleScreen.Presentation.SampleScreenPacks
 const SampleScreen.Presentation.SampleScreenPacks.BasePackId = "samplescreen" -> string!
 const SampleScreen.Presentation.SampleScreenPacks.ModPackId = "samplescreen.mod" -> string!
@@ -48,13 +48,13 @@ static SampleScreen.Presentation.SampleScreenPacks.BasePackIn(string! content) -
 static SampleScreen.Presentation.SampleScreenPacks.ModPackIn(string! content) -> string!
 static SampleScreen.Presentation.SampleScreenPacks.RootsFor(bool modded, string! content, System.Collections.Immutable.ImmutableArray<string!> mods = default(System.Collections.Immutable.ImmutableArray<string!>)) -> System.Collections.Immutable.ImmutableArray<string!>
 static SampleScreen.Presentation.SampleScreenPacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
-const SampleScreen.Presentation.SampleScreenPacks.NavigationPackId = "economicon.ui" -> string!
+const SampleScreen.Presentation.SampleScreenPacks.NavigationPackId = "mercator.ui" -> string!
 static SampleScreen.Presentation.SampleScreenPacks.NavigationPackIn(string! content) -> string!
 SampleScreen.Presentation.ScreenView.Press(int widget) -> void
 const SampleScreen.Presentation.SampleScreenPacks.MainScreenId = "samplescreen:main" -> string!
 const SampleScreen.Presentation.SampleScreenPacks.PixelSize = 16 -> int
-static SampleScreen.Presentation.SampleScreenPacks.Font.get -> Economicon.Core.NamespacedId
-static SampleScreen.Presentation.SampleScreenPacks.Theme.get -> Economicon.Core.NamespacedId
+static SampleScreen.Presentation.SampleScreenPacks.Font.get -> Mercator.Core.NamespacedId
+static SampleScreen.Presentation.SampleScreenPacks.Theme.get -> Mercator.Core.NamespacedId
 SampleScreen.Presentation.ScreenView.EntryRowsCompared.get -> int
 SampleScreen.Presentation.ScreenView.EntryChangesApplied.get -> int
-SampleScreen.Presentation.ScreenView.ADrawList(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId asked, int widthInPixels, int screenHeight) -> Economicon.UI.UiDrawList!
+SampleScreen.Presentation.ScreenView.ADrawList(Mercator.UI.ScreenLibrary! screens, Mercator.Core.NamespacedId asked, int widthInPixels, int screenHeight) -> Mercator.UI.UiDrawList!

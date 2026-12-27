@@ -2,26 +2,26 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Host;
-using Economicon.DrivenHost;
-using Economicon.Moments;
-using Economicon.Net;
-using Economicon.Persistence;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.Reports;
-using Economicon.Samples;
-using Economicon.Session;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Host;
+using Mercator.DrivenHost;
+using Mercator.Moments;
+using Mercator.Net;
+using Mercator.Persistence;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.Reports;
+using Mercator.Samples;
+using Mercator.Session;
+using Mercator.Sim;
+using Mercator.UI;
 using Microsoft.Extensions.Logging;
 using SampleBasePack;
 using SampleScene.Presentation;
-#if ECONOMICON_DEVELOPMENT_TOOLS
-using Economicon.DevTools;
+#if MERCATOR_DEVELOPMENT_TOOLS
+using Mercator.DevTools;
 #endif
 
 namespace SampleScene.Run;
@@ -97,7 +97,7 @@ internal static class SampleSceneRun
     private static Func<ReloadsSeen> NoReloads => static () => default;
 
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
-    public static string WindowTitle => "Economicon sample scene";
+    public static string WindowTitle => "Mercator sample scene";
 
     /// <inheritdoc cref="SamplePacks.BesideTheProgram"/>
     public static string BesideTheProgram => SamplePacks.BesideTheProgram;
@@ -148,7 +148,7 @@ internal static class SampleSceneRun
     /// (work/m5-mod-dev-mode/progress.md, T1, the decision record).
     /// </remarks>
     private static ImmutableArray<string> ThePacksTheToolsAdd(bool inModDevelopment) =>
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         inModDevelopment ? DevelopmentToolsOverTheScene.ThePacksItAdds : [];
 #else
         [];
@@ -156,7 +156,7 @@ internal static class SampleSceneRun
 
     /// <inheritdoc cref="ThePacksTheToolsAdd"/>
     private static ImmutableArray<string> ThePackIdsTheToolsAdd(bool inModDevelopment) =>
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         inModDevelopment ? DevelopmentToolsOverTheScene.ThePackIdsItAdds : [];
 #else
         [];
@@ -205,7 +205,7 @@ internal static class SampleSceneRun
         using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
         var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
         using var moments = TheMomentsOf(host, packs, log, ui, arguments, recentLog, loaded.Fingerprint);
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui, scrubbed);
         var control = TheControlTheToolsAdd(tools);
         using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, moments, tools));
@@ -215,7 +215,7 @@ internal static class SampleSceneRun
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
         var clock = TheClockFor(arguments);
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         StartTheSimulation(
             host, view, log, metrics, arguments, loaded, clock, guard, moments, scrubbed, TheToolsStepOf(tools));
         TheInterfaceOverTheScene(host, moments, tools);
@@ -226,7 +226,7 @@ internal static class SampleSceneRun
         StartTheSound(host, sounds);
         var ready = DrawUntilTheSceneIsReady(
             host, view, loading, frames, arguments.Tick, longestWait, drawsItsOwnScene: scrubbed is null);
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         var (shown, drawn, tunables, reloads) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
 #else
         var (shown, drawn, tunables, reloads) = (ready, default(ToolsDrawn), default(string), NoReloads);
@@ -244,7 +244,7 @@ internal static class SampleSceneRun
     /// which is none at all in a release build of the program.
     /// </summary>
     private static int MostSpritesTheToolsDraw(bool inModDevelopment) =>
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         inModDevelopment ? DevelopmentToolsOverTheScene.MostSpritesAFrame : 0;
 #else
         0;
@@ -280,7 +280,7 @@ internal static class SampleSceneRun
     {
         var views = new ViewModelTypes();
         TheMomentsOfTheSample.RegisterTheViewModel(views);
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         if (inModDevelopment)
         {
             DevelopmentToolsOverTheScene.RegisterTheViewModel(views);
@@ -345,13 +345,13 @@ internal static class SampleSceneRun
     private static void TheInterfaceOverTheScene(
         GameHost host,
         TheMomentsOfTheSample? moments
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         ,
         DevelopmentToolsOverTheScene? tools
 #endif
         )
     {
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
         if (tools is { } composed)
         {
             composed.DrawOverWhateverIsShowing(host);
@@ -373,7 +373,7 @@ internal static class SampleSceneRun
         }
     }
 
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
     // One frame's input with both surfaces composed: the box's while it is up, and otherwise whatever the
     // tools are using, or the report's own key where they use nothing.
     private static TakenInput TheBoxOverTheTools(
@@ -1104,7 +1104,7 @@ internal static class SampleSceneRun
     // The steady frames a run draws before it keeps one: the scene is whole and nothing is left to load, so
     // what one of them allocates is what every frame of a game allocates. The first is not counted, because
     // a frame's one-off work (a pass's first buffers) would read as an allocation of every frame, which is
-    // how an allocation test warms up too (Economicon.Testing.Allocation).
+    // how an allocation test warms up too (Mercator.Testing.Allocation).
     private static SteadyFrames SteadyFramesDrawn(GameHost host, int frames)
     {
         // A window closed while the scene was still loading leaves nothing to draw steadily and nothing to
@@ -1244,7 +1244,7 @@ internal static class SampleSceneRun
         return drawn;
     }
 
-#if ECONOMICON_DEVELOPMENT_TOOLS
+#if MERCATOR_DEVELOPMENT_TOOLS
     // The tools over the scene, or none at all where the mode is off. This call is the only one of the run
     // that reaches their assembly, and its body is the only one that names a type of theirs, so a run with
     // the mode off never loads it (progress.md, T1, the decision record).

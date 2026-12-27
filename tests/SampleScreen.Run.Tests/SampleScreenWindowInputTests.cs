@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;
@@ -29,7 +29,7 @@ internal sealed class SampleScreenWindowInputTests
 
     private const int Height = 1080;
 
-    private const string Title = "Economicon sample screen input test";
+    private const string Title = "Mercator sample screen input test";
 
     private const string StepButton = "samplescreen:step";
 

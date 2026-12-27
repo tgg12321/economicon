@@ -10,7 +10,7 @@
     their tick, seed, thread and allocation counts whole, and to be red when a case or its evidence is
     missing rather than green with nothing proved.
 
-    The rest of the workflow runs the core-load proofs at a tenth of the size through ECONOMICON_CI_ENTITIES.
+    The rest of the workflow runs the core-load proofs at a tenth of the size through MERCATOR_CI_ENTITIES.
     This script refuses to run the cases while that variable is set, so the job that undoes it cannot quietly
     stop undoing it. Judging written results is independent of it: the gate jobs keep the reduced count and
     still read a results folder.
@@ -45,19 +45,19 @@ $timingsName = 'runner-timings.json'
 $cases = @(
     @{
         Name = 'core-load'
-        Project = 'tests/Economicon.Sim.Tests'
+        Project = 'tests/Mercator.Sim.Tests'
         Filter = '(FullyQualifiedName~CoreLoadManyWorldsTests|FullyQualifiedName~CoreLoadThreadSweepTests)&TestCategory!=PcBudget'
         Required = [ordered]@{ CoreLoadManyWorldsTests = 2; CoreLoadThreadSweepTests = 4 }
     },
     @{
         Name = 'stores'
-        Project = 'tests/Economicon.Cli.Tests'
+        Project = 'tests/Mercator.Cli.Tests'
         Filter = '(FullyQualifiedName~AutosaveLoadScenarioTests|FullyQualifiedName~FullSizeAutosaveRestoreTests|FullyQualifiedName~AutosaveLoadAllocationTests|FullyQualifiedName~SnapshotQueryCostTests)&TestCategory!=PcBudget'
         Required = [ordered]@{ AutosaveLoadScenarioTests = 3; FullSizeAutosaveRestoreTests = 1; AutosaveLoadAllocationTests = 1; SnapshotQueryCostTests = 1 }
     },
     @{
         Name = 'save-round-trip'
-        Project = 'tests/Economicon.Persistence.Tests'
+        Project = 'tests/Mercator.Persistence.Tests'
         Filter = '(FullyQualifiedName~FullSizeSaveRoundTripTests)&TestCategory!=PcBudget'
         Required = [ordered]@{ FullSizeSaveRoundTripTests = 1 }
     }
@@ -152,10 +152,10 @@ if (-not (Test-Path -Path $Results)) {
 
 if (-not $JudgeOnly) {
     # Only running the cases cares about the size; judging reads whatever the run wrote, wherever it runs.
-    $reduced = $env:ECONOMICON_CI_ENTITIES
+    $reduced = $env:MERCATOR_CI_ENTITIES
     if (-not [string]::IsNullOrEmpty($reduced)) {
-        Write-Output "ECONOMICON_CI_ENTITIES is ${reduced}: these cases only mean anything at the full size."
-        Write-Output 'Clear it for this job (ECONOMICON_CI_ENTITIES: '''') and run again.'
+        Write-Output "MERCATOR_CI_ENTITIES is ${reduced}: these cases only mean anything at the full size."
+        Write-Output 'Clear it for this job (MERCATOR_CI_ENTITIES: '''') and run again.'
         exit 1
     }
 

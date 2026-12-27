@@ -1,30 +1,30 @@
 #nullable enable
 SampleScene.Presentation.PublishedSceneFigure
 SampleScene.Presentation.PublishedSceneFigure.East -> float
-SampleScene.Presentation.PublishedSceneFigure.Entity -> Economicon.Core.EntityId
+SampleScene.Presentation.PublishedSceneFigure.Entity -> Mercator.Core.EntityId
 SampleScene.Presentation.PublishedSceneFigure.Kind -> long
 SampleScene.Presentation.PublishedSceneFigure.North -> float
 SampleScene.Presentation.PublishedSceneFigure.PublishedSceneFigure() -> void
 SampleScene.Presentation.PublishedSceneFigure.Tint -> long
 SampleScene.Presentation.PublishedSceneWriter
 SampleScene.Presentation.PublishedSceneWriter.PublishedSceneWriter() -> void
-SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
-SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Mercator.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Mercator.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.SamplePacks
 SampleScene.Presentation.SceneLook
 SampleScene.Presentation.SceneLook.<Clone>$() -> SampleScene.Presentation.SceneLook!
-SampleScene.Presentation.SceneLook.Deconstruct(out Economicon.Render.PackMaterials! Materials, out Economicon.UI.GlyphSupply! Glyphs, out int Font, out Economicon.UI.IFontFace! Face) -> void
+SampleScene.Presentation.SceneLook.Deconstruct(out Mercator.Render.PackMaterials! Materials, out Mercator.UI.GlyphSupply! Glyphs, out int Font, out Mercator.UI.IFontFace! Face) -> void
 SampleScene.Presentation.SceneLook.Equals(SampleScene.Presentation.SceneLook? other) -> bool
-SampleScene.Presentation.SceneLook.Face.get -> Economicon.UI.IFontFace!
+SampleScene.Presentation.SceneLook.Face.get -> Mercator.UI.IFontFace!
 SampleScene.Presentation.SceneLook.Face.init -> void
 SampleScene.Presentation.SceneLook.Font.get -> int
 SampleScene.Presentation.SceneLook.Font.init -> void
-SampleScene.Presentation.SceneLook.Glyphs.get -> Economicon.UI.GlyphSupply!
+SampleScene.Presentation.SceneLook.Glyphs.get -> Mercator.UI.GlyphSupply!
 SampleScene.Presentation.SceneLook.Glyphs.init -> void
-SampleScene.Presentation.SceneLook.Materials.get -> Economicon.Render.PackMaterials!
+SampleScene.Presentation.SceneLook.Materials.get -> Mercator.Render.PackMaterials!
 SampleScene.Presentation.SceneLook.Materials.init -> void
-SampleScene.Presentation.SceneLook.SceneLook(Economicon.Render.PackMaterials! Materials, Economicon.UI.GlyphSupply! Glyphs, int Font, Economicon.UI.IFontFace! Face) -> void
+SampleScene.Presentation.SceneLook.SceneLook(Mercator.Render.PackMaterials! Materials, Mercator.UI.GlyphSupply! Glyphs, int Font, Mercator.UI.IFontFace! Face) -> void
 SampleScene.Presentation.SceneReadiness
 SampleScene.Presentation.SceneReadiness.Deconstruct(out bool FigurePicture, out bool Ground, out bool TickText, out System.Exception? Failure) -> void
 SampleScene.Presentation.SceneReadiness.Equals(SampleScene.Presentation.SceneReadiness other) -> bool
@@ -41,17 +41,17 @@ SampleScene.Presentation.SceneReadiness.TickText.get -> bool
 SampleScene.Presentation.SceneReadiness.TickText.init -> void
 SampleScene.Presentation.SceneReadiness.Unfinished() -> string!
 SampleScene.Presentation.SceneView
-SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScene.Presentation.PublishedSceneFigure>!
-SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
-SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+SampleScene.Presentation.SceneView.Handover.get -> Mercator.Sim.PublicationHandover<SampleScene.Presentation.PublishedSceneFigure>!
+SampleScene.Presentation.SceneView.Open(Mercator.Host.GameHost! host, Mercator.Sim.World! world) -> void
+SampleScene.Presentation.SceneView.Open(Mercator.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
 SampleScene.Presentation.SceneView.Readiness.get -> SampleScene.Presentation.SceneReadiness
 SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
-SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
-SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
+SampleScene.Presentation.SceneView.Subscribe(Mercator.Sim.World! world) -> void
+SampleScene.Presentation.SceneView.TextReport.get -> Mercator.UI.TextFrameReport
 const SampleScene.Presentation.SamplePacks.BasePackId = "sample" -> string!
 const SampleScene.Presentation.SamplePacks.DataModId = "sample.mod" -> string!
-const SampleScene.Presentation.SamplePacks.EngineAudioPackId = "economicon.audio" -> string!
+const SampleScene.Presentation.SamplePacks.EngineAudioPackId = "mercator.audio" -> string!
 const SampleScene.Presentation.SamplePacks.SoundModId = "sample.sound.mod" -> string!
 const SampleScene.Presentation.SamplePacks.SoundPackId = "sample.sound" -> string!
 const SampleScene.Presentation.SamplePacks.SceneLookPackId = "sample.scene" -> string!
@@ -70,29 +70,29 @@ static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.S
 static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
 static SampleScene.Presentation.SceneReadiness.operator ==(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
-static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Mercator.Render.Rgba
+static SampleScene.Presentation.SceneView.FigureArt.get -> Mercator.Core.NamespacedId
 static SampleScene.Presentation.SceneView.FigurePixels.get -> int
 static SampleScene.Presentation.SceneView.FigureTexels.get -> int
-static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.MapTheRecolour(Economicon.Platform.ActionCommands! commands) -> void
+static SampleScene.Presentation.SceneView.GroundMaterial.get -> Mercator.Core.NamespacedId
+static SampleScene.Presentation.SceneView.MapTheRecolour(Mercator.Platform.ActionCommands! commands) -> void
 static SampleScene.Presentation.SceneView.MarkerPixels.get -> int
 static SampleScene.Presentation.SceneView.MostMarkers.get -> int
 static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
-static SampleScene.Presentation.SceneView.PointAction.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.PointAction.get -> Mercator.Core.NamespacedId
+static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Mercator.Render.Rgba
+static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Mercator.Render.Rgba
 static SampleScene.Presentation.SceneView.RecolourStep.get -> long
-static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.TickFont.get -> Mercator.Core.NamespacedId
 static SampleScene.Presentation.SceneView.TickPixels.get -> int
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
 ~override SampleScene.Presentation.SceneReadiness.ToString() -> string
 SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look, SampleScene.Presentation.SceneSounds? sounds = null) -> void
 SampleScene.Presentation.SettingsScreen
-SampleScene.Presentation.SettingsScreen.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+SampleScene.Presentation.SettingsScreen.Click(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
 SampleScene.Presentation.SettingsScreen.NextFrame(int widthInPixels, int heightInPixels, float displayScale) -> void
-SampleScene.Presentation.SettingsScreen.SettingsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine, Economicon.UI.IFontFace! face, int pixelSize) -> void
-SampleScene.Presentation.SettingsScreen.Tree.get -> Economicon.UI.WidgetTree!
+SampleScene.Presentation.SettingsScreen.SettingsScreen(Mercator.UI.ScreenLibrary! screens, Mercator.Platform.PlayerSettings! settings, Mercator.Platform.EngineSettings! engine, Mercator.UI.IFontFace! face, int pixelSize) -> void
+SampleScene.Presentation.SettingsScreen.Tree.get -> Mercator.UI.WidgetTree!
 SampleScene.Presentation.SettingsScreenView
 SampleScene.Presentation.SettingsScreenView.ChooseBorderlessFullscreen() -> void
 SampleScene.Presentation.SettingsScreenView.ChooseMaximized() -> void
@@ -103,7 +103,7 @@ SampleScene.Presentation.SettingsScreenView.Give(int command) -> void
 SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.get -> string!
 SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.set -> void
 SampleScene.Presentation.SettingsScreenView.ScaleTheInterface(long percent) -> bool
-SampleScene.Presentation.SettingsScreenView.SettingsScreenView(Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine) -> void
+SampleScene.Presentation.SettingsScreenView.SettingsScreenView(Mercator.Platform.PlayerSettings! settings, Mercator.Platform.EngineSettings! engine) -> void
 SampleScene.Presentation.SettingsScreenView.ShowOnTheNextDisplay() -> void
 SampleScene.Presentation.SettingsScreenView.ShowWhatIsInForce() -> void
 SampleScene.Presentation.SettingsScreenView.Text(int property) -> string!
@@ -111,22 +111,22 @@ SampleScene.Presentation.SettingsScreenView.VersionOf(int property) -> int
 SampleScene.Presentation.SettingsScreenView.WindowModeInForce.get -> string!
 SampleScene.Presentation.SettingsScreenView.WindowModeInForce.set -> void
 const SampleScene.Presentation.SettingsScreen.ScaleField = "sample.settings:interface-scale-field" -> string!
-static SampleScene.Presentation.SettingsScreen.Screen.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SettingsScreen.View.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreen.Screen.get -> Mercator.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreen.View.get -> Mercator.Core.NamespacedId
 static SampleScene.Presentation.SettingsScreenView.BoundCommandNames.get -> string!
 static SampleScene.Presentation.SettingsScreenView.BoundPropertyNames.get -> string!
 static SampleScene.Presentation.SettingsScreenView.BoundViewName.get -> string!
 static SampleScene.Presentation.SettingsScreenView.ColumnsOf(int property) -> int
-static SampleScene.Presentation.SettingsScreenView.KindOf(int property) -> Economicon.UI.BoundKind
+static SampleScene.Presentation.SettingsScreenView.KindOf(int property) -> Mercator.UI.BoundKind
 static SampleScene.Presentation.SettingsScreenView.TryCommandNamed(string! name, out int command) -> bool
 static SampleScene.Presentation.SettingsScreenView.TryPropertyNamed(string! name, out int property) -> bool
 SampleScene.Presentation.SceneSounds
 SampleScene.Presentation.SceneSounds.Dispose() -> void
-SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
-SampleScene.Presentation.SceneSounds.Mixer.get -> Economicon.Audio.Mixer!
-SampleScene.Presentation.SceneSounds.PlayTheChime() -> Economicon.Audio.Voice
-SampleScene.Presentation.SceneSounds.PlayTheTheme() -> Economicon.Audio.Voice
-SampleScene.Presentation.SceneSounds.SceneSounds(Economicon.Content.ContentLookup! packs) -> void
+SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+SampleScene.Presentation.SceneSounds.Mixer.get -> Mercator.Audio.Mixer!
+SampleScene.Presentation.SceneSounds.PlayTheChime() -> Mercator.Audio.Voice
+SampleScene.Presentation.SceneSounds.PlayTheTheme() -> Mercator.Audio.Voice
+SampleScene.Presentation.SceneSounds.SceneSounds(Mercator.Content.ContentLookup! packs) -> void
 const SampleScene.Presentation.SceneSounds.Voices = 8 -> int
-static SampleScene.Presentation.SceneSounds.Chime.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneSounds.Theme.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneSounds.Chime.get -> Mercator.Core.NamespacedId
+static SampleScene.Presentation.SceneSounds.Theme.get -> Mercator.Core.NamespacedId

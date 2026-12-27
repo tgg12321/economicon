@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>SampleScene.Run</AssemblyName>
     <RootNamespace>SampleScene.Run</RootNamespace>
-    <!-- No EconomiconSimTier: the program composes the sample's presentation side, where the floating point
+    <!-- No MercatorSimTier: the program composes the sample's presentation side, where the floating point
          a frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
     <!-- The report says what a frame drew, read from the host's own frame report. While a background
          collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
@@ -13,23 +13,23 @@
          build of the sample has them, and building it with this off is a release build of the same program,
          which references neither their assembly nor their pack and compiles no line that reaches them.
          SampleScene.Run.WithoutTheTools.Tests is that build, so both are compiled by every gate. -->
-    <EconomiconDevelopmentTools Condition="'$(EconomiconDevelopmentTools)' == ''">true</EconomiconDevelopmentTools>
-    <DefineConstants Condition="'$(EconomiconDevelopmentTools)' == 'true'">$(DefineConstants);ECONOMICON_DEVELOPMENT_TOOLS</DefineConstants>
+    <MercatorDevelopmentTools Condition="'$(MercatorDevelopmentTools)' == ''">true</MercatorDevelopmentTools>
+    <DefineConstants Condition="'$(MercatorDevelopmentTools)' == 'true'">$(DefineConstants);MERCATOR_DEVELOPMENT_TOOLS</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(EconomiconDevelopmentTools)' == 'true'">
-    <!-- The tools themselves, whose own pack travels beside this assembly under packs/economicon.devtools,
+  <ItemGroup Condition="'$(MercatorDevelopmentTools)' == 'true'">
+    <!-- The tools themselves, whose own pack travels beside this assembly under packs/mercator.devtools,
          and the engine's interface pack, whose bindings are the keys their screens are navigated and their
          fields edited with. Both are in this program's load order (SampleSceneRun.ThePacksTheToolsAdd). -->
-    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <ProjectReference Include="../../src/Mercator.DevTools/Mercator.DevTools.csproj" />
     <!-- The engine's reload driver, which only a run in mod-development mode composes: a release build of
          the program names no line of it, and a run with the mode off reaches no method body that does, so
          neither loads the assembly (progress.md, T1, the decision record). Measured on the Release build,
          which is the one the full gate and CI build and the one a game ships; the Debug build hid three
          inlined bodies that loaded it anyway (progress.md, T9). -->
-    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
-    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Mercator.HotReload/Mercator.HotReload.csproj" />
+    <Content Include="../../packs/mercator.ui/**/*" LinkBase="packs/mercator.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
+  <ItemGroup Condition="'$(MercatorDevelopmentTools)' != 'true'">
     <!-- The files that reach the tools, left out of a release build of the program with them. The def types
          their packs are read with are every pack's (ScreenDefsModule), so both builds compile those. -->
     <Compile Remove="DevelopmentToolsOverTheScene.cs" />
@@ -51,7 +51,7 @@
     <InternalsVisibleTo Include="SampleScene.Run.WithTheModeOff.Tests" />
     <!-- And the tests that crash a real run of it on purpose and read the report it left: those start the
          program as the owner does and need the words it prints and the thread it was asked to fail on. -->
-    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+    <InternalsVisibleTo Include="Mercator.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
@@ -77,20 +77,20 @@
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
          sim is advanced through, the packs its content comes out of, the renderer's settings and art source,
          and the sample's own two sides. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
-    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Session/Mercator.Session.csproj" />
+    <ProjectReference Include="../../src/Mercator.Net/Mercator.Net.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
     <!-- The crash guard a game installs, and the save a crashed run sends the player back to. -->
-    <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
-    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <ProjectReference Include="../../src/Mercator.Reports/Mercator.Reports.csproj" />
+    <ProjectReference Include="../../src/Mercator.Persistence/Mercator.Persistence.csproj" />
     <!-- The moment report a player collects with one key. Its own pack travels with the reference, under
-         packs/economicon.moments, and is in every build's load order (TheMomentsOfTheSample.ThePackItAdds). -->
-    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
+         packs/mercator.moments, and is in every build's load order (TheMomentsOfTheSample.ThePackItAdds). -->
+    <ProjectReference Include="../../src/Mercator.Moments/Mercator.Moments.csproj" />
     <!-- The engine's public audio API, for the sound, music and bus def types this program registers and the
          mixer it hands the host when its sound switch is on. -->
-    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../src/Mercator.Audio/Mercator.Audio.csproj" />
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>

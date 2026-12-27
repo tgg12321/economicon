@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Platform;
+using Mercator.Platform;
 
 namespace SampleScene.Run;
 
@@ -51,7 +51,7 @@ internal static class Program
         var ticks = new TheTickTheRunReached();
         var recentLog = arguments.Reports is null
             ? null
-            : new Economicon.Core.RecentLines(RecentLogBytes, RecentLogLines);
+            : new Mercator.Core.RecentLines(RecentLogBytes, RecentLogLines);
         using var guard = TheCrashGuardOfTheSample.InstalledFor(arguments, output, ticks, recentLog);
         if (guard is null)
         {
@@ -63,7 +63,7 @@ internal static class Program
         // frame thread and ends the process with it. OnThread returns only where the run came to a code.
         var code = ExitCode.CheckFailed;
         guard.OnThread(
-            Economicon.Reports.EngineThread.Frame,
+            Mercator.Reports.EngineThread.Frame,
             () => code = WhatTheRunCameTo(arguments, output, error, content, guard, ticks, recentLog));
         return code;
     }
@@ -76,9 +76,9 @@ internal static class Program
         TextWriter output,
         TextWriter error,
         string? content,
-        Economicon.Reports.CrashGuard? guard,
+        Mercator.Reports.CrashGuard? guard,
         TheTickTheRunReached ticks,
-        Economicon.Core.RecentLines? recentLog)
+        Mercator.Core.RecentLines? recentLog)
     {
         try
         {
@@ -103,7 +103,7 @@ internal static class Program
         // report for them instead (SimulationDriver.Crashes, CrashOnPurpose). What is left is what this
         // program refuses itself - packs it could not load, a scene that was not ready in time.
         catch (InvalidOperationException refused)
-            when (Economicon.Reports.ThreadAFailureCameFrom.Of(refused) is null)
+            when (Mercator.Reports.ThreadAFailureCameFrom.Of(refused) is null)
         {
             error.WriteLine(refused.Message);
             return ExitCode.CheckFailed;

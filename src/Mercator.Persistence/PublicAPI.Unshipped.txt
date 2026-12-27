@@ -1,0 +1,529 @@
+#nullable enable
+Mercator.Persistence.BundledFailure
+Mercator.Persistence.BundledFailure.<Clone>$() -> Mercator.Persistence.BundledFailure!
+Mercator.Persistence.BundledFailure.BundledFailure(string! Kind, long Tick, string! Rule, string! Source, string! Module, string! Message) -> void
+Mercator.Persistence.BundledFailure.Deconstruct(out string! Kind, out long Tick, out string! Rule, out string! Source, out string! Module, out string! Message) -> void
+Mercator.Persistence.BundledFailure.Equals(Mercator.Persistence.BundledFailure? other) -> bool
+Mercator.Persistence.BundledFailure.Kind.get -> string!
+Mercator.Persistence.BundledFailure.Kind.init -> void
+Mercator.Persistence.BundledFailure.Message.get -> string!
+Mercator.Persistence.BundledFailure.Message.init -> void
+Mercator.Persistence.BundledFailure.Module.get -> string!
+Mercator.Persistence.BundledFailure.Module.init -> void
+Mercator.Persistence.BundledFailure.Rule.get -> string!
+Mercator.Persistence.BundledFailure.Rule.init -> void
+Mercator.Persistence.BundledFailure.Source.get -> string!
+Mercator.Persistence.BundledFailure.Source.init -> void
+Mercator.Persistence.BundledFailure.Tick.get -> long
+Mercator.Persistence.BundledFailure.Tick.init -> void
+Mercator.Persistence.CommandLogReader
+Mercator.Persistence.CommandLogReader.CommandLogReader() -> void
+Mercator.Persistence.CommandLogReader.CommandLogReader(System.ReadOnlySpan<byte> log) -> void
+Mercator.Persistence.CommandLogReader.CommandPayloadByteLimit.get -> int
+Mercator.Persistence.CommandLogReader.CommandTypes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Persistence.CommandLogReader.TryReadNext(out Mercator.Sim.Command command) -> bool
+Mercator.Persistence.CommandLogReader.Version.get -> int
+Mercator.Persistence.CommandLogWriter
+Mercator.Persistence.CommandLogWriter.BufferByteCapacity.get -> int
+Mercator.Persistence.CommandLogWriter.BufferedByteCount.get -> int
+Mercator.Persistence.CommandLogWriter.CommandLogWriter(System.IO.Stream! output, System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>! commandTypes, int commandPayloadByteLimit, int bufferByteCapacity) -> void
+Mercator.Persistence.CommandLogWriter.CommandPayloadByteLimit.get -> int
+Mercator.Persistence.CommandLogWriter.Dispose() -> void
+Mercator.Persistence.CommandLogWriter.Flush() -> void
+Mercator.Persistence.CommandLogWriter.Record(in Mercator.Sim.Command command) -> void
+Mercator.Persistence.CommandLogWriter.RecordedCommandCount.get -> long
+Mercator.Persistence.FailureBundle
+Mercator.Persistence.FailureBundle.CheckInterval.get -> int
+Mercator.Persistence.FailureBundle.Difference.get -> Mercator.Persistence.ReplayDifference?
+Mercator.Persistence.FailureBundle.Failure.get -> Mercator.Persistence.BundledFailure!
+Mercator.Persistence.FailureBundle.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayCheckpoint>!
+Mercator.Persistence.FailureBundle.LogLineTotal.get -> long
+Mercator.Persistence.FailureBundle.LogLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Mercator.Persistence.FailureBundle.RefuseUnlessRecordedHere() -> void
+Mercator.Persistence.FailureBundle.Replay.get -> System.ReadOnlyMemory<byte>
+Mercator.Persistence.FailureBundle.RunId.get -> string!
+Mercator.Persistence.FailureBundle.Scenario.get -> string!
+Mercator.Persistence.FailureBundle.SimulationVersion.get -> int
+Mercator.Persistence.FailureBundle.Snapshot.get -> Mercator.Persistence.SavedWorld?
+Mercator.Persistence.FailureBundle.TicksRun.get -> long
+Mercator.Persistence.FailureBundle.Version.get -> int
+Mercator.Persistence.FailureBundleContents
+Mercator.Persistence.FailureBundleContents.<Clone>$() -> Mercator.Persistence.FailureBundleContents!
+Mercator.Persistence.FailureBundleContents.CheckInterval.get -> int
+Mercator.Persistence.FailureBundleContents.CheckInterval.init -> void
+Mercator.Persistence.FailureBundleContents.Difference.get -> Mercator.Persistence.ReplayDifference?
+Mercator.Persistence.FailureBundleContents.Difference.init -> void
+Mercator.Persistence.FailureBundleContents.Equals(Mercator.Persistence.FailureBundleContents? other) -> bool
+Mercator.Persistence.FailureBundleContents.Failure.get -> Mercator.Persistence.BundledFailure!
+Mercator.Persistence.FailureBundleContents.Failure.init -> void
+Mercator.Persistence.FailureBundleContents.FailureBundleContents() -> void
+Mercator.Persistence.FailureBundleContents.HashTrail.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayCheckpoint>!
+Mercator.Persistence.FailureBundleContents.HashTrail.init -> void
+Mercator.Persistence.FailureBundleContents.LogLineTotal.get -> long
+Mercator.Persistence.FailureBundleContents.LogLineTotal.init -> void
+Mercator.Persistence.FailureBundleContents.LogLines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Mercator.Persistence.FailureBundleContents.LogLines.init -> void
+Mercator.Persistence.FailureBundleContents.Replay.get -> System.IO.Stream!
+Mercator.Persistence.FailureBundleContents.Replay.init -> void
+Mercator.Persistence.FailureBundleContents.RunId.get -> string!
+Mercator.Persistence.FailureBundleContents.RunId.init -> void
+Mercator.Persistence.FailureBundleContents.Scenario.get -> string!
+Mercator.Persistence.FailureBundleContents.Scenario.init -> void
+Mercator.Persistence.FailureBundleContents.Snapshot.get -> Mercator.Persistence.WorldSnapshot?
+Mercator.Persistence.FailureBundleContents.Snapshot.init -> void
+Mercator.Persistence.FailureBundleContents.TicksRun.get -> long
+Mercator.Persistence.FailureBundleContents.TicksRun.init -> void
+Mercator.Persistence.FailureBundleReadLimits
+Mercator.Persistence.FailureBundleReadLimits.<Clone>$() -> Mercator.Persistence.FailureBundleReadLimits!
+Mercator.Persistence.FailureBundleReadLimits.Equals(Mercator.Persistence.FailureBundleReadLimits? other) -> bool
+Mercator.Persistence.FailureBundleReadLimits.FailureBundleReadLimits() -> void
+Mercator.Persistence.FailureBundleReadLimits.MaxBundleBytes.get -> int
+Mercator.Persistence.FailureBundleReadLimits.MaxBundleBytes.init -> void
+Mercator.Persistence.FailureBundleReadLimits.MaxChunkBytes.get -> int
+Mercator.Persistence.FailureBundleReadLimits.MaxChunkBytes.init -> void
+Mercator.Persistence.FailureBundleReadLimits.MaxSnapshotBytes.get -> int
+Mercator.Persistence.FailureBundleReadLimits.MaxSnapshotBytes.init -> void
+Mercator.Persistence.FailureBundleReadLimits.MaxTextBytes.get -> int
+Mercator.Persistence.FailureBundleReadLimits.MaxTextBytes.init -> void
+Mercator.Persistence.FailureBundleWriter
+Mercator.Persistence.LoadedSave
+Mercator.Persistence.LoadedSave.Metadata.get -> Mercator.Persistence.SaveMetadata!
+Mercator.Persistence.LoadedSave.Session.get -> Mercator.Persistence.SaveSession?
+Mercator.Persistence.Replay
+Mercator.Persistence.Replay.Checkpoints.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayCheckpoint>!
+Mercator.Persistence.Replay.CommandLog.get -> System.ReadOnlyMemory<byte>
+Mercator.Persistence.Replay.Content.get -> Mercator.Sim.ContentFingerprint!
+Mercator.Persistence.Replay.Modules.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayModule>!
+Mercator.Persistence.Replay.SimulationVersion.get -> int
+Mercator.Persistence.Replay.Snapshot.get -> Mercator.Persistence.SavedWorld?
+Mercator.Persistence.Replay.Version.get -> int
+Mercator.Persistence.Replay.WorldInputs.get -> Mercator.Persistence.ReplayWorldInputs!
+Mercator.Persistence.ReplayCheckpoint
+Mercator.Persistence.ReplayCheckpoint.Deconstruct(out long Tick, out ulong Hash) -> void
+Mercator.Persistence.ReplayCheckpoint.Equals(Mercator.Persistence.ReplayCheckpoint other) -> bool
+Mercator.Persistence.ReplayCheckpoint.Hash.get -> ulong
+Mercator.Persistence.ReplayCheckpoint.Hash.init -> void
+Mercator.Persistence.ReplayCheckpoint.ReplayCheckpoint() -> void
+Mercator.Persistence.ReplayCheckpoint.ReplayCheckpoint(long Tick, ulong Hash) -> void
+Mercator.Persistence.ReplayCheckpoint.Tick.get -> long
+Mercator.Persistence.ReplayCheckpoint.Tick.init -> void
+Mercator.Persistence.ReplayDifference
+Mercator.Persistence.ReplayDifference.Deconstruct(out long Tick, out ulong Recorded, out ulong Played) -> void
+Mercator.Persistence.ReplayDifference.Equals(Mercator.Persistence.ReplayDifference other) -> bool
+Mercator.Persistence.ReplayDifference.Played.get -> ulong
+Mercator.Persistence.ReplayDifference.Played.init -> void
+Mercator.Persistence.ReplayDifference.Recorded.get -> ulong
+Mercator.Persistence.ReplayDifference.Recorded.init -> void
+Mercator.Persistence.ReplayDifference.ReplayDifference() -> void
+Mercator.Persistence.ReplayDifference.ReplayDifference(long Tick, ulong Recorded, ulong Played) -> void
+Mercator.Persistence.ReplayDifference.Tick.get -> long
+Mercator.Persistence.ReplayDifference.Tick.init -> void
+Mercator.Persistence.ReplayModule
+Mercator.Persistence.ReplayModule.Deconstruct(out Mercator.Core.NamespacedId Id, out Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Persistence.ReplayModule.Equals(Mercator.Persistence.ReplayModule other) -> bool
+Mercator.Persistence.ReplayModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Persistence.ReplayModule.Id.init -> void
+Mercator.Persistence.ReplayModule.ReplayModule() -> void
+Mercator.Persistence.ReplayModule.ReplayModule(Mercator.Core.NamespacedId Id, Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Persistence.ReplayModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Persistence.ReplayModule.Version.init -> void
+Mercator.Persistence.ReplayReadLimits
+Mercator.Persistence.ReplayReadLimits.<Clone>$() -> Mercator.Persistence.ReplayReadLimits!
+Mercator.Persistence.ReplayReadLimits.Equals(Mercator.Persistence.ReplayReadLimits? other) -> bool
+Mercator.Persistence.ReplayReadLimits.MaxChunkBytes.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxChunkBytes.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxModules.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxModules.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxCodeFiles.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxCodeFiles.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxPacks.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxPacks.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxReplayBytes.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxReplayBytes.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxSnapshotBytes.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxSnapshotBytes.init -> void
+Mercator.Persistence.ReplayReadLimits.MaxWorldInput.get -> int
+Mercator.Persistence.ReplayReadLimits.MaxWorldInput.init -> void
+Mercator.Persistence.ReplayReadLimits.ReplayReadLimits() -> void
+Mercator.Persistence.ReplayRecordedElsewhereException
+Mercator.Persistence.ReplayRecordedElsewhereException.ContentHere.get -> string?
+Mercator.Persistence.ReplayRecordedElsewhereException.ContentHere.init -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.Here.get -> string!
+Mercator.Persistence.ReplayRecordedElsewhereException.Here.init -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.OverOtherContent.get -> bool
+Mercator.Persistence.ReplayRecordedElsewhereException.OverOtherContent.init -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.Recorded.get -> string!
+Mercator.Persistence.ReplayRecordedElsewhereException.Recorded.init -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.RecordedContent.get -> string?
+Mercator.Persistence.ReplayRecordedElsewhereException.RecordedContent.init -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.ReplayRecordedElsewhereException(string! message, System.Exception? innerException = null) -> void
+Mercator.Persistence.ReplayRecordedElsewhereException.What.get -> string!
+Mercator.Persistence.ReplayRecordedElsewhereException.What.init -> void
+Mercator.Persistence.ReplayScrub
+Mercator.Persistence.ReplayScrub.CheckpointTheTrailEndsAt.get -> long
+Mercator.Persistence.ReplayScrub.Dispose() -> void
+Mercator.Persistence.ReplayScrub.Failure.get -> System.Exception?
+Mercator.Persistence.ReplayScrub.GoingTo.get -> long
+Mercator.Persistence.ReplayScrub.HashThere.get -> ulong
+Mercator.Persistence.ReplayScrub.JumpTo(long tick) -> void
+Mercator.Persistence.ReplayScrub.Jumping.get -> bool
+Mercator.Persistence.ReplayScrub.LastTick.get -> long
+Mercator.Persistence.ReplayScrub.OrdersCarried.get -> long
+Mercator.Persistence.ReplayScrub.Open(Mercator.Persistence.Replay! replay) -> void
+Mercator.Persistence.ReplayScrub.ReplayScrub(System.Func<Mercator.Persistence.Replay!, Mercator.Persistence.ReplayedRun!>! playback) -> void
+Mercator.Persistence.ReplayScrub.Tick.get -> long
+Mercator.Persistence.ReplayScrub.WaitUntilItStands() -> void
+Mercator.Persistence.ReplayScrub.Stop.get -> Mercator.Persistence.ReplayScrubStop?
+Mercator.Persistence.ReplayScrub.CommandRefusal.get -> string?
+Mercator.Persistence.ReplayScrub.CommandsRefused.get -> int
+Mercator.Persistence.ReplayScrub.NextTick.get -> long
+Mercator.Persistence.ReplayScrub.RefuseACommand(Mercator.Core.NamespacedId type) -> long
+Mercator.Persistence.ReplayScrub.StateHashNow() -> ulong
+Mercator.Persistence.ReplayScrub.TryPlayTheNextTick() -> bool
+Mercator.Persistence.ReplayScrub.WriteTheState(Mercator.Core.StateQuery query, Mercator.Core.StatePage page, System.IO.Stream! output) -> void
+Mercator.Persistence.ReplayScrubStop
+Mercator.Persistence.ReplayScrubStop.Difference.get -> Mercator.Persistence.ReplayDifference?
+Mercator.Persistence.ReplayScrubStop.Difference.init -> void
+Mercator.Persistence.ReplayScrubStop.Reason.get -> string!
+Mercator.Persistence.ReplayScrubStop.Reason.init -> void
+Mercator.Persistence.ReplayScrubStop.Refusal.get -> Mercator.Persistence.ReplayRecordedElsewhereException?
+Mercator.Persistence.ReplayScrubStop.Refusal.init -> void
+Mercator.Persistence.ReplayScrubStop.Reload.get -> Mercator.Persistence.ReplayStoppedAtAReloadException?
+Mercator.Persistence.ReplayScrubStop.Reload.init -> void
+Mercator.Persistence.ReplayScrubStop.ReplayScrubStop() -> void
+Mercator.Persistence.ReplayScrubStop.Tick.get -> long
+Mercator.Persistence.ReplayScrubStop.Tick.init -> void
+Mercator.Persistence.ReplayStoppedAtAReloadException
+Mercator.Persistence.ReplayStoppedAtAReloadException.ContentAfter.get -> string!
+Mercator.Persistence.ReplayStoppedAtAReloadException.ContentAfter.init -> void
+Mercator.Persistence.ReplayStoppedAtAReloadException.ContentBefore.get -> string!
+Mercator.Persistence.ReplayStoppedAtAReloadException.ContentBefore.init -> void
+Mercator.Persistence.ReplayStoppedAtAReloadException.ReplayStoppedAtAReloadException(string! message, System.Exception? innerException = null) -> void
+Mercator.Persistence.ReplayStoppedAtAReloadException.Tick.get -> long
+Mercator.Persistence.ReplayStoppedAtAReloadException.Tick.init -> void
+Mercator.Persistence.ReplayWorldHost
+Mercator.Persistence.ReplayWorldHost.<Clone>$() -> Mercator.Persistence.ReplayWorldHost!
+Mercator.Persistence.ReplayWorldHost.CheckInterval.get -> int?
+Mercator.Persistence.ReplayWorldHost.CheckInterval.init -> void
+Mercator.Persistence.ReplayWorldHost.Content.get -> Mercator.Sim.ContentFingerprint?
+Mercator.Persistence.ReplayWorldHost.Content.init -> void
+Mercator.Persistence.ReplayWorldHost.Defs.get -> Mercator.Content.DefDatabase?
+Mercator.Persistence.ReplayWorldHost.Defs.init -> void
+Mercator.Persistence.ReplayWorldHost.Equals(Mercator.Persistence.ReplayWorldHost? other) -> bool
+Mercator.Persistence.ReplayWorldHost.Jobs.get -> Mercator.Core.Jobs.JobScheduler!
+Mercator.Persistence.ReplayWorldHost.Jobs.init -> void
+Mercator.Persistence.ReplayWorldHost.Log.get -> Mercator.Core.JsonLinesLog!
+Mercator.Persistence.ReplayWorldHost.Log.init -> void
+Mercator.Persistence.ReplayWorldHost.Metrics.get -> Mercator.Core.MetricSampler!
+Mercator.Persistence.ReplayWorldHost.Metrics.init -> void
+Mercator.Persistence.ReplayWorldHost.Profiler.get -> Mercator.Core.Profiler!
+Mercator.Persistence.ReplayWorldHost.Profiler.init -> void
+Mercator.Persistence.ReplayWorldHost.Rules.get -> Mercator.Content.CompiledRules?
+Mercator.Persistence.ReplayWorldHost.Rules.init -> void
+Mercator.Persistence.ReplayWorldHost.ReplayWorldHost() -> void
+Mercator.Persistence.ReplayWorldHost.Time.get -> System.TimeProvider!
+Mercator.Persistence.ReplayWorldHost.Time.init -> void
+Mercator.Persistence.ReplayWorldInputs
+Mercator.Persistence.ReplayWorldInputs.<Clone>$() -> Mercator.Persistence.ReplayWorldInputs!
+Mercator.Persistence.ReplayWorldInputs.CheckpointInterval.get -> int
+Mercator.Persistence.ReplayWorldInputs.CheckpointInterval.init -> void
+Mercator.Persistence.ReplayWorldInputs.ChunkSize.get -> int
+Mercator.Persistence.ReplayWorldInputs.ChunkSize.init -> void
+Mercator.Persistence.ReplayWorldInputs.CommandCapacity.get -> int
+Mercator.Persistence.ReplayWorldInputs.CommandCapacity.init -> void
+Mercator.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.get -> int
+Mercator.Persistence.ReplayWorldInputs.CommandPayloadByteCapacity.init -> void
+Mercator.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.get -> int
+Mercator.Persistence.ReplayWorldInputs.CommandPayloadByteLimit.init -> void
+Mercator.Persistence.ReplayWorldInputs.DefCount.get -> int
+Mercator.Persistence.ReplayWorldInputs.DefCount.init -> void
+Mercator.Persistence.ReplayWorldInputs.Equals(Mercator.Persistence.ReplayWorldInputs? other) -> bool
+Mercator.Persistence.ReplayWorldInputs.EventCapacity.get -> int
+Mercator.Persistence.ReplayWorldInputs.EventCapacity.init -> void
+Mercator.Persistence.ReplayWorldInputs.MaximumLiveEntityIds.get -> int
+Mercator.Persistence.ReplayWorldInputs.MaximumLiveEntityIds.init -> void
+Mercator.Persistence.ReplayWorldInputs.ReplayWorldInputs() -> void
+Mercator.Persistence.ReplayWorldInputs.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Persistence.ReplayWorldInputs.Seed.init -> void
+Mercator.Persistence.ReplayWorldInputs.StartingEntityCommands.get -> int
+Mercator.Persistence.ReplayWorldInputs.StartingEntityCommands.init -> void
+Mercator.Persistence.ReplayWorldInputs.StartingEntityRows.get -> int
+Mercator.Persistence.ReplayWorldInputs.StartingEntityRows.init -> void
+Mercator.Persistence.ReplayWriter
+Mercator.Persistence.ReplayWriter.Checkpoint(long tick, ulong hash) -> void
+Mercator.Persistence.ReplayWriter.CheckpointCount.get -> long
+Mercator.Persistence.ReplayWriter.CommandLog.get -> Mercator.Persistence.CommandLogWriter!
+Mercator.Persistence.ReplayWriter.Dispose() -> void
+Mercator.Persistence.ReplayWriter.Flush() -> void
+Mercator.Persistence.ReplayWriter.RecordedCommandCount.get -> long
+Mercator.Persistence.ReplayWriter.ReplayWriter(System.IO.Stream! output, Mercator.Persistence.ReplayWorldInputs! inputs, System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayModule>! modules, System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>! commandTypes, System.IO.Stream? commandLogCopy, Mercator.Persistence.WorldSnapshot? start = null, Mercator.Sim.ContentFingerprint? content = null) -> void
+Mercator.Persistence.ReplayedRun
+Mercator.Persistence.ReplayedRun.CheckpointsCompared.get -> int
+Mercator.Persistence.ReplayedRun.FirstDifference.get -> Mercator.Persistence.ReplayDifference?
+Mercator.Persistence.ReplayedRun.LastPlayedHash.get -> ulong
+Mercator.Persistence.ReplayedRun.PlayTicks(long ticks) -> void
+Mercator.Persistence.ReplayedRun.PlayTo(long tick) -> void
+Mercator.Persistence.ReplayedRun.PlayToTheEnd() -> void
+Mercator.Persistence.ReplayedRun.Rejected.get -> int
+Mercator.Persistence.ReplayedRun.Rejections.get -> System.ReadOnlySpan<Mercator.Sim.RejectedCommand>
+Mercator.Persistence.ReplayedRun.Ticks.get -> long
+Mercator.Persistence.ReplayedRun.World.get -> Mercator.Sim.World!
+Mercator.Persistence.RunDivergence
+Mercator.Persistence.RunDivergence.CheckpointsCompared.get -> int
+Mercator.Persistence.RunDivergence.Differences.get -> Mercator.Sim.StateDifferences!
+Mercator.Persistence.RunDivergence.FirstTicks.get -> long
+Mercator.Persistence.RunDivergence.IntervalFrom.get -> long?
+Mercator.Persistence.RunDivergence.IntervalTo.get -> long?
+Mercator.Persistence.RunDivergence.ReSimulations.get -> int
+Mercator.Persistence.RunDivergence.SecondTicks.get -> long
+Mercator.Persistence.RunDivergence.Stores.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.NamespacedId>!
+Mercator.Persistence.RunDivergence.Tick.get -> long?
+Mercator.Persistence.RunsCannotBeComparedException
+Mercator.Persistence.RunsCannotBeComparedException.RunsCannotBeComparedException(string! message) -> void
+Mercator.Persistence.SaveContents
+Mercator.Persistence.SaveContents.<Clone>$() -> Mercator.Persistence.SaveContents!
+Mercator.Persistence.SaveContents.Equals(Mercator.Persistence.SaveContents? other) -> bool
+Mercator.Persistence.SaveContents.Content.get -> Mercator.Sim.ContentFingerprint?
+Mercator.Persistence.SaveContents.Content.init -> void
+Mercator.Persistence.SaveContents.Modules.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.SavedModule>!
+Mercator.Persistence.SaveContents.Modules.init -> void
+Mercator.Persistence.SaveContents.SaveContents() -> void
+Mercator.Persistence.SaveContents.Session.get -> Mercator.Persistence.SaveSession?
+Mercator.Persistence.SaveContents.Session.init -> void
+Mercator.Persistence.SaveContents.Snapshot.get -> Mercator.Persistence.WorldSnapshot!
+Mercator.Persistence.SaveContents.Snapshot.init -> void
+Mercator.Persistence.SaveContents.Stores.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.SavedStoreVersion>!
+Mercator.Persistence.SaveContents.Stores.init -> void
+Mercator.Persistence.SaveLoad
+Mercator.Persistence.SaveLoad.Progress.get -> Mercator.Persistence.SaveProgress
+Mercator.Persistence.SaveLoad.ReadTheSave() -> Mercator.Sim.MissingContent?
+Mercator.Persistence.SaveLoad.RestoreTheWorld() -> Mercator.Persistence.LoadedSave!
+Mercator.Persistence.SaveLoad.SaveLoad(System.IO.Stream! from, Mercator.Sim.World! into, Mercator.Persistence.SaveReadLimits! limits) -> void
+Mercator.Persistence.SaveMetadata
+Mercator.Persistence.SaveMetadata.Content.get -> Mercator.Sim.ContentFingerprint?
+Mercator.Persistence.SaveMetadata.FormatVersion.get -> int
+Mercator.Persistence.SaveMetadata.Modules.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.SavedModule>!
+Mercator.Persistence.SaveMetadata.SimulationVersion.get -> uint
+Mercator.Persistence.SaveMetadata.Stores.get -> System.Collections.Generic.IReadOnlyList<Mercator.Persistence.SavedStoreVersion>!
+Mercator.Persistence.SaveMetadata.Tick.get -> long
+Mercator.Persistence.SaveProgress
+Mercator.Persistence.SaveProgress.Deconstruct(out long DoneBytes, out long TotalBytes, out int DoneChunks, out int TotalChunks) -> void
+Mercator.Persistence.SaveProgress.DoneBytes.get -> long
+Mercator.Persistence.SaveProgress.DoneBytes.init -> void
+Mercator.Persistence.SaveProgress.DoneChunks.get -> int
+Mercator.Persistence.SaveProgress.DoneChunks.init -> void
+Mercator.Persistence.SaveProgress.Equals(Mercator.Persistence.SaveProgress other) -> bool
+Mercator.Persistence.SaveProgress.SaveProgress() -> void
+Mercator.Persistence.SaveProgress.SaveProgress(long DoneBytes, long TotalBytes, int DoneChunks, int TotalChunks) -> void
+Mercator.Persistence.SaveProgress.TotalBytes.get -> long
+Mercator.Persistence.SaveProgress.TotalBytes.init -> void
+Mercator.Persistence.SaveProgress.TotalChunks.get -> int
+Mercator.Persistence.SaveProgress.TotalChunks.init -> void
+Mercator.Persistence.SaveReadLimits
+Mercator.Persistence.SaveReadLimits.<Clone>$() -> Mercator.Persistence.SaveReadLimits!
+Mercator.Persistence.SaveReadLimits.Equals(Mercator.Persistence.SaveReadLimits? other) -> bool
+Mercator.Persistence.SaveReadLimits.MaxChunkBytes.get -> int
+Mercator.Persistence.SaveReadLimits.MaxChunkBytes.init -> void
+Mercator.Persistence.SaveReadLimits.MaxCodeFiles.get -> int
+Mercator.Persistence.SaveReadLimits.MaxCodeFiles.init -> void
+Mercator.Persistence.SaveReadLimits.MaxFingerprintBytes.get -> int
+Mercator.Persistence.SaveReadLimits.MaxFingerprintBytes.init -> void
+Mercator.Persistence.SaveReadLimits.MaxModules.get -> int
+Mercator.Persistence.SaveReadLimits.MaxModules.init -> void
+Mercator.Persistence.SaveReadLimits.MaxPacks.get -> int
+Mercator.Persistence.SaveReadLimits.MaxPacks.init -> void
+Mercator.Persistence.SaveReadLimits.MaxPlayerSlots.get -> int
+Mercator.Persistence.SaveReadLimits.MaxPlayerSlots.init -> void
+Mercator.Persistence.SaveReadLimits.MaxSaveBytes.get -> int
+Mercator.Persistence.SaveReadLimits.MaxSaveBytes.init -> void
+Mercator.Persistence.SaveReadLimits.MaxSnapshotBytes.get -> int
+Mercator.Persistence.SaveReadLimits.MaxSnapshotBytes.init -> void
+Mercator.Persistence.SaveReadLimits.MaxStores.get -> int
+Mercator.Persistence.SaveReadLimits.MaxStores.init -> void
+Mercator.Persistence.SaveReadLimits.MaxTurnBytes.get -> int
+Mercator.Persistence.SaveReadLimits.MaxTurnBytes.init -> void
+Mercator.Persistence.SaveReadLimits.SaveReadLimits() -> void
+Mercator.Persistence.SaveReader
+Mercator.Persistence.SaveSession
+Mercator.Persistence.SaveSession.Add(in Mercator.Sim.Command command) -> void
+Mercator.Persistence.SaveSession.CommandCount.get -> int
+Mercator.Persistence.SaveSession.GetCommand(int at) -> Mercator.Sim.Command
+Mercator.Persistence.SaveSession.NextSequenceFor(int playerSlot) -> long
+Mercator.Persistence.SaveSession.ReplacePayload(int at, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Persistence.SaveSession.SaveSession(System.ReadOnlySpan<long> nextSequencePerSlot, System.ReadOnlySpan<byte> turn) -> void
+Mercator.Persistence.SaveSession.SlotCount.get -> int
+Mercator.Persistence.SaveSession.Turn.get -> System.ReadOnlySpan<byte>
+Mercator.Persistence.SaveWriter
+Mercator.Persistence.SaveZones
+Mercator.Persistence.SavedModule
+Mercator.Persistence.SavedModule.Deconstruct(out Mercator.Core.NamespacedId Id, out Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Persistence.SavedModule.Equals(Mercator.Persistence.SavedModule other) -> bool
+Mercator.Persistence.SavedModule.Id.get -> Mercator.Core.NamespacedId
+Mercator.Persistence.SavedModule.Id.init -> void
+Mercator.Persistence.SavedModule.SavedModule() -> void
+Mercator.Persistence.SavedModule.SavedModule(Mercator.Core.NamespacedId Id, Mercator.Sim.ModuleVersion Version) -> void
+Mercator.Persistence.SavedModule.Version.get -> Mercator.Sim.ModuleVersion
+Mercator.Persistence.SavedModule.Version.init -> void
+Mercator.Persistence.SavedStoreVersion
+Mercator.Persistence.SavedStoreVersion.Deconstruct(out Mercator.Core.NamespacedId Id, out int Version) -> void
+Mercator.Persistence.SavedStoreVersion.Equals(Mercator.Persistence.SavedStoreVersion other) -> bool
+Mercator.Persistence.SavedStoreVersion.Id.get -> Mercator.Core.NamespacedId
+Mercator.Persistence.SavedStoreVersion.Id.init -> void
+Mercator.Persistence.SavedStoreVersion.SavedStoreVersion() -> void
+Mercator.Persistence.SavedStoreVersion.SavedStoreVersion(Mercator.Core.NamespacedId Id, int Version) -> void
+Mercator.Persistence.SavedStoreVersion.Version.get -> int
+Mercator.Persistence.SavedStoreVersion.Version.init -> void
+Mercator.Persistence.SavedWorld
+Mercator.Persistence.SavedWorld.GetQueuedCommand(int index) -> Mercator.Sim.Command
+Mercator.Persistence.SavedWorld.Ids.get -> Mercator.Content.IdTable!
+Mercator.Persistence.SavedWorld.QueuedCommandCount.get -> int
+Mercator.Persistence.SavedWorld.RestoreInto(Mercator.Sim.World! world) -> void
+Mercator.Persistence.SavedWorld.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Persistence.SavedWorld.StoreCount.get -> int
+Mercator.Persistence.SavedWorld.Summary() -> Mercator.Persistence.SnapshotSummary!
+Mercator.Persistence.SavedWorld.Tick.get -> long
+Mercator.Persistence.SavedWorldStateDiff
+Mercator.Persistence.SavedWorldStateJson
+Mercator.Persistence.SnapshotStore
+Mercator.Persistence.SnapshotStore.Bytes.get -> System.ReadOnlySpan<byte>
+Mercator.Persistence.SnapshotStore.Id.get -> Mercator.Core.NamespacedId
+Mercator.Persistence.SnapshotStore.SnapshotStore() -> void
+Mercator.Persistence.SnapshotStore.WrittenSinceItsLastHash.get -> bool
+Mercator.Persistence.SnapshotSummary
+Mercator.Persistence.SnapshotSummary.ChunkByteCountAt(int chunk) -> int
+Mercator.Persistence.SnapshotSummary.ChunkCount.get -> int
+Mercator.Persistence.SnapshotSummary.Ids.get -> Mercator.Content.IdTable!
+Mercator.Persistence.SnapshotSummary.StoreByteCountAt(int index) -> int
+Mercator.Persistence.SnapshotSummary.StoreCount.get -> int
+Mercator.Persistence.SnapshotSummary.StoreHashAt(int index) -> ulong
+Mercator.Persistence.SnapshotSummary.StoreIdAt(int index) -> Mercator.Core.NamespacedId
+Mercator.Persistence.SnapshotSummary.Tick.get -> long
+Mercator.Persistence.SnapshotSummary.UncompressedByteCount.get -> int
+Mercator.Persistence.SnapshotWriter
+Mercator.Persistence.SnapshotWriter.Dispose() -> void
+Mercator.Persistence.SnapshotWriter.Progress.get -> Mercator.Persistence.SaveProgress
+Mercator.Persistence.SnapshotWriter.SavesRefused.get -> long
+Mercator.Persistence.SnapshotWriter.SavesWritten.get -> long
+Mercator.Persistence.SnapshotWriter.SnapshotWriter(Mercator.Sim.World! world, int pooledCopyCount, int chunkSizeBytes) -> void
+Mercator.Persistence.SnapshotWriter.Stop() -> void
+Mercator.Persistence.SnapshotWriter.TrySave(System.IO.Stream! to) -> bool
+Mercator.Persistence.SnapshotWriter.WaitForASave() -> bool
+Mercator.Persistence.SnapshotWriter.WriteOneSave() -> bool
+Mercator.Persistence.SnapshotWriter.WriteTheSaveWaiting() -> void
+Mercator.Persistence.WorldSnapshot
+Mercator.Persistence.WorldSnapshot.GetQueuedCommand(int index) -> Mercator.Sim.Command
+Mercator.Persistence.WorldSnapshot.GetStore(int index) -> Mercator.Persistence.SnapshotStore
+Mercator.Persistence.WorldSnapshot.Ids.get -> Mercator.Content.IdTable!
+Mercator.Persistence.WorldSnapshot.QueuedCommandCount.get -> int
+Mercator.Persistence.WorldSnapshot.RestoreInto(Mercator.Sim.World! world) -> void
+Mercator.Persistence.WorldSnapshot.Seed.get -> Mercator.Core.WorldSeed
+Mercator.Persistence.WorldSnapshot.StoreCount.get -> int
+Mercator.Persistence.WorldSnapshot.TakeAgain() -> void
+Mercator.Persistence.WorldSnapshot.Tick.get -> long
+Mercator.Persistence.WorldSnapshot.WriteTo(System.IO.Stream! to, int chunkSizeBytes) -> void
+const Mercator.Persistence.BundledFailure.BrokenRule = "invariant" -> string!
+const Mercator.Persistence.BundledFailure.EngineError = "error" -> string!
+const Mercator.Persistence.BundledFailure.FailedClaim = "claim" -> string!
+const Mercator.Persistence.CommandLogWriter.DefaultBufferByteCapacity = 65536 -> int
+const Mercator.Persistence.CommandLogWriter.Format = 1 -> int
+const Mercator.Persistence.FailureBundleWriter.Format = 1 -> int
+const Mercator.Persistence.ReplayScrub.BeforeTheFirstTick = -1 -> long
+const Mercator.Persistence.ReplayScrub.NoTickOfItsOwn = -1 -> long
+const Mercator.Persistence.ReplayScrub.TakesNoCommand = "A recording is being played back, and a playback plays the commands the recording logged and nothing else." -> string!
+const Mercator.Persistence.ReplayWriter.Format = 4 -> int
+const Mercator.Persistence.ReplayedRun.RejectionsKept = 64 -> int
+const Mercator.Persistence.SaveWriter.Format = 2 -> int
+const Mercator.Persistence.SaveZones.Check = "save:check" -> string!
+const Mercator.Persistence.SaveZones.Decompress = "save:decompress" -> string!
+const Mercator.Persistence.SaveZones.Read = "save:read" -> string!
+const Mercator.Persistence.SaveZones.Remap = "save:remap" -> string!
+const Mercator.Persistence.SaveZones.Restore = "save:restore" -> string!
+override Mercator.Persistence.BundledFailure.Equals(object? obj) -> bool
+override Mercator.Persistence.BundledFailure.GetHashCode() -> int
+override Mercator.Persistence.BundledFailure.ToString() -> string!
+override Mercator.Persistence.FailureBundleContents.Equals(object? obj) -> bool
+override Mercator.Persistence.FailureBundleContents.GetHashCode() -> int
+override Mercator.Persistence.FailureBundleContents.ToString() -> string!
+override Mercator.Persistence.FailureBundleReadLimits.Equals(object? obj) -> bool
+override Mercator.Persistence.FailureBundleReadLimits.GetHashCode() -> int
+override Mercator.Persistence.FailureBundleReadLimits.ToString() -> string!
+override Mercator.Persistence.ReplayCheckpoint.GetHashCode() -> int
+override Mercator.Persistence.ReplayDifference.GetHashCode() -> int
+override Mercator.Persistence.ReplayModule.GetHashCode() -> int
+override Mercator.Persistence.ReplayReadLimits.Equals(object? obj) -> bool
+override Mercator.Persistence.ReplayReadLimits.GetHashCode() -> int
+override Mercator.Persistence.ReplayReadLimits.ToString() -> string!
+override Mercator.Persistence.ReplayWorldHost.Equals(object? obj) -> bool
+override Mercator.Persistence.ReplayWorldHost.GetHashCode() -> int
+override Mercator.Persistence.ReplayWorldHost.ToString() -> string!
+override Mercator.Persistence.ReplayWorldInputs.Equals(object? obj) -> bool
+override Mercator.Persistence.ReplayWorldInputs.GetHashCode() -> int
+override Mercator.Persistence.ReplayWorldInputs.ToString() -> string!
+override Mercator.Persistence.SaveContents.Equals(object? obj) -> bool
+override Mercator.Persistence.SaveContents.GetHashCode() -> int
+override Mercator.Persistence.SaveContents.ToString() -> string!
+override Mercator.Persistence.SaveProgress.GetHashCode() -> int
+override Mercator.Persistence.SaveReadLimits.Equals(object? obj) -> bool
+override Mercator.Persistence.SaveReadLimits.GetHashCode() -> int
+override Mercator.Persistence.SaveReadLimits.ToString() -> string!
+override Mercator.Persistence.SavedModule.GetHashCode() -> int
+override Mercator.Persistence.SavedStoreVersion.GetHashCode() -> int
+static Mercator.Persistence.BundledFailure.operator !=(Mercator.Persistence.BundledFailure? left, Mercator.Persistence.BundledFailure? right) -> bool
+static Mercator.Persistence.BundledFailure.operator ==(Mercator.Persistence.BundledFailure? left, Mercator.Persistence.BundledFailure? right) -> bool
+static Mercator.Persistence.FailureBundle.IsABundle(System.IO.Stream! input) -> bool
+static Mercator.Persistence.FailureBundle.ReadFrom(System.IO.Stream! input, Mercator.Persistence.FailureBundleReadLimits! limits) -> Mercator.Persistence.FailureBundle!
+static Mercator.Persistence.FailureBundleContents.operator !=(Mercator.Persistence.FailureBundleContents? left, Mercator.Persistence.FailureBundleContents? right) -> bool
+static Mercator.Persistence.FailureBundleContents.operator ==(Mercator.Persistence.FailureBundleContents? left, Mercator.Persistence.FailureBundleContents? right) -> bool
+static Mercator.Persistence.FailureBundleReadLimits.operator !=(Mercator.Persistence.FailureBundleReadLimits? left, Mercator.Persistence.FailureBundleReadLimits? right) -> bool
+static Mercator.Persistence.FailureBundleReadLimits.operator ==(Mercator.Persistence.FailureBundleReadLimits? left, Mercator.Persistence.FailureBundleReadLimits? right) -> bool
+static Mercator.Persistence.FailureBundleWriter.Write(System.IO.Stream! output, Mercator.Persistence.FailureBundleContents! contents) -> void
+static Mercator.Persistence.Replay.ReadFrom(System.IO.Stream! input, Mercator.Persistence.ReplayReadLimits! limits) -> Mercator.Persistence.Replay!
+static Mercator.Persistence.ReplayCheckpoint.operator !=(Mercator.Persistence.ReplayCheckpoint left, Mercator.Persistence.ReplayCheckpoint right) -> bool
+static Mercator.Persistence.ReplayCheckpoint.operator ==(Mercator.Persistence.ReplayCheckpoint left, Mercator.Persistence.ReplayCheckpoint right) -> bool
+static Mercator.Persistence.ReplayDifference.operator !=(Mercator.Persistence.ReplayDifference left, Mercator.Persistence.ReplayDifference right) -> bool
+static Mercator.Persistence.ReplayDifference.operator ==(Mercator.Persistence.ReplayDifference left, Mercator.Persistence.ReplayDifference right) -> bool
+static Mercator.Persistence.ReplayModule.operator !=(Mercator.Persistence.ReplayModule left, Mercator.Persistence.ReplayModule right) -> bool
+static Mercator.Persistence.ReplayModule.operator ==(Mercator.Persistence.ReplayModule left, Mercator.Persistence.ReplayModule right) -> bool
+static Mercator.Persistence.ReplayReadLimits.operator !=(Mercator.Persistence.ReplayReadLimits? left, Mercator.Persistence.ReplayReadLimits? right) -> bool
+static Mercator.Persistence.ReplayReadLimits.operator ==(Mercator.Persistence.ReplayReadLimits? left, Mercator.Persistence.ReplayReadLimits? right) -> bool
+static Mercator.Persistence.ReplayWorldHost.operator !=(Mercator.Persistence.ReplayWorldHost? left, Mercator.Persistence.ReplayWorldHost? right) -> bool
+static Mercator.Persistence.ReplayWorldHost.operator ==(Mercator.Persistence.ReplayWorldHost? left, Mercator.Persistence.ReplayWorldHost? right) -> bool
+static Mercator.Persistence.ReplayWorldInputs.Of(Mercator.Sim.WorldBuilder! world) -> Mercator.Persistence.ReplayWorldInputs!
+static Mercator.Persistence.ReplayWorldInputs.operator !=(Mercator.Persistence.ReplayWorldInputs? left, Mercator.Persistence.ReplayWorldInputs? right) -> bool
+static Mercator.Persistence.ReplayWorldInputs.operator ==(Mercator.Persistence.ReplayWorldInputs? left, Mercator.Persistence.ReplayWorldInputs? right) -> bool
+static Mercator.Persistence.ReplayedRun.Of(Mercator.Persistence.Replay! replay, System.Func<Mercator.Core.NamespacedId, Mercator.Sim.IModule?>! modules, Mercator.Persistence.ReplayWorldHost! host, System.Collections.Generic.IReadOnlyList<Mercator.Persistence.ReplayModule>? playing = null) -> Mercator.Persistence.ReplayedRun!
+static Mercator.Persistence.RunDivergence.Between(Mercator.Persistence.Replay! first, Mercator.Persistence.Replay! second, System.Func<Mercator.Core.NamespacedId, Mercator.Sim.IModule?>! modules, Mercator.Persistence.ReplayWorldHost! firstHost, Mercator.Persistence.ReplayWorldHost! secondHost, Mercator.Core.StatePage page, System.Action<long, Mercator.Sim.World!, Mercator.Sim.World!>? atTheSplit = null) -> Mercator.Persistence.RunDivergence!
+static Mercator.Persistence.SaveContents.operator !=(Mercator.Persistence.SaveContents? left, Mercator.Persistence.SaveContents? right) -> bool
+static Mercator.Persistence.SaveContents.operator ==(Mercator.Persistence.SaveContents? left, Mercator.Persistence.SaveContents? right) -> bool
+static Mercator.Persistence.SaveProgress.operator !=(Mercator.Persistence.SaveProgress left, Mercator.Persistence.SaveProgress right) -> bool
+static Mercator.Persistence.SaveProgress.operator ==(Mercator.Persistence.SaveProgress left, Mercator.Persistence.SaveProgress right) -> bool
+static Mercator.Persistence.SaveReadLimits.operator !=(Mercator.Persistence.SaveReadLimits? left, Mercator.Persistence.SaveReadLimits? right) -> bool
+static Mercator.Persistence.SaveReadLimits.operator ==(Mercator.Persistence.SaveReadLimits? left, Mercator.Persistence.SaveReadLimits? right) -> bool
+static Mercator.Persistence.SaveReader.Load(System.IO.Stream! from, Mercator.Sim.World! into, Mercator.Persistence.SaveReadLimits! limits) -> Mercator.Persistence.LoadedSave!
+static Mercator.Persistence.SaveReader.ReadMetadata(System.IO.Stream! from, Mercator.Persistence.SaveReadLimits! limits) -> Mercator.Persistence.SaveMetadata!
+static Mercator.Persistence.SaveWriter.Write(System.IO.Stream! output, Mercator.Persistence.SaveContents! contents) -> void
+static Mercator.Persistence.SavedModule.AllOf(Mercator.Sim.World! world) -> Mercator.Persistence.SavedModule[]!
+static Mercator.Persistence.SavedModule.operator !=(Mercator.Persistence.SavedModule left, Mercator.Persistence.SavedModule right) -> bool
+static Mercator.Persistence.SavedModule.operator ==(Mercator.Persistence.SavedModule left, Mercator.Persistence.SavedModule right) -> bool
+static Mercator.Persistence.SavedStoreVersion.AllOf(Mercator.Sim.World! world) -> Mercator.Persistence.SavedStoreVersion[]!
+static Mercator.Persistence.SavedStoreVersion.operator !=(Mercator.Persistence.SavedStoreVersion left, Mercator.Persistence.SavedStoreVersion right) -> bool
+static Mercator.Persistence.SavedStoreVersion.operator ==(Mercator.Persistence.SavedStoreVersion left, Mercator.Persistence.SavedStoreVersion right) -> bool
+static Mercator.Persistence.SavedWorld.ReadFrom(System.IO.Stream! from, int maxChunkBytes, int maxUncompressedBytes) -> Mercator.Persistence.SavedWorld!
+static Mercator.Persistence.SavedWorldStateDiff.Between(Mercator.Persistence.SavedWorld! first, Mercator.Persistence.SavedWorld! second, Mercator.Sim.World! firstWorld, Mercator.Sim.World! secondWorld, Mercator.Core.StatePage page) -> Mercator.Sim.StateDifferences!
+static Mercator.Persistence.SavedWorldStateDiff.Between(System.IO.Stream! first, System.IO.Stream! second, int maxChunkBytes, int maxUncompressedBytes, Mercator.Sim.World! firstWorld, Mercator.Sim.World! secondWorld, Mercator.Core.StatePage page) -> Mercator.Sim.StateDifferences!
+static Mercator.Persistence.SavedWorldStateJson.Write(Mercator.Persistence.SavedWorld! saved, Mercator.Sim.World! into, Mercator.Core.StateQuery query, Mercator.Core.StatePage page, System.IO.Stream! output, Mercator.Core.DecimalNumberText? asText = null) -> void
+static Mercator.Persistence.SavedWorldStateJson.WriteFrom(System.IO.Stream! snapshot, int maxChunkBytes, int maxUncompressedBytes, Mercator.Sim.World! into, Mercator.Core.StateQuery query, Mercator.Core.StatePage page, System.IO.Stream! output, Mercator.Core.DecimalNumberText? asText = null) -> long
+static Mercator.Persistence.WorldSnapshot.Of(Mercator.Sim.World! world) -> Mercator.Persistence.WorldSnapshot!
+~override Mercator.Persistence.ReplayCheckpoint.Equals(object obj) -> bool
+~override Mercator.Persistence.ReplayCheckpoint.ToString() -> string
+~override Mercator.Persistence.ReplayDifference.Equals(object obj) -> bool
+~override Mercator.Persistence.ReplayDifference.ToString() -> string
+~override Mercator.Persistence.ReplayModule.Equals(object obj) -> bool
+~override Mercator.Persistence.ReplayModule.ToString() -> string
+~override Mercator.Persistence.SaveProgress.Equals(object obj) -> bool
+~override Mercator.Persistence.SaveProgress.ToString() -> string
+~override Mercator.Persistence.SavedModule.Equals(object obj) -> bool
+~override Mercator.Persistence.SavedModule.ToString() -> string
+~override Mercator.Persistence.SavedStoreVersion.Equals(object obj) -> bool
+~override Mercator.Persistence.SavedStoreVersion.ToString() -> string
+Mercator.Persistence.ReplayScrub.WhyItFailed.get -> string?

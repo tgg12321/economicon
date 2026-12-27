@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
+using Mercator.Core;
 
 namespace TestMod;
 
@@ -10,7 +10,7 @@ namespace TestMod;
 /// IDs from an allocator of its own and draws each widget's sample from a stream keyed by the mod's own
 /// system ID, so what a mod's use of <see cref="RandomSource"/>, <see cref="EntityId"/> and
 /// <see cref="EntityIdAllocator"/> costs has a number of its own. Named and budgeted through
-/// Economicon.Core's public API alone, as a mod declares its own, and handed to <c>econ bench</c> in-process
+/// Mercator.Core's public API alone, as a mod declares its own, and handed to <c>econ bench</c> in-process
 /// until the mod loader exists (M6). It keeps what the latest pass made, so nothing a pass made outlives it.
 /// </summary>
 public sealed class SamplingBenchmark

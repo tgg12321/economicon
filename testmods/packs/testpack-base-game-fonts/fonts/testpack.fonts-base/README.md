@@ -1,6 +1,6 @@
 # The base pack's fonts
 
-`body.ttf` is a box font file (`tests/Economicon.UI.Tests/BoxFontFile.cs`), the cheap stand-in the pack
+`body.ttf` is a box font file (`tests/Mercator.UI.Tests/BoxFontFile.cs`), the cheap stand-in the pack
 tests that only need a resolution order or an error case read.
 
 `real.ttf` is Chewy Regular, a real TrueType font the FontStashSharp-backed rasterizer reads, so a test can

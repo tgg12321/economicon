@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Persistence;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Persistence;
+using Mercator.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -156,7 +156,7 @@ internal sealed class TheRecordingTheSampleScrubsTests
     {
         using var scrubbed = this.RecordedAndOpened();
         var empty = Path.Combine(_folder, "nothing-of-the-kind");
-        var answer = new char[Economicon.DevTools.ToolsScreen.MostCharactersALineHolds];
+        var answer = new char[Mercator.DevTools.ToolsScreen.MostCharactersALineHolds];
 
         var written = scrubbed.OpenTheRecordingNamed(empty, answer);
 

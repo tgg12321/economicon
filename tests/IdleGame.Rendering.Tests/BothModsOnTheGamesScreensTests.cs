@@ -3,11 +3,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.Quality.Tests;
-using Economicon.Testing;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.Quality.Tests;
+using Mercator.Testing;
+using Mercator.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using Microsoft.Extensions.Logging;

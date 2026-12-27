@@ -2,7 +2,7 @@
 
 using System.Numerics;
 using System.Text.Json;
-using Economicon.UI;
+using Mercator.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;

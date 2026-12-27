@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -11,7 +11,7 @@ namespace TestMod;
 /// binds each to a column of a store of its own, and runs the effects the load writes on the written one over
 /// every row. The price comes from the mod's own widget defs; what a rule makes of it is written in pack data
 /// and not here, so a modder changes the takings without this code changing. All through the public API of
-/// Economicon.Core, Economicon.Sim and Economicon.Content, which is all a mod has; nothing in the engine names
+/// Mercator.Core, Mercator.Sim and Mercator.Content, which is all a mod has; nothing in the engine names
 /// this class.
 /// </summary>
 public sealed class TillModule : IModule

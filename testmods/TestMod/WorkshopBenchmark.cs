@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
+using Mercator.Core;
 using Microsoft.Extensions.Logging;
 
 namespace TestMod;
 
 /// <summary>
 /// The stand-in mod's benchmark scenario, <c>testmod:workshop</c>: one pass of the workshop's tick, named and
-/// budgeted through Economicon.Core's public API alone, as a mod declares its own. Until the mod loader exists
+/// budgeted through Mercator.Core's public API alone, as a mod declares its own. Until the mod loader exists
 /// (M6) it is handed to <c>econ bench</c> in-process, as the workshop's tick is handed to <c>econ diag</c>.
 /// It keeps what the latest pass made, so nothing a pass made outlives it.
 /// </summary>

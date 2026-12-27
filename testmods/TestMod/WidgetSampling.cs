@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
+using Mercator.Core;
 
 namespace TestMod;
 
@@ -9,7 +9,7 @@ namespace TestMod;
 /// an <see cref="EntityId"/> for every widget it samples from an <see cref="EntityIdAllocator"/> of its own,
 /// draws that widget's batch size and the share of it that passes from a <see cref="RandomSource"/> keyed by
 /// the mod's own system ID, and gives the IDs back. It reaches the IDs, the allocator and the streams through
-/// Economicon.Core's public API alone, as a mod reaches them, and its draws are its own: under one seed they
+/// Mercator.Core's public API alone, as a mod reaches them, and its draws are its own: under one seed they
 /// differ from every engine system's, because the key a stream is folded from carries the system's ID.
 /// A mod's own benchmark scenario (<see cref="SamplingBenchmark"/>) runs this tick.
 /// </summary>

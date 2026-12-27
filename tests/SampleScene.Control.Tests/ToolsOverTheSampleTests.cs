@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Cli.Tests;
-using Economicon.Platform;
+using Mercator.Cli.Tests;
+using Mercator.Platform;
 using NUnit.Framework;
 using SampleBasePack;
 using SampleScene.Run;
@@ -36,7 +36,7 @@ public sealed class ToolsOverTheSampleTests
     private const long Tick = 5;
 
     /// <summary>What the tools' own pack calls itself, which a development build's load order holds.</summary>
-    private const string TheToolsPack = "economicon.devtools";
+    private const string TheToolsPack = "mercator.devtools";
 
     /// <summary>And what the sample's data mod over that pack calls itself, which a modded run loads too.</summary>
     private const string TheToolsDataMod = "sample.tools.mod";

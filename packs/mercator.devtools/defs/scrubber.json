@@ -1,0 +1,53 @@
+[
+  // The replay scrubber: the line a recording is named on, the tick a jump is asked for, then where the
+  // playback stands, what the last ask was answered with and why it stopped. Both buttons give a command the
+  // tools' view model runs through the calls the game's own program handed in, so nothing here opens a file
+  // or plays a tick of its own.
+  { "type": "engine:widget", "id": "mercator.devtools:scrubber-controls",
+    "screen": "mercator.devtools:tools", "kind": "engine:row",
+    "holder": "mercator.devtools:scrubber", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-name",
+    "screen": "mercator.devtools:tools", "kind": "engine:text-field",
+    "holder": "mercator.devtools:scrubber-controls",
+    "width": { "pixels": 600 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-open",
+    "screen": "mercator.devtools:tools", "kind": "engine:button",
+    "holder": "mercator.devtools:scrubber-controls", "text": "Open", "command": "open-recording",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+
+  // The tick a jump is taken to, typed rather than dragged: the engine has no slider widget, and the panel
+  // refuses a tick the recording does not hold with its own sentence (progress.md, T4, the decision record).
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-tick",
+    "screen": "mercator.devtools:tools", "kind": "engine:text-field",
+    "holder": "mercator.devtools:scrubber-controls",
+    "width": { "pixels": 160 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-go",
+    "screen": "mercator.devtools:tools", "kind": "engine:button",
+    "holder": "mercator.devtools:scrubber-controls", "text": "Go to tick", "command": "jump-to-tick",
+    "width": { "pixels": 108 }, "height": { "pixels": 24 } },
+
+  // Where the playback stands is written with the text it starts on and names no binding: the tick moves on
+  // every frame of a jump and a bound text value is a string, so the screen tells this widget its characters
+  // by the ID written here and the frame allocates nothing, exactly as the console's transcript is told its
+  // lines (work/m5-devtools-console/progress.md, T7).
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-state",
+    "screen": "mercator.devtools:tools", "kind": "engine:text",
+    "holder": "mercator.devtools:scrubber", "text": "",
+    "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-answer",
+    "screen": "mercator.devtools:tools", "kind": "engine:text",
+    "holder": "mercator.devtools:scrubber", "binding": "scrub-answer",
+    "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-stop",
+    "screen": "mercator.devtools:tools", "kind": "engine:text",
+    "holder": "mercator.devtools:scrubber", "binding": "scrub-stop",
+    "height": { "pixels": 24 } },
+
+  // And what the playback's own thread failed a jump with, which a jump fails on and not the thread that
+  // asked for it: without this line a playback left standing stuck says nothing at all
+  // (.claude/rules/visibility.md).
+  { "type": "engine:widget", "id": "mercator.devtools:scrub-failure",
+    "screen": "mercator.devtools:tools", "kind": "engine:text",
+    "holder": "mercator.devtools:scrubber", "binding": "scrub-failure",
+    "height": { "pixels": 24 } }
+]

@@ -1,0 +1,227 @@
+#nullable enable
+Mercator.Audio.AudioStateJson
+Mercator.Audio.Bus
+Mercator.Audio.Bus.Bus() -> void
+Mercator.Audio.Bus.Bus(int Number) -> void
+Mercator.Audio.Bus.Deconstruct(out int Number) -> void
+Mercator.Audio.Bus.Equals(Mercator.Audio.Bus other) -> bool
+Mercator.Audio.Bus.Exists.get -> bool
+Mercator.Audio.Bus.Number.get -> int
+Mercator.Audio.Bus.Number.init -> void
+Mercator.Audio.BusDef
+Mercator.Audio.BusDef.<Clone>$() -> Mercator.Audio.BusDef!
+Mercator.Audio.BusDef.BusDef() -> void
+Mercator.Audio.BusDef.Equals(Mercator.Audio.BusDef? other) -> bool
+Mercator.Audio.BusDef.Feeds.get -> string?
+Mercator.Audio.BusDef.Feeds.init -> void
+Mercator.Audio.BusDef.Volume.get -> Mercator.Core.Fixed64
+Mercator.Audio.BusDef.Volume.init -> void
+Mercator.Audio.Buses
+Mercator.Audio.Buses.BusAt(int at) -> Mercator.Audio.Bus
+Mercator.Audio.Buses.Buses() -> void
+Mercator.Audio.Buses.Count.get -> int
+Mercator.Audio.Buses.Find(Mercator.Core.NamespacedId id) -> Mercator.Audio.Bus
+Mercator.Audio.Buses.GainOf(Mercator.Audio.Bus bus) -> float
+Mercator.Audio.Buses.IdOf(Mercator.Audio.Bus bus) -> Mercator.Core.NamespacedId
+Mercator.Audio.Buses.IsMuted(Mercator.Audio.Bus bus) -> bool
+Mercator.Audio.Buses.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Audio.Buses.SetMuted(Mercator.Audio.Bus bus, bool muted) -> void
+Mercator.Audio.Buses.SetVolume(Mercator.Audio.Bus bus, float volume) -> void
+Mercator.Audio.Buses.VolumeOf(Mercator.Audio.Bus bus) -> float
+Mercator.Audio.Mixer
+Mercator.Audio.Mixer.BusOf(Mercator.Audio.Voice voice) -> Mercator.Audio.Bus
+Mercator.Audio.Mixer.Buses.get -> Mercator.Audio.Buses!
+Mercator.Audio.Mixer.FadeIn(Mercator.Audio.Voice voice, float seconds) -> bool
+Mercator.Audio.Mixer.FadeOut(Mercator.Audio.Voice voice, float seconds) -> bool
+Mercator.Audio.Mixer.IsPlaying(Mercator.Audio.Voice voice) -> bool
+Mercator.Audio.Mixer.Mixer(int voiceLimit) -> void
+Mercator.Audio.Mixer.OldestRefusalHeld.get -> long
+Mercator.Audio.Mixer.Play(Mercator.Audio.Sound sound, Mercator.Audio.Bus bus, float volume, float pitch, bool loops) -> Mercator.Audio.Voice
+Mercator.Audio.Mixer.Playing.get -> int
+Mercator.Audio.Mixer.PlayingAt(int at) -> Mercator.Audio.PlayingSound
+Mercator.Audio.Mixer.PlayingMusic.get -> int
+Mercator.Audio.Mixer.RefusalAt(int at) -> Mercator.Audio.SoundRefusal
+Mercator.Audio.Mixer.Refusals.get -> long
+Mercator.Audio.Mixer.RefusalsHeld.get -> int
+Mercator.Audio.Mixer.Render(System.Span<float> mixed) -> void
+Mercator.Audio.Mixer.SetPitch(Mercator.Audio.Voice voice, float pitch) -> bool
+Mercator.Audio.Mixer.SetVolume(Mercator.Audio.Voice voice, float volume) -> bool
+Mercator.Audio.Mixer.Starvations.get -> long
+Mercator.Audio.Mixer.StarvedFrames.get -> long
+Mercator.Audio.Mixer.Stop(Mercator.Audio.Voice voice) -> bool
+Mercator.Audio.Mixer.VoiceLimit.get -> int
+Mercator.Audio.MusicDef
+Mercator.Audio.MusicDef.<Clone>$() -> Mercator.Audio.MusicDef!
+Mercator.Audio.MusicDef.Bus.get -> string?
+Mercator.Audio.MusicDef.Bus.init -> void
+Mercator.Audio.MusicDef.Equals(Mercator.Audio.MusicDef? other) -> bool
+Mercator.Audio.MusicDef.File.get -> string!
+Mercator.Audio.MusicDef.File.init -> void
+Mercator.Audio.MusicDef.Loops.get -> bool
+Mercator.Audio.MusicDef.Loops.init -> void
+Mercator.Audio.MusicDef.MusicDef() -> void
+Mercator.Audio.MusicDef.Volume.get -> Mercator.Core.Fixed64
+Mercator.Audio.MusicDef.Volume.init -> void
+Mercator.Audio.PackMusic
+Mercator.Audio.PackMusic.CrossFadeTo(Mercator.Core.NamespacedId id, float seconds) -> Mercator.Audio.Voice
+Mercator.Audio.PackMusic.Dispose() -> void
+Mercator.Audio.PackMusic.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Audio.PackMusic.PackMusic(Mercator.Content.ContentLookup! lookup, Mercator.Audio.Mixer! mixer) -> void
+Mercator.Audio.PackMusic.Play(Mercator.Core.NamespacedId id) -> Mercator.Audio.Voice
+Mercator.Audio.PackMusic.Tracks.get -> int
+Mercator.Audio.PackSounds
+Mercator.Audio.PackSounds.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Audio.PackSounds.PackSounds(Mercator.Content.ContentLookup! lookup, Mercator.Audio.Mixer! mixer) -> void
+Mercator.Audio.PackSounds.Play(Mercator.Core.NamespacedId id) -> Mercator.Audio.Voice
+Mercator.Audio.PlayingSound
+Mercator.Audio.PlayingSound.Ahead.get -> int
+Mercator.Audio.PlayingSound.Ahead.init -> void
+Mercator.Audio.PlayingSound.Bus.get -> Mercator.Audio.Bus
+Mercator.Audio.PlayingSound.Bus.init -> void
+Mercator.Audio.PlayingSound.Deconstruct(out Mercator.Audio.Voice Voice, out Mercator.Core.NamespacedId Sound, out Mercator.Audio.Bus Bus, out float Volume, out float Pitch, out bool Loops) -> void
+Mercator.Audio.PlayingSound.Equals(Mercator.Audio.PlayingSound other) -> bool
+Mercator.Audio.PlayingSound.Loops.get -> bool
+Mercator.Audio.PlayingSound.Loops.init -> void
+Mercator.Audio.PlayingSound.Pitch.get -> float
+Mercator.Audio.PlayingSound.Pitch.init -> void
+Mercator.Audio.PlayingSound.PlayingSound() -> void
+Mercator.Audio.PlayingSound.PlayingSound(Mercator.Audio.Voice Voice, Mercator.Core.NamespacedId Sound, Mercator.Audio.Bus Bus, float Volume, float Pitch, bool Loops) -> void
+Mercator.Audio.PlayingSound.Sound.get -> Mercator.Core.NamespacedId
+Mercator.Audio.PlayingSound.Sound.init -> void
+Mercator.Audio.PlayingSound.Starving.get -> bool
+Mercator.Audio.PlayingSound.Starving.init -> void
+Mercator.Audio.PlayingSound.Streams.get -> bool
+Mercator.Audio.PlayingSound.Streams.init -> void
+Mercator.Audio.PlayingSound.Voice.get -> Mercator.Audio.Voice
+Mercator.Audio.PlayingSound.Voice.init -> void
+Mercator.Audio.PlayingSound.Volume.get -> float
+Mercator.Audio.PlayingSound.Volume.init -> void
+Mercator.Audio.Sound
+Mercator.Audio.Sound.Deconstruct(out System.ReadOnlyMemory<float> Samples, out int SampleRate) -> void
+Mercator.Audio.Sound.Equals(Mercator.Audio.Sound other) -> bool
+Mercator.Audio.Sound.Frames.get -> int
+Mercator.Audio.Sound.Id.get -> Mercator.Core.NamespacedId
+Mercator.Audio.Sound.Id.init -> void
+Mercator.Audio.Sound.SampleRate.get -> int
+Mercator.Audio.Sound.SampleRate.init -> void
+Mercator.Audio.Sound.Samples.get -> System.ReadOnlyMemory<float>
+Mercator.Audio.Sound.Samples.init -> void
+Mercator.Audio.Sound.Sound() -> void
+Mercator.Audio.Sound.Sound(System.ReadOnlyMemory<float> Samples, int SampleRate) -> void
+Mercator.Audio.SoundDef
+Mercator.Audio.SoundDef.<Clone>$() -> Mercator.Audio.SoundDef!
+Mercator.Audio.SoundDef.Bus.get -> string?
+Mercator.Audio.SoundDef.Bus.init -> void
+Mercator.Audio.SoundDef.Equals(Mercator.Audio.SoundDef? other) -> bool
+Mercator.Audio.SoundDef.File.get -> string!
+Mercator.Audio.SoundDef.File.init -> void
+Mercator.Audio.SoundDef.Loops.get -> bool
+Mercator.Audio.SoundDef.Loops.init -> void
+Mercator.Audio.SoundDef.Pitch.get -> Mercator.Core.Fixed64
+Mercator.Audio.SoundDef.Pitch.init -> void
+Mercator.Audio.SoundDef.SoundDef() -> void
+Mercator.Audio.SoundDef.Volume.get -> Mercator.Core.Fixed64
+Mercator.Audio.SoundDef.Volume.init -> void
+Mercator.Audio.SoundDevice
+Mercator.Audio.SoundDevice.Ahead.get -> int
+Mercator.Audio.SoundDevice.BlocksMixed.get -> long
+Mercator.Audio.SoundDevice.Dispose() -> void
+Mercator.Audio.SoundDevice.Play(Mercator.Audio.Mixer! mixer) -> bool
+Mercator.Audio.SoundDevice.Played.get -> long
+Mercator.Audio.SoundDevice.Playing.get -> bool
+Mercator.Audio.SoundDevice.Pump(float seconds) -> void
+Mercator.Audio.SoundDevice.SoundDevice(Mercator.Core.JsonLinesLogger? log = null) -> void
+Mercator.Audio.SoundDevice.Take(System.Span<float> samples) -> void
+Mercator.Audio.SoundDevice.UnderrunFrames.get -> long
+Mercator.Audio.SoundDevice.Underruns.get -> long
+Mercator.Audio.SoundDeviceChange
+Mercator.Audio.SoundDeviceChange.Appeared = 2 -> Mercator.Audio.SoundDeviceChange
+Mercator.Audio.SoundDeviceChange.Gone = 1 -> Mercator.Audio.SoundDeviceChange
+Mercator.Audio.SoundDeviceChange.None = 0 -> Mercator.Audio.SoundDeviceChange
+Mercator.Audio.SoundRefusal
+Mercator.Audio.SoundRefusal.Cause.get -> Mercator.Audio.SoundRefused
+Mercator.Audio.SoundRefusal.Cause.init -> void
+Mercator.Audio.SoundRefusal.Deconstruct(out Mercator.Audio.SoundRefused Cause, out Mercator.Core.NamespacedId Sound, out string! Reason) -> void
+Mercator.Audio.SoundRefusal.Equals(Mercator.Audio.SoundRefusal other) -> bool
+Mercator.Audio.SoundRefusal.Reason.get -> string!
+Mercator.Audio.SoundRefusal.Reason.init -> void
+Mercator.Audio.SoundRefusal.Sound.get -> Mercator.Core.NamespacedId
+Mercator.Audio.SoundRefusal.Sound.init -> void
+Mercator.Audio.SoundRefusal.SoundRefusal() -> void
+Mercator.Audio.SoundRefusal.SoundRefusal(Mercator.Audio.SoundRefused Cause, Mercator.Core.NamespacedId Sound, string! Reason) -> void
+Mercator.Audio.SoundRefused
+Mercator.Audio.SoundRefused.DecoderStarved = 3 -> Mercator.Audio.SoundRefused
+Mercator.Audio.SoundRefused.UnknownSound = 1 -> Mercator.Audio.SoundRefused
+Mercator.Audio.SoundRefused.Unplayable = 2 -> Mercator.Audio.SoundRefused
+Mercator.Audio.SoundRefused.VoiceLimit = 0 -> Mercator.Audio.SoundRefused
+Mercator.Audio.Voice
+Mercator.Audio.Voice.Deconstruct(out long Number) -> void
+Mercator.Audio.Voice.Equals(Mercator.Audio.Voice other) -> bool
+Mercator.Audio.Voice.Exists.get -> bool
+Mercator.Audio.Voice.Number.get -> long
+Mercator.Audio.Voice.Number.init -> void
+Mercator.Audio.Voice.Voice() -> void
+Mercator.Audio.Voice.Voice(long Number) -> void
+abstract Mercator.Audio.SoundDevice.CloseTheDevice() -> void
+abstract Mercator.Audio.SoundDevice.OpenTheDevice() -> bool
+abstract Mercator.Audio.SoundDevice.TheChange() -> Mercator.Audio.SoundDeviceChange
+const Mercator.Audio.Buses.DeepestNesting = 8 -> int
+const Mercator.Audio.Mixer.Channels = 2 -> int
+const Mercator.Audio.Mixer.FastestPitch = 4 -> float
+const Mercator.Audio.Mixer.MusicVoices = 4 -> int
+const Mercator.Audio.Mixer.RefusalsRemembered = 64 -> int
+const Mercator.Audio.Mixer.SampleRate = 48000 -> int
+const Mercator.Audio.Mixer.SlowestPitch = 0.25 -> float
+const Mercator.Audio.PackSounds.CompressedFileSuffix = ".ogg" -> string!
+const Mercator.Audio.PackSounds.FileSuffix = ".wav" -> string!
+const Mercator.Audio.PackSounds.Folder = "audio/" -> string!
+const Mercator.Audio.SoundDevice.BlockFrames = 512 -> int
+const Mercator.Audio.SoundDevice.BlocksAhead = 8 -> int
+override Mercator.Audio.Bus.GetHashCode() -> int
+override Mercator.Audio.BusDef.Equals(object? obj) -> bool
+override Mercator.Audio.BusDef.GetHashCode() -> int
+override Mercator.Audio.BusDef.ToString() -> string!
+override Mercator.Audio.MusicDef.Equals(object? obj) -> bool
+override Mercator.Audio.MusicDef.GetHashCode() -> int
+override Mercator.Audio.MusicDef.ToString() -> string!
+override Mercator.Audio.PlayingSound.GetHashCode() -> int
+override Mercator.Audio.Sound.GetHashCode() -> int
+override Mercator.Audio.SoundDef.Equals(object? obj) -> bool
+override Mercator.Audio.SoundDef.GetHashCode() -> int
+override Mercator.Audio.SoundDef.ToString() -> string!
+override Mercator.Audio.SoundRefusal.GetHashCode() -> int
+override Mercator.Audio.Voice.GetHashCode() -> int
+static Mercator.Audio.AudioStateJson.Write(Mercator.Audio.Mixer! mixer, Mercator.Audio.SoundDevice? device, System.IO.Stream! output, long from, int limit) -> void
+static Mercator.Audio.Bus.operator !=(Mercator.Audio.Bus left, Mercator.Audio.Bus right) -> bool
+static Mercator.Audio.Bus.operator ==(Mercator.Audio.Bus left, Mercator.Audio.Bus right) -> bool
+static Mercator.Audio.BusDef.operator !=(Mercator.Audio.BusDef? left, Mercator.Audio.BusDef? right) -> bool
+static Mercator.Audio.BusDef.operator ==(Mercator.Audio.BusDef? left, Mercator.Audio.BusDef? right) -> bool
+static Mercator.Audio.Buses.DefType.get -> Mercator.Core.NamespacedId
+static Mercator.Audio.Buses.DefaultBus.get -> Mercator.Core.NamespacedId
+static Mercator.Audio.Buses.MusicBus.get -> Mercator.Core.NamespacedId
+static Mercator.Audio.MusicDef.operator !=(Mercator.Audio.MusicDef? left, Mercator.Audio.MusicDef? right) -> bool
+static Mercator.Audio.MusicDef.operator ==(Mercator.Audio.MusicDef? left, Mercator.Audio.MusicDef? right) -> bool
+static Mercator.Audio.PackMusic.DefType.get -> Mercator.Core.NamespacedId
+static Mercator.Audio.PackSounds.DefType.get -> Mercator.Core.NamespacedId
+static Mercator.Audio.PackSounds.PathOf(Mercator.Core.NamespacedId id, string! file) -> string!
+static Mercator.Audio.PlayingSound.operator !=(Mercator.Audio.PlayingSound left, Mercator.Audio.PlayingSound right) -> bool
+static Mercator.Audio.PlayingSound.operator ==(Mercator.Audio.PlayingSound left, Mercator.Audio.PlayingSound right) -> bool
+static Mercator.Audio.Sound.operator !=(Mercator.Audio.Sound left, Mercator.Audio.Sound right) -> bool
+static Mercator.Audio.Sound.operator ==(Mercator.Audio.Sound left, Mercator.Audio.Sound right) -> bool
+static Mercator.Audio.SoundDef.operator !=(Mercator.Audio.SoundDef? left, Mercator.Audio.SoundDef? right) -> bool
+static Mercator.Audio.SoundDef.operator ==(Mercator.Audio.SoundDef? left, Mercator.Audio.SoundDef? right) -> bool
+static Mercator.Audio.SoundRefusal.operator !=(Mercator.Audio.SoundRefusal left, Mercator.Audio.SoundRefusal right) -> bool
+static Mercator.Audio.SoundRefusal.operator ==(Mercator.Audio.SoundRefusal left, Mercator.Audio.SoundRefusal right) -> bool
+static Mercator.Audio.Voice.operator !=(Mercator.Audio.Voice left, Mercator.Audio.Voice right) -> bool
+static Mercator.Audio.Voice.operator ==(Mercator.Audio.Voice left, Mercator.Audio.Voice right) -> bool
+virtual Mercator.Audio.SoundDevice.Dispose(bool disposing) -> void
+~override Mercator.Audio.Bus.Equals(object obj) -> bool
+~override Mercator.Audio.Bus.ToString() -> string
+~override Mercator.Audio.PlayingSound.Equals(object obj) -> bool
+~override Mercator.Audio.PlayingSound.ToString() -> string
+~override Mercator.Audio.Sound.Equals(object obj) -> bool
+~override Mercator.Audio.Sound.ToString() -> string
+~override Mercator.Audio.SoundRefusal.Equals(object obj) -> bool
+~override Mercator.Audio.SoundRefusal.ToString() -> string
+~override Mercator.Audio.Voice.Equals(object obj) -> bool
+~override Mercator.Audio.Voice.ToString() -> string

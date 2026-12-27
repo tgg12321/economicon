@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Audio;
-using Economicon.Audio.Tests;
-using Economicon.Content;
-using Economicon.Sim;
+using Mercator.Audio;
+using Mercator.Audio.Tests;
+using Mercator.Content;
+using Mercator.Sim;
 using NUnit.Framework;
 
 namespace TestMod.Presentation.Tests;

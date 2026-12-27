@@ -1,0 +1,879 @@
+#nullable enable
+Mercator.Core.AddedCostLimit
+Mercator.Core.AddedCostLimit.<Clone>$() -> Mercator.Core.AddedCostLimit!
+Mercator.Core.AddedCostLimit.AddedCostLimit(string! OfScenario, int PercentOfItsMedian) -> void
+Mercator.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
+Mercator.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
+Mercator.Core.AddedCostLimit.Deconstruct(out string! OfScenario, out int PercentOfItsMedian) -> void
+Mercator.Core.AddedCostLimit.Equals(Mercator.Core.AddedCostLimit? other) -> bool
+Mercator.Core.AddedCostLimit.OfScenario.get -> string!
+Mercator.Core.AddedCostLimit.OfScenario.init -> void
+Mercator.Core.AddedCostLimit.PercentOfItsMedian.get -> int
+Mercator.Core.AddedCostLimit.PercentOfItsMedian.init -> void
+Mercator.Core.AddedCostLimit.PercentOfItsPercentile99.get -> int
+Mercator.Core.AddedCostLimit.PercentOfItsPercentile99.init -> void
+Mercator.Core.BenchmarkScenario
+Mercator.Core.BenchmarkScenario.AddedCostLimit.get -> Mercator.Core.AddedCostLimit?
+Mercator.Core.BenchmarkScenario.AddedCostLimit.init -> void
+Mercator.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
+Mercator.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
+Mercator.Core.BenchmarkScenario.BeforeEachTick.get -> System.Action<long>?
+Mercator.Core.BenchmarkScenario.BeforeEachTick.init -> void
+Mercator.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Mercator.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
+Mercator.Core.BenchmarkScenario.Budget.get -> Mercator.Core.TickBudget
+Mercator.Core.BenchmarkScenario.BytesAllowedPerTick.get -> int
+Mercator.Core.BenchmarkScenario.BytesAllowedPerTick.init -> void
+Mercator.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>?
+Mercator.Core.BenchmarkScenario.Counts.init -> void
+Mercator.Core.BenchmarkScenario.Faults.get -> System.Func<System.Collections.Generic.IReadOnlyList<string!>!>?
+Mercator.Core.BenchmarkScenario.Faults.init -> void
+Mercator.Core.BenchmarkScenario.LastTickJson.get -> System.Func<string!>?
+Mercator.Core.BenchmarkScenario.LastTickJson.init -> void
+Mercator.Core.BenchmarkScenario.MayAllocate.get -> bool
+Mercator.Core.BenchmarkScenario.MayAllocate.init -> void
+Mercator.Core.BenchmarkScenario.MeasuredTicks.get -> int
+Mercator.Core.BenchmarkScenario.JudgedAgainstItsBaseline.get -> bool
+Mercator.Core.BenchmarkScenario.JudgedAgainstItsBaseline.init -> void
+Mercator.Core.BenchmarkScenario.MeasuredAs(string! name, int measuredTicks, Mercator.Core.TickBudget budget, System.Action! before, System.Func<string!>? lastTickJson = null, System.Func<System.Collections.Generic.IReadOnlyList<string!>!>? faults = null, System.Func<string!>? measuredUnder = null, bool judgedAgainstItsBaseline = false) -> Mercator.Core.BenchmarkScenario!
+Mercator.Core.BenchmarkScenario.MeasuredUnder.get -> System.Func<string!>?
+Mercator.Core.BenchmarkScenario.MeasuredUnder.init -> void
+Mercator.Core.BenchmarkScenario.MedianLimit.get -> Mercator.Core.MedianLimit?
+Mercator.Core.BenchmarkScenario.MedianLimit.init -> void
+Mercator.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.get -> System.Func<bool>?
+Mercator.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.init -> void
+Mercator.Core.BenchmarkScenario.MostMeasuredTicks.get -> int
+Mercator.Core.BenchmarkScenario.MostMeasuredTicks.init -> void
+Mercator.Core.BenchmarkScenario.Name.get -> string!
+Mercator.Core.BenchmarkScenario.ParallelWork.get -> Mercator.Core.ParallelWork?
+Mercator.Core.BenchmarkScenario.ParallelWork.init -> void
+Mercator.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
+Mercator.Core.BenchmarkScenario.Produced.init -> void
+Mercator.Core.BenchmarkScenario.Publications.get -> System.Func<Mercator.Core.ScenarioPublications!>?
+Mercator.Core.BenchmarkScenario.Publications.init -> void
+Mercator.Core.BenchmarkScenario.SavePicture.get -> System.Func<string!, string!>?
+Mercator.Core.BenchmarkScenario.SavePicture.init -> void
+Mercator.Core.BenchmarkScenario.Saves.get -> System.Func<System.Collections.Generic.IReadOnlyList<Mercator.Core.ScenarioSave>!>?
+Mercator.Core.BenchmarkScenario.Saves.init -> void
+Mercator.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
+Mercator.Core.BenchmarkScenario.StateHashes.get -> System.Func<Mercator.Core.ScenarioStateHashes!>?
+Mercator.Core.BenchmarkScenario.StateHashes.init -> void
+Mercator.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Mercator.Core.ScenarioSystemTimes!>!>?
+Mercator.Core.BenchmarkScenario.Systems.init -> void
+Mercator.Core.BenchmarkScenario.TickThreadMustAllocateNothing.get -> bool
+Mercator.Core.BenchmarkScenario.TickThreadMustAllocateNothing.init -> void
+Mercator.Core.BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits.get -> bool
+Mercator.Core.BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits.init -> void
+Mercator.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.get -> bool
+Mercator.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.init -> void
+Mercator.Core.BenchmarkScenario.WarmUpTicks.get -> int
+Mercator.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
+Mercator.Core.BenchmarkScenario.WritePictures.init -> void
+Mercator.Core.ByteFormatAttribute
+Mercator.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
+Mercator.Core.ByteFormatException
+Mercator.Core.ByteFormatException.ByteFormatException(string! message, int offset, string! what) -> void
+Mercator.Core.ByteFormatException.Offset.get -> int
+Mercator.Core.ByteFormatException.What.get -> string!
+Mercator.Core.ByteLimits
+Mercator.Core.ByteReader
+Mercator.Core.ByteReader.ByteReader() -> void
+Mercator.Core.ByteReader.ByteReader(System.ReadOnlySpan<byte> input) -> void
+Mercator.Core.ByteReader.ExpectEnd() -> void
+Mercator.Core.ByteReader.ReadBlock(string! name, int maxBytes) -> System.ReadOnlySpan<byte>
+Mercator.Core.ByteReader.ReadBool(string! name) -> bool
+Mercator.Core.ByteReader.ReadByte(string! name) -> byte
+Mercator.Core.ByteReader.ReadCount(string! name, int limit, int smallestElementSize) -> int
+Mercator.Core.ByteReader.ReadEntityId(string! name) -> Mercator.Core.EntityId
+Mercator.Core.ByteReader.ReadFixed64(string! name) -> Mercator.Core.Fixed64
+Mercator.Core.ByteReader.ReadInt16(string! name) -> short
+Mercator.Core.ByteReader.ReadInt32(string! name) -> int
+Mercator.Core.ByteReader.ReadInt64(string! name) -> long
+Mercator.Core.ByteReader.ReadNamespacedId(string! name) -> Mercator.Core.NamespacedId
+Mercator.Core.ByteReader.ReadPackId(string! name) -> string!
+Mercator.Core.ByteReader.ReadRawBytes(string! name, int length) -> System.ReadOnlySpan<byte>
+Mercator.Core.ByteReader.ReadSByte(string! name) -> sbyte
+Mercator.Core.ByteReader.ReadText(string! name, int maxBytes) -> string!
+Mercator.Core.ByteReader.ReadUInt16(string! name) -> ushort
+Mercator.Core.ByteReader.ReadUInt32(string! name) -> uint
+Mercator.Core.ByteReader.ReadUInt64(string! name) -> ulong
+Mercator.Core.ByteReader.ReadVersionPart(string! name, int most) -> int
+Mercator.Core.ByteReader.Remaining.get -> int
+Mercator.Core.ByteWriter
+Mercator.Core.ByteWriter.ByteWriter(int limit) -> void
+Mercator.Core.ByteWriter.ByteWriter(int limit, int firstCapacity) -> void
+Mercator.Core.ByteWriter.Clear() -> void
+Mercator.Core.ByteWriter.WriteBlock(System.ReadOnlySpan<byte> value) -> void
+Mercator.Core.ByteWriter.WriteBool(bool value) -> void
+Mercator.Core.ByteWriter.WriteByte(byte value) -> void
+Mercator.Core.ByteWriter.WriteCount(int count) -> void
+Mercator.Core.ByteWriter.WriteEntityId(Mercator.Core.EntityId value) -> void
+Mercator.Core.ByteWriter.WriteFixed64(Mercator.Core.Fixed64 value) -> void
+Mercator.Core.ByteWriter.WriteInt16(short value) -> void
+Mercator.Core.ByteWriter.WriteInt32(int value) -> void
+Mercator.Core.ByteWriter.WriteInt64(long value) -> void
+Mercator.Core.ByteWriter.WriteNamespacedId(Mercator.Core.NamespacedId value) -> void
+Mercator.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
+Mercator.Core.ByteWriter.WriteSByte(sbyte value) -> void
+Mercator.Core.ByteWriter.WriteText(string! value) -> void
+Mercator.Core.ByteWriter.WriteUInt16(ushort value) -> void
+Mercator.Core.ByteWriter.WriteUInt32(uint value) -> void
+Mercator.Core.ByteWriter.WriteUInt64(ulong value) -> void
+Mercator.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
+Mercator.Core.ChromeTrace
+Mercator.Core.ConsoleArgument
+Mercator.Core.ConsoleArgument.ConsoleArgument() -> void
+Mercator.Core.ConsoleArgument.ConsoleArgument(string! Name, Mercator.Core.ConsoleArgumentKind Kind, string! Means, bool Optional = false) -> void
+Mercator.Core.ConsoleArgument.Deconstruct(out string! Name, out Mercator.Core.ConsoleArgumentKind Kind, out string! Means, out bool Optional) -> void
+Mercator.Core.ConsoleArgument.Equals(Mercator.Core.ConsoleArgument other) -> bool
+Mercator.Core.ConsoleArgument.Kind.get -> Mercator.Core.ConsoleArgumentKind
+Mercator.Core.ConsoleArgument.Kind.init -> void
+Mercator.Core.ConsoleArgument.Means.get -> string!
+Mercator.Core.ConsoleArgument.Means.init -> void
+Mercator.Core.ConsoleArgument.Name.get -> string!
+Mercator.Core.ConsoleArgument.Name.init -> void
+Mercator.Core.ConsoleArgument.Optional.get -> bool
+Mercator.Core.ConsoleArgument.Optional.init -> void
+Mercator.Core.ConsoleArgumentKind
+Mercator.Core.ConsoleArgumentKind.Text = 1 -> Mercator.Core.ConsoleArgumentKind
+Mercator.Core.ConsoleArgumentKind.WholeNumber = 0 -> Mercator.Core.ConsoleArgumentKind
+Mercator.Core.ConsoleEntry
+Mercator.Core.ConsoleEntry.<Clone>$() -> Mercator.Core.ConsoleEntry!
+Mercator.Core.ConsoleEntry.ChangesTheWorld.get -> bool
+Mercator.Core.ConsoleEntry.ChangesTheWorld.init -> void
+Mercator.Core.ConsoleEntry.ConsoleEntry(string! Name, System.Collections.Generic.IReadOnlyList<Mercator.Core.ConsoleArgument>! Takes, string! Means, bool ChangesTheWorld = false) -> void
+Mercator.Core.ConsoleEntry.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Mercator.Core.ConsoleArgument>! Takes, out string! Means, out bool ChangesTheWorld) -> void
+Mercator.Core.ConsoleEntry.Equals(Mercator.Core.ConsoleEntry? other) -> bool
+Mercator.Core.ConsoleEntry.Means.get -> string!
+Mercator.Core.ConsoleEntry.Means.init -> void
+Mercator.Core.ConsoleEntry.Name.get -> string!
+Mercator.Core.ConsoleEntry.Name.init -> void
+Mercator.Core.ConsoleEntry.Takes.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.ConsoleArgument>!
+Mercator.Core.ConsoleEntry.Takes.init -> void
+Mercator.Core.ControlArguments
+Mercator.Core.ControlMethod
+Mercator.Core.ControlRequest
+Mercator.Core.ControlRequest.Arguments.get -> System.ReadOnlyMemory<byte>
+Mercator.Core.ControlRequest.Arguments.init -> void
+Mercator.Core.ControlRequest.ControlRequest() -> void
+Mercator.Core.ControlRequest.ControlRequest(string! Method, System.ReadOnlyMemory<byte> Id, System.ReadOnlyMemory<byte> Arguments) -> void
+Mercator.Core.ControlRequest.Deconstruct(out string! Method, out System.ReadOnlyMemory<byte> Id, out System.ReadOnlyMemory<byte> Arguments) -> void
+Mercator.Core.ControlRequest.Equals(Mercator.Core.ControlRequest other) -> bool
+Mercator.Core.ControlRequest.Id.get -> System.ReadOnlyMemory<byte>
+Mercator.Core.ControlRequest.Id.init -> void
+Mercator.Core.ControlRequest.Method.get -> string!
+Mercator.Core.ControlRequest.Method.init -> void
+Mercator.Core.DMath
+Mercator.Core.DecimalNumberText
+Mercator.Core.EngineInfo
+Mercator.Core.EntityId
+Mercator.Core.EntityId.CompareTo(Mercator.Core.EntityId other) -> int
+Mercator.Core.EntityId.EntityId() -> void
+Mercator.Core.EntityId.Equals(Mercator.Core.EntityId other) -> bool
+Mercator.Core.EntityId.Reuse.get -> uint
+Mercator.Core.EntityId.Slot.get -> int
+Mercator.Core.EntityIdAllocator
+Mercator.Core.EntityIdAllocator.Allocate() -> Mercator.Core.EntityId
+Mercator.Core.EntityIdAllocator.CopyFreeSlots(System.Span<int> destination) -> int
+Mercator.Core.EntityIdAllocator.EntityIdAllocator(int maximumLiveIds) -> void
+Mercator.Core.EntityIdAllocator.IsAlive(Mercator.Core.EntityId id) -> bool
+Mercator.Core.EntityIdAllocator.LiveCount.get -> int
+Mercator.Core.EntityIdAllocator.MaximumLiveIds.get -> int
+Mercator.Core.EntityIdAllocator.ReasonItIsNotAState(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> string?
+Mercator.Core.EntityIdAllocator.Remove(Mercator.Core.EntityId id) -> void
+Mercator.Core.EntityIdAllocator.Restore(System.ReadOnlySpan<uint> reuseCounters, System.ReadOnlySpan<int> freeSlots) -> void
+Mercator.Core.EntityIdAllocator.ReuseCounters.get -> System.ReadOnlySpan<uint>
+Mercator.Core.FieldColour
+Mercator.Core.FieldColour.Blue.get -> byte
+Mercator.Core.FieldColour.Blue.init -> void
+Mercator.Core.FieldColour.Deconstruct(out byte Red, out byte Green, out byte Blue) -> void
+Mercator.Core.FieldColour.Equals(Mercator.Core.FieldColour other) -> bool
+Mercator.Core.FieldColour.FieldColour() -> void
+Mercator.Core.FieldColour.FieldColour(byte Red, byte Green, byte Blue) -> void
+Mercator.Core.FieldColour.Green.get -> byte
+Mercator.Core.FieldColour.Green.init -> void
+Mercator.Core.FieldColour.Red.get -> byte
+Mercator.Core.FieldColour.Red.init -> void
+Mercator.Core.FieldElementType
+Mercator.Core.FieldElementType.Binary32 = 3 -> Mercator.Core.FieldElementType
+Mercator.Core.FieldElementType.Binary64 = 2 -> Mercator.Core.FieldElementType
+Mercator.Core.FieldElementType.Fixed64 = 1 -> Mercator.Core.FieldElementType
+Mercator.Core.FieldElementType.Whole = 0 -> Mercator.Core.FieldElementType
+Mercator.Core.FieldImage
+Mercator.Core.FieldImage.Description.get -> Mercator.Core.FieldImageDescription
+Mercator.Core.FieldImage.FieldImage() -> void
+Mercator.Core.FieldImage.FieldImage(System.ReadOnlySpan<byte> pixels, Mercator.Core.FieldImageDescription description) -> void
+Mercator.Core.FieldImage.Pixels.get -> System.ReadOnlySpan<byte>
+Mercator.Core.FieldImageDescription
+Mercator.Core.FieldImageDescription.Column.get -> int
+Mercator.Core.FieldImageDescription.Column.init -> void
+Mercator.Core.FieldImageDescription.Deconstruct(out int Width, out int Height, out Mercator.Core.FieldElementType ElementType, out long Minimum, out long Maximum, out string! Mapping, out System.ReadOnlyMemory<Mercator.Core.FieldColour> Stops) -> void
+Mercator.Core.FieldImageDescription.ElementType.get -> Mercator.Core.FieldElementType
+Mercator.Core.FieldImageDescription.ElementType.init -> void
+Mercator.Core.FieldImageDescription.Equals(Mercator.Core.FieldImageDescription other) -> bool
+Mercator.Core.FieldImageDescription.FieldImageDescription() -> void
+Mercator.Core.FieldImageDescription.FieldImageDescription(int Width, int Height, Mercator.Core.FieldElementType ElementType, long Minimum, long Maximum, string! Mapping, System.ReadOnlyMemory<Mercator.Core.FieldColour> Stops) -> void
+Mercator.Core.FieldImageDescription.Height.get -> int
+Mercator.Core.FieldImageDescription.Height.init -> void
+Mercator.Core.FieldImageDescription.InfiniteCells.get -> int
+Mercator.Core.FieldImageDescription.InfiniteCells.init -> void
+Mercator.Core.FieldImageDescription.Mapping.get -> string!
+Mercator.Core.FieldImageDescription.Mapping.init -> void
+Mercator.Core.FieldImageDescription.Maximum.get -> long
+Mercator.Core.FieldImageDescription.Maximum.init -> void
+Mercator.Core.FieldImageDescription.MaximumText.get -> string?
+Mercator.Core.FieldImageDescription.MaximumText.init -> void
+Mercator.Core.FieldImageDescription.Minimum.get -> long
+Mercator.Core.FieldImageDescription.Minimum.init -> void
+Mercator.Core.FieldImageDescription.MinimumText.get -> string?
+Mercator.Core.FieldImageDescription.MinimumText.init -> void
+Mercator.Core.FieldImageDescription.NotANumberCells.get -> int
+Mercator.Core.FieldImageDescription.NotANumberCells.init -> void
+Mercator.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Mercator.Core.FieldColour>
+Mercator.Core.FieldImageDescription.Stops.init -> void
+Mercator.Core.FieldImageDescription.Store.get -> Mercator.Core.NamespacedId
+Mercator.Core.FieldImageDescription.Store.init -> void
+Mercator.Core.FieldImageDescription.Width.get -> int
+Mercator.Core.FieldImageDescription.Width.init -> void
+Mercator.Core.FieldImageJson
+Mercator.Core.FieldRamp
+Mercator.Core.FieldRasterizer
+Mercator.Core.FieldRasterizer.Canvas(int width, int height) -> System.Span<byte>
+Mercator.Core.FieldRasterizer.FieldRasterizer() -> void
+Mercator.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Mercator.Core.Fixed64> values) -> Mercator.Core.FieldImage
+Mercator.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Mercator.Core.FieldImage
+Mercator.Core.Fixed64
+Mercator.Core.Fixed64.CompareTo(Mercator.Core.Fixed64 other) -> int
+Mercator.Core.Fixed64.Equals(Mercator.Core.Fixed64 other) -> bool
+Mercator.Core.Fixed64.Fixed64() -> void
+Mercator.Core.Fixed64.Raw.get -> long
+Mercator.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Mercator.Core.HashTrail
+Mercator.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
+Mercator.Core.HashTrailSection
+Mercator.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Mercator.Core.HashTrail!>! write) -> void
+Mercator.Core.HashTrailSection.Name.get -> string!
+Mercator.Core.IViewBuffer<T>
+Mercator.Core.IViewBuffer<T>.ClaimReader() -> void
+Mercator.Core.IViewBuffer<T>.Release() -> void
+Mercator.Core.IViewBuffer<T>.RowCapacity.get -> int
+Mercator.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
+Mercator.Core.Jobs.Chunk
+Mercator.Core.Jobs.Chunk.Chunk() -> void
+Mercator.Core.Jobs.Chunk.End.get -> int
+Mercator.Core.Jobs.Chunk.Index.get -> int
+Mercator.Core.Jobs.Chunk.Start.get -> int
+Mercator.Core.Jobs.Chunk.ThreadNumber.get -> int
+Mercator.Core.Jobs.ChunkJob
+Mercator.Core.Jobs.ChunkJob.ChunkJob() -> void
+Mercator.Core.Jobs.ChunkReduction<TPartial>
+Mercator.Core.Jobs.ChunkReduction<TPartial>.ChunkReduction() -> void
+Mercator.Core.Jobs.JobScheduler
+Mercator.Core.Jobs.JobScheduler.Dispose() -> void
+Mercator.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
+Mercator.Core.Jobs.JobScheduler.Reduce<TPartial>(Mercator.Core.Jobs.ChunkReduction<TPartial>! reduction, int count, int chunkSize, TPartial initial) -> TPartial
+Mercator.Core.Jobs.JobScheduler.Run(Mercator.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
+Mercator.Core.Jobs.JobScheduler.ThreadCount.get -> int
+Mercator.Core.Jobs.WorkerBytes
+Mercator.Core.Jobs.WorkerBytes.Read() -> long
+Mercator.Core.Jobs.WorkerBytes.WorkerBytes(Mercator.Core.Jobs.JobScheduler! jobs, int threadCount) -> void
+Mercator.Core.JsonLinesLog
+Mercator.Core.JsonLinesLog.CreateLogger(string! category) -> Mercator.Core.JsonLinesLogger!
+Mercator.Core.JsonLinesLog.CreateLogger(string! category, Mercator.Core.LogContext! context) -> Mercator.Core.JsonLinesLogger!
+Mercator.Core.JsonLinesLog.Dispose() -> void
+Mercator.Core.JsonLinesLog.Entity.get -> Mercator.Core.EntityId
+Mercator.Core.JsonLinesLog.Entity.set -> void
+Mercator.Core.JsonLinesLog.Flush() -> void
+Mercator.Core.JsonLinesLog.ForEntity(Mercator.Core.EntityId entity) -> Mercator.Core.LoggedEntity
+Mercator.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
+Mercator.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
+Mercator.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick, Mercator.Core.RecentLines? recent) -> void
+Mercator.Core.JsonLinesLog.LinesDropped.get -> long
+Mercator.Core.JsonLinesLog.LinesWritten.get -> long
+Mercator.Core.JsonLinesLog.System.get -> string!
+Mercator.Core.JsonLinesLog.System.set -> void
+Mercator.Core.JsonLinesLog.Tick.get -> long
+Mercator.Core.JsonLinesLog.Tick.set -> void
+Mercator.Core.JsonLinesLogger
+Mercator.Core.JsonLinesLogger.BeginScope<TState>(TState state) -> System.IDisposable?
+Mercator.Core.JsonLinesLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
+Mercator.Core.JsonLinesLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void
+Mercator.Core.JsonLinesLogger.Write(Microsoft.Extensions.Logging.LogLevel level, string! template, params System.ReadOnlySpan<Mercator.Core.LogValue> values) -> void
+Mercator.Core.LogContext
+Mercator.Core.LogContext.LogContext() -> void
+Mercator.Core.LogContext.System.get -> string!
+Mercator.Core.LogContext.System.set -> void
+Mercator.Core.LogContext.Tick.get -> long
+Mercator.Core.LogContext.Tick.set -> void
+Mercator.Core.LogMessageAttribute
+Mercator.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Mercator.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
+Mercator.Core.LogMessageAttribute.Template.get -> string!
+Mercator.Core.LogValue
+Mercator.Core.LogValue.LogValue() -> void
+Mercator.Core.LoggedEntity
+Mercator.Core.LoggedEntity.Dispose() -> void
+Mercator.Core.LoggedEntity.LoggedEntity() -> void
+Mercator.Core.MedianLimit
+Mercator.Core.MedianLimit.<Clone>$() -> Mercator.Core.MedianLimit!
+Mercator.Core.MedianLimit.Deconstruct(out string! OfScenario, out int Percent) -> void
+Mercator.Core.MedianLimit.Equals(Mercator.Core.MedianLimit? other) -> bool
+Mercator.Core.MedianLimit.MedianLimit(string! OfScenario, int Percent) -> void
+Mercator.Core.MedianLimit.OfScenario.get -> string!
+Mercator.Core.MedianLimit.OfScenario.init -> void
+Mercator.Core.MedianLimit.Percent.get -> int
+Mercator.Core.MedianLimit.Percent.init -> void
+Mercator.Core.MergedSample
+Mercator.Core.MergedSample.Average.get -> long
+Mercator.Core.MergedSample.Average.init -> void
+Mercator.Core.MergedSample.Deconstruct(out long FirstTick, out long LastTick, out long Least, out long Greatest, out long Average) -> void
+Mercator.Core.MergedSample.Equals(Mercator.Core.MergedSample other) -> bool
+Mercator.Core.MergedSample.FirstTick.get -> long
+Mercator.Core.MergedSample.FirstTick.init -> void
+Mercator.Core.MergedSample.Greatest.get -> long
+Mercator.Core.MergedSample.Greatest.init -> void
+Mercator.Core.MergedSample.IsOfOneTick.get -> bool
+Mercator.Core.MergedSample.LastTick.get -> long
+Mercator.Core.MergedSample.LastTick.init -> void
+Mercator.Core.MergedSample.Least.get -> long
+Mercator.Core.MergedSample.Least.init -> void
+Mercator.Core.MergedSample.MergedSample() -> void
+Mercator.Core.MergedSample.MergedSample(long FirstTick, long LastTick, long Least, long Greatest, long Average) -> void
+Mercator.Core.MetricJson
+Mercator.Core.MetricSampler
+Mercator.Core.MetricSampler.CreateMeter(string! name) -> System.Diagnostics.Metrics.Meter!
+Mercator.Core.MetricSampler.Dispose() -> void
+Mercator.Core.MetricSampler.EndTick(long tick) -> void
+Mercator.Core.MetricSampler.GetHistoryAt(int series, int sample) -> Mercator.Core.MergedSample
+Mercator.Core.MetricSampler.GetSampleAt(int level, int series, int sample) -> Mercator.Core.MergedSample
+Mercator.Core.MetricSampler.GetSeriesName(int series) -> string!
+Mercator.Core.MetricSampler.GetTick(int sample) -> long
+Mercator.Core.MetricSampler.GetValue(int series, int sample) -> long
+Mercator.Core.MetricSampler.HistoryLength.get -> int
+Mercator.Core.MetricSampler.LevelCount.get -> int
+Mercator.Core.MetricSampler.MetricSampler(int capacity) -> void
+Mercator.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void
+Mercator.Core.MetricSampler.SampleCount.get -> int
+Mercator.Core.MetricSampler.SampleCountAt(int level) -> int
+Mercator.Core.MetricSampler.SeriesCount.get -> int
+Mercator.Core.NamespacedId
+Mercator.Core.NamespacedId.CompareTo(Mercator.Core.NamespacedId other) -> int
+Mercator.Core.NamespacedId.Equals(Mercator.Core.NamespacedId other) -> bool
+Mercator.Core.NamespacedId.Key.get -> ulong
+Mercator.Core.NamespacedId.Name.get -> string!
+Mercator.Core.NamespacedId.NamespacedId() -> void
+Mercator.Core.NamespacedId.NamespacedId(string! text) -> void
+Mercator.Core.NamespacedId.Pack.get -> string!
+Mercator.Core.NumberText
+Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.Empty = 1 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.ExponentNotAccepted = 8 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.LeadingZero = 7 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.MoreThanOnePoint = 4 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.NoDigitAfterThePoint = 6 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.NoDigitBeforeThePoint = 5 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.None = 0 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.OutOfRange = 11 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.PointInAWholeNumber = 9 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.SignWithoutDigits = 2 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.TooManyDigits = 10 -> Mercator.Core.NumberTextFault
+Mercator.Core.NumberTextFault.UnexpectedCharacter = 3 -> Mercator.Core.NumberTextFault
+Mercator.Core.ParallelWork
+Mercator.Core.ParallelWork.ChunkCount.get -> int
+Mercator.Core.ParallelWork.ChunkCount.init -> void
+Mercator.Core.ParallelWork.ChunkSize.get -> int
+Mercator.Core.ParallelWork.ChunkSize.init -> void
+Mercator.Core.ParallelWork.Deconstruct(out int ThreadCount, out int ChunkSize, out int ChunkCount) -> void
+Mercator.Core.ParallelWork.Equals(Mercator.Core.ParallelWork other) -> bool
+Mercator.Core.ParallelWork.ParallelWork() -> void
+Mercator.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
+Mercator.Core.ParallelWork.ThreadCount.get -> int
+Mercator.Core.ParallelWork.ThreadCount.init -> void
+Mercator.Core.PngDecoder
+Mercator.Core.PngDecoder.PngDecoder(Mercator.Core.PngLimits? limits = null) -> void
+Mercator.Core.PngDecoder.Read(System.IO.Stream! source, string! name) -> Mercator.Core.PngImage
+Mercator.Core.PngDecoder.Read(System.ReadOnlyMemory<byte> file, string! name) -> Mercator.Core.PngImage
+Mercator.Core.PngEncoder
+Mercator.Core.PngEncoder.PngEncoder() -> void
+Mercator.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Mercator.Core.PngEncoder.WriteRgba(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Mercator.Core.PngFormatException
+Mercator.Core.PngFormatException.PngFormatException(string! message, System.Exception? inner = null) -> void
+Mercator.Core.PngImage
+Mercator.Core.PngImage.Deconstruct(out int Width, out int Height, out System.Memory<byte> Pixels) -> void
+Mercator.Core.PngImage.Equals(Mercator.Core.PngImage other) -> bool
+Mercator.Core.PngImage.Height.get -> int
+Mercator.Core.PngImage.Height.init -> void
+Mercator.Core.PngImage.Pixels.get -> System.Memory<byte>
+Mercator.Core.PngImage.Pixels.init -> void
+Mercator.Core.PngImage.PngImage() -> void
+Mercator.Core.PngImage.PngImage(int Width, int Height, System.Memory<byte> Pixels) -> void
+Mercator.Core.PngImage.Width.get -> int
+Mercator.Core.PngImage.Width.init -> void
+Mercator.Core.PngLimits
+Mercator.Core.PngLimits.<Clone>$() -> Mercator.Core.PngLimits!
+Mercator.Core.PngLimits.Equals(Mercator.Core.PngLimits? other) -> bool
+Mercator.Core.PngLimits.MaxChunkBytes.get -> int
+Mercator.Core.PngLimits.MaxChunkBytes.init -> void
+Mercator.Core.PngLimits.MaxDimension.get -> int
+Mercator.Core.PngLimits.MaxDimension.init -> void
+Mercator.Core.PngLimits.MaxInflatedBytes.get -> long
+Mercator.Core.PngLimits.MaxInflatedBytes.init -> void
+Mercator.Core.PngLimits.MaxPixels.get -> int
+Mercator.Core.PngLimits.MaxPixels.init -> void
+Mercator.Core.PngLimits.PngLimits() -> void
+Mercator.Core.Profiler
+Mercator.Core.Profiler.Capturing.get -> bool
+Mercator.Core.Profiler.Capturing.set -> void
+Mercator.Core.Profiler.GetRecord(int index) -> Mercator.Core.ZoneRecord
+Mercator.Core.Profiler.GetRecordOn(int thread, int index) -> Mercator.Core.ZoneRecord
+Mercator.Core.Profiler.OpenZone(string! name) -> Mercator.Core.Zone
+Mercator.Core.Profiler.OpenZone(string! name, in Mercator.Core.Jobs.Chunk chunk) -> Mercator.Core.Zone
+Mercator.Core.Profiler.Profiler(System.TimeProvider! time, int capacity) -> void
+Mercator.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int threadCount) -> void
+Mercator.Core.Profiler.RecordCount.get -> int
+Mercator.Core.Profiler.RecordCountOn(int thread) -> int
+Mercator.Core.Profiler.ThreadCount.get -> int
+Mercator.Core.Profiler.TimestampFrequency.get -> long
+Mercator.Core.Profiler.ZonesClosed.get -> long
+Mercator.Core.Profiler.ZonesClosedOn(int thread) -> long
+Mercator.Core.RandomSource
+Mercator.Core.RandomSource.NextBits() -> ulong
+Mercator.Core.RandomSource.NextFraction() -> Mercator.Core.Fixed64
+Mercator.Core.RandomSource.NextLong(long minimum, long maximum) -> long
+Mercator.Core.RandomSource.RandomSource() -> void
+Mercator.Core.ReadOnlyMemoryStream
+Mercator.Core.ReadOnlyMemoryStream.ReadOnlyMemoryStream(System.ReadOnlyMemory<byte> bytes) -> void
+Mercator.Core.RunnableEntry
+Mercator.Core.RunnableEntry.Declares.get -> Mercator.Core.ConsoleEntry!
+Mercator.Core.RunnableEntry.Declares.init -> void
+Mercator.Core.RunnableEntry.Deconstruct(out Mercator.Core.ConsoleEntry! Declares, out Mercator.Core.ControlMethod! Runs) -> void
+Mercator.Core.RunnableEntry.Equals(Mercator.Core.RunnableEntry other) -> bool
+Mercator.Core.RunnableEntry.RunnableEntry() -> void
+Mercator.Core.RunnableEntry.RunnableEntry(Mercator.Core.ConsoleEntry! Declares, Mercator.Core.ControlMethod! Runs) -> void
+Mercator.Core.RunnableEntry.Runs.get -> Mercator.Core.ControlMethod!
+Mercator.Core.RunnableEntry.Runs.init -> void
+Mercator.Core.ScenarioPublications
+Mercator.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
+Mercator.Core.ScenarioPublications.Copied.get -> int
+Mercator.Core.ScenarioPublications.CopyNanoseconds.get -> System.ReadOnlySpan<long>
+Mercator.Core.ScenarioPublications.ReaderWaits.get -> long
+Mercator.Core.ScenarioPublications.Rows.get -> System.ReadOnlySpan<long>
+Mercator.Core.ScenarioPublications.ScenarioPublications(long[]! copyNanoseconds, long[]! rows, long[]! bytes, int copied, long simWaits, long readerWaits) -> void
+Mercator.Core.ScenarioPublications.SimWaits.get -> long
+Mercator.Core.ScenarioSave
+Mercator.Core.ScenarioSave.BackgroundAllocatedBytes.get -> long
+Mercator.Core.ScenarioSave.BackgroundAllocatedBytes.init -> void
+Mercator.Core.ScenarioSave.BackgroundTimestamps.get -> long
+Mercator.Core.ScenarioSave.BackgroundTimestamps.init -> void
+Mercator.Core.ScenarioSave.CompressedBytes.get -> long
+Mercator.Core.ScenarioSave.CompressedBytes.init -> void
+Mercator.Core.ScenarioSave.Deconstruct(out long Tick, out long TickTimestamps, out long BackgroundTimestamps, out long UncompressedBytes, out long CompressedBytes, out long BackgroundAllocatedBytes) -> void
+Mercator.Core.ScenarioSave.Equals(Mercator.Core.ScenarioSave other) -> bool
+Mercator.Core.ScenarioSave.ScenarioSave() -> void
+Mercator.Core.ScenarioSave.ScenarioSave(long Tick, long TickTimestamps, long BackgroundTimestamps, long UncompressedBytes, long CompressedBytes, long BackgroundAllocatedBytes) -> void
+Mercator.Core.ScenarioSave.Tick.get -> long
+Mercator.Core.ScenarioSave.Tick.init -> void
+Mercator.Core.ScenarioSave.TickTimestamps.get -> long
+Mercator.Core.ScenarioSave.TickTimestamps.init -> void
+Mercator.Core.ScenarioSave.UncompressedBytes.get -> long
+Mercator.Core.ScenarioSave.UncompressedBytes.init -> void
+Mercator.Core.ScenarioStateHashes
+Mercator.Core.ScenarioStateHashes.Final.get -> ulong
+Mercator.Core.ScenarioStateHashes.ScenarioStateHashes(ulong final, System.Collections.Generic.IReadOnlyList<Mercator.Core.ScenarioStoreHash>! stores) -> void
+Mercator.Core.ScenarioStateHashes.Stores.get -> System.Collections.Generic.IReadOnlyList<Mercator.Core.ScenarioStoreHash>!
+Mercator.Core.ScenarioStoreHash
+Mercator.Core.ScenarioStoreHash.Deconstruct(out string! Store, out ulong Hash) -> void
+Mercator.Core.ScenarioStoreHash.Equals(Mercator.Core.ScenarioStoreHash other) -> bool
+Mercator.Core.ScenarioStoreHash.Hash.get -> ulong
+Mercator.Core.ScenarioStoreHash.Hash.init -> void
+Mercator.Core.ScenarioStoreHash.ScenarioStoreHash() -> void
+Mercator.Core.ScenarioStoreHash.ScenarioStoreHash(string! Store, ulong Hash) -> void
+Mercator.Core.ScenarioStoreHash.Store.get -> string!
+Mercator.Core.ScenarioStoreHash.Store.init -> void
+Mercator.Core.ScenarioSystemTimes
+Mercator.Core.ScenarioSystemTimes.Id.get -> string!
+Mercator.Core.ScenarioSystemTimes.Phase.get -> string!
+Mercator.Core.ScenarioSystemTimes.ScenarioSystemTimes(string! id, string! phase, long[]! timestamps) -> void
+Mercator.Core.ScenarioSystemTimes.Timestamps.get -> System.ReadOnlySpan<long>
+Mercator.Core.SimAssemblyAttribute
+Mercator.Core.SimAssemblyAttribute.SimAssemblyAttribute(Mercator.Core.SimTier tier) -> void
+Mercator.Core.SimAssemblyAttribute.Tier.get -> Mercator.Core.SimTier
+Mercator.Core.SimTier
+Mercator.Core.SimTier.A = 1 -> Mercator.Core.SimTier
+Mercator.Core.SimTier.L = 0 -> Mercator.Core.SimTier
+Mercator.Core.StateLimits
+Mercator.Core.StateLimits.DefaultPageSize.get -> int
+Mercator.Core.StateLimits.Equals(Mercator.Core.StateLimits other) -> bool
+Mercator.Core.StateLimits.FirstPage.get -> Mercator.Core.StatePage
+Mercator.Core.StateLimits.LargestPageSize.get -> int
+Mercator.Core.StateLimits.StateLimits() -> void
+Mercator.Core.StateListing<T>
+Mercator.Core.StateListing<T>.<Clone>$() -> Mercator.Core.StateListing<T>!
+Mercator.Core.StateListing<T>.Deconstruct(out long Total, out long Skipped, out int Limit, out System.Collections.Generic.IReadOnlyList<T>! Listed) -> void
+Mercator.Core.StateListing<T>.Equals(Mercator.Core.StateListing<T>? other) -> bool
+Mercator.Core.StateListing<T>.Limit.get -> int
+Mercator.Core.StateListing<T>.Limit.init -> void
+Mercator.Core.StateListing<T>.Listed.get -> System.Collections.Generic.IReadOnlyList<T>!
+Mercator.Core.StateListing<T>.Listed.init -> void
+Mercator.Core.StateListing<T>.Skipped.get -> long
+Mercator.Core.StateListing<T>.Skipped.init -> void
+Mercator.Core.StateListing<T>.StateListing(long Total, long Skipped, int Limit, System.Collections.Generic.IReadOnlyList<T>! Listed) -> void
+Mercator.Core.StateListing<T>.Total.get -> long
+Mercator.Core.StateListing<T>.Total.init -> void
+Mercator.Core.StatePage
+Mercator.Core.StatePage.Equals(Mercator.Core.StatePage other) -> bool
+Mercator.Core.StatePage.From.get -> int
+Mercator.Core.StatePage.Size.get -> int
+Mercator.Core.StatePage.StatePage() -> void
+Mercator.Core.StateQuery
+Mercator.Core.StateQuery.Entity.get -> Mercator.Core.EntityId?
+Mercator.Core.StateQuery.Equals(Mercator.Core.StateQuery other) -> bool
+Mercator.Core.StateQuery.Field.get -> int
+Mercator.Core.StateQuery.Id.get -> Mercator.Core.NamespacedId
+Mercator.Core.StateQuery.NamesAnEntity.get -> bool
+Mercator.Core.StateQuery.Row.get -> int
+Mercator.Core.StateQuery.Shape.get -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQuery.StateQuery() -> void
+Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Def = 5 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Entity = 3 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Field = 2 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Ids = 6 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Metrics = 9 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Row = 1 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Series = 4 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Store = 0 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.View = 8 -> Mercator.Core.StateQueryShape
+Mercator.Core.StateQueryShape.Views = 7 -> Mercator.Core.StateQueryShape
+Mercator.Core.StoredValue
+Mercator.Core.StoredValue.Equals(Mercator.Core.StoredValue other) -> bool
+Mercator.Core.StoredValue.Kind.get -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValue.StoredValue() -> void
+Mercator.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer) -> void
+Mercator.Core.StoredValue.WriteTo(System.Text.Json.Utf8JsonWriter! writer, string! name) -> void
+Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.Binary32 = 6 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.Binary64 = 5 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.ContentReference = 2 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.EntityReference = 3 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.ExactFraction = 1 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.UnsignedWholeNumber = 4 -> Mercator.Core.StoredValueKind
+Mercator.Core.StoredValueKind.WholeNumber = 0 -> Mercator.Core.StoredValueKind
+Mercator.Core.TickBudget
+Mercator.Core.TickBudget.Deconstruct(out System.TimeSpan Median, out System.TimeSpan Percentile99, out System.TimeSpan Maximum) -> void
+Mercator.Core.TickBudget.Equals(Mercator.Core.TickBudget other) -> bool
+Mercator.Core.TickBudget.Maximum.get -> System.TimeSpan
+Mercator.Core.TickBudget.Maximum.init -> void
+Mercator.Core.TickBudget.Median.get -> System.TimeSpan
+Mercator.Core.TickBudget.Median.init -> void
+Mercator.Core.TickBudget.Percentile99.get -> System.TimeSpan
+Mercator.Core.TickBudget.Percentile99.init -> void
+Mercator.Core.TickBudget.TickBudget() -> void
+Mercator.Core.TickBudget.TickBudget(System.TimeSpan Median, System.TimeSpan Percentile99, System.TimeSpan Maximum) -> void
+Mercator.Core.WorldSeed
+Mercator.Core.WorldSeed.Value.get -> ulong
+Mercator.Core.WorldSeed.WorldSeed() -> void
+Mercator.Core.WorldSeed.WorldSeed(ulong value) -> void
+Mercator.Core.Zone
+Mercator.Core.Zone.Dispose() -> void
+Mercator.Core.Zone.Zone() -> void
+Mercator.Core.ZoneRecord
+Mercator.Core.ZoneRecord.Deconstruct(out string! Name, out long Start, out long Duration) -> void
+Mercator.Core.ZoneRecord.Duration.get -> long
+Mercator.Core.ZoneRecord.Duration.init -> void
+Mercator.Core.ZoneRecord.Equals(Mercator.Core.ZoneRecord other) -> bool
+Mercator.Core.ZoneRecord.Name.get -> string!
+Mercator.Core.ZoneRecord.Name.init -> void
+Mercator.Core.ZoneRecord.Start.get -> long
+Mercator.Core.ZoneRecord.Start.init -> void
+Mercator.Core.ZoneRecord.ThreadNumber.get -> int
+Mercator.Core.ZoneRecord.ThreadNumber.init -> void
+Mercator.Core.ZoneRecord.ZoneRecord() -> void
+Mercator.Core.ZoneRecord.ZoneRecord(string! Name, long Start, long Duration) -> void
+abstract Mercator.Core.Jobs.ChunkJob.RunChunk(in Mercator.Core.Jobs.Chunk chunk) -> void
+abstract Mercator.Core.Jobs.ChunkReduction<TPartial>.Combine(TPartial combined, TPartial chunkPartial) -> TPartial
+abstract Mercator.Core.Jobs.ChunkReduction<TPartial>.ReduceChunk(in Mercator.Core.Jobs.Chunk chunk) -> TPartial
+const Mercator.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
+const Mercator.Core.ByteLimits.DefaultCount = 65536 -> int
+const Mercator.Core.ByteLimits.DefaultTextBytes = 4096 -> int
+const Mercator.Core.EngineInfo.ContractVersion = 0 -> int
+const Mercator.Core.EngineInfo.Name = "Mercator" -> string!
+const Mercator.Core.EngineInfo.SimulationVersion = 1 -> int
+const Mercator.Core.EntityId.Form = "slot#reuse" -> string!
+const Mercator.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
+const Mercator.Core.FieldRamp.Name = "viridis-9" -> string!
+const Mercator.Core.Fixed64.LongestText = 22 -> int
+const Mercator.Core.NamespacedId.MaxLength = 128 -> int
+const Mercator.Core.NamespacedId.MaxPackIdLength = 48 -> int
+const Mercator.Core.NumberText.MaxDigits = 256 -> int
+const Mercator.Core.PngEncoder.MaxPixels = 16777216 -> int
+const Mercator.Core.StateQuery.DefForm = "def/pack:name" -> string!
+const Mercator.Core.StateQuery.EntityForm = "pack:name/slot#reuse/field" -> string!
+const Mercator.Core.StateQuery.Form = "pack:name/row/field" -> string!
+const Mercator.Core.StateQuery.IdsForm = "ids" -> string!
+const Mercator.Core.StateQuery.MetricsForm = "metrics" -> string!
+const Mercator.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
+const Mercator.Core.StateQuery.ViewForm = "view/pack:name" -> string!
+const Mercator.Core.StateQuery.ViewsForm = "views" -> string!
+override Mercator.Core.AddedCostLimit.Equals(object? obj) -> bool
+override Mercator.Core.AddedCostLimit.GetHashCode() -> int
+override Mercator.Core.AddedCostLimit.ToString() -> string!
+override Mercator.Core.ConsoleArgument.GetHashCode() -> int
+override Mercator.Core.ConsoleEntry.Equals(object? obj) -> bool
+override Mercator.Core.ConsoleEntry.GetHashCode() -> int
+override Mercator.Core.ConsoleEntry.ToString() -> string!
+override Mercator.Core.ControlRequest.GetHashCode() -> int
+override Mercator.Core.EntityId.Equals(object? obj) -> bool
+override Mercator.Core.EntityId.GetHashCode() -> int
+override Mercator.Core.EntityId.ToString() -> string!
+override Mercator.Core.FieldColour.GetHashCode() -> int
+override Mercator.Core.FieldImageDescription.GetHashCode() -> int
+override Mercator.Core.Fixed64.Equals(object? obj) -> bool
+override Mercator.Core.Fixed64.GetHashCode() -> int
+override Mercator.Core.Fixed64.ToString() -> string!
+override Mercator.Core.MedianLimit.Equals(object? obj) -> bool
+override Mercator.Core.MedianLimit.GetHashCode() -> int
+override Mercator.Core.MedianLimit.ToString() -> string!
+override Mercator.Core.MergedSample.GetHashCode() -> int
+override Mercator.Core.NamespacedId.Equals(object? obj) -> bool
+override Mercator.Core.NamespacedId.GetHashCode() -> int
+override Mercator.Core.NamespacedId.ToString() -> string!
+override Mercator.Core.ParallelWork.GetHashCode() -> int
+override Mercator.Core.PngImage.GetHashCode() -> int
+override Mercator.Core.PngLimits.Equals(object? obj) -> bool
+override Mercator.Core.PngLimits.GetHashCode() -> int
+override Mercator.Core.PngLimits.ToString() -> string!
+override Mercator.Core.ReadOnlyMemoryStream.CanRead.get -> bool
+override Mercator.Core.ReadOnlyMemoryStream.CanSeek.get -> bool
+override Mercator.Core.ReadOnlyMemoryStream.CanWrite.get -> bool
+override Mercator.Core.ReadOnlyMemoryStream.Flush() -> void
+override Mercator.Core.ReadOnlyMemoryStream.Length.get -> long
+override Mercator.Core.ReadOnlyMemoryStream.Position.get -> long
+override Mercator.Core.ReadOnlyMemoryStream.Position.set -> void
+override Mercator.Core.ReadOnlyMemoryStream.Read(System.Span<byte> buffer) -> int
+override Mercator.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, int count) -> int
+override Mercator.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
+override Mercator.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
+override Mercator.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void
+override Mercator.Core.RunnableEntry.GetHashCode() -> int
+override Mercator.Core.ScenarioSave.GetHashCode() -> int
+override Mercator.Core.ScenarioStoreHash.GetHashCode() -> int
+override Mercator.Core.StateLimits.GetHashCode() -> int
+override Mercator.Core.StateListing<T>.Equals(object? obj) -> bool
+override Mercator.Core.StateListing<T>.GetHashCode() -> int
+override Mercator.Core.StateListing<T>.ToString() -> string!
+override Mercator.Core.StatePage.GetHashCode() -> int
+override Mercator.Core.StateQuery.GetHashCode() -> int
+override Mercator.Core.StateQuery.ToString() -> string!
+override Mercator.Core.StoredValue.GetHashCode() -> int
+override Mercator.Core.StoredValue.ToString() -> string!
+override Mercator.Core.TickBudget.GetHashCode() -> int
+override Mercator.Core.ZoneRecord.GetHashCode() -> int
+static Mercator.Core.AddedCostLimit.operator !=(Mercator.Core.AddedCostLimit? left, Mercator.Core.AddedCostLimit? right) -> bool
+static Mercator.Core.AddedCostLimit.operator ==(Mercator.Core.AddedCostLimit? left, Mercator.Core.AddedCostLimit? right) -> bool
+static Mercator.Core.ChromeTrace.Write(Mercator.Core.Profiler! profiler, System.IO.Stream! output) -> void
+static Mercator.Core.ConsoleArgument.operator !=(Mercator.Core.ConsoleArgument left, Mercator.Core.ConsoleArgument right) -> bool
+static Mercator.Core.ConsoleArgument.operator ==(Mercator.Core.ConsoleArgument left, Mercator.Core.ConsoleArgument right) -> bool
+static Mercator.Core.ConsoleEntry.operator !=(Mercator.Core.ConsoleEntry? left, Mercator.Core.ConsoleEntry? right) -> bool
+static Mercator.Core.ConsoleEntry.operator ==(Mercator.Core.ConsoleEntry? left, Mercator.Core.ConsoleEntry? right) -> bool
+static Mercator.Core.ControlArguments.Carries(in Mercator.Core.ControlRequest request, Mercator.Core.ConsoleArgument argument) -> bool
+static Mercator.Core.ControlArguments.Text(in Mercator.Core.ControlRequest request, Mercator.Core.ConsoleArgument argument) -> string!
+static Mercator.Core.ControlArguments.WholeNumber(in Mercator.Core.ControlRequest request, Mercator.Core.ConsoleArgument argument) -> long
+static Mercator.Core.ControlArguments.WholeNumberOrNone(in Mercator.Core.ControlRequest request, Mercator.Core.ConsoleArgument argument) -> long?
+static Mercator.Core.ControlRequest.operator !=(Mercator.Core.ControlRequest left, Mercator.Core.ControlRequest right) -> bool
+static Mercator.Core.ControlRequest.operator ==(Mercator.Core.ControlRequest left, Mercator.Core.ControlRequest right) -> bool
+static Mercator.Core.DMath.Abs(Mercator.Core.Fixed64 value) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Abs(long value) -> long
+static Mercator.Core.DMath.Add(long left, long right) -> long
+static Mercator.Core.DMath.Ceiling(Mercator.Core.Fixed64 value) -> long
+static Mercator.Core.DMath.Clamp(Mercator.Core.Fixed64 value, Mercator.Core.Fixed64 minimum, Mercator.Core.Fixed64 maximum) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Clamp(long value, long minimum, long maximum) -> long
+static Mercator.Core.DMath.Exp(Mercator.Core.Fixed64 value) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Floor(Mercator.Core.Fixed64 value) -> long
+static Mercator.Core.DMath.FloorDivide(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.FloorDivide(long left, long right) -> long
+static Mercator.Core.DMath.Log(Mercator.Core.Fixed64 value) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Max(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Max(long left, long right) -> long
+static Mercator.Core.DMath.Min(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Min(long left, long right) -> long
+static Mercator.Core.DMath.Multiply(long left, long right) -> long
+static Mercator.Core.DMath.Pow(Mercator.Core.Fixed64 value, Mercator.Core.Fixed64 exponent) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Round(Mercator.Core.Fixed64 value) -> long
+static Mercator.Core.DMath.Scale(long amount, Mercator.Core.Fixed64 rate) -> long
+static Mercator.Core.DMath.Sign(Mercator.Core.Fixed64 value) -> int
+static Mercator.Core.DMath.Sign(long value) -> int
+static Mercator.Core.DMath.Sqrt(Mercator.Core.Fixed64 value) -> Mercator.Core.Fixed64
+static Mercator.Core.DMath.Subtract(long left, long right) -> long
+static Mercator.Core.DMath.Truncate(Mercator.Core.Fixed64 value) -> long
+static Mercator.Core.DMath.TryAbs(long value, out long distance) -> bool
+static Mercator.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
+static Mercator.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
+static Mercator.Core.DMath.TryExp(Mercator.Core.Fixed64 value, out Mercator.Core.Fixed64 exponential) -> bool
+static Mercator.Core.DMath.TryFloorDivide(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right, out Mercator.Core.Fixed64 quotient) -> bool
+static Mercator.Core.DMath.TryFloorDivide(long left, long right, out long quotient) -> bool
+static Mercator.Core.DMath.TryLog(Mercator.Core.Fixed64 value, out Mercator.Core.Fixed64 logarithm) -> bool
+static Mercator.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
+static Mercator.Core.DMath.TryPow(Mercator.Core.Fixed64 value, Mercator.Core.Fixed64 exponent, out Mercator.Core.Fixed64 power) -> bool
+static Mercator.Core.DMath.TrySqrt(Mercator.Core.Fixed64 value, out Mercator.Core.Fixed64 root) -> bool
+static Mercator.Core.DMath.TrySubtract(long left, long right, out long difference) -> bool
+static Mercator.Core.EntityId.Parse(string! text) -> Mercator.Core.EntityId
+static Mercator.Core.EntityId.TryParse(string! text, out Mercator.Core.EntityId entity) -> bool
+static Mercator.Core.EntityId.operator !=(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.EntityId.operator <(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.EntityId.operator <=(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.EntityId.operator ==(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.EntityId.operator >(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.EntityId.operator >=(Mercator.Core.EntityId left, Mercator.Core.EntityId right) -> bool
+static Mercator.Core.FieldColour.operator !=(Mercator.Core.FieldColour left, Mercator.Core.FieldColour right) -> bool
+static Mercator.Core.FieldColour.operator ==(Mercator.Core.FieldColour left, Mercator.Core.FieldColour right) -> bool
+static Mercator.Core.FieldImageDescription.operator !=(Mercator.Core.FieldImageDescription left, Mercator.Core.FieldImageDescription right) -> bool
+static Mercator.Core.FieldImageDescription.operator ==(Mercator.Core.FieldImageDescription left, Mercator.Core.FieldImageDescription right) -> bool
+static Mercator.Core.FieldImageJson.Write(Mercator.Core.FieldImageDescription description, System.IO.Stream! output) -> void
+static Mercator.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Mercator.Core.FieldColour
+static Mercator.Core.FieldRamp.DescriptionOf(int width, int height, Mercator.Core.FieldElementType elementType) -> Mercator.Core.FieldImageDescription
+static Mercator.Core.FieldRamp.OffScale.get -> Mercator.Core.FieldColour
+static Mercator.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Mercator.Core.FieldColour>
+static Mercator.Core.Fixed64.Epsilon.get -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.FromRaw(long raw) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.MaxValue.get -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.MinValue.get -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.One.get -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.TryDivide(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right, out Mercator.Core.Fixed64 quotient) -> bool
+static Mercator.Core.Fixed64.TryMultiply(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right, out Mercator.Core.Fixed64 product) -> bool
+static Mercator.Core.Fixed64.Zero.get -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.explicit operator Mercator.Core.Fixed64(long value) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.explicit operator double(Mercator.Core.Fixed64 value) -> double
+static Mercator.Core.Fixed64.explicit operator float(Mercator.Core.Fixed64 value) -> float
+static Mercator.Core.Fixed64.implicit operator Mercator.Core.Fixed64(int value) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator !=(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.Fixed64.operator *(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator +(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator -(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator -(Mercator.Core.Fixed64 value) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator /(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> Mercator.Core.Fixed64
+static Mercator.Core.Fixed64.operator <(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.Fixed64.operator <=(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.Fixed64.operator ==(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.Fixed64.operator >(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.Fixed64.operator >=(Mercator.Core.Fixed64 left, Mercator.Core.Fixed64 right) -> bool
+static Mercator.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Mercator.Core.HashTrailSection!> sections) -> void
+static Mercator.Core.Jobs.JobScheduler.ThreadOfTheFailingChunk(System.Exception! failure) -> int?
+static Mercator.Core.LogValue.implicit operator Mercator.Core.LogValue(long number) -> Mercator.Core.LogValue
+static Mercator.Core.LogValue.implicit operator Mercator.Core.LogValue(string? text) -> Mercator.Core.LogValue
+static Mercator.Core.MedianLimit.operator !=(Mercator.Core.MedianLimit? left, Mercator.Core.MedianLimit? right) -> bool
+static Mercator.Core.MedianLimit.operator ==(Mercator.Core.MedianLimit? left, Mercator.Core.MedianLimit? right) -> bool
+static Mercator.Core.MergedSample.operator !=(Mercator.Core.MergedSample left, Mercator.Core.MergedSample right) -> bool
+static Mercator.Core.MergedSample.operator ==(Mercator.Core.MergedSample left, Mercator.Core.MergedSample right) -> bool
+static Mercator.Core.MetricJson.Write(Mercator.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
+static Mercator.Core.NamespacedId.ReasonItIsNotAPackId(string! text) -> string?
+static Mercator.Core.NamespacedId.ReasonItIsNotAnId(System.ReadOnlySpan<char> text) -> string?
+static Mercator.Core.NamespacedId.operator !=(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NamespacedId.operator <(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NamespacedId.operator <=(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NamespacedId.operator ==(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NamespacedId.operator >(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NamespacedId.operator >=(Mercator.Core.NamespacedId left, Mercator.Core.NamespacedId right) -> bool
+static Mercator.Core.NumberText.SaidPlainly(Mercator.Core.NumberTextFault fault) -> string!
+static Mercator.Core.NumberText.TryParseFixed64(System.ReadOnlySpan<char> text, out Mercator.Core.Fixed64 value, out Mercator.Core.NumberTextFault fault) -> bool
+static Mercator.Core.NumberText.TryParseWhole(System.ReadOnlySpan<char> text, out long value, out Mercator.Core.NumberTextFault fault) -> bool
+static Mercator.Core.ParallelWork.operator !=(Mercator.Core.ParallelWork left, Mercator.Core.ParallelWork right) -> bool
+static Mercator.Core.ParallelWork.operator ==(Mercator.Core.ParallelWork left, Mercator.Core.ParallelWork right) -> bool
+static Mercator.Core.PngImage.operator !=(Mercator.Core.PngImage left, Mercator.Core.PngImage right) -> bool
+static Mercator.Core.PngImage.operator ==(Mercator.Core.PngImage left, Mercator.Core.PngImage right) -> bool
+static Mercator.Core.PngLimits.operator !=(Mercator.Core.PngLimits? left, Mercator.Core.PngLimits? right) -> bool
+static Mercator.Core.PngLimits.operator ==(Mercator.Core.PngLimits? left, Mercator.Core.PngLimits? right) -> bool
+static Mercator.Core.RandomSource.ForChunk(Mercator.Core.WorldSeed seed, Mercator.Core.NamespacedId system, long chunk, long tick) -> Mercator.Core.RandomSource
+static Mercator.Core.RandomSource.ForEntity(Mercator.Core.WorldSeed seed, Mercator.Core.NamespacedId system, Mercator.Core.EntityId entity, long tick) -> Mercator.Core.RandomSource
+static Mercator.Core.RandomSource.ForEntity(Mercator.Core.WorldSeed seed, Mercator.Core.NamespacedId system, long entity, long tick) -> Mercator.Core.RandomSource
+static Mercator.Core.RunnableEntry.operator !=(Mercator.Core.RunnableEntry left, Mercator.Core.RunnableEntry right) -> bool
+static Mercator.Core.RunnableEntry.operator ==(Mercator.Core.RunnableEntry left, Mercator.Core.RunnableEntry right) -> bool
+static Mercator.Core.ScenarioSave.operator !=(Mercator.Core.ScenarioSave left, Mercator.Core.ScenarioSave right) -> bool
+static Mercator.Core.ScenarioSave.operator ==(Mercator.Core.ScenarioSave left, Mercator.Core.ScenarioSave right) -> bool
+static Mercator.Core.ScenarioStoreHash.operator !=(Mercator.Core.ScenarioStoreHash left, Mercator.Core.ScenarioStoreHash right) -> bool
+static Mercator.Core.ScenarioStoreHash.operator ==(Mercator.Core.ScenarioStoreHash left, Mercator.Core.ScenarioStoreHash right) -> bool
+static Mercator.Core.StateLimits.Of(int defaultPageSize, int largestPageSize) -> Mercator.Core.StateLimits
+static Mercator.Core.StateLimits.operator !=(Mercator.Core.StateLimits left, Mercator.Core.StateLimits right) -> bool
+static Mercator.Core.StateLimits.operator ==(Mercator.Core.StateLimits left, Mercator.Core.StateLimits right) -> bool
+static Mercator.Core.StatePage.Of(Mercator.Core.StateLimits limits, int from, int? limit) -> Mercator.Core.StatePage
+static Mercator.Core.StatePage.operator !=(Mercator.Core.StatePage left, Mercator.Core.StatePage right) -> bool
+static Mercator.Core.StatePage.operator ==(Mercator.Core.StatePage left, Mercator.Core.StatePage right) -> bool
+static Mercator.Core.StateListing<T>.operator !=(Mercator.Core.StateListing<T>? left, Mercator.Core.StateListing<T>? right) -> bool
+static Mercator.Core.StateListing<T>.operator ==(Mercator.Core.StateListing<T>? left, Mercator.Core.StateListing<T>? right) -> bool
+static Mercator.Core.StateQuery.Forms.get -> System.Collections.Immutable.ImmutableArray<string!>
+static Mercator.Core.StateQuery.OfAField(Mercator.Core.NamespacedId store, Mercator.Core.EntityId entity, int field) -> Mercator.Core.StateQuery
+static Mercator.Core.StateQuery.OfAField(Mercator.Core.NamespacedId store, int row, int field) -> Mercator.Core.StateQuery
+static Mercator.Core.StateQuery.ReasonItIsNotAQuery(string? text, out Mercator.Core.StateQuery query) -> string?
+static Mercator.Core.StateQuery.operator !=(Mercator.Core.StateQuery left, Mercator.Core.StateQuery right) -> bool
+static Mercator.Core.StateQuery.operator ==(Mercator.Core.StateQuery left, Mercator.Core.StateQuery right) -> bool
+static Mercator.Core.StoredValue.OfAContentReference(int denseId) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfANarrowerDecimalNumber(int bits, string! text) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfAWholeNumber(long value) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfAWiderDecimalNumber(long bits, string! text) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfAnEntity(Mercator.Core.EntityId value) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfAnExactFraction(Mercator.Core.Fixed64 value) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfAnUnsignedWholeNumber(ulong value) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.OfTheContentNamed(Mercator.Core.NamespacedId name) -> Mercator.Core.StoredValue
+static Mercator.Core.StoredValue.TextOf(Mercator.Core.StoredValueKind kind) -> string!
+static Mercator.Core.StoredValue.operator !=(Mercator.Core.StoredValue left, Mercator.Core.StoredValue right) -> bool
+static Mercator.Core.StoredValue.operator ==(Mercator.Core.StoredValue left, Mercator.Core.StoredValue right) -> bool
+static Mercator.Core.TickBudget.operator !=(Mercator.Core.TickBudget left, Mercator.Core.TickBudget right) -> bool
+static Mercator.Core.TickBudget.operator ==(Mercator.Core.TickBudget left, Mercator.Core.TickBudget right) -> bool
+static Mercator.Core.ZoneRecord.operator !=(Mercator.Core.ZoneRecord left, Mercator.Core.ZoneRecord right) -> bool
+static Mercator.Core.ZoneRecord.operator ==(Mercator.Core.ZoneRecord left, Mercator.Core.ZoneRecord right) -> bool
+virtual Mercator.Core.ControlMethod.Invoke(in Mercator.Core.ControlRequest request, System.Text.Json.Utf8JsonWriter! result) -> void
+virtual Mercator.Core.DecimalNumberText.Invoke(Mercator.Core.StoredValueKind kind, long bits) -> string!
+~override Mercator.Core.ConsoleArgument.Equals(object obj) -> bool
+~override Mercator.Core.ConsoleArgument.ToString() -> string
+~override Mercator.Core.ControlRequest.Equals(object obj) -> bool
+~override Mercator.Core.ControlRequest.ToString() -> string
+~override Mercator.Core.FieldColour.Equals(object obj) -> bool
+~override Mercator.Core.FieldColour.ToString() -> string
+~override Mercator.Core.FieldImageDescription.Equals(object obj) -> bool
+~override Mercator.Core.FieldImageDescription.ToString() -> string
+~override Mercator.Core.MergedSample.Equals(object obj) -> bool
+~override Mercator.Core.MergedSample.ToString() -> string
+~override Mercator.Core.ParallelWork.Equals(object obj) -> bool
+~override Mercator.Core.ParallelWork.ToString() -> string
+~override Mercator.Core.PngImage.Equals(object obj) -> bool
+~override Mercator.Core.PngImage.ToString() -> string
+~override Mercator.Core.RunnableEntry.Equals(object obj) -> bool
+~override Mercator.Core.RunnableEntry.ToString() -> string
+~override Mercator.Core.ScenarioSave.Equals(object obj) -> bool
+~override Mercator.Core.ScenarioSave.ToString() -> string
+~override Mercator.Core.ScenarioStoreHash.Equals(object obj) -> bool
+~override Mercator.Core.ScenarioStoreHash.ToString() -> string
+~override Mercator.Core.StateLimits.Equals(object obj) -> bool
+~override Mercator.Core.StateLimits.ToString() -> string
+~override Mercator.Core.StatePage.Equals(object obj) -> bool
+~override Mercator.Core.StatePage.ToString() -> string
+~override Mercator.Core.StateQuery.Equals(object obj) -> bool
+~override Mercator.Core.StoredValue.Equals(object obj) -> bool
+~override Mercator.Core.TickBudget.Equals(object obj) -> bool
+~override Mercator.Core.TickBudget.ToString() -> string
+~override Mercator.Core.ZoneRecord.Equals(object obj) -> bool
+~override Mercator.Core.ZoneRecord.ToString() -> string
+Mercator.Core.RecentLines
+Mercator.Core.RecentLines.RecentLines(int byteCapacity, int lineCapacity) -> void
+Mercator.Core.RecentLines.TryCopyTo(System.IO.Stream! output, System.TimeSpan wait) -> Mercator.Core.RecentLinesKept?
+Mercator.Core.RecentLinesKept
+Mercator.Core.RecentLinesKept.Deconstruct(out long FirstLine, out long LastLine, out long LinesNotKept) -> void
+Mercator.Core.RecentLinesKept.Equals(Mercator.Core.RecentLinesKept other) -> bool
+Mercator.Core.RecentLinesKept.FirstLine.get -> long
+Mercator.Core.RecentLinesKept.FirstLine.init -> void
+Mercator.Core.RecentLinesKept.LastLine.get -> long
+Mercator.Core.RecentLinesKept.LastLine.init -> void
+Mercator.Core.RecentLinesKept.LinesNotKept.get -> long
+Mercator.Core.RecentLinesKept.LinesNotKept.init -> void
+Mercator.Core.RecentLinesKept.RecentLinesKept() -> void
+Mercator.Core.RecentLinesKept.RecentLinesKept(long FirstLine, long LastLine, long LinesNotKept) -> void
+override Mercator.Core.RecentLinesKept.GetHashCode() -> int
+~override Mercator.Core.RecentLinesKept.Equals(object obj) -> bool
+~override Mercator.Core.RecentLinesKept.ToString() -> string
+static Mercator.Core.RecentLinesKept.operator !=(Mercator.Core.RecentLinesKept left, Mercator.Core.RecentLinesKept right) -> bool
+static Mercator.Core.RecentLinesKept.operator ==(Mercator.Core.RecentLinesKept left, Mercator.Core.RecentLinesKept right) -> bool
+Mercator.Core.StateQueryShape.Systems = 10 -> Mercator.Core.StateQueryShape
+const Mercator.Core.StateQuery.SystemsForm = "systems" -> string!
+Mercator.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten, int decimalPlaces) -> bool
+const Mercator.Core.Fixed64.EveryPlace = -1 -> int
+const Mercator.Core.Fixed64.MostPlaces = 10 -> int

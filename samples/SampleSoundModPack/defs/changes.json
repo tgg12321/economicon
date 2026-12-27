@@ -8,7 +8,7 @@
     // def of the engine's own audio pack, so this is the one change a player's pack makes to turn the game
     // down, and it reaches a voice that is already playing as well as one started after it.
     "type": "engine:bus",
-    "id": "economicon.audio:effects",
+    "id": "mercator.audio:effects",
     "patch": { "volume": 0.25 }
   },
   {
@@ -19,7 +19,7 @@
     "id": "sample.sound.mod:bell",
     "add": {
       "file": "bell.wav",
-      "bus": "economicon.audio:effects",
+      "bus": "mercator.audio:effects",
       "volume": 1,
       "pitch": 1,
       "loops": false

@@ -1,4 +1,4 @@
-# Extra settings for test projects (applied through quality/Economicon.Tests.props).
+# Extra settings for test projects (applied through quality/Mercator.Tests.props).
 is_global = true
 global_level = 200
 

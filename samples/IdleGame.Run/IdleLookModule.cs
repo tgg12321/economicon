@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Render;
-using Economicon.Sim;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Render;
+using Mercator.Sim;
 
 namespace IdleGame.Run;
 
@@ -12,7 +12,7 @@ namespace IdleGame.Run;
 /// The def type lives outside the simulation, which no simulation module may reference, so the program that
 /// draws the game registers it (work/m4-sample/questions.md, A2). It lives here and not in the game's drawing
 /// side because reading a def type needs a reader a source generator writes, which keeps statics of its own,
-/// and a presentation library holds no static state (tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs).
+/// and a presentation library holds no static state (tests/Mercator.Quality.Tests/PresentationArchitectureTests.cs).
 /// The module registers nothing with the world: the look is drawn, not simulated.
 /// </summary>
 internal sealed class IdleLookModule : IModule

@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Numerics;
-using Economicon.Render;
-using Economicon.UI;
+using Mercator.Render;
+using Mercator.UI;
 
 namespace TestMod.Presentation;
 

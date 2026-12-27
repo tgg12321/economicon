@@ -81,7 +81,7 @@ function Get-AffectedProjects([string]$Repo, [string]$Before, [string]$Now) {
         # A project that came or went changes what refers to what.
         if ($file -match '\.csproj$' -and $status -ne 'M') { return $null }
         # Its rules are run over every project, by the build and not by a reference.
-        if ($file -match '^src/Economicon\.Analyzers/') { return $null }
+        if ($file -match '^src/Mercator\.Analyzers/') { return $null }
         if ($file -match '^scripts/') {
             if ($file -match '^scripts/(check|affected-projects|machine-load)\.ps1$') { return $null }
             continue

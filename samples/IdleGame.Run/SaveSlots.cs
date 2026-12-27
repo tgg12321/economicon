@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Persistence;
-using Economicon.Session;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Persistence;
+using Mercator.Session;
+using Mercator.Sim;
 using IdleGame.Presentation;
 
 namespace IdleGame.Run;
@@ -48,8 +48,8 @@ internal sealed class SaveSlots
     public const string WhileItIsWritten = ".writing";
 
     // The game's saves live under the engine's name and the game's, as a game on this engine keeps its own
-    // data: Economicon/IdleGame/saves below whatever the system calls a program's data folder.
-    private const string EngineFolder = "Economicon";
+    // data: Mercator/IdleGame/saves below whatever the system calls a program's data folder.
+    private const string EngineFolder = "Mercator";
     private const string GameFolder = "IdleGame";
     private const string SavesFolder = "saves";
 

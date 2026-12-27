@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Sim;
-using Economicon.Persistence;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Sim;
+using Mercator.Persistence;
 using NUnit.Framework;
 
 namespace IdleGame.Tests;

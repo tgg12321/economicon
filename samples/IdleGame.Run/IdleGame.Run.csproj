@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>IdleGame.Run</AssemblyName>
     <RootNamespace>IdleGame.Run</RootNamespace>
-    <!-- No EconomiconSimTier: the program composes the game's drawing side, where the floating point a frame
+    <!-- No MercatorSimTier: the program composes the game's drawing side, where the floating point a frame
          draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
     <!-- The report says how far a run got, read from the host's own frame report. While a background
          collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
@@ -44,15 +44,15 @@
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
          sim is advanced through, the packs its content comes out of, the renderer's own settings, and the
          game's two sides. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
-    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
-    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Session/Mercator.Session.csproj" />
+    <ProjectReference Include="../../src/Mercator.Net/Mercator.Net.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
     <!-- The loader a game reads its packs' code with: a mod's own modules for the world and a mod's own
          screens for the interface, both brought in through the one public path a mod reaches. -->
-    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
+    <ProjectReference Include="../../src/Mercator.Mods/Mercator.Mods.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
     <ProjectReference Include="../IdleGame.Presentation/IdleGame.Presentation.csproj" />
   </ItemGroup>

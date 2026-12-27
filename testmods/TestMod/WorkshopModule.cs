@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -10,7 +10,7 @@ namespace TestMod;
 /// How the stand-in mod joins a world: a module of its own pack that depends on the engine module running the
 /// <c>diag-load</c> scenario and adds the workshop as one system of the tick, placed after one of that
 /// module's systems and before another by ID. It names the engine's module and systems by their IDs alone,
-/// through the public API of Economicon.Core and Economicon.Sim, which is all a mod has.
+/// through the public API of Mercator.Core and Mercator.Sim, which is all a mod has.
 /// </summary>
 public sealed class WorkshopModule : IModule
 {

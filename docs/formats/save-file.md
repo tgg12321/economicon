@@ -107,7 +107,7 @@ extract" follows: the number says what a reader must understand to read this fil
 
 ## Writing one
 
-`Economicon.Persistence.SaveWriter.Write` writes a save of a `SaveContents`: a `WorldSnapshot`, the module
+`Mercator.Persistence.SaveWriter.Write` writes a save of a `SaveContents`: a `WorldSnapshot`, the module
 list with versions, every store's version, and the session's state as a `SaveSession` the session hands in.
 Nothing in it starts a thread or touches a world. The world's own thread takes the snapshot at a tick
 boundary, and the host calls the writer on the thread it keeps for saving, where the compressing and the
@@ -117,7 +117,7 @@ tick.
 ## Reading one
 
 A save is a file, so it is untrusted input however it was made. Every number is read with
-`Economicon.Core`'s bounds-checked `ByteReader`, and anything else - the wrong four opening bytes, a version
+`Mercator.Core`'s bounds-checked `ByteReader`, and anything else - the wrong four opening bytes, a version
 this build does not read, a module, store or chunk list longer than the file, a chunk cut short, bytes after
 the last chunk that cannot open a chunk of their own - is a `ByteFormatException` naming the byte it was
 refused at, never another exception and never a crash.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.UI;
+using Mercator.UI;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// A font face whose every metric is a whole multiple of the pixel size: one glyph advances exactly one

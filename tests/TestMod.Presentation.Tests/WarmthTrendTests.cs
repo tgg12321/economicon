@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.Render.Tests;
-using Economicon.Sim;
-using Economicon.UI;
-using Economicon.UI.Tests;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.Render.Tests;
+using Mercator.Sim;
+using Mercator.UI;
+using Mercator.UI.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 

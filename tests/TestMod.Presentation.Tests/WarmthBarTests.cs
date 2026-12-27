@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Render;
-using Economicon.UI;
-using Economicon.UI.Tests;
+using Mercator.Core;
+using Mercator.Render;
+using Mercator.UI;
+using Mercator.UI.Tests;
 using NUnit.Framework;
 
 namespace TestMod.Presentation.Tests;

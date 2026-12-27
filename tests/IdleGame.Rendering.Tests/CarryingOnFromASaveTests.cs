@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Testing;
-using Economicon.UI;
+using Mercator.Testing;
+using Mercator.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using NUnit.Framework;
@@ -569,7 +569,7 @@ public class CarryingOnFromASaveTests
 
     // Draws frame after frame until the screen has said every digit at least once. The first frame that
     // wants a glyph the atlas does not hold yet carries that glyph to the GPU, which is one-off work per
-    // character and not work a frame does again (Economicon.UI, GlyphSupply); a frame measured before the
+    // character and not work a frame does again (Mercator.UI, GlyphSupply); a frame measured before the
     // digits were there would count that warming as its own. The seconds the screen says climb in tens, so
     // every digit comes round inside the first hundred of them.
     private static void DrawUntilEveryDigitHasBeenDrawn(IdleGameRun game)

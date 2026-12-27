@@ -8,7 +8,7 @@ is serving, one file more: `control.json`, which says where that world can be re
 {
   "formatVersion": 1,
   "runId": "20261215-140322-9f3ac1",
-  "endpoint": "pipe://economicon-20261215-140322-9f3ac1-Qk7mZ2vA",
+  "endpoint": "pipe://mercator-20261215-140322-9f3ac1-Qk7mZ2vA",
   "token": "9Hk2mQ7tZ1xV4bN8cR0pS6wY3dL5fJ7gA2eU9iO1kT4"
 }
 ```

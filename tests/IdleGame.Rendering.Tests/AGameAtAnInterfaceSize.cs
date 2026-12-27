@@ -60,7 +60,7 @@ internal sealed class AGameAtAnInterfaceSize : IDisposable
             {
               "formatVersion": 1,
               "settings": {
-                "economicon:interface-scale": {{percent.ToString(CultureInfo.InvariantCulture)}}
+                "mercator:interface-scale": {{percent.ToString(CultureInfo.InvariantCulture)}}
               }
             }
 

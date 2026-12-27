@@ -5,9 +5,9 @@
 // folder is linked rather than referenced).
 
 using System.Globalization;
-using Economicon.Core;
+using Mercator.Core;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// Prints a decimal number a store holds, for a tool reading state out of a lockstep tier assembly, which

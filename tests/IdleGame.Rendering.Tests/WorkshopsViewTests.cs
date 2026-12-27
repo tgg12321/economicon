@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Render;
-using Economicon.Sim;
-using Economicon.Testing;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Render;
+using Mercator.Sim;
+using Mercator.Testing;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using Microsoft.Extensions.Logging;

@@ -1,0 +1,377 @@
+<Project DefaultTargets="MercatorPack">
+  <!-- Packs a game project into a folder a player can unpack anywhere and run: the program, the .NET runtime
+       it needs, the engine's native library and the game's content packs, with release.json beside them
+       saying what was packed. Shared by the engine and every game repo built on it, as the rest of quality/
+       is (work/m7-release-build/questions.md, A1).
+
+         dotnet msbuild quality/Mercator.Pack.targets \
+           -p:MercatorPackProject=<game project> -p:MercatorPackSystem=win-x64 \
+           [-p:MercatorPackFolder=<where it goes>] [-p:MercatorPackSymbolsFolder=<where the symbols go>]
+
+       A plain <Project> with no Sdk attribute, so running it imports neither Directory.Build.props nor any
+       of the settings a project of the repo gets: the only inputs are the ones above.
+
+       The build is a plain self-contained folder, JIT and untrimmed, which is the only shape a C# mod
+       survives (the decision record in work/m7-release-build/progress.md, T1). -->
+
+  <PropertyGroup>
+    <!-- Read by an agent and by the CI step that uploads the build; written last, and left out of its own
+         counts so packing twice over one folder reports the same numbers. -->
+    <MercatorPackReportFile>release.json</MercatorPackReportFile>
+    <!-- The same report, written among the symbols, so a folder of symbols on its own still says which
+         build it belongs to. -->
+    <MercatorPackSymbolsReportFile>symbols.json</MercatorPackSymbolsReportFile>
+    <!-- The one file a self-contained build carries and a framework-dependent one never does, so its
+         absence means the player would need .NET installed. -->
+    <MercatorPackRuntimeFile>System.Private.CoreLib.dll</MercatorPackRuntimeFile>
+    <MercatorPackConfiguration>Release</MercatorPackConfiguration>
+    <!-- What a player reads before starting anything: how to start it, and why an unsigned build is
+         stopped with a warning on the system it was packed for. -->
+    <MercatorPackReadmeFile>README.txt</MercatorPackReadmeFile>
+    <!-- The licence of everything in the build, collected into one folder of it. Every library a build
+         ships carries terms saying its licence travels with the copy. -->
+    <MercatorPackLicencesName>licences</MercatorPackLicencesName>
+    <MercatorPackOwnLicenceFile>LICENSE.txt</MercatorPackOwnLicenceFile>
+    <!-- The record the licence text comes from: one folder per package, named exactly as the package,
+         holding that package's licence verbatim (quality/licences/README.md). -->
+    <MercatorPackLicencesFolder>$(MSBuildThisFileDirectory)licences</MercatorPackLicencesFolder>
+    <!-- The licence of the build's own code - the engine's and the game's - which is the licence of the
+         repository the packed project lives in. -->
+    <MercatorPackOwnLicence>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'LICENSE'))</MercatorPackOwnLicence>
+  </PropertyGroup>
+
+  <!-- MSBuild has no file size and no way to write JSON, which is all this does. -->
+  <UsingTask TaskName="MercatorPackedFolderReport" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Folder ParameterType="System.String" Required="true" />
+      <PackSystem ParameterType="System.String" Required="true" />
+      <ProgramAssembly ParameterType="System.String" Required="true" />
+      <ReportFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.Globalization" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var report = Path.Combine(Folder, ReportFile);
+        long bytes = 0;
+        var files = 0;
+        foreach (var file in Directory.GetFiles(Folder, "*", SearchOption.AllDirectories))
+        {
+            if (string.Equals(file, report, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            bytes += new FileInfo(file).Length;
+            files++;
+        }
+
+        // The informational version the build stamped into the game's own assembly, which every system's
+        // build carries alike; the program beside it is a native host and carries none. Source link appends
+        // "+<commit>" to it, and the version is what a player is told, so the commit is left off.
+        var stamped = FileVersionInfo.GetVersionInfo(ProgramAssembly).ProductVersion ?? "";
+        var version = stamped.Split('+')[0];
+
+        File.WriteAllText(report, string.Format(
+            CultureInfo.InvariantCulture,
+            "{{\"system\":\"{0}\",\"version\":\"{1}\",\"files\":{2},\"bytes\":{3}}}",
+            PackSystem, version, files, bytes));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- MSBuild has no way to write a paragraph of text, and no way to trim a suffix off each item of a
+       list, which is all these two do. -->
+  <UsingTask TaskName="MercatorPackedLicences" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Dependencies ParameterType="System.String" Required="true" />
+      <PackSystem ParameterType="System.String" Required="true" />
+      <Record ParameterType="System.String" Required="true" />
+      <Folder ParameterType="System.String" Required="true" />
+      <OwnLicence ParameterType="System.String" Required="true" />
+      <OwnLicenceFile ParameterType="System.String" Required="true" />
+      <!-- Reported back rather than failed on here: a task this factory builds from a fragment returns
+           success whatever it logs, so the target it runs in is what refuses the build. -->
+      <Unrecorded ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // A package named after the system it was built for - the .NET runtime is one per system - is
+        // recorded under the name without it, because one licence covers every system's build of it.
+        var suffix = "." + PackSystem;
+        var wanted = Dependencies
+            .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                ? name.Substring(0, name.Length - suffix.Length)
+                : name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+
+        var recorded = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        var unrecorded = new List<string>();
+        foreach (var name in wanted)
+        {
+            var folder = Path.Combine(Record, name);
+            var texts = Directory.Exists(folder) ? Directory.GetFiles(folder) : Array.Empty<string>();
+            if (texts.Length == 0)
+            {
+                unrecorded.Add(name);
+            }
+            else
+            {
+                recorded[name] = texts;
+            }
+        }
+
+        Unrecorded = string.Join("; ", unrecorded);
+        if (unrecorded.Count == 0)
+        {
+            Directory.CreateDirectory(Folder);
+            File.Copy(OwnLicence, Path.Combine(Folder, OwnLicenceFile), true);
+            foreach (var entry in recorded)
+            {
+                var into = Path.Combine(Folder, entry.Key);
+                Directory.CreateDirectory(into);
+                foreach (var text in entry.Value)
+                {
+                    File.Copy(text, Path.Combine(into, Path.GetFileName(text)), true);
+                }
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <UsingTask TaskName="MercatorPackedReadme" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Folder ParameterType="System.String" Required="true" />
+      <PackSystem ParameterType="System.String" Required="true" />
+      <Program ParameterType="System.String" Required="true" />
+      <ReadmeFile ParameterType="System.String" Required="true" />
+      <LicencesName ParameterType="System.String" Required="true" />
+      <OwnLicenceFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = new StringBuilder();
+        text.AppendLine(Program + ", the " + PackSystem + " build").AppendLine();
+
+        text.AppendLine("How to start it");
+        if (PackSystem.StartsWith("win", StringComparison.Ordinal))
+        {
+            text.AppendLine("  Double-click " + Program + " in this folder.");
+        }
+        else
+        {
+            text.AppendLine("  Open a terminal in this folder and run ./" + Program + ". If the system");
+            text.AppendLine("  will not run it, make it runnable first: chmod +x ./" + Program);
+        }
+
+        // Signing a build costs money every year and buys nothing a player of this game needs, so these
+        // builds are unsigned and both systems that check say so to the player (work/m7-release-build).
+        if (PackSystem.StartsWith("win", StringComparison.Ordinal))
+        {
+            text.AppendLine();
+            text.AppendLine("This build is not signed");
+            text.AppendLine("  Windows SmartScreen may say it protected your PC and offer only \"Don't run\".");
+            text.AppendLine("  Choose \"More info\", then \"Run anyway\".");
+        }
+        else if (PackSystem.StartsWith("osx", StringComparison.Ordinal))
+        {
+            text.AppendLine();
+            text.AppendLine("This build is not signed");
+            text.AppendLine("  macOS may refuse to open it as being from an unidentified developer. Open");
+            text.AppendLine("  System Settings, go to Privacy & Security, find the message about " + Program);
+            text.AppendLine("  there and choose \"Open Anyway\".");
+        }
+
+        text.AppendLine();
+        text.AppendLine("Licences");
+        text.AppendLine("  " + LicencesName + "/" + OwnLicenceFile + " is the licence of the game and of");
+        text.AppendLine("  the engine it runs on. Every folder beside it holds the licence of one");
+        text.AppendLine("  library this build includes.");
+
+        File.WriteAllText(Path.Combine(Folder, ReadmeFile), text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- What the system being packed for means for the files in the folder. The engine runs on Windows, Linux
+       and macOS and nothing else, so anything else is refused here rather than packed into a folder that
+       cannot start. -->
+  <Target Name="MercatorPackSystemFiles">
+    <Error Code="ECON0006" Condition="'$(MercatorPackSystem)' == ''"
+           Text="Set MercatorPackSystem to the system to pack for, as win-x64, linux-x64 or osx-arm64." />
+    <PropertyGroup>
+      <MercatorPackNativeLibrary Condition="$(MercatorPackSystem.StartsWith('win'))">SDL3.dll</MercatorPackNativeLibrary>
+      <MercatorPackNativeLibrary Condition="$(MercatorPackSystem.StartsWith('linux'))">libSDL3.so</MercatorPackNativeLibrary>
+      <MercatorPackNativeLibrary Condition="$(MercatorPackSystem.StartsWith('osx'))">libSDL3.dylib</MercatorPackNativeLibrary>
+      <MercatorPackProgramExtension Condition="$(MercatorPackSystem.StartsWith('win'))">.exe</MercatorPackProgramExtension>
+    </PropertyGroup>
+    <Error Code="ECON0006" Condition="'$(MercatorPackNativeLibrary)' == ''"
+           Text="The engine runs on Windows, Linux and macOS, and has no native library for '$(MercatorPackSystem)', so a build packed for it could not start. Pack for win-x64, linux-x64 or osx-arm64." />
+  </Target>
+
+  <!-- The licence of everything the build ships, collected into one folder of it. The dependencies come
+       from the publish itself (quality/Mercator.PackDependencies.targets); a caller of this target on its
+       own names them in MercatorPackDependencies. -->
+  <Target Name="MercatorPackLicences" DependsOnTargets="MercatorPackSystemFiles">
+    <Error Code="ECON0009" Condition="'$(MercatorPackFolder)' == ''"
+           Text="MercatorPackLicences needs MercatorPackFolder, the build to collect the licences into." />
+    <ItemGroup>
+      <_MercatorPackDependency Include="$(MercatorPackDependencies)" />
+    </ItemGroup>
+    <MercatorPackedLicences Dependencies="@(_MercatorPackDependency)" PackSystem="$(MercatorPackSystem)"
+                              Record="$(MercatorPackLicencesFolder)"
+                              Folder="$([MSBuild]::NormalizeDirectory('$(MercatorPackFolder)', '$(MercatorPackLicencesName)'))"
+                              OwnLicence="$(MercatorPackOwnLicence)"
+                              OwnLicenceFile="$(MercatorPackOwnLicenceFile)">
+      <Output TaskParameter="Unrecorded" PropertyName="_MercatorPackUnrecorded" />
+    </MercatorPackedLicences>
+    <Error Code="ECON0009" Condition="'$(_MercatorPackUnrecorded)' != ''"
+           Text="A build may not ship a library whose licence nobody recorded, and these have no licence text in '$(MercatorPackLicencesFolder)': $(_MercatorPackUnrecorded). Put each one's licence in a folder of that name there." />
+  </Target>
+
+  <!-- The one file a player reads before starting anything. Written for the system the build is for, so a
+       Linux build does not explain a warning only Windows shows. -->
+  <Target Name="MercatorPackReadme" DependsOnTargets="MercatorPackSystemFiles">
+    <Error Code="ECON0010" Condition="'$(MercatorPackFolder)' == '' or '$(MercatorPackProgram)' == ''"
+           Text="MercatorPackReadme needs MercatorPackFolder and MercatorPackProgram, the build to write the readme into and the program a player starts." />
+    <MakeDir Directories="$(MercatorPackFolder)" />
+    <MercatorPackedReadme Folder="$(MercatorPackFolder)" PackSystem="$(MercatorPackSystem)"
+                            Program="$(MercatorPackProgram)" ReadmeFile="$(MercatorPackReadmeFile)"
+                            LicencesName="$(MercatorPackLicencesName)"
+                            OwnLicenceFile="$(MercatorPackOwnLicenceFile)" />
+  </Target>
+
+  <!-- Every piece a player needs, named in one message when any of them is missing: a folder that packed
+       nothing, or half of itself, says so here instead of on the player's machine. -->
+  <Target Name="MercatorPackCheck" DependsOnTargets="MercatorPackSystemFiles">
+    <Error Code="ECON0007" Condition="'$(MercatorPackFolder)' == '' or '$(MercatorPackProgram)' == ''"
+           Text="MercatorPackCheck needs MercatorPackFolder and MercatorPackProgram, the folder to check and the program file it must hold." />
+    <PropertyGroup>
+      <_MercatorPackedFolder>$([MSBuild]::EnsureTrailingSlash('$(MercatorPackFolder)'))</_MercatorPackedFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- A content pack is a folder with a pack.json in it, wherever a game puts its content; which packs
+           those are is the game's own business and not this step's. -->
+      <_MercatorPackedContent Include="$(_MercatorPackedFolder)**/pack.json" />
+      <_MercatorPackMissing Include="the program $(MercatorPackProgram)"
+                              Condition="!Exists('$(_MercatorPackedFolder)$(MercatorPackProgram)')" />
+      <_MercatorPackMissing Include="the .NET runtime ($(MercatorPackRuntimeFile))"
+                              Condition="!Exists('$(_MercatorPackedFolder)$(MercatorPackRuntimeFile)')" />
+      <_MercatorPackMissing Include="the native library $(MercatorPackNativeLibrary)"
+                              Condition="!Exists('$(_MercatorPackedFolder)$(MercatorPackNativeLibrary)')" />
+      <_MercatorPackMissing Include="the game's content (no pack.json anywhere under the folder)"
+                              Condition="'@(_MercatorPackedContent)' == ''" />
+      <!-- A build without these is one a player may not legally keep, and one that does not say how to
+           start it or why the system warns about it. -->
+      <_MercatorPackMissing Include="the licence of its own code ($(MercatorPackLicencesName)/$(MercatorPackOwnLicenceFile))"
+                              Condition="!Exists('$(_MercatorPackedFolder)$(MercatorPackLicencesName)/$(MercatorPackOwnLicenceFile)')" />
+      <_MercatorPackMissing Include="the readme $(MercatorPackReadmeFile)"
+                              Condition="!Exists('$(_MercatorPackedFolder)$(MercatorPackReadmeFile)')" />
+      <!-- The one part of a publish that carries the paths and the sources it was compiled from, and
+           nothing a player needs: it belongs in the symbols folder, not in the download. -->
+      <_MercatorPackedSymbol Include="$(_MercatorPackedFolder)**/*.pdb" />
+    </ItemGroup>
+    <Error Code="ECON0007" Condition="'@(_MercatorPackMissing)' != ''"
+           Text="The folder '$(_MercatorPackedFolder)' is not a build a player could run: it is missing @(_MercatorPackMissing, '; ')." />
+    <Error Code="ECON0008" Condition="'@(_MercatorPackedSymbol)' != ''"
+           Text="The folder '$(_MercatorPackedFolder)' is a build a player would download with debug symbols in it, and those name the machine it was built on: @(_MercatorPackedSymbol->'%(Filename)%(Extension)', '; '). Pack them into MercatorPackSymbolsFolder instead." />
+  </Target>
+
+  <Target Name="MercatorPack" DependsOnTargets="MercatorPackSystemFiles">
+    <Error Code="ECON0005" Condition="'$(MercatorPackProject)' == ''"
+           Text="Set MercatorPackProject to the game project to pack, the one whose program a player starts." />
+    <PropertyGroup>
+      <!-- A path MSBuild resolves against this file would be read inside quality/, so a game repo naming its
+           own project the way it does in every other command - src/Game/Game.csproj, from the repo it is
+           standing in - would be told there is no project there. Resolved against the folder the step was
+           started in instead; an absolute path is left as it is. -->
+      <MercatorPackProject>$([MSBuild]::NormalizePath('$(MSBuildStartupDirectory)', '$(MercatorPackProject)'))</MercatorPackProject>
+    </PropertyGroup>
+    <Error Code="ECON0005" Condition="!Exists('$(MercatorPackProject)')"
+           Text="MercatorPackProject names '$(MercatorPackProject)', and there is no project there." />
+    <PropertyGroup>
+      <MercatorPackFolder Condition="'$(MercatorPackFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(MercatorPackProject)', '..', 'bin', 'pack', '$(MercatorPackSystem)'))</MercatorPackFolder>
+      <_MercatorPackedFolder>$([MSBuild]::EnsureTrailingSlash('$(MercatorPackFolder)'))</_MercatorPackedFolder>
+      <!-- Beside the build and never inside it: whatever uploads or archives the build folder would
+           otherwise hand the symbols to every player. -->
+      <MercatorPackSymbolsFolder Condition="'$(MercatorPackSymbolsFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(MercatorPackFolder)', '..', '$(MercatorPackSystem)-symbols'))</MercatorPackSymbolsFolder>
+      <_MercatorPackedSymbolsFolder>$([MSBuild]::EnsureTrailingSlash('$(MercatorPackSymbolsFolder)'))</_MercatorPackedSymbolsFolder>
+      <!-- Self-contained, so the runtime is in the folder; JIT and untrimmed, so a C# mod the trimmer never
+           saw still finds every engine member it compiled against. ContinuousIntegrationBuild maps the paths
+           the compiler stores in the assemblies and the symbols onto a root of their own, so a build names
+           no folder of the machine it was packed on and one commit packs the same bytes anywhere. -->
+      <_MercatorPackProperties>Configuration=$(MercatorPackConfiguration);RuntimeIdentifier=$(MercatorPackSystem);SelfContained=true;ContinuousIntegrationBuild=true;PublishDir=$(_MercatorPackedFolder);CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)Mercator.PackDependencies.targets</_MercatorPackProperties>
+    </PropertyGroup>
+
+    <!-- Restore on its own first: a publish for one system needs that system's assets, and the MSBuild task
+         cannot restore and build a project in the same call. -->
+    <MSBuild Projects="$(MercatorPackProject)" Targets="Restore"
+             Properties="$(_MercatorPackProperties)" />
+    <!-- The game's own assembly, which names the program the player starts and carries the version. -->
+    <MSBuild Projects="$(MercatorPackProject)" Targets="GetTargetPath"
+             Properties="$(_MercatorPackProperties)">
+      <Output TaskParameter="TargetOutputs" ItemName="_MercatorPackedAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <MercatorPackProgram>@(_MercatorPackedAssembly->'%(Filename)')$(MercatorPackProgramExtension)</MercatorPackProgram>
+      <_MercatorPackedAssemblyFile>$(_MercatorPackedFolder)@(_MercatorPackedAssembly->'%(Filename)').dll</_MercatorPackedAssemblyFile>
+    </PropertyGroup>
+
+    <MSBuild Projects="$(MercatorPackProject)" Targets="Publish"
+             Properties="$(_MercatorPackProperties)" />
+
+    <!-- The symbols out of the download and into a folder of their own, kept rather than dropped: they are
+         the only part of the build that carries the sources it was compiled from, and the only way a crash
+         report from a player can be read back to a line of the game. -->
+    <ItemGroup>
+      <_MercatorPackSymbolToMove Include="$(_MercatorPackedFolder)**/*.pdb" />
+    </ItemGroup>
+    <MakeDir Directories="$(_MercatorPackedSymbolsFolder)" />
+    <Move SourceFiles="@(_MercatorPackSymbolToMove)"
+          DestinationFiles="@(_MercatorPackSymbolToMove->'$(_MercatorPackedSymbolsFolder)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <MercatorPackedFolderReport Folder="$(_MercatorPackedSymbolsFolder)" PackSystem="$(MercatorPackSystem)"
+                                  ProgramAssembly="$(_MercatorPackedAssemblyFile)"
+                                  ReportFile="$(MercatorPackSymbolsReportFile)" />
+
+    <!-- Which packages the folder now holds, asked of the project that published it, and then the licence
+         of each and the readme that says how to start it - each through this file again, as the check below
+         is, so every one of these targets is one a caller can run over a folder of its own. The list
+         travels as one property with its separators escaped, because a semicolon in a Properties attribute
+         would end the property instead of staying in it. -->
+    <MSBuild Projects="$(MercatorPackProject)" Targets="MercatorPackDependencies"
+             Properties="$(_MercatorPackProperties)">
+      <Output TaskParameter="TargetOutputs" ItemName="_MercatorPackDependency" />
+    </MSBuild>
+    <PropertyGroup>
+      <_MercatorPackDependencies>@(_MercatorPackDependency, '%3B')</_MercatorPackDependencies>
+    </PropertyGroup>
+    <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="MercatorPackLicences"
+             Properties="MercatorPackFolder=$(MercatorPackFolder);MercatorPackSystem=$(MercatorPackSystem);MercatorPackDependencies=$(_MercatorPackDependencies)" />
+    <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="MercatorPackReadme"
+             Properties="MercatorPackFolder=$(MercatorPackFolder);MercatorPackSystem=$(MercatorPackSystem);MercatorPackProgram=$(MercatorPackProgram)" />
+
+    <!-- Through this file again rather than CallTarget, so the check reads the properties it is handed and
+         nothing the publish happened to leave behind. -->
+    <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="MercatorPackCheck"
+             Properties="MercatorPackFolder=$(MercatorPackFolder);MercatorPackSystem=$(MercatorPackSystem);MercatorPackProgram=$(MercatorPackProgram)" />
+
+    <MercatorPackedFolderReport Folder="$(_MercatorPackedFolder)" PackSystem="$(MercatorPackSystem)"
+                                  ProgramAssembly="$(_MercatorPackedAssemblyFile)"
+                                  ReportFile="$(MercatorPackReportFile)" />
+    <Message Importance="high"
+             Text="Packed $(MercatorPackProgram) for $(MercatorPackSystem) into $(_MercatorPackedFolder), with its symbols in $(_MercatorPackedSymbolsFolder)" />
+  </Target>
+</Project>

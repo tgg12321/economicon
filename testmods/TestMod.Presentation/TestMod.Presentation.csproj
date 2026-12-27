@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>TestMod.Presentation</RootNamespace>
-    <!-- No EconomiconSimTier: this is the reader's side of the mod's publication, where the floating point a
+    <!-- No MercatorSimTier: this is the reader's side of the mod's publication, where the floating point a
          frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). A
          presentation mod is tier P, so it takes none of the determinism bans and nothing it holds is hashed. -->
   </PropertyGroup>
@@ -14,28 +14,28 @@
   <ItemGroup>
     <!-- The engine assemblies a mod's presentation side sees, and only their public API: Core's numbers, IDs
          and structured log, Sim's publications and world, and the engine's public render API, which this mod
-         draws through exactly as the engine's own code does. Economicon.Platform (the App that owns the GPU
+         draws through exactly as the engine's own code does. Mercator.Platform (the App that owns the GPU
          device) arrives through the render reference, as it does for any other caller of the renderer. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
     <!-- The engine's public audio API, which this mod plays its own sounds through exactly as the engine's
          own code does: a mixer, the sounds a pack holds, and the voices they play on (WidgetBell). -->
-    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../src/Mercator.Audio/Mercator.Audio.csproj" />
     <!-- The engine's own moment reports, which this mod asks for one of through the public surface a game's
          program composes and hands it: a mod reaches a report the way the game does (FloorMoment). -->
-    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
+    <ProjectReference Include="../../src/Mercator.Moments/Mercator.Moments.csproj" />
     <!-- The engine's fonts, text layout and text drawing, reached exactly as the engine's own code reaches
          them: this mod registers its font under its own ID and draws the glyphs the engine lays out. -->
-    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
     <!-- The contract between a game and the screens a pack's presentation assembly brings (IPackScreens),
          and the attribute that declares them. A mod names it exactly as its simulation side names Sim's
          DeclaredModules. -->
-    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
+    <ProjectReference Include="../../src/Mercator.Mods/Mercator.Mods.csproj" />
     <!-- The packs a load has, which the mod hands the renderer so its pictures come out of content by ID,
          through the same layered lookup any other pack's art goes through (WidgetShopfront). -->
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
     <!-- The mod's own simulation side, for the ID of the publication it registers and the size of its floor.
          The reference runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../TestMod/TestMod.csproj" />

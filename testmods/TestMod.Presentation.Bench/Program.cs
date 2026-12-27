@@ -27,6 +27,6 @@ internal static class Program
         // nothing of it runs - no window, no device, no world - until a pass starts it.
         using var floor = new FloorBenchmark();
 
-        return Economicon.Cli.Program.Run(args, output, error, TimeProvider.System, [floor.Scenario()]);
+        return Mercator.Cli.Program.Run(args, output, error, TimeProvider.System, [floor.Scenario()]);
     }
 }

@@ -26,7 +26,7 @@ runs.
 ```json
 {
   "formatVersion": 1,
-  "engine": { "name": "Economicon", "contractVersion": 0 },
+  "engine": { "name": "Mercator", "contractVersion": 0 },
   "run": {
     "id": "20261210-220114-3f7b0e",
     "folder": "runs/20261210-220114-3f7b0e",

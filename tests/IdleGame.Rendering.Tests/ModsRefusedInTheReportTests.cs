@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Content;
+using Mercator.Content;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -29,7 +29,7 @@ public class ModsRefusedInTheReportTests
     [SetUp]
     public void MakeAModsFolder()
     {
-        _folder = Path.Combine(Path.GetTempPath(), $"economicon-idle-refused-{Guid.NewGuid():N}");
+        _folder = Path.Combine(Path.GetTempPath(), $"mercator-idle-refused-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(_folder, InstalledMods.FolderName));
     }
 

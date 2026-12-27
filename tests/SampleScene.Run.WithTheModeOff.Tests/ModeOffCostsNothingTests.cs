@@ -34,13 +34,13 @@ public sealed class ModeOffCostsNothingTests
     /// The assembly the tools live in, named rather than referenced: naming the type would load it, and this
     /// whole process is the run that must not hold it.
     /// </summary>
-    private const string TheToolsAssembly = "Economicon.DevTools";
+    private const string TheToolsAssembly = "Mercator.DevTools";
 
     /// <summary>
     /// The assembly the engine's reload driver lives in, named for the same reason. Only a run in
     /// mod-development mode composes it, so a run with the mode off must hold it no more than the tools'.
     /// </summary>
-    private const string TheReloadDriversAssembly = "Economicon.HotReload";
+    private const string TheReloadDriversAssembly = "Mercator.HotReload";
 
     /// <summary>
     /// The assembly a file watcher's own type lives in, named for the same reason. Nothing here watches a
@@ -49,7 +49,7 @@ public sealed class ModeOffCostsNothingTests
     private const string TheFileWatchersAssembly = "System.IO.FileSystem.Watcher";
 
     /// <summary>What the tools' own pack calls itself, which this run's load order must not name.</summary>
-    private const string TheToolsPack = "economicon.devtools";
+    private const string TheToolsPack = "mercator.devtools";
 
     /// <summary>
     /// Every assembly mod-development mode brings with it. The check is over the whole of what the run

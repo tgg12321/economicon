@@ -7,7 +7,7 @@
     "type": "engine:sound",
     "id": "sample.sound:chime",
     "file": "chime.wav",
-    "bus": "economicon.audio:effects",
+    "bus": "mercator.audio:effects",
     "volume": 0.5,
     "pitch": 1,
     "loops": false
@@ -16,7 +16,7 @@
     "type": "engine:music",
     "id": "sample.sound:theme",
     "file": "theme.ogg",
-    "bus": "economicon.audio:music",
+    "bus": "mercator.audio:music",
     "volume": 0.5,
     "loops": true
   }

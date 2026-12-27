@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Smoke entry point keeps GPU work on the process main thread on macOS. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <RootNamespace>Mercator.Host.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <None Include="../../testmods/packs/testpack-bindings-base/**/*" Link="bindings/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own navigation pack, copied beside the test as a game's load order holds it, so the
+         screen the keyboard tests drive binds its keys from data and not from code. -->
+    <Content Include="../../packs/mercator.ui/**/*" LinkBase="packs/mercator.ui" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Mercator.Session/Mercator.Session.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
+    <!-- The moment report a hosted game collects, with its own pack travelling beside this assembly, and the
+         CLI an agent reads the bundle back with. Both are here because a report's picture comes off a GPU
+         device, which macOS makes only on a program's main thread, and this project's entry point is where a
+         host runs on one (GameHostTests.MomentOnTheStartingThread.cs). -->
+    <ProjectReference Include="../../src/Mercator.Moments/Mercator.Moments.csproj" />
+    <ProjectReference Include="../../src/Mercator.Cli/Mercator.Cli.csproj" />
+    <!-- The reader that takes the written picture apart the way the specification says it is laid out,
+         without trusting the encoder that wrote it, as every other test of a written picture reads one. -->
+    <Compile Include="../Mercator.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- SDL's own copy of the process environment, where a driver named in the shell is taken away and put
+         back: one definition of it for every suite that names a graphics driver. -->
+    <Compile Include="../Mercator.Platform.Tests/SdlEnvironment.cs" Link="SdlEnvironment.cs" />
+    <!-- The engine's reload driver, driven here from a running host's own tick boundary exactly as a game's
+         program drives it, over a pack folder this test saves a def into. -->
+    <ProjectReference Include="../../src/Mercator.HotReload/Mercator.HotReload.csproj" />
+    <!-- The content a host has in use and the one system that reads a def's value every tick, linked rather
+         than copied: one definition of what a reload of that content changes, whoever drives the reload. -->
+    <Compile Include="../Mercator.HotReload.Tests/LoadedContent.cs" Link="LoadedContent.cs" />
+    <Compile Include="../Mercator.HotReload.Tests/WatchingModule.cs" Link="WatchingModule.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <!-- The engine's theme and text def types reach a load through a module with a serializer context of
+         its own, as a game's host declares them; these are the ones the theme tests load packs with, linked
+         so a hosted game here reads the same committed pack the same way. -->
+    <Compile Include="../Mercator.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <!-- And the screen, widget and view def types beside them, for the committed layout file of the example
+         settings screen: the host these tests drive loads it the way a game's own host would. -->
+    <Compile Include="../Mercator.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
+    <Compile Include="../Mercator.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the look and the wording
+         a hosted screen switches between arrive the way a modder's own pack would. -->
+    <Compile Include="../Mercator.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Mercator.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
+    <!-- The pack a game's own look stands in as, with the picture its style names as an icon, beside the
+         tests so the host's art source reads it from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/testpack-themes-base/**/*" LinkBase="testpacks/testpack-themes-base" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The claimed-input tests put a screen in front of the game and want a font whose metrics are whole
+         multiples of its pixel size, with no window and no pack behind it. -->
+    <Compile Include="../Mercator.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
+    <!-- The next-frame tests draw that screen, which wants a font library already read and rows for its
+         table and its list: the same helpers the interface's own drawing tests use. -->
+    <Compile Include="../Mercator.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <Compile Include="../Mercator.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Mercator.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
+    <!-- The sound tests play a pack's sound and stream a pack's music through a frame, which wants the same
+         fixtures the audio tests read: the scratch pack writer, the def files a modder would write, the
+         module that registers the sound def types, the committed sound files and a device a test drives.
+         Linked rather than copied so one set of fixtures holds for both suites, as the interface's helpers
+         above are shared. -->
+    <Compile Include="../Mercator.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
+    <Compile Include="../Mercator.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
+    <Compile Include="../Mercator.Audio.Tests/Fixture.cs" Link="Fixture.cs" />
+    <Compile Include="../Mercator.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
+    <Compile Include="../Mercator.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
+    <Compile Include="../Mercator.Audio.Tests/TestSoundDevice.cs" Link="TestSoundDevice.cs" />
+    <Content Include="../Mercator.Audio.Tests/sounds/*.wav;../Mercator.Audio.Tests/sounds/*.ogg"
+             LinkBase="sounds" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own audio pack, where a game puts it in its load order: the buses a frame's sounds play
+         under are read off disk exactly as a mod's are. -->
+    <Content Include="../../packs/mercator.audio/**/*" LinkBase="packs/mercator.audio" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The sample game's own scene view, drawn here because this is where a GPU device exists on every OS
+         the gate runs. Its pack travels with the reference, so the picture the view names is in the output. -->
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+  </ItemGroup>
+</Project>

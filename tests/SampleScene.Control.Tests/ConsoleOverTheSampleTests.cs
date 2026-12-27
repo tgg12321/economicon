@@ -2,10 +2,10 @@
 
 using System.Diagnostics;
 using System.Text.Json;
-using Economicon.Cli.Tests;
+using Mercator.Cli.Tests;
 using NUnit.Framework;
 using SampleScene.Run;
-using ControlClient = Economicon.Cli.ControlClient;
+using ControlClient = Mercator.Cli.ControlClient;
 
 namespace SampleScene.Control.Tests;
 
@@ -36,13 +36,13 @@ public sealed class ConsoleOverTheSampleTests
     private const long Tick = 5;
 
     /// <summary>The field a line is typed into.</summary>
-    private const string Entry = "economicon.devtools:console-entry";
+    private const string Entry = "mercator.devtools:console-entry";
 
     /// <summary>The button that runs the line standing in the field.</summary>
-    private const string RunIt = "economicon.devtools:console-run";
+    private const string RunIt = "mercator.devtools:console-run";
 
     /// <summary>Where the lines run and their answers are shown.</summary>
-    private const string Transcript = "economicon.devtools:console-transcript";
+    private const string Transcript = "mercator.devtools:console-transcript";
 
     // How long the transcript is given to show a line a click asked for. Generous: a deadline against a hang
     // on a PC other agents are working on, not a budget.
@@ -161,8 +161,8 @@ public sealed class ConsoleOverTheSampleTests
     private void Emptied(ControlClient client, string widget)
     {
         this.Drove(client, "ui:focus", widget, $$"""{"widget":"{{widget}}"}""");
-        this.Edited(client, "economicon.ui:select-all", widget);
-        this.Edited(client, "economicon.ui:delete-back", widget);
+        this.Edited(client, "mercator.ui:select-all", widget);
+        this.Edited(client, "mercator.ui:delete-back", widget);
     }
 
     private void Edited(ControlClient client, string action, string widget)

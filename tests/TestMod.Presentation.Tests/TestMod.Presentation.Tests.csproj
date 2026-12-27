@@ -10,61 +10,61 @@
     <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
          macOS build server gives only to a program's main thread, where no test runs: the macOS gate's
          solution filter leaves these out as it leaves the render tests out (work/m4-gpu-spike, question 3).
-         It is also the only test project that may reach the mod: Economicon.Render.Tests is held to
+         It is also the only test project that may reach the mod: Mercator.Render.Tests is held to
          reaching the engine's own projects alone. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <!-- A theme reaches the mod's own widget kind as pack content, which is loaded through the content
          loader and its def type registry (work/m5-themes-text, T7). -->
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
     <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
          own are (performance rule). -->
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
     <!-- The engine's in-game development tools, whose screen the mod's own panel is declared on: the one
          run that proves the mod's pieces together opens them over the same game the mod's screen is in
          (ModsPiecesInOneRunTests). Referencing them brings their own pack beside the test binary, which is
          where a game's load order finds it. -->
-    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <ProjectReference Include="../../src/Mercator.DevTools/Mercator.DevTools.csproj" />
     <!-- econ itself, which measures the mod's drawn scene: the same run hands its scenario to
          'bench' in-process, the way the mod's own bench program hands it in. -->
-    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../../src/Mercator.Cli/Mercator.Cli.csproj" />
     <!-- The save a moment report carries is an ordinary save: this game's program writes it on the copy of
          its world and a test reads it back into a world of the same modules, through the engine's own
          persistence path and nothing else (work/report-hotkey/goal.md, "The feature works through mods"). -->
-    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <ProjectReference Include="../../src/Mercator.Persistence/Mercator.Persistence.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of
          its own for the loading work the engine refuses on the frame thread, the bytes of the font the repo
          commits, the face whose every metric is a whole multiple of its pixel size, for the widget test that
          wants no window at all, and the pixel counting every pixel-reading test here uses. -->
-    <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
-    <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
-    <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
-    <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Mercator.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
+    <Compile Include="../Mercator.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
+    <Compile Include="../Mercator.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <!-- The reader that takes a written PNG apart the way the specification says it is laid out, without
          trusting the encoder that wrote it: a report's picture is read pixel by pixel here. -->
-    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
-    <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <Compile Include="../Mercator.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <Compile Include="../Mercator.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <!-- Writing, loading and resolving a theme the way the engine's own widget tests do, so the mod's kind is
          styled through the same path a modder's pack takes. -->
-    <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
-    <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
-    <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
-    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
-    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
-    <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Mercator.UI.Tests/Themes.cs" Link="Themes.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Mercator.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <Compile Include="../Mercator.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
+    <Compile Include="../Mercator.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
     <!-- The switch of a look a mod's own kinds are on screen for (WarmthBarTests). -->
-    <Compile Include="../Economicon.UI.Tests/SwitchScene.cs" Link="SwitchScene.cs" />
-    <Compile Include="../Economicon.UI.Tests/SwitchDefs.cs" Link="SwitchDefs.cs" />
-    <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
-    <Compile Include="../Economicon.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
-    <Compile Include="../Economicon.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
-    <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
+    <Compile Include="../Mercator.UI.Tests/SwitchScene.cs" Link="SwitchScene.cs" />
+    <Compile Include="../Mercator.UI.Tests/SwitchDefs.cs" Link="SwitchDefs.cs" />
+    <Compile Include="../Mercator.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFontFace.cs" Link="BoxFontFace.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFonts.cs" Link="BoxFonts.cs" />
+    <Compile Include="../Mercator.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the fault a layout test
-         here reads is the fault a modder's own pack would get. Shared with Economicon.Content.Tests rather
-         than written twice, as Economicon.UI.Tests shares it. -->
-    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
-    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
+         here reads is the fault a modder's own pack would get. Shared with Mercator.Content.Tests rather
+         than written twice, as Mercator.UI.Tests shares it. -->
+    <Compile Include="../Mercator.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Mercator.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
     <!-- The UI control methods themselves, compiled in as every program that serves a screen compiles them
          (src/DrivenHost/DrivenTicks.cs says why a source project cannot reference a test one): the mod's own
          screen and its panel in the tools are driven here through the very wiring a game's program hands its
@@ -74,18 +74,18 @@
     <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
     <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
-    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Mercator.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
     <!-- The sound fixtures the audio tests own, linked rather than copied as the interface's helpers above
          are: the scratch pack writer, the def files a modder would write, and the module that registers the
          sound def types, which is the host's job and which a test stands in for here. -->
-    <Compile Include="../Economicon.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
-    <Compile Include="../Economicon.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
-    <Compile Include="../Economicon.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
-    <Compile Include="../Economicon.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
-    <Compile Include="../Economicon.Audio.Tests/WaveFile.cs" Link="WaveFile.cs" />
+    <Compile Include="../Mercator.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
+    <Compile Include="../Mercator.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
+    <Compile Include="../Mercator.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
+    <Compile Include="../Mercator.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
+    <Compile Include="../Mercator.Audio.Tests/WaveFile.cs" Link="WaveFile.cs" />
     <!-- The engine's own audio pack, where a game puts it in its load order: the buses the mod's sounds play
          under are read off disk exactly as a mod's own defs are. -->
-    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packs/mercator.audio/**/*" LinkBase="packs/mercator.audio" CopyToOutputDirectory="PreserveNewest" />
     <!-- The committed test packs, the mod's own among them: copied beside the tests so a load reads the same
          bytes on every machine and from a path no checkout layout decides. -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />

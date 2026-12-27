@@ -2,9 +2,9 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.UI;
 
 namespace SampleScene.Presentation;
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Persistence;
-using Economicon.Sim;
+using Mercator.Persistence;
+using Mercator.Sim;
 
 namespace IdleGame.Soak;
 

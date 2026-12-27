@@ -4,7 +4,7 @@
   // stops starting a report and this one starts it instead.
   {
     "type": "engine:input-binding",
-    "id": "economicon.moments:report-a-moment-on-f12",
+    "id": "mercator.moments:report-a-moment-on-f12",
     "patch": { "input": "F9" }
   }
 ]

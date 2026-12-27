@@ -1,0 +1,102 @@
+#nullable enable
+Mercator.HotReload.PackEdit
+Mercator.HotReload.PackEdit.Deconstruct(out string! Pack, out System.Collections.Immutable.ImmutableArray<string!> Files) -> void
+Mercator.HotReload.PackEdit.Equals(Mercator.HotReload.PackEdit other) -> bool
+Mercator.HotReload.PackEdit.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.HotReload.PackEdit.Files.init -> void
+Mercator.HotReload.PackEdit.Pack.get -> string!
+Mercator.HotReload.PackEdit.Pack.init -> void
+Mercator.HotReload.PackEdit.PackEdit() -> void
+Mercator.HotReload.PackEdit.PackEdit(string! Pack, System.Collections.Immutable.ImmutableArray<string!> Files) -> void
+Mercator.HotReload.PackReload
+Mercator.HotReload.PackReload.<Clone>$() -> Mercator.HotReload.PackReload!
+Mercator.HotReload.PackReload.Deconstruct(out long Tick, out int Number, out string! Result, out ulong? Fingerprint, out string? Reason, out System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!> Refusals, out System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!> Errors) -> void
+Mercator.HotReload.PackReload.Equals(Mercator.HotReload.PackReload? other) -> bool
+Mercator.HotReload.PackReload.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.HotReload.PackReload.Errors.init -> void
+Mercator.HotReload.PackReload.Fingerprint.get -> ulong?
+Mercator.HotReload.PackReload.Fingerprint.init -> void
+Mercator.HotReload.PackReload.Number.get -> int
+Mercator.HotReload.PackReload.Number.init -> void
+Mercator.HotReload.PackReload.PackReload(long Tick, int Number, string! Result, ulong? Fingerprint, string? Reason, System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!> Refusals, System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!> Errors) -> void
+Mercator.HotReload.PackReload.Reason.get -> string?
+Mercator.HotReload.PackReload.Reason.init -> void
+Mercator.HotReload.PackReload.Refusals.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!>
+Mercator.HotReload.PackReload.Refusals.init -> void
+Mercator.HotReload.PackReload.Result.get -> string!
+Mercator.HotReload.PackReload.Result.init -> void
+Mercator.HotReload.PackReload.Tick.get -> long
+Mercator.HotReload.PackReload.Tick.init -> void
+Mercator.HotReload.PackReloads
+Mercator.HotReload.PackReloads.Dispose() -> void
+Mercator.HotReload.PackReloads.OldestHeld.get -> long
+Mercator.HotReload.PackReloads.Page(long from, int limit) -> Mercator.Core.StateListing<Mercator.HotReload.PackReload!>!
+Mercator.HotReload.PackReloads.Recorded.get -> long
+Mercator.HotReload.PackReloads.TickClosed(out System.ReadOnlySpan<byte> reload) -> bool
+Mercator.HotReload.PackReloads.WhyTheWorldKeptItsContent.get -> string?
+Mercator.HotReload.PackWatch
+Mercator.HotReload.PackWatch.Dispose() -> void
+Mercator.HotReload.PackWatch.TryTakeEdit(out Mercator.HotReload.PackEdit edit) -> bool
+Mercator.HotReload.ReloadAttempt
+Mercator.HotReload.ReloadAttempt.<Clone>$() -> Mercator.HotReload.ReloadAttempt!
+Mercator.HotReload.ReloadAttempt.Candidate.get -> Mercator.HotReload.ReloadCandidate?
+Mercator.HotReload.ReloadAttempt.Candidate.init -> void
+Mercator.HotReload.ReloadAttempt.Deconstruct(out int Number, out Mercator.HotReload.PackEdit Edit, out Mercator.HotReload.ReloadAttemptResult Result, out Mercator.HotReload.ReloadCandidate? Candidate, out System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!> Errors, out System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!> Refusals) -> void
+Mercator.HotReload.ReloadAttempt.Edit.get -> Mercator.HotReload.PackEdit
+Mercator.HotReload.ReloadAttempt.Edit.init -> void
+Mercator.HotReload.ReloadAttempt.Equals(Mercator.HotReload.ReloadAttempt? other) -> bool
+Mercator.HotReload.ReloadAttempt.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.HotReload.ReloadAttempt.Errors.init -> void
+Mercator.HotReload.ReloadAttempt.Number.get -> int
+Mercator.HotReload.ReloadAttempt.Number.init -> void
+Mercator.HotReload.ReloadAttempt.Refusals.get -> System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!>
+Mercator.HotReload.ReloadAttempt.Refusals.init -> void
+Mercator.HotReload.ReloadAttempt.ReloadAttempt(int Number, Mercator.HotReload.PackEdit Edit, Mercator.HotReload.ReloadAttemptResult Result, Mercator.HotReload.ReloadCandidate? Candidate, System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!> Errors, System.Collections.Immutable.ImmutableArray<Mercator.Sim.ReloadRefusal!> Refusals) -> void
+Mercator.HotReload.ReloadAttempt.Result.get -> Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadAttempt.Result.init -> void
+Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadAttemptResult.Failed = 1 -> Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadAttemptResult.Prepared = 0 -> Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadAttemptResult.Refused = 3 -> Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadAttemptResult.Superseded = 2 -> Mercator.HotReload.ReloadAttemptResult
+Mercator.HotReload.ReloadCandidate
+Mercator.HotReload.ReloadCandidate.<Clone>$() -> Mercator.HotReload.ReloadCandidate!
+Mercator.HotReload.ReloadCandidate.Deconstruct(out Mercator.Content.DefDatabase! Defs, out Mercator.Content.CompiledRules! Rules, out System.Collections.Immutable.ImmutableArray<Mercator.Content.OrderedPack> Packs, out Mercator.Sim.ContentFingerprint! Fingerprint) -> void
+Mercator.HotReload.ReloadCandidate.Defs.get -> Mercator.Content.DefDatabase!
+Mercator.HotReload.ReloadCandidate.Defs.init -> void
+Mercator.HotReload.ReloadCandidate.Equals(Mercator.HotReload.ReloadCandidate? other) -> bool
+Mercator.HotReload.ReloadCandidate.Fingerprint.get -> Mercator.Sim.ContentFingerprint!
+Mercator.HotReload.ReloadCandidate.Fingerprint.init -> void
+Mercator.HotReload.ReloadCandidate.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.OrderedPack>
+Mercator.HotReload.ReloadCandidate.Packs.init -> void
+Mercator.HotReload.ReloadCandidate.ReloadCandidate(Mercator.Content.DefDatabase! Defs, Mercator.Content.CompiledRules! Rules, System.Collections.Immutable.ImmutableArray<Mercator.Content.OrderedPack> Packs, Mercator.Sim.ContentFingerprint! Fingerprint) -> void
+Mercator.HotReload.ReloadCandidate.Rules.get -> Mercator.Content.CompiledRules!
+Mercator.HotReload.ReloadCandidate.Rules.init -> void
+Mercator.HotReload.ReloadPreparation
+Mercator.HotReload.ReloadPreparation.Begin(Mercator.HotReload.PackEdit edit, int peers) -> void
+Mercator.HotReload.ReloadPreparation.TryTakeAttempt(out Mercator.HotReload.ReloadAttempt? attempt) -> bool
+override Mercator.HotReload.PackEdit.GetHashCode() -> int
+override Mercator.HotReload.PackReload.Equals(object? obj) -> bool
+override Mercator.HotReload.PackReload.GetHashCode() -> int
+override Mercator.HotReload.PackReload.ToString() -> string!
+override Mercator.HotReload.ReloadAttempt.Equals(object? obj) -> bool
+override Mercator.HotReload.ReloadAttempt.GetHashCode() -> int
+override Mercator.HotReload.ReloadAttempt.ToString() -> string!
+override Mercator.HotReload.ReloadCandidate.Equals(object? obj) -> bool
+override Mercator.HotReload.ReloadCandidate.GetHashCode() -> int
+override Mercator.HotReload.ReloadCandidate.ToString() -> string!
+static Mercator.HotReload.PackEdit.operator !=(Mercator.HotReload.PackEdit left, Mercator.HotReload.PackEdit right) -> bool
+static Mercator.HotReload.PackEdit.operator ==(Mercator.HotReload.PackEdit left, Mercator.HotReload.PackEdit right) -> bool
+static Mercator.HotReload.PackReload.Applied(int number, in Mercator.Sim.AppliedReload applied) -> Mercator.HotReload.PackReload!
+static Mercator.HotReload.PackReload.Settled(long tick, Mercator.HotReload.ReloadAttempt! attempt) -> Mercator.HotReload.PackReload!
+static Mercator.HotReload.PackReload.operator !=(Mercator.HotReload.PackReload? left, Mercator.HotReload.PackReload? right) -> bool
+static Mercator.HotReload.PackReload.operator ==(Mercator.HotReload.PackReload? left, Mercator.HotReload.PackReload? right) -> bool
+static Mercator.HotReload.PackReloads.Over(Mercator.Sim.World! world, Mercator.Core.JsonLinesLog! log, System.Collections.Generic.IReadOnlyList<string!>! packs, Mercator.Sim.IModule![]! modules, int limit, System.Collections.Immutable.ImmutableArray<string!> loadOrder = default(System.Collections.Immutable.ImmutableArray<string!>)) -> Mercator.HotReload.PackReloads?
+static Mercator.HotReload.PackWatch.Over(string! pack, string! root, System.TimeProvider! time) -> Mercator.HotReload.PackWatch!
+static Mercator.HotReload.ReloadAttempt.operator !=(Mercator.HotReload.ReloadAttempt? left, Mercator.HotReload.ReloadAttempt? right) -> bool
+static Mercator.HotReload.ReloadAttempt.operator ==(Mercator.HotReload.ReloadAttempt? left, Mercator.HotReload.ReloadAttempt? right) -> bool
+static Mercator.HotReload.ReloadCandidate.operator !=(Mercator.HotReload.ReloadCandidate? left, Mercator.HotReload.ReloadCandidate? right) -> bool
+static Mercator.HotReload.ReloadCandidate.operator ==(Mercator.HotReload.ReloadCandidate? left, Mercator.HotReload.ReloadCandidate? right) -> bool
+static Mercator.HotReload.ReloadPreparation.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, System.Collections.Immutable.ImmutableArray<string!> playerOrder, Mercator.Content.DefTypeRegistry! defTypes, Mercator.Content.RuleValueCatalogue! values, System.Collections.Generic.IReadOnlyList<Mercator.Sim.IModule!>! modules, Mercator.Content.DefDatabase! inUse, Mercator.Content.CompiledRules! inUseRules, params System.ReadOnlySpan<Mercator.Content.ContentCheck!> checks) -> Mercator.HotReload.ReloadPreparation!
+~override Mercator.HotReload.PackEdit.Equals(object obj) -> bool
+~override Mercator.HotReload.PackEdit.ToString() -> string

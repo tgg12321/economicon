@@ -10,7 +10,7 @@ IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
 IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
 IdleGame.Presentation.GameReadings.CatchingUp.get -> bool
 IdleGame.Presentation.GameReadings.CatchingUp.set -> void
-IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void
+IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Mercator.Platform.InputBindings! bindings) -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowMode() -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowSize() -> void
 IdleGame.Presentation.GameReadings.ChosenGood.get -> int
@@ -21,22 +21,22 @@ IdleGame.Presentation.GameReadings.ChosenRestart.get -> int
 IdleGame.Presentation.GameReadings.ChosenRestart.set -> void
 IdleGame.Presentation.GameReadings.ChosenUpgrade.get -> int
 IdleGame.Presentation.GameReadings.ChosenUpgrade.set -> void
-IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Mercator.Core.Fixed64
 IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, System.Collections.Generic.IReadOnlyList<string!>! goods, System.Collections.Generic.IReadOnlyList<string!>! kinds, System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.ShownUpgrade>! upgrades) -> void
 IdleGame.Presentation.GameReadings.Give(int command) -> void
-IdleGame.Presentation.GameReadings.Goods.get -> Economicon.UI.RowsOf<IdleGame.Presentation.GoodRow>!
+IdleGame.Presentation.GameReadings.Goods.get -> Mercator.UI.RowsOf<IdleGame.Presentation.GoodRow>!
 IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> long
 IdleGame.Presentation.GameReadings.InterfaceScaleInForce.set -> void
 IdleGame.Presentation.GameReadings.KeyInForce.get -> string!
 IdleGame.Presentation.GameReadings.KeyInForce.set -> void
-IdleGame.Presentation.GameReadings.Kinds.get -> Economicon.UI.RowsOf<IdleGame.Presentation.KindRow>!
-IdleGame.Presentation.GameReadings.MapCommands(Economicon.Platform.ActionCommands! commands) -> void
-IdleGame.Presentation.GameReadings.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+IdleGame.Presentation.GameReadings.Kinds.get -> Mercator.UI.RowsOf<IdleGame.Presentation.KindRow>!
+IdleGame.Presentation.GameReadings.MapCommands(Mercator.Platform.ActionCommands! commands) -> void
+IdleGame.Presentation.GameReadings.Open(Mercator.Host.GameHost! host, Mercator.Sim.World! world) -> void
 IdleGame.Presentation.GameReadings.Purse.get -> long
 IdleGame.Presentation.GameReadings.Purse.set -> void
 IdleGame.Presentation.GameReadings.PutTheKeyBack() -> void
 IdleGame.Presentation.GameReadings.Restart() -> void
-IdleGame.Presentation.GameReadings.Rows(int property) -> Economicon.UI.RowSource!
+IdleGame.Presentation.GameReadings.Rows(int property) -> Mercator.UI.RowSource!
 IdleGame.Presentation.GameReadings.SaveGame() -> void
 IdleGame.Presentation.GameReadings.SavesWith(System.Action! askForASave) -> void
 IdleGame.Presentation.GameReadings.ScaleTheInterface(long percent) -> bool
@@ -51,7 +51,7 @@ IdleGame.Presentation.GameReadings.ShowTheNextAction() -> void
 IdleGame.Presentation.GameReadings.ShowThePurse(long tick, System.ReadOnlySpan<long> coins) -> int
 IdleGame.Presentation.GameReadings.ShowTheUpgrades(long tick, System.ReadOnlySpan<IdleGame.Presentation.UpgradeRow> upgrades) -> int
 IdleGame.Presentation.GameReadings.ShowWhatIsInForce() -> void
-IdleGame.Presentation.GameReadings.ShownPrice.get -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.ShownPrice.get -> Mercator.Core.Fixed64
 IdleGame.Presentation.GameReadings.ShownPrice.set -> void
 IdleGame.Presentation.GameReadings.ShownTick.get -> long
 IdleGame.Presentation.GameReadings.StopCatchingUp() -> void
@@ -61,7 +61,7 @@ IdleGame.Presentation.GameReadings.Text(int property) -> string!
 IdleGame.Presentation.GameReadings.Truth(int property) -> bool
 IdleGame.Presentation.GameReadings.UnitsToSell.get -> long
 IdleGame.Presentation.GameReadings.UnitsToSell.set -> void
-IdleGame.Presentation.GameReadings.Upgrades.get -> Economicon.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
+IdleGame.Presentation.GameReadings.Upgrades.get -> Mercator.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
 IdleGame.Presentation.GameReadings.UseTheNextKey() -> void
 IdleGame.Presentation.GameReadings.VersionOf(int property) -> int
 IdleGame.Presentation.GameReadings.WhenTheChangeActs.get -> string!
@@ -72,31 +72,31 @@ IdleGame.Presentation.GameReadings.WindowModeInForce.set -> void
 IdleGame.Presentation.GameReadings.WindowSizeInForce.get -> string!
 IdleGame.Presentation.GameReadings.WindowSizeInForce.set -> void
 IdleGame.Presentation.GameScreens
-IdleGame.Presentation.GameScreens.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.Click(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
 IdleGame.Presentation.GameScreens.Dispose() -> void
 IdleGame.Presentation.GameScreens.Focused.get -> string?
 IdleGame.Presentation.GameScreens.GameScreens(IdleGame.Presentation.ScreenLook! look, IdleGame.Presentation.GameReadings! readings, System.Collections.Immutable.ImmutableArray<IdleGame.Presentation.ScreensOfAPack!> fromThePacks = default(System.Collections.Immutable.ImmutableArray<IdleGame.Presentation.ScreensOfAPack!>)) -> void
 IdleGame.Presentation.GameScreens.GlyphsDrawn.get -> int
 IdleGame.Presentation.GameScreens.GlyphsPending.get -> int
 IdleGame.Presentation.GameScreens.LanguageInUse.get -> string?
-IdleGame.Presentation.GameScreens.LookInUse.get -> Economicon.Core.NamespacedId?
-IdleGame.Presentation.GameScreens.Navigate(Economicon.UI.NavigationAction action) -> string?
-IdleGame.Presentation.GameScreens.Open(Economicon.Host.GameHost! host) -> void
+IdleGame.Presentation.GameScreens.LookInUse.get -> Mercator.Core.NamespacedId?
+IdleGame.Presentation.GameScreens.Navigate(Mercator.UI.NavigationAction action) -> string?
+IdleGame.Presentation.GameScreens.Open(Mercator.Host.GameHost! host) -> void
 IdleGame.Presentation.GameScreens.PagesWaitingForTheGpu.get -> int
 IdleGame.Presentation.GameScreens.PressWhatWasClicked() -> bool
-IdleGame.Presentation.GameScreens.Reads.get -> Economicon.UI.ScreenReads!
-IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
-IdleGame.Presentation.GameScreens.Screen.get -> Economicon.Core.NamespacedId?
+IdleGame.Presentation.GameScreens.Reads.get -> Mercator.UI.ScreenReads!
+IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
+IdleGame.Presentation.GameScreens.Screen.get -> Mercator.Core.NamespacedId?
 IdleGame.Presentation.GameScreens.SendGlyphsToTheGpu() -> int
-IdleGame.Presentation.GameScreens.Show(Economicon.Core.NamespacedId screen) -> void
-IdleGame.Presentation.GameScreens.TakeTheWindowsInput(Economicon.Host.GameHost! host, Economicon.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
+IdleGame.Presentation.GameScreens.Show(Mercator.Core.NamespacedId screen) -> void
+IdleGame.Presentation.GameScreens.TakeTheWindowsInput(Mercator.Host.GameHost! host, Mercator.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
 IdleGame.Presentation.GameScreens.TreeAsJson(long frame) -> string?
-IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Mercator.UI.InputRefusal
 IdleGame.Presentation.GameScreens.Widgets.get -> int
 IdleGame.Presentation.GoodRow
 IdleGame.Presentation.GoodRow.GoodRow() -> void
-IdleGame.Presentation.GoodRow.Name -> Economicon.UI.CellWords
-IdleGame.Presentation.GoodRow.Price -> Economicon.Core.Fixed64
+IdleGame.Presentation.GoodRow.Name -> Mercator.UI.CellWords
+IdleGame.Presentation.GoodRow.Price -> Mercator.Core.Fixed64
 IdleGame.Presentation.GoodRow.Stock -> long
 IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
@@ -141,27 +141,27 @@ IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.Work
 IdleGame.Presentation.IdleGameReport.Workshops.init -> void
 IdleGame.Presentation.KindRow
 IdleGame.Presentation.KindRow.KindRow() -> void
-IdleGame.Presentation.KindRow.Name -> Economicon.UI.CellWords
+IdleGame.Presentation.KindRow.Name -> Mercator.UI.CellWords
 IdleGame.Presentation.KindRow.NextCost -> long
 IdleGame.Presentation.KindRow.Standing -> long
 IdleGame.Presentation.PlayerChoices
-IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Economicon.Platform.SettingEffect
-IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Economicon.Platform.SettingEffect
-IdleGame.Presentation.PlayerChoices.Engine.get -> Economicon.Platform.EngineSettings!
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Mercator.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Mercator.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.Engine.get -> Mercator.Platform.EngineSettings!
 IdleGame.Presentation.PlayerChoices.GpuDriver.get -> string?
-IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings, System.Collections.Immutable.ImmutableArray<string!> gpuDrivers) -> void
-IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Economicon.Platform.SettingEffect?
-IdleGame.Presentation.PlayerChoices.Settings.get -> Economicon.Platform.PlayerSettings!
+IdleGame.Presentation.PlayerChoices.PlayerChoices(Mercator.Platform.PlayerSettings! settings, System.Collections.Immutable.ImmutableArray<string!> gpuDrivers) -> void
+IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Mercator.Platform.SettingEffect?
+IdleGame.Presentation.PlayerChoices.Settings.get -> Mercator.Platform.PlayerSettings!
 IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
 IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)
 IdleGame.Presentation.PlayerChoices.WindowSizeInForce.get -> string!
 IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
 IdleGame.Presentation.PriceHistory
-IdleGame.Presentation.PriceHistory.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+IdleGame.Presentation.PriceHistory.CopyPointsTo(System.Span<Mercator.UI.ChartPoint> into) -> int
 IdleGame.Presentation.PriceHistory.Follow(IdleGame.Presentation.GameReadings! readings) -> void
 IdleGame.Presentation.PriceHistory.PointsHeld.get -> int
 IdleGame.Presentation.PriceHistory.PriceHistory() -> void
-IdleGame.Presentation.PriceHistory.Prices.get -> Economicon.UI.ChartSeries!
+IdleGame.Presentation.PriceHistory.Prices.get -> Mercator.UI.ChartSeries!
 IdleGame.Presentation.PriceHistory.Record(long tick) -> bool
 IdleGame.Presentation.ReadingsShown
 IdleGame.Presentation.ReadingsShown.<Clone>$() -> IdleGame.Presentation.ReadingsShown!
@@ -221,19 +221,19 @@ IdleGame.Presentation.SavesShown.Written.get -> long
 IdleGame.Presentation.SavesShown.Written.init -> void
 IdleGame.Presentation.ScreenLook
 IdleGame.Presentation.ScreenLook.<Clone>$() -> IdleGame.Presentation.ScreenLook!
-IdleGame.Presentation.ScreenLook.Content.get -> Economicon.UI.PresentationContent!
+IdleGame.Presentation.ScreenLook.Content.get -> Mercator.UI.PresentationContent!
 IdleGame.Presentation.ScreenLook.Content.init -> void
 IdleGame.Presentation.ScreenLook.Equals(IdleGame.Presentation.ScreenLook? other) -> bool
-IdleGame.Presentation.ScreenLook.Face.get -> Economicon.UI.IFontFace!
+IdleGame.Presentation.ScreenLook.Face.get -> Mercator.UI.IFontFace!
 IdleGame.Presentation.ScreenLook.Face.init -> void
-IdleGame.Presentation.ScreenLook.Glyphs.get -> Economicon.UI.GlyphSupply!
+IdleGame.Presentation.ScreenLook.Glyphs.get -> Mercator.UI.GlyphSupply!
 IdleGame.Presentation.ScreenLook.Glyphs.init -> void
 IdleGame.Presentation.ScreenLook.ScreenLook() -> void
-IdleGame.Presentation.ScreenLook.Screens.get -> Economicon.UI.ScreenLibrary!
+IdleGame.Presentation.ScreenLook.Screens.get -> Mercator.UI.ScreenLibrary!
 IdleGame.Presentation.ScreenLook.Screens.init -> void
-IdleGame.Presentation.ScreenLook.Switching.get -> Economicon.UI.PresentationSwitch!
+IdleGame.Presentation.ScreenLook.Switching.get -> Mercator.UI.PresentationSwitch!
 IdleGame.Presentation.ScreenLook.Switching.init -> void
-IdleGame.Presentation.ScreenLook.Texts.get -> Economicon.UI.TextLibrary!
+IdleGame.Presentation.ScreenLook.Texts.get -> Mercator.UI.TextLibrary!
 IdleGame.Presentation.ScreenLook.Texts.init -> void
 IdleGame.Presentation.ScreenShown
 IdleGame.Presentation.ScreenShown.<Clone>$() -> IdleGame.Presentation.ScreenShown!
@@ -263,12 +263,12 @@ IdleGame.Presentation.ScreenShown.Widgets.init -> void
 IdleGame.Presentation.ScreenShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
 IdleGame.Presentation.ScreensOfAPack
 IdleGame.Presentation.ScreensOfAPack.<Clone>$() -> IdleGame.Presentation.ScreensOfAPack!
-IdleGame.Presentation.ScreensOfAPack.Bindings.get -> System.Func<Economicon.UI.ScreenBindings!>!
+IdleGame.Presentation.ScreensOfAPack.Bindings.get -> System.Func<Mercator.UI.ScreenBindings!>!
 IdleGame.Presentation.ScreensOfAPack.Bindings.init -> void
-IdleGame.Presentation.ScreensOfAPack.Deconstruct(out Economicon.Core.NamespacedId View, out System.Func<Economicon.UI.ScreenBindings!>! Bindings) -> void
+IdleGame.Presentation.ScreensOfAPack.Deconstruct(out Mercator.Core.NamespacedId View, out System.Func<Mercator.UI.ScreenBindings!>! Bindings) -> void
 IdleGame.Presentation.ScreensOfAPack.Equals(IdleGame.Presentation.ScreensOfAPack? other) -> bool
-IdleGame.Presentation.ScreensOfAPack.ScreensOfAPack(Economicon.Core.NamespacedId View, System.Func<Economicon.UI.ScreenBindings!>! Bindings) -> void
-IdleGame.Presentation.ScreensOfAPack.View.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.ScreensOfAPack.ScreensOfAPack(Mercator.Core.NamespacedId View, System.Func<Mercator.UI.ScreenBindings!>! Bindings) -> void
+IdleGame.Presentation.ScreensOfAPack.View.get -> Mercator.Core.NamespacedId
 IdleGame.Presentation.ScreensOfAPack.View.init -> void
 IdleGame.Presentation.ShownUpgrade
 IdleGame.Presentation.ShownUpgrade.Cost.get -> long
@@ -308,17 +308,17 @@ IdleGame.Presentation.TimeAwayShown.Write(System.Text.Json.Utf8JsonWriter! json,
 IdleGame.Presentation.UpgradeRow
 IdleGame.Presentation.UpgradeRow.Bought -> long
 IdleGame.Presentation.UpgradeRow.Cost -> long
-IdleGame.Presentation.UpgradeRow.Name -> Economicon.UI.CellWords
+IdleGame.Presentation.UpgradeRow.Name -> Mercator.UI.CellWords
 IdleGame.Presentation.UpgradeRow.UpgradeRow() -> void
 IdleGame.Presentation.WorkshopsDrawn
 IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
-IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Economicon.Core.NamespacedId Picture, out Economicon.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Mercator.Core.NamespacedId Picture, out Mercator.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void
 IdleGame.Presentation.WorkshopsDrawn.Equals(IdleGame.Presentation.WorkshopsDrawn? other) -> bool
 IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.get -> int
 IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.init -> void
 IdleGame.Presentation.WorkshopsDrawn.Patches.get -> int
 IdleGame.Presentation.WorkshopsDrawn.Patches.init -> void
-IdleGame.Presentation.WorkshopsDrawn.Picture.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Picture.get -> Mercator.Core.NamespacedId
 IdleGame.Presentation.WorkshopsDrawn.Picture.init -> void
 IdleGame.Presentation.WorkshopsDrawn.Ready.get -> bool
 IdleGame.Presentation.WorkshopsDrawn.Ready.init -> void
@@ -330,22 +330,22 @@ IdleGame.Presentation.WorkshopsDrawn.Sprites.get -> int
 IdleGame.Presentation.WorkshopsDrawn.Sprites.init -> void
 IdleGame.Presentation.WorkshopsDrawn.Workshops.get -> int
 IdleGame.Presentation.WorkshopsDrawn.Workshops.init -> void
-IdleGame.Presentation.WorkshopsDrawn.WorkshopsDrawn(Economicon.Core.NamespacedId Picture, Economicon.Core.NamespacedId Yard, long? ShownTick, int Workshops, int Sprites, int SpriteDrawCalls, int Patches, int PatchDrawCalls, bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.WorkshopsDrawn(Mercator.Core.NamespacedId Picture, Mercator.Core.NamespacedId Yard, long? ShownTick, int Workshops, int Sprites, int SpriteDrawCalls, int Patches, int PatchDrawCalls, bool Ready) -> void
 IdleGame.Presentation.WorkshopsDrawn.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
-IdleGame.Presentation.WorkshopsDrawn.Yard.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Yard.get -> Mercator.Core.NamespacedId
 IdleGame.Presentation.WorkshopsDrawn.Yard.init -> void
 IdleGame.Presentation.WorkshopsView
 IdleGame.Presentation.WorkshopsView.Drawn.get -> int
 IdleGame.Presentation.WorkshopsView.Failure.get -> System.Exception?
-IdleGame.Presentation.WorkshopsView.Handover.get -> Economicon.Sim.PublicationHandover<long>!
-IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
-IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+IdleGame.Presentation.WorkshopsView.Handover.get -> Mercator.Sim.PublicationHandover<long>!
+IdleGame.Presentation.WorkshopsView.Open(Mercator.Host.GameHost! host, Mercator.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.Open(Mercator.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
 IdleGame.Presentation.WorkshopsView.Ready.get -> bool
 IdleGame.Presentation.WorkshopsView.ShownTick.get -> long?
-IdleGame.Presentation.WorkshopsView.Subscribe(Economicon.Sim.World! world) -> void
-IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Economicon.Render.PackMaterials! materials) -> void
-IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
-IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Subscribe(Mercator.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Mercator.Render.PackMaterials! materials) -> void
+IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Mercator.Core.EntityId> ids, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Mercator.Core.Fixed64> values, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
 const IdleGame.Presentation.GameScreens.MostSprites = 2304 -> int
 const IdleGame.Presentation.GameScreens.PixelSize = 14 -> int
@@ -382,23 +382,23 @@ static IdleGame.Presentation.GameReadings.BoundCommandNames.get -> string!
 static IdleGame.Presentation.GameReadings.BoundPropertyNames.get -> string!
 static IdleGame.Presentation.GameReadings.BoundViewName.get -> string!
 static IdleGame.Presentation.GameReadings.ColumnsOf(int property) -> int
-static IdleGame.Presentation.GameReadings.KindOf(int property) -> Economicon.UI.BoundKind
+static IdleGame.Presentation.GameReadings.KindOf(int property) -> Mercator.UI.BoundKind
 static IdleGame.Presentation.GameReadings.NothingPublished.get -> long
 static IdleGame.Presentation.GameReadings.OneUnit.get -> long
 static IdleGame.Presentation.GameReadings.TryCommandNamed(string! name, out int command) -> bool
 static IdleGame.Presentation.GameReadings.TryPropertyNamed(string! name, out int property) -> bool
 static IdleGame.Presentation.GameReadings.WasBought(IdleGame.Presentation.UpgradeRow row) -> bool
-static IdleGame.Presentation.GameScreens.BodyFont.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Drawn.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Dusk.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Market.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Upgrades.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.View.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Workshops.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.BodyFont.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Drawn.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Dusk.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Market.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Settings.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Upgrades.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.View.get -> Mercator.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Workshops.get -> Mercator.Core.NamespacedId
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
-static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Mercator.Core.NamespacedId
 static IdleGame.Presentation.ReadingsShown.operator !=(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
 static IdleGame.Presentation.ReadingsShown.operator ==(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
 static IdleGame.Presentation.SavedSlot.operator !=(IdleGame.Presentation.SavedSlot? left, IdleGame.Presentation.SavedSlot? right) -> bool
@@ -418,10 +418,10 @@ static IdleGame.Presentation.TimeAwayShown.operator ==(IdleGame.Presentation.Tim
 static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator ==(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int
-static IdleGame.Presentation.WorkshopsView.ColourOf(long kind) -> Economicon.Render.Rgba
+static IdleGame.Presentation.WorkshopsView.ColourOf(long kind) -> Mercator.Render.Rgba
 static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int
-static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Mercator.Core.NamespacedId
 static IdleGame.Presentation.WorkshopsView.WorkshopPixels.get -> int
-static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Mercator.Core.NamespacedId
 ~override IdleGame.Presentation.ShownUpgrade.Equals(object obj) -> bool
 ~override IdleGame.Presentation.ShownUpgrade.ToString() -> string

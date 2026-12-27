@@ -2,15 +2,15 @@
 
 using System.Diagnostics.Metrics;
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
 /// <summary>
 /// The stand-in mod's own world state: a stockroom of a few shelves, kept in a table store the mod registers
 /// under its own pack, and a system that takes a delivery into it every few ticks. Both go through the
-/// public API of Economicon.Core and Economicon.Sim, which is all a mod has: the world hashes the store into
+/// public API of Mercator.Core and Mercator.Sim, which is all a mod has: the world hashes the store into
 /// its trail and holds the system to the stores it declared, as it does the engine's own.
 /// </summary>
 /// <param name="declaresItsWrite">

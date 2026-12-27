@@ -3,15 +3,15 @@
 // A composition root's own control wiring, compiled into every program that serves a game host: the smoke
 // program and the sample both include this folder (their .csproj files link it), so there is one copy of the
 // logic and no assembly between them. An engine library cannot hold it - a presentation project reaches no
-// project that writes sim state (PresentationArchitectureTests), and the serve needs Economicon.Session -
+// project that writes sim state (PresentationArchitectureTests), and the serve needs Mercator.Session -
 // so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Session;
+using Mercator.Core;
+using Mercator.Session;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// The control serve a windowed host opens where its command line asked for one. Nothing is created
@@ -159,7 +159,7 @@ internal static class HostControl
             result.WriteNumber("tick", tick);
 
             // The engine's own writer wrote it, so a page out of a window and a page out of a served world
-            // are the same bytes (visibility rule, src/Economicon.Cli/ServedWorld.Queries.cs).
+            // are the same bytes (visibility rule, src/Mercator.Cli/ServedWorld.Queries.cs).
             result.WritePropertyName("state");
             result.WriteRawValue(answer);
             result.WriteEndObject();

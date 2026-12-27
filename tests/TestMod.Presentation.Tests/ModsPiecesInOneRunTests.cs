@@ -2,8 +2,8 @@
 
 using System.Globalization;
 using System.Text.Json;
-using Economicon.Content.Tests;
-using Economicon.Render;
+using Mercator.Content.Tests;
+using Mercator.Render;
 using NUnit.Framework;
 
 namespace TestMod.Presentation.Tests;
@@ -26,7 +26,7 @@ public class ModsPiecesInOneRunTests
     private const long TheWarmthItIsFullAt = 20;
 
     /// <summary>A tool of the engine's own, which the mod's panel sits in the strip beside.</summary>
-    private const string AToolOfTheEngines = "economicon.devtools:profiler";
+    private const string AToolOfTheEngines = "mercator.devtools:profiler";
 
     /// <summary>The ink the mod's own theme gives its kind, and the ink its style class gives it.</summary>
     private static readonly Rgba TheTrack = new(0x20, 0x20, 0x20, 0xFF);
@@ -154,10 +154,10 @@ public class ModsPiecesInOneRunTests
     // The machine this report is written for: this one, with the optimizer check left out. A test binary is
     // built without optimization, which econ refuses to measure on; nothing of the speed of these frames is
     // claimed here, because the clock the pass reads stands still.
-    private static Economicon.Cli.BenchmarkHost TheHostOfThisRun() =>
+    private static Mercator.Cli.BenchmarkHost TheHostOfThisRun() =>
         new(
-            Economicon.Cli.Machine.OfThisProcess(),
-            Economicon.Cli.AllowedProcessors.OfThisProcess(),
+            Mercator.Cli.Machine.OfThisProcess(),
+            Mercator.Cli.AllowedProcessors.OfThisProcess(),
             UnoptimisedAssembly: null);
 
     // The sixth piece: the drawn scene the mod declares, handed to econ bench in-process the way the mod's
@@ -211,7 +211,7 @@ public class ModsPiecesInOneRunTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Economicon.Cli.Program.Run(
+        var exitCode = Mercator.Cli.Program.Run(
             ["bench", "testmod", "--json", "--baselines", baselines],
             output,
             error,

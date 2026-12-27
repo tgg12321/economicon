@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Sim;
+using Mercator.UI;
 using SampleScreenPack;
 
 namespace SampleScreen.Presentation;

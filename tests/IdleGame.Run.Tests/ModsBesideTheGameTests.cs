@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
+using Mercator.Content;
 using NUnit.Framework;
 
 namespace IdleGame.Run.Tests;
@@ -19,7 +19,7 @@ public class ModsBesideTheGameTests
     /// (<see cref="PackOrder"/>).
     /// </summary>
     private static readonly string[] TheGamesOwnPacks =
-        ["economicon.ui", "idle", "idle.keys", "idle.look", "idle.screens"];
+        ["mercator.ui", "idle", "idle.keys", "idle.look", "idle.screens"];
 
     /// <summary>
     /// The two mods of the four installed in
@@ -37,7 +37,7 @@ public class ModsBesideTheGameTests
     [SetUp]
     public void MakeAModsFolder()
     {
-        _folder = Path.Combine(Path.GetTempPath(), $"economicon-idle-mods-{Guid.NewGuid():N}");
+        _folder = Path.Combine(Path.GetTempPath(), $"mercator-idle-mods-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(_folder, InstalledMods.FolderName));
     }
 

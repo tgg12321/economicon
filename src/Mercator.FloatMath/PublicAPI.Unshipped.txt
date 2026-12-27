@@ -1,0 +1,20 @@
+#nullable enable
+Mercator.FloatMath.FMath
+static Mercator.FloatMath.FMath.Acos(double x) -> double
+static Mercator.FloatMath.FMath.Acos(float x) -> float
+static Mercator.FloatMath.FMath.Asin(double x) -> double
+static Mercator.FloatMath.FMath.Atan2(double y, double x) -> double
+static Mercator.FloatMath.FMath.Cos(double x) -> double
+static Mercator.FloatMath.FMath.Cos(float x) -> float
+static Mercator.FloatMath.FMath.Exp(double x) -> double
+static Mercator.FloatMath.FMath.Exp(float x) -> float
+static Mercator.FloatMath.FMath.Log(double x) -> double
+static Mercator.FloatMath.FMath.Log(float x) -> float
+static Mercator.FloatMath.FMath.Log10(double x) -> double
+static Mercator.FloatMath.FMath.Log10(float x) -> float
+static Mercator.FloatMath.FMath.Pow(double x, double y) -> double
+static Mercator.FloatMath.FMath.Pow(float x, float y) -> float
+static Mercator.FloatMath.FMath.Sin(double x) -> double
+static Mercator.FloatMath.FMath.Sin(float x) -> float
+static Mercator.FloatMath.FMath.SinCos(double x) -> (double Sine, double Cosine)
+static Mercator.FloatMath.FMath.Tan(double x) -> double

@@ -5,13 +5,13 @@
          compiled from its own sources with the development tools left out, and the tests here are what shows
          such a build composes neither the tools nor their pack (work/m5-devtools-console/goal.md, T10).
          Stated here rather than taken from the configuration, so both builds are compiled by every gate. -->
-    <EconomiconDevelopmentTools>false</EconomiconDevelopmentTools>
+    <MercatorDevelopmentTools>false</MercatorDevelopmentTools>
     <!-- The report says what a frame drew, as the sample's own project says, and for the same reason. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The sample's own sources, minus the files that reach the tools, which is exactly what its
-         project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
+         project leaves out when MercatorDevelopmentTools is off, and minus its entry point, which a test
          assembly has one of already. Linked rather than referenced: a project reference would bring the
          development build next door, and then the assembly this is about would be in the output. -->
     <Compile Include="../../samples/SampleScene.Run/*.cs"
@@ -31,17 +31,17 @@
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>
-    <!-- What the sample's own project references, without Economicon.DevTools: that reference is the one
+    <!-- What the sample's own project references, without Mercator.DevTools: that reference is the one
          thing a development build of it has and this does not. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
-    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
-    <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
-    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
-    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
-    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Session/Mercator.Session.csproj" />
+    <ProjectReference Include="../../src/Mercator.Net/Mercator.Net.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.Reports/Mercator.Reports.csproj" />
+    <ProjectReference Include="../../src/Mercator.Moments/Mercator.Moments.csproj" />
+    <ProjectReference Include="../../src/Mercator.Persistence/Mercator.Persistence.csproj" />
+    <ProjectReference Include="../../src/Mercator.Audio/Mercator.Audio.csproj" />
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>

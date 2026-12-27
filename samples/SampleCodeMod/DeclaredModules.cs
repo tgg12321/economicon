@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Sim;
+using Mercator.Sim;
 using SampleCodeMod;
 
 // The modules this assembly brings, written once. The loader makes exactly these and looks at no other type

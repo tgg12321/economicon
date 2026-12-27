@@ -1,0 +1,2097 @@
+#nullable enable
+Mercator.UI.AtlasGlyph
+Mercator.UI.AtlasGlyph.AtlasGlyph() -> void
+Mercator.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void
+Mercator.UI.AtlasGlyph.Deconstruct(out int Page, out int X, out int Y, out int Width, out int Height, out int Left, out int Top) -> void
+Mercator.UI.AtlasGlyph.Equals(Mercator.UI.AtlasGlyph other) -> bool
+Mercator.UI.AtlasGlyph.Height.get -> int
+Mercator.UI.AtlasGlyph.Height.init -> void
+Mercator.UI.AtlasGlyph.Left.get -> int
+Mercator.UI.AtlasGlyph.Left.init -> void
+Mercator.UI.AtlasGlyph.Page.get -> int
+Mercator.UI.AtlasGlyph.Page.init -> void
+Mercator.UI.AtlasGlyph.Top.get -> int
+Mercator.UI.AtlasGlyph.Top.init -> void
+Mercator.UI.AtlasGlyph.Width.get -> int
+Mercator.UI.AtlasGlyph.Width.init -> void
+Mercator.UI.AtlasGlyph.X.get -> int
+Mercator.UI.AtlasGlyph.X.init -> void
+Mercator.UI.AtlasGlyph.Y.get -> int
+Mercator.UI.AtlasGlyph.Y.init -> void
+Mercator.UI.AtlasStatistics
+Mercator.UI.AtlasStatistics.AtlasStatistics() -> void
+Mercator.UI.AtlasStatistics.AtlasStatistics(int Pages, double FractionUsed, int GlyphsCached, int RasterizedThisFrame, int Pending, int Evicted, int Refills) -> void
+Mercator.UI.AtlasStatistics.Deconstruct(out int Pages, out double FractionUsed, out int GlyphsCached, out int RasterizedThisFrame, out int Pending, out int Evicted, out int Refills) -> void
+Mercator.UI.AtlasStatistics.Equals(Mercator.UI.AtlasStatistics other) -> bool
+Mercator.UI.AtlasStatistics.Evicted.get -> int
+Mercator.UI.AtlasStatistics.Evicted.init -> void
+Mercator.UI.AtlasStatistics.FractionUsed.get -> double
+Mercator.UI.AtlasStatistics.FractionUsed.init -> void
+Mercator.UI.AtlasStatistics.GlyphsCached.get -> int
+Mercator.UI.AtlasStatistics.GlyphsCached.init -> void
+Mercator.UI.AtlasStatistics.Pages.get -> int
+Mercator.UI.AtlasStatistics.Pages.init -> void
+Mercator.UI.AtlasStatistics.Pending.get -> int
+Mercator.UI.AtlasStatistics.Pending.init -> void
+Mercator.UI.AtlasStatistics.RasterizedThisFrame.get -> int
+Mercator.UI.AtlasStatistics.RasterizedThisFrame.init -> void
+Mercator.UI.AtlasStatistics.Refills.get -> int
+Mercator.UI.AtlasStatistics.Refills.init -> void
+Mercator.UI.AtlasStatisticsJson
+Mercator.UI.AxisDirection
+Mercator.UI.AxisDirection.Across = 0 -> Mercator.UI.AxisDirection
+Mercator.UI.AxisDirection.Up = 1 -> Mercator.UI.AxisDirection
+Mercator.UI.AxisLabels
+Mercator.UI.AxisLabels.AxisLabels() -> void
+Mercator.UI.AxisLabels.AxisLabels(int Kept, int Dropped, int WidestLabel) -> void
+Mercator.UI.AxisLabels.Deconstruct(out int Kept, out int Dropped, out int WidestLabel) -> void
+Mercator.UI.AxisLabels.Dropped.get -> int
+Mercator.UI.AxisLabels.Dropped.init -> void
+Mercator.UI.AxisLabels.Equals(Mercator.UI.AxisLabels other) -> bool
+Mercator.UI.AxisLabels.Kept.get -> int
+Mercator.UI.AxisLabels.Kept.init -> void
+Mercator.UI.AxisLabels.WidestLabel.get -> int
+Mercator.UI.AxisLabels.WidestLabel.init -> void
+Mercator.UI.AxisTick
+Mercator.UI.AxisTick.AxisTick() -> void
+Mercator.UI.AxisTick.AxisTick(double Value, int Pixel, int LabelStart, int LabelLength) -> void
+Mercator.UI.AxisTick.Deconstruct(out double Value, out int Pixel, out int LabelStart, out int LabelLength) -> void
+Mercator.UI.AxisTick.Equals(Mercator.UI.AxisTick other) -> bool
+Mercator.UI.AxisTick.LabelLength.get -> int
+Mercator.UI.AxisTick.LabelLength.init -> void
+Mercator.UI.AxisTick.LabelStart.get -> int
+Mercator.UI.AxisTick.LabelStart.init -> void
+Mercator.UI.AxisTick.Pixel.get -> int
+Mercator.UI.AxisTick.Pixel.init -> void
+Mercator.UI.AxisTick.Value.get -> double
+Mercator.UI.AxisTick.Value.init -> void
+Mercator.UI.BarChartWidget
+Mercator.UI.BarChartWidget.BarChartWidget(Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.BarChartWidget.BarCount.get -> int
+Mercator.UI.BarChartWidget.Colour.get -> Mercator.Render.Rgba
+Mercator.UI.BarChartWidget.Note.get -> Mercator.UI.TooltipWidget?
+Mercator.UI.BarChartWidget.Note.set -> void
+Mercator.UI.BarChartWidget.PlotIn(Mercator.UI.LaidOutRect box) -> Mercator.UI.LaidOutRect
+Mercator.UI.BarChartWidget.Report.get -> Mercator.UI.ChartReport
+Mercator.UI.BarChartWidget.Show(System.ReadOnlySpan<double> values, Mercator.Render.Rgba? colour) -> void
+Mercator.UI.BarChartWidget.Style.get -> Mercator.UI.ChartStyle
+Mercator.UI.BarChartWidget.Style.set -> void
+Mercator.UI.BarChartWidget.ValueOf(int bar) -> double
+Mercator.UI.BoundAttribute
+Mercator.UI.BoundAttribute.BoundAttribute(string? name = null) -> void
+Mercator.UI.BoundAttribute.Name.get -> string?
+Mercator.UI.BoundCommand
+Mercator.UI.BoundFixedPoint
+Mercator.UI.BoundKind
+Mercator.UI.BoundKind.FixedPoint = 2 -> Mercator.UI.BoundKind
+Mercator.UI.BoundKind.Rows = 4 -> Mercator.UI.BoundKind
+Mercator.UI.BoundKind.Text = 0 -> Mercator.UI.BoundKind
+Mercator.UI.BoundKind.Truth = 3 -> Mercator.UI.BoundKind
+Mercator.UI.BoundKind.Whole = 1 -> Mercator.UI.BoundKind
+Mercator.UI.BoundRows
+Mercator.UI.BoundText
+Mercator.UI.BoundTruth
+Mercator.UI.BoundValueDef
+Mercator.UI.BoundValueDef.<Clone>$() -> Mercator.UI.BoundValueDef!
+Mercator.UI.BoundValueDef.BoundValueDef() -> void
+Mercator.UI.BoundValueDef.Columns.get -> Mercator.UI.ColumnCountDef?
+Mercator.UI.BoundValueDef.Columns.init -> void
+Mercator.UI.BoundValueDef.Equals(Mercator.UI.BoundValueDef? other) -> bool
+Mercator.UI.BoundValueDef.Holds.get -> string!
+Mercator.UI.BoundValueDef.Holds.init -> void
+Mercator.UI.BoundValueDef.Name.get -> string!
+Mercator.UI.BoundValueDef.Name.init -> void
+Mercator.UI.BoundValues<TView>
+Mercator.UI.BoundValues<TView>.BoundValues(TView! view) -> void
+Mercator.UI.BoundValues<TView>.Charts(Mercator.UI.BarChartWidget! chart, string! name, int column, Mercator.Render.Rgba? colour, Mercator.UI.BoundRows! rows) -> void
+Mercator.UI.BoundValues<TView>.Charts(Mercator.UI.ChartSeries! series, string! name, Mercator.UI.BoundFixedPoint! point) -> void
+Mercator.UI.BoundValues<TView>.Charts(Mercator.UI.ChartSeries! series, string! name, Mercator.UI.BoundWhole! whole) -> void
+Mercator.UI.BoundValues<TView>.Clicked(Mercator.UI.WidgetTree! tree, int widget) -> bool
+Mercator.UI.BoundValues<TView>.Fills(Mercator.UI.TextWidget! widget, string! name, Mercator.UI.BoundFixedPoint! from) -> void
+Mercator.UI.BoundValues<TView>.Fills(Mercator.UI.TextWidget! widget, string! name, Mercator.UI.BoundText! from) -> void
+Mercator.UI.BoundValues<TView>.Fills(Mercator.UI.TextWidget! widget, string! name, Mercator.UI.BoundWhole! from) -> void
+Mercator.UI.BoundValues<TView>.FillsWithTheWordingOf(Mercator.UI.TextWidget! widget, string! name, Mercator.UI.BoundText! from) -> void
+Mercator.UI.BoundValues<TView>.Gives(Mercator.UI.WidgetTree! tree, int widget, string! name, Mercator.UI.BoundCommand! give) -> void
+Mercator.UI.BoundValues<TView>.Refresh(long tick) -> int
+Mercator.UI.BoundValues<TView>.Reword() -> int
+Mercator.UI.BoundValues<TView>.Rows(string! name, Mercator.UI.BoundRows! rows) -> Mercator.UI.RowSource!
+Mercator.UI.BoundValues<TView>.Says(Mercator.UI.TextWidget! widget, Mercator.UI.TextLibrary! texts, Mercator.Core.NamespacedId text) -> void
+Mercator.UI.BoundValues<TView>.Shows(Mercator.UI.CheckboxWidget! widget, string! name, Mercator.UI.BoundTruth! truth) -> void
+Mercator.UI.BoundValues<TView>.Shows(Mercator.UI.TextWidget! widget, string! name, Mercator.UI.BoundText! text) -> void
+Mercator.UI.BoundValues<TView>.ShowsWhile(Mercator.UI.WidgetTree! tree, int widget, string! name, Mercator.UI.BoundTruth! truth) -> void
+Mercator.UI.BoundWhole
+Mercator.UI.BuiltScreen
+Mercator.UI.BuiltScreen.Bind(Mercator.UI.ScreenBindings? bindings = null) -> void
+Mercator.UI.BuiltScreen.Screen.get -> Mercator.Core.NamespacedId
+Mercator.UI.BuiltScreen.Tree.get -> Mercator.UI.WidgetTree!
+Mercator.UI.ButtonWidget
+Mercator.UI.ButtonWidget.ButtonWidget(string! label, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.ButtonWidget.Enabled.get -> bool
+Mercator.UI.ButtonWidget.Enabled.set -> void
+Mercator.UI.ButtonWidget.Label.get -> Mercator.UI.TextWidget!
+Mercator.UI.ButtonWidget.Opens.get -> Mercator.Core.NamespacedId?
+Mercator.UI.ButtonWidget.Opens.init -> void
+Mercator.UI.ButtonWidget.Submits.get -> string?
+Mercator.UI.CaretStep
+Mercator.UI.CaretStep.Left = 0 -> Mercator.UI.CaretStep
+Mercator.UI.CaretStep.Right = 1 -> Mercator.UI.CaretStep
+Mercator.UI.CaretStep.ToTheEnd = 5 -> Mercator.UI.CaretStep
+Mercator.UI.CaretStep.ToTheStart = 4 -> Mercator.UI.CaretStep
+Mercator.UI.CaretStep.WordLeft = 2 -> Mercator.UI.CaretStep
+Mercator.UI.CaretStep.WordRight = 3 -> Mercator.UI.CaretStep
+Mercator.UI.CellWords
+Mercator.UI.CellWords.CellWords() -> void
+Mercator.UI.CellWords.Characters.get -> System.ReadOnlySpan<char>
+Mercator.UI.CellWords.Equals(Mercator.UI.CellWords other) -> bool
+Mercator.UI.ChartAxis
+Mercator.UI.ChartAxis.ChartAxis() -> void
+Mercator.UI.ChartAxis.Direction.get -> Mercator.UI.AxisDirection
+Mercator.UI.ChartAxis.Equals(Mercator.UI.ChartAxis other) -> bool
+Mercator.UI.ChartAxis.Highest.get -> double
+Mercator.UI.ChartAxis.LayOutLabels(System.Span<Mercator.UI.AxisTick> into, System.Span<char> labels, Mercator.UI.IFontFace! face, int pixelSize, int labelGap) -> Mercator.UI.AxisLabels
+Mercator.UI.ChartAxis.Lowest.get -> double
+Mercator.UI.ChartAxis.PixelOf(double value) -> int
+Mercator.UI.ChartAxis.PlotPixels.get -> int
+Mercator.UI.ChartAxis.Step.get -> double
+Mercator.UI.ChartAxis.TickCount.get -> int
+Mercator.UI.ChartAxis.ValueAt(int pixel) -> double
+Mercator.UI.ChartAxis.ValueOfTick(int tick) -> double
+Mercator.UI.ChartAxisJson
+Mercator.UI.ChartPoint
+Mercator.UI.ChartPoint.ChartPoint() -> void
+Mercator.UI.ChartPoint.ChartPoint(long Tick, double Value) -> void
+Mercator.UI.ChartPoint.Deconstruct(out long Tick, out double Value) -> void
+Mercator.UI.ChartPoint.Equals(Mercator.UI.ChartPoint other) -> bool
+Mercator.UI.ChartPoint.Tick.get -> long
+Mercator.UI.ChartPoint.Tick.init -> void
+Mercator.UI.ChartPoint.Value.get -> double
+Mercator.UI.ChartPoint.Value.init -> void
+Mercator.UI.ChartReport
+Mercator.UI.ChartReport.ChartReport() -> void
+Mercator.UI.ChartReport.ChartReport(int PointsHeld, int PointsRead, int PointsDrawn, int Segments) -> void
+Mercator.UI.ChartReport.Deconstruct(out int PointsHeld, out int PointsRead, out int PointsDrawn, out int Segments) -> void
+Mercator.UI.ChartReport.Equals(Mercator.UI.ChartReport other) -> bool
+Mercator.UI.ChartReport.PointsDrawn.get -> int
+Mercator.UI.ChartReport.PointsDrawn.init -> void
+Mercator.UI.ChartReport.PointsHeld.get -> int
+Mercator.UI.ChartReport.PointsHeld.init -> void
+Mercator.UI.ChartReport.PointsRead.get -> int
+Mercator.UI.ChartReport.PointsRead.init -> void
+Mercator.UI.ChartReport.Segments.get -> int
+Mercator.UI.ChartReport.Segments.init -> void
+Mercator.UI.ChartReportJson
+Mercator.UI.ChartSeries
+Mercator.UI.ChartSeries.Append(long tick, double value) -> void
+Mercator.UI.ChartSeries.AppendIfNewer(long tick, double value) -> bool
+Mercator.UI.ChartSeries.Capacity.get -> int
+Mercator.UI.ChartSeries.ChartSeries(int capacity, int plotColumns) -> void
+Mercator.UI.ChartSeries.ColumnOfTick(long tick) -> int
+Mercator.UI.ChartSeries.CopyPointsTo(System.Span<Mercator.UI.ChartPoint> into) -> int
+Mercator.UI.ChartSeries.Fill(System.ReadOnlySpan<Mercator.UI.ChartPoint> history) -> void
+Mercator.UI.ChartSeries.NearestTo(long tick, out Mercator.UI.ChartPoint point) -> bool
+Mercator.UI.ChartSeries.PlotColumns.get -> int
+Mercator.UI.ChartSeries.PointsHeld.get -> int
+Mercator.UI.ChartSeries.Reduce(System.Span<Mercator.UI.ChartPoint> into) -> int
+Mercator.UI.ChartSeries.Report.get -> Mercator.UI.ChartSeriesReport
+Mercator.UI.ChartSeries.Resize(int plotColumns) -> void
+Mercator.UI.ChartSeriesReport
+Mercator.UI.ChartSeriesReport.ChartSeriesReport() -> void
+Mercator.UI.ChartSeriesReport.ChartSeriesReport(int PointsHeld, int PointsRead, int PointsDrawn) -> void
+Mercator.UI.ChartSeriesReport.Deconstruct(out int PointsHeld, out int PointsRead, out int PointsDrawn) -> void
+Mercator.UI.ChartSeriesReport.Equals(Mercator.UI.ChartSeriesReport other) -> bool
+Mercator.UI.ChartSeriesReport.PointsDrawn.get -> int
+Mercator.UI.ChartSeriesReport.PointsDrawn.init -> void
+Mercator.UI.ChartSeriesReport.PointsHeld.get -> int
+Mercator.UI.ChartSeriesReport.PointsHeld.init -> void
+Mercator.UI.ChartSeriesReport.PointsRead.get -> int
+Mercator.UI.ChartSeriesReport.PointsRead.init -> void
+Mercator.UI.ChartSeriesReportJson
+Mercator.UI.ChartStyle
+Mercator.UI.ChartStyle.BarGap.get -> int
+Mercator.UI.ChartStyle.BarGap.init -> void
+Mercator.UI.ChartStyle.ChartStyle() -> void
+Mercator.UI.ChartStyle.Equals(Mercator.UI.ChartStyle other) -> bool
+Mercator.UI.ChartStyle.Grid.get -> Mercator.Render.Rgba
+Mercator.UI.ChartStyle.Grid.init -> void
+Mercator.UI.ChartStyle.GridWidth.get -> int
+Mercator.UI.ChartStyle.GridWidth.init -> void
+Mercator.UI.ChartStyle.LabelGap.get -> int
+Mercator.UI.ChartStyle.LabelGap.init -> void
+Mercator.UI.ChartStyle.Labels.get -> Mercator.Render.Rgba
+Mercator.UI.ChartStyle.Labels.init -> void
+Mercator.UI.ChartStyle.LineWidth.get -> int
+Mercator.UI.ChartStyle.LineWidth.init -> void
+Mercator.UI.ChartStyle.PlotBackground.get -> Mercator.Render.Rgba
+Mercator.UI.ChartStyle.PlotBackground.init -> void
+Mercator.UI.ChartStyle.TargetTicks.get -> int
+Mercator.UI.ChartStyle.TargetTicks.init -> void
+Mercator.UI.ChartStyle.TickGutter.get -> int
+Mercator.UI.ChartStyle.TickGutter.init -> void
+Mercator.UI.ChartStyle.ValueGutter.get -> int
+Mercator.UI.ChartStyle.ValueGutter.init -> void
+Mercator.UI.CheckboxWidget
+Mercator.UI.CheckboxWidget.BoundTo.get -> string?
+Mercator.UI.CheckboxWidget.CheckboxWidget(string! label, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.CheckboxWidget.Checked.get -> bool
+Mercator.UI.CheckboxWidget.Checked.set -> void
+Mercator.UI.CheckboxWidget.Enabled.get -> bool
+Mercator.UI.CheckboxWidget.Enabled.set -> void
+Mercator.UI.CheckboxWidget.Label.get -> Mercator.UI.TextWidget!
+Mercator.UI.ColumnCountDef
+Mercator.UI.ColumnCountDef.<Clone>$() -> Mercator.UI.ColumnCountDef!
+Mercator.UI.ColumnCountDef.ColumnCountDef() -> void
+Mercator.UI.ColumnCountDef.Count.get -> long
+Mercator.UI.ColumnCountDef.Count.init -> void
+Mercator.UI.ColumnCountDef.Equals(Mercator.UI.ColumnCountDef? other) -> bool
+Mercator.UI.ColumnDef
+Mercator.UI.ColumnDef.<Clone>$() -> Mercator.UI.ColumnDef!
+Mercator.UI.ColumnDef.ColumnDef() -> void
+Mercator.UI.ColumnDef.Equals(Mercator.UI.ColumnDef? other) -> bool
+Mercator.UI.ColumnDef.Header.get -> string!
+Mercator.UI.ColumnDef.Header.init -> void
+Mercator.UI.ColumnDef.Places.get -> Mercator.UI.PlacesDef?
+Mercator.UI.ColumnDef.Places.init -> void
+Mercator.UI.ColumnDef.Width.get -> long
+Mercator.UI.ColumnDef.Width.init -> void
+Mercator.UI.ColumnIndexDef
+Mercator.UI.ColumnIndexDef.<Clone>$() -> Mercator.UI.ColumnIndexDef!
+Mercator.UI.ColumnIndexDef.ColumnIndexDef() -> void
+Mercator.UI.ColumnIndexDef.Equals(Mercator.UI.ColumnIndexDef? other) -> bool
+Mercator.UI.ColumnIndexDef.Index.get -> long
+Mercator.UI.ColumnIndexDef.Index.init -> void
+Mercator.UI.ColumnKind
+Mercator.UI.ColumnKind.FixedPoint = 2 -> Mercator.UI.ColumnKind
+Mercator.UI.ColumnKind.Text = 0 -> Mercator.UI.ColumnKind
+Mercator.UI.ColumnKind.Whole = 1 -> Mercator.UI.ColumnKind
+Mercator.UI.CrossAlignment
+Mercator.UI.CrossAlignment.Centre = 2 -> Mercator.UI.CrossAlignment
+Mercator.UI.CrossAlignment.End = 3 -> Mercator.UI.CrossAlignment
+Mercator.UI.CrossAlignment.Start = 1 -> Mercator.UI.CrossAlignment
+Mercator.UI.CrossAlignment.Stretch = 0 -> Mercator.UI.CrossAlignment
+Mercator.UI.DrawGlyphRun
+Mercator.UI.DrawGlyphRun.Clip.get -> int
+Mercator.UI.DrawGlyphRun.Clip.init -> void
+Mercator.UI.DrawGlyphRun.Deconstruct(out int X, out int Y, out int FirstGlyph, out int GlyphCount, out int PixelSize, out Mercator.Render.Rgba Tint, out int Clip, out int Texture, out int SortKey) -> void
+Mercator.UI.DrawGlyphRun.DrawGlyphRun() -> void
+Mercator.UI.DrawGlyphRun.DrawGlyphRun(int X, int Y, int FirstGlyph, int GlyphCount, int PixelSize, Mercator.Render.Rgba Tint, int Clip, int Texture, int SortKey) -> void
+Mercator.UI.DrawGlyphRun.Equals(Mercator.UI.DrawGlyphRun other) -> bool
+Mercator.UI.DrawGlyphRun.FirstGlyph.get -> int
+Mercator.UI.DrawGlyphRun.FirstGlyph.init -> void
+Mercator.UI.DrawGlyphRun.GlyphCount.get -> int
+Mercator.UI.DrawGlyphRun.GlyphCount.init -> void
+Mercator.UI.DrawGlyphRun.PixelSize.get -> int
+Mercator.UI.DrawGlyphRun.PixelSize.init -> void
+Mercator.UI.DrawGlyphRun.SortKey.get -> int
+Mercator.UI.DrawGlyphRun.SortKey.init -> void
+Mercator.UI.DrawGlyphRun.Texture.get -> int
+Mercator.UI.DrawGlyphRun.Texture.init -> void
+Mercator.UI.DrawGlyphRun.Tint.get -> Mercator.Render.Rgba
+Mercator.UI.DrawGlyphRun.Tint.init -> void
+Mercator.UI.DrawGlyphRun.X.get -> int
+Mercator.UI.DrawGlyphRun.X.init -> void
+Mercator.UI.DrawGlyphRun.Y.get -> int
+Mercator.UI.DrawGlyphRun.Y.init -> void
+Mercator.UI.DrawPolyline
+Mercator.UI.DrawPolyline.Clip.get -> int
+Mercator.UI.DrawPolyline.Clip.init -> void
+Mercator.UI.DrawPolyline.Deconstruct(out int FirstPoint, out int PointCount, out float Width, out Mercator.Render.Rgba Tint, out int Clip, out int SortKey) -> void
+Mercator.UI.DrawPolyline.DrawPolyline() -> void
+Mercator.UI.DrawPolyline.DrawPolyline(int FirstPoint, int PointCount, float Width, Mercator.Render.Rgba Tint, int Clip, int SortKey) -> void
+Mercator.UI.DrawPolyline.Equals(Mercator.UI.DrawPolyline other) -> bool
+Mercator.UI.DrawPolyline.FirstPoint.get -> int
+Mercator.UI.DrawPolyline.FirstPoint.init -> void
+Mercator.UI.DrawPolyline.PointCount.get -> int
+Mercator.UI.DrawPolyline.PointCount.init -> void
+Mercator.UI.DrawPolyline.SortKey.get -> int
+Mercator.UI.DrawPolyline.SortKey.init -> void
+Mercator.UI.DrawPolyline.Tint.get -> Mercator.Render.Rgba
+Mercator.UI.DrawPolyline.Tint.init -> void
+Mercator.UI.DrawPolyline.Width.get -> float
+Mercator.UI.DrawPolyline.Width.init -> void
+Mercator.UI.DrawQuad
+Mercator.UI.DrawQuad.Clip.get -> int
+Mercator.UI.DrawQuad.Clip.init -> void
+Mercator.UI.DrawQuad.Deconstruct(out Mercator.UI.LaidOutRect Rectangle, out Mercator.Render.Rgba Tint, out int Clip, out int Texture, out int SortKey) -> void
+Mercator.UI.DrawQuad.DrawQuad() -> void
+Mercator.UI.DrawQuad.DrawQuad(Mercator.UI.LaidOutRect Rectangle, Mercator.Render.Rgba Tint, int Clip, int Texture, int SortKey) -> void
+Mercator.UI.DrawQuad.Equals(Mercator.UI.DrawQuad other) -> bool
+Mercator.UI.DrawQuad.Rectangle.get -> Mercator.UI.LaidOutRect
+Mercator.UI.DrawQuad.Rectangle.init -> void
+Mercator.UI.DrawQuad.SortKey.get -> int
+Mercator.UI.DrawQuad.SortKey.init -> void
+Mercator.UI.DrawQuad.Texture.get -> int
+Mercator.UI.DrawQuad.Texture.init -> void
+Mercator.UI.DrawQuad.Tint.get -> Mercator.Render.Rgba
+Mercator.UI.DrawQuad.Tint.init -> void
+Mercator.UI.DrivenInput
+Mercator.UI.EditAction
+Mercator.UI.EditAction.Copy = 11 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.Cut = 12 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.DeleteBack = 8 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.DeleteForward = 9 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendLeft = 0 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendRight = 1 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendToTheFirst = 6 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendToTheLast = 7 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendWordLeft = 4 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.ExtendWordRight = 5 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.MoveWordLeft = 2 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.MoveWordRight = 3 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.Paste = 13 -> Mercator.UI.EditAction
+Mercator.UI.EditAction.SelectAll = 10 -> Mercator.UI.EditAction
+Mercator.UI.EditActions
+Mercator.UI.EditableText
+Mercator.UI.EditableText.AbandonTheComposition() -> void
+Mercator.UI.EditableText.Caret.get -> int
+Mercator.UI.EditableText.CaretInPixels(Mercator.UI.IFontFace! face, int pixelSize) -> int
+Mercator.UI.EditableText.Changed.get -> bool
+Mercator.UI.EditableText.Compose(System.ReadOnlySpan<char> text, int caret) -> int
+Mercator.UI.EditableText.ComposingFrom.get -> int
+Mercator.UI.EditableText.Composition.get -> System.ReadOnlySpan<char>
+Mercator.UI.EditableText.Copy(Mercator.Platform.Clipboard! clipboard) -> void
+Mercator.UI.EditableText.Cut(Mercator.Platform.Clipboard! clipboard) -> void
+Mercator.UI.EditableText.DeleteBack() -> void
+Mercator.UI.EditableText.DeleteForward() -> void
+Mercator.UI.EditableText.EditableText(int mostCharacters) -> void
+Mercator.UI.EditableText.HasSelection.get -> bool
+Mercator.UI.EditableText.Insert(System.ReadOnlySpan<char> text) -> int
+Mercator.UI.EditableText.IsComposing.get -> bool
+Mercator.UI.EditableText.Length.get -> int
+Mercator.UI.EditableText.MostCharacters.get -> int
+Mercator.UI.EditableText.Move(Mercator.UI.CaretStep step, bool extendingTheSelection) -> void
+Mercator.UI.EditableText.Paste(Mercator.Platform.Clipboard! clipboard) -> int
+Mercator.UI.EditableText.PlaceTheCaretAt(int xInPixels, Mercator.UI.IFontFace! face, int pixelSize, bool extendingTheSelection) -> void
+Mercator.UI.EditableText.Revision.get -> int
+Mercator.UI.EditableText.ScrollInPixels.get -> int
+Mercator.UI.EditableText.ScrollToShowTheCaret(Mercator.UI.IFontFace! face, int pixelSize, int widthInPixels) -> void
+Mercator.UI.EditableText.SelectAll() -> void
+Mercator.UI.EditableText.SelectTheWordAt(int xInPixels, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.EditableText.SelectedText.get -> System.ReadOnlySpan<char>
+Mercator.UI.EditableText.Show(System.ReadOnlySpan<char> text) -> int
+Mercator.UI.EditableText.TakeTheChange() -> void
+Mercator.UI.EditableText.Text.get -> System.ReadOnlySpan<char>
+Mercator.UI.FontFileReader
+Mercator.UI.FontLibrary
+Mercator.UI.FontLibrary.Count.get -> int
+Mercator.UI.FontLibrary.FontLibrary(Mercator.UI.FontFileReader! read, int largestFontBytes, Mercator.Core.JsonLinesLogger! logger) -> void
+Mercator.UI.FontLibrary.Load() -> int
+Mercator.UI.FontLibrary.Register(Mercator.Core.NamespacedId id, System.ReadOnlyMemory<byte> file) -> int
+Mercator.UI.FontLibrary.RegisterFromPacks(Mercator.Content.ContentLookup! files, Mercator.Core.NamespacedId font) -> Mercator.UI.PackFontResult
+Mercator.UI.FontLibrary.Registered(int font) -> Mercator.UI.RegisteredFont
+Mercator.UI.FontLibrary.TryFace(int font, out Mercator.UI.IFontFace? face) -> bool
+Mercator.UI.FontLibraryJson
+Mercator.UI.FontMetrics
+Mercator.UI.FontMetrics.Ascent.get -> int
+Mercator.UI.FontMetrics.Ascent.init -> void
+Mercator.UI.FontMetrics.Deconstruct(out int Ascent, out int Descent, out int LineGap) -> void
+Mercator.UI.FontMetrics.Descent.get -> int
+Mercator.UI.FontMetrics.Descent.init -> void
+Mercator.UI.FontMetrics.Equals(Mercator.UI.FontMetrics other) -> bool
+Mercator.UI.FontMetrics.FontMetrics() -> void
+Mercator.UI.FontMetrics.FontMetrics(int Ascent, int Descent, int LineGap) -> void
+Mercator.UI.FontMetrics.LineGap.get -> int
+Mercator.UI.FontMetrics.LineGap.init -> void
+Mercator.UI.FontState
+Mercator.UI.FontState.Loading = 0 -> Mercator.UI.FontState
+Mercator.UI.FontState.Ready = 1 -> Mercator.UI.FontState
+Mercator.UI.FontState.Unreadable = 2 -> Mercator.UI.FontState
+Mercator.UI.GlyphAtlas
+Mercator.UI.GlyphAtlas.Clear() -> void
+Mercator.UI.GlyphAtlas.GlyphAtlas(int pageSize, int pageCount, int padding) -> void
+Mercator.UI.GlyphAtlas.Padding.get -> int
+Mercator.UI.GlyphAtlas.PageCount.get -> int
+Mercator.UI.GlyphAtlas.PageSize.get -> int
+Mercator.UI.GlyphAtlas.StartFrame() -> void
+Mercator.UI.GlyphAtlas.Statistics.get -> Mercator.UI.AtlasStatistics
+Mercator.UI.GlyphAtlas.TryFind(int font, int pixelSize, int glyph, out Mercator.UI.AtlasGlyph placed) -> bool
+Mercator.UI.GlyphAtlas.TryRasterize(int font, int pixelSize, int glyph, Mercator.UI.IFontFace! face, out Mercator.UI.AtlasGlyph placed) -> bool
+Mercator.UI.GlyphAtlas.WritePage(int page, System.IO.Stream! destination) -> void
+Mercator.UI.GlyphMetrics
+Mercator.UI.GlyphMetrics.Advance.get -> int
+Mercator.UI.GlyphMetrics.Advance.init -> void
+Mercator.UI.GlyphMetrics.Deconstruct(out int Advance, out int Left, out int Top, out int Width, out int Height) -> void
+Mercator.UI.GlyphMetrics.Equals(Mercator.UI.GlyphMetrics other) -> bool
+Mercator.UI.GlyphMetrics.GlyphMetrics() -> void
+Mercator.UI.GlyphMetrics.GlyphMetrics(int Advance, int Left, int Top, int Width, int Height) -> void
+Mercator.UI.GlyphMetrics.Height.get -> int
+Mercator.UI.GlyphMetrics.Height.init -> void
+Mercator.UI.GlyphMetrics.Left.get -> int
+Mercator.UI.GlyphMetrics.Left.init -> void
+Mercator.UI.GlyphMetrics.Top.get -> int
+Mercator.UI.GlyphMetrics.Top.init -> void
+Mercator.UI.GlyphMetrics.Width.get -> int
+Mercator.UI.GlyphMetrics.Width.init -> void
+Mercator.UI.GlyphSupply
+Mercator.UI.GlyphSupply.GlyphSupply(Mercator.UI.GlyphAtlas! atlas, Mercator.UI.FontLibrary! fonts, int pixelBudgetPerFrame, Mercator.Core.JsonLinesLogger! logger) -> void
+Mercator.UI.GlyphSupply.PixelBudgetPerFrame.get -> int
+Mercator.UI.GlyphSupply.Rasterize() -> int
+Mercator.UI.GlyphSupply.RefillOnTheNextPass() -> void
+Mercator.UI.GlyphSupply.StartFrame() -> void
+Mercator.UI.GlyphSupply.Statistics.get -> Mercator.UI.AtlasStatistics
+Mercator.UI.GlyphSupply.TryGet(int font, int pixelSize, int glyph, out Mercator.UI.AtlasGlyph placed) -> bool
+Mercator.UI.IBoundView
+Mercator.UI.IBoundView.BoundCommandNames.get -> string!
+Mercator.UI.IBoundView.BoundPropertyNames.get -> string!
+Mercator.UI.IBoundView.BoundViewName.get -> string!
+Mercator.UI.IBoundView.ColumnsOf(int index) -> int
+Mercator.UI.IBoundView.KindOf(int index) -> Mercator.UI.BoundKind
+Mercator.UI.IBoundView.TryCommandNamed(string! name, out int index) -> bool
+Mercator.UI.IBoundView.TryPropertyNamed(string! name, out int index) -> bool
+Mercator.UI.IBoundView.VersionOf(int index) -> int
+Mercator.UI.IFontFace
+Mercator.UI.IFontFace.GlyphFor(int codePoint) -> int
+Mercator.UI.IFontFace.Kerning(int previousGlyph, int glyph, int pixelSize) -> int
+Mercator.UI.IFontFace.Metrics(int pixelSize) -> Mercator.UI.FontMetrics
+Mercator.UI.IFontFace.MetricsOf(int glyph, int pixelSize) -> Mercator.UI.GlyphMetrics
+Mercator.UI.IFontFace.MissingGlyph.get -> int
+Mercator.UI.IFontFace.Rasterize(int glyph, int pixelSize, System.Span<byte> coverage, int stride) -> void
+Mercator.UI.IconSource
+Mercator.UI.InputAnswer
+Mercator.UI.InputAnswer.Deconstruct(out Mercator.UI.InputRefusal Refusal, out long Frame) -> void
+Mercator.UI.InputAnswer.Equals(Mercator.UI.InputAnswer other) -> bool
+Mercator.UI.InputAnswer.Frame.get -> long
+Mercator.UI.InputAnswer.Frame.init -> void
+Mercator.UI.InputAnswer.InputAnswer() -> void
+Mercator.UI.InputAnswer.InputAnswer(Mercator.UI.InputRefusal Refusal, long Frame) -> void
+Mercator.UI.InputAnswer.Refusal.get -> Mercator.UI.InputRefusal
+Mercator.UI.InputAnswer.Refusal.init -> void
+Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.Covered = 4 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.Disabled = 3 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.Hidden = 2 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.NoSuchWidget = 1 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.None = 0 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.TakesNoFocus = 6 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.TakesNoKeyboard = 7 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.TakesNoPointer = 5 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.TakesNoSort = 9 -> Mercator.UI.InputRefusal
+Mercator.UI.InputRefusal.TakesNoWheel = 8 -> Mercator.UI.InputRefusal
+Mercator.UI.KeyTheOwnerKeeps
+Mercator.UI.LaidOutCell
+Mercator.UI.LaidOutCell.Baseline.get -> int
+Mercator.UI.LaidOutCell.Baseline.init -> void
+Mercator.UI.LaidOutCell.Column.get -> int
+Mercator.UI.LaidOutCell.Column.init -> void
+Mercator.UI.LaidOutCell.Deconstruct(out int Position, out int Row, out int Column, out Mercator.UI.LaidOutRect Rectangle, out int TextWidth, out int Baseline) -> void
+Mercator.UI.LaidOutCell.Equals(Mercator.UI.LaidOutCell other) -> bool
+Mercator.UI.LaidOutCell.LaidOutCell() -> void
+Mercator.UI.LaidOutCell.LaidOutCell(int Position, int Row, int Column, Mercator.UI.LaidOutRect Rectangle, int TextWidth, int Baseline) -> void
+Mercator.UI.LaidOutCell.Position.get -> int
+Mercator.UI.LaidOutCell.Position.init -> void
+Mercator.UI.LaidOutCell.Rectangle.get -> Mercator.UI.LaidOutRect
+Mercator.UI.LaidOutCell.Rectangle.init -> void
+Mercator.UI.LaidOutCell.Row.get -> int
+Mercator.UI.LaidOutCell.Row.init -> void
+Mercator.UI.LaidOutCell.TextWidth.get -> int
+Mercator.UI.LaidOutCell.TextWidth.init -> void
+Mercator.UI.LaidOutGlyph
+Mercator.UI.LaidOutGlyph.Deconstruct(out int Glyph, out int X, out int Y) -> void
+Mercator.UI.LaidOutGlyph.Equals(Mercator.UI.LaidOutGlyph other) -> bool
+Mercator.UI.LaidOutGlyph.Glyph.get -> int
+Mercator.UI.LaidOutGlyph.Glyph.init -> void
+Mercator.UI.LaidOutGlyph.LaidOutGlyph() -> void
+Mercator.UI.LaidOutGlyph.LaidOutGlyph(int Glyph, int X, int Y) -> void
+Mercator.UI.LaidOutGlyph.X.get -> int
+Mercator.UI.LaidOutGlyph.X.init -> void
+Mercator.UI.LaidOutGlyph.Y.get -> int
+Mercator.UI.LaidOutGlyph.Y.init -> void
+Mercator.UI.LaidOutRect
+Mercator.UI.LaidOutRect.Contains(int x, int y) -> bool
+Mercator.UI.LaidOutRect.Deconstruct(out int X, out int Y, out int Width, out int Height) -> void
+Mercator.UI.LaidOutRect.Equals(Mercator.UI.LaidOutRect other) -> bool
+Mercator.UI.LaidOutRect.Height.get -> int
+Mercator.UI.LaidOutRect.Height.init -> void
+Mercator.UI.LaidOutRect.IntersectedWith(Mercator.UI.LaidOutRect other) -> Mercator.UI.LaidOutRect
+Mercator.UI.LaidOutRect.LaidOutRect() -> void
+Mercator.UI.LaidOutRect.LaidOutRect(int X, int Y, int Width, int Height) -> void
+Mercator.UI.LaidOutRect.Overlaps(Mercator.UI.LaidOutRect other) -> bool
+Mercator.UI.LaidOutRect.Width.get -> int
+Mercator.UI.LaidOutRect.Width.init -> void
+Mercator.UI.LaidOutRect.X.get -> int
+Mercator.UI.LaidOutRect.X.init -> void
+Mercator.UI.LaidOutRect.Y.get -> int
+Mercator.UI.LaidOutRect.Y.init -> void
+Mercator.UI.LaidOutText
+Mercator.UI.LaidOutText.Deconstruct(out int PixelSize, out int Width, out int Height, out int Lines, out int GlyphCount, out int MissingGlyphCount) -> void
+Mercator.UI.LaidOutText.Equals(Mercator.UI.LaidOutText other) -> bool
+Mercator.UI.LaidOutText.GlyphCount.get -> int
+Mercator.UI.LaidOutText.GlyphCount.init -> void
+Mercator.UI.LaidOutText.Height.get -> int
+Mercator.UI.LaidOutText.Height.init -> void
+Mercator.UI.LaidOutText.LaidOutText() -> void
+Mercator.UI.LaidOutText.LaidOutText(int PixelSize, int Width, int Height, int Lines, int GlyphCount, int MissingGlyphCount) -> void
+Mercator.UI.LaidOutText.Lines.get -> int
+Mercator.UI.LaidOutText.Lines.init -> void
+Mercator.UI.LaidOutText.MissingGlyphCount.get -> int
+Mercator.UI.LaidOutText.MissingGlyphCount.init -> void
+Mercator.UI.LaidOutText.PixelSize.get -> int
+Mercator.UI.LaidOutText.PixelSize.init -> void
+Mercator.UI.LaidOutText.Width.get -> int
+Mercator.UI.LaidOutText.Width.init -> void
+Mercator.UI.LaidOutTextJson
+Mercator.UI.LanguageDef
+Mercator.UI.LanguageDef.<Clone>$() -> Mercator.UI.LanguageDef!
+Mercator.UI.LanguageDef.Code.get -> string!
+Mercator.UI.LanguageDef.Code.init -> void
+Mercator.UI.LanguageDef.Equals(Mercator.UI.LanguageDef? other) -> bool
+Mercator.UI.LanguageDef.IsDefault.get -> bool
+Mercator.UI.LanguageDef.IsDefault.init -> void
+Mercator.UI.LanguageDef.LanguageDef() -> void
+Mercator.UI.LineChartWidget
+Mercator.UI.LineChartWidget.Add(Mercator.UI.ChartSeries! series, Mercator.Render.Rgba? colour) -> int
+Mercator.UI.LineChartWidget.ColourOf(int series) -> Mercator.Render.Rgba
+Mercator.UI.LineChartWidget.LabelsDrawn.get -> int
+Mercator.UI.LineChartWidget.LineChartWidget(Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.LineChartWidget.Note.get -> Mercator.UI.TooltipWidget?
+Mercator.UI.LineChartWidget.Note.set -> void
+Mercator.UI.LineChartWidget.PlotIn(Mercator.UI.LaidOutRect box) -> Mercator.UI.LaidOutRect
+Mercator.UI.LineChartWidget.Report.get -> Mercator.UI.ChartReport
+Mercator.UI.LineChartWidget.SeriesAt(int series) -> Mercator.UI.ChartSeries!
+Mercator.UI.LineChartWidget.SeriesCount.get -> int
+Mercator.UI.LineChartWidget.Style.get -> Mercator.UI.ChartStyle
+Mercator.UI.LineChartWidget.Style.set -> void
+Mercator.UI.LineChartWidget.Values.get -> Mercator.UI.ChartAxis
+Mercator.UI.ListWidget
+Mercator.UI.ListWidget.GlyphsOf(Mercator.UI.LaidOutCell row) -> System.ReadOnlySpan<Mercator.UI.LaidOutGlyph>
+Mercator.UI.ListWidget.ListWidget(Mercator.UI.RowSource! rows, int rowHeight, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.ListWidget.RectangleOf(Mercator.UI.LaidOutCell row) -> Mercator.UI.LaidOutRect
+Mercator.UI.ListWidget.RowHeight.get -> int
+Mercator.UI.ListWidget.RowTextsRebuilt.get -> int
+Mercator.UI.ListWidget.Rows.get -> Mercator.UI.RowSource!
+Mercator.UI.ListWidget.RowsLaidOut.get -> int
+Mercator.UI.ListWidget.RowsShown.get -> System.ReadOnlySpan<Mercator.UI.LaidOutCell>
+Mercator.UI.ListWidget.ScrollOffset.get -> int
+Mercator.UI.ListWidget.ScrollOffset.set -> void
+Mercator.UI.ListWidget.Select(int row) -> void
+Mercator.UI.ListWidget.SelectedRow.get -> int
+Mercator.UI.ListWidget.TextOf(Mercator.UI.LaidOutCell row) -> System.ReadOnlySpan<char>
+Mercator.UI.LoadedTextsJson
+Mercator.UI.MainAlignment
+Mercator.UI.MainAlignment.Centre = 1 -> Mercator.UI.MainAlignment
+Mercator.UI.MainAlignment.End = 2 -> Mercator.UI.MainAlignment
+Mercator.UI.MainAlignment.Start = 0 -> Mercator.UI.MainAlignment
+Mercator.UI.MillisecondsDef
+Mercator.UI.MillisecondsDef.<Clone>$() -> Mercator.UI.MillisecondsDef!
+Mercator.UI.MillisecondsDef.Equals(Mercator.UI.MillisecondsDef? other) -> bool
+Mercator.UI.MillisecondsDef.Milliseconds.get -> long
+Mercator.UI.MillisecondsDef.Milliseconds.init -> void
+Mercator.UI.MillisecondsDef.MillisecondsDef() -> void
+Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.Activate = 10 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.Cancel = 11 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.FocusTheNext = 0 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.FocusThePrevious = 1 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveDown = 3 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveDownAPage = 9 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveLeft = 4 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveRight = 5 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveToTheFirst = 6 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveToTheLast = 7 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveUp = 2 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationAction.MoveUpAPage = 8 -> Mercator.UI.NavigationAction
+Mercator.UI.NavigationActions
+Mercator.UI.NeutralLook
+Mercator.UI.NumberFieldWidget
+Mercator.UI.NumberFieldWidget.NumberFieldWidget(Mercator.UI.IFontFace! face, int pixelSize, Mercator.UI.NumberRange range, int mostCharacters = 32) -> void
+Mercator.UI.NumberFieldWidget.Range.get -> Mercator.UI.NumberRange
+Mercator.UI.NumberFieldWidget.Refusal.get -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberFieldWidget.ShowTheStep(Mercator.Core.Fixed64 value) -> void
+Mercator.UI.NumberFieldWidget.ShowTheWholeNumber(long value) -> void
+Mercator.UI.NumberFieldWidget.Step.get -> Mercator.Core.Fixed64
+Mercator.UI.NumberFieldWidget.WholeNumber.get -> long
+Mercator.UI.NumberKind
+Mercator.UI.NumberKind.Step = 1 -> Mercator.UI.NumberKind
+Mercator.UI.NumberKind.WholeNumber = 0 -> Mercator.UI.NumberKind
+Mercator.UI.NumberRange
+Mercator.UI.NumberRange.Equals(Mercator.UI.NumberRange other) -> bool
+Mercator.UI.NumberRange.Kind.get -> Mercator.UI.NumberKind
+Mercator.UI.NumberRange.NumberRange() -> void
+Mercator.UI.NumberRefusal
+Mercator.UI.NumberRefusal.AboveTheHighest = 4 -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberRefusal.BelowTheLowest = 3 -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberRefusal.None = 0 -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberRefusal.NotANumber = 1 -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberRefusal.PastWhatItsTypeHolds = 2 -> Mercator.UI.NumberRefusal
+Mercator.UI.NumberText
+Mercator.UI.PackFontResult
+Mercator.UI.PackFontResult.Deconstruct(out int Font, out Mercator.Content.ContentError? Error) -> void
+Mercator.UI.PackFontResult.Equals(Mercator.UI.PackFontResult other) -> bool
+Mercator.UI.PackFontResult.Error.get -> Mercator.Content.ContentError?
+Mercator.UI.PackFontResult.Error.init -> void
+Mercator.UI.PackFontResult.Font.get -> int
+Mercator.UI.PackFontResult.Font.init -> void
+Mercator.UI.PackFontResult.Ok.get -> bool
+Mercator.UI.PackFontResult.PackFontResult() -> void
+Mercator.UI.PackFontResult.PackFontResult(int Font, Mercator.Content.ContentError? Error) -> void
+Mercator.UI.PackLanguage
+Mercator.UI.PackLanguage.<Clone>$() -> Mercator.UI.PackLanguage!
+Mercator.UI.PackLanguage.Code.get -> string!
+Mercator.UI.PackLanguage.Code.init -> void
+Mercator.UI.PackLanguage.Equals(Mercator.UI.PackLanguage? other) -> bool
+Mercator.UI.PackLanguage.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackLanguage.Id.init -> void
+Mercator.UI.PackLanguage.IsDefault.get -> bool
+Mercator.UI.PackLanguage.IsDefault.init -> void
+Mercator.UI.PackLanguage.PackLanguage() -> void
+Mercator.UI.PackLanguage.Where.get -> Mercator.Content.ContentLocation
+Mercator.UI.PackLanguage.Where.init -> void
+Mercator.UI.PackScreen
+Mercator.UI.PackScreen.<Clone>$() -> Mercator.UI.PackScreen!
+Mercator.UI.PackScreen.Equals(Mercator.UI.PackScreen? other) -> bool
+Mercator.UI.PackScreen.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackScreen.Id.init -> void
+Mercator.UI.PackScreen.PackScreen() -> void
+Mercator.UI.PackScreen.View.get -> Mercator.Core.NamespacedId?
+Mercator.UI.PackScreen.View.init -> void
+Mercator.UI.PackScreen.Where.get -> Mercator.Content.ContentLocation
+Mercator.UI.PackScreen.Where.init -> void
+Mercator.UI.PackStyle
+Mercator.UI.PackStyle.<Clone>$() -> Mercator.UI.PackStyle!
+Mercator.UI.PackStyle.Accent.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Accent.init -> void
+Mercator.UI.PackStyle.Backdrop.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Backdrop.init -> void
+Mercator.UI.PackStyle.Background.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Background.init -> void
+Mercator.UI.PackStyle.Caret.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Caret.init -> void
+Mercator.UI.PackStyle.Composition.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Composition.init -> void
+Mercator.UI.PackStyle.CrossAlignment.get -> Mercator.UI.CrossAlignment?
+Mercator.UI.PackStyle.CrossAlignment.init -> void
+Mercator.UI.PackStyle.Delay.get -> int?
+Mercator.UI.PackStyle.Delay.init -> void
+Mercator.UI.PackStyle.DisabledForeground.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.DisabledForeground.init -> void
+Mercator.UI.PackStyle.DisabledSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.DisabledSurface.init -> void
+Mercator.UI.PackStyle.Equals(Mercator.UI.PackStyle? other) -> bool
+Mercator.UI.PackStyle.Font.get -> Mercator.Core.NamespacedId?
+Mercator.UI.PackStyle.Font.init -> void
+Mercator.UI.PackStyle.FontSize.get -> int?
+Mercator.UI.PackStyle.FontSize.init -> void
+Mercator.UI.PackStyle.Foreground.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Foreground.init -> void
+Mercator.UI.PackStyle.Gap.get -> int?
+Mercator.UI.PackStyle.Gap.init -> void
+Mercator.UI.PackStyle.Grid.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Grid.init -> void
+Mercator.UI.PackStyle.Height.get -> int?
+Mercator.UI.PackStyle.Height.init -> void
+Mercator.UI.PackStyle.HoveredSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.HoveredSurface.init -> void
+Mercator.UI.PackStyle.Icon.get -> Mercator.Core.NamespacedId?
+Mercator.UI.PackStyle.Icon.init -> void
+Mercator.UI.PackStyle.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackStyle.Id.init -> void
+Mercator.UI.PackStyle.MainAlignment.get -> Mercator.UI.MainAlignment?
+Mercator.UI.PackStyle.MainAlignment.init -> void
+Mercator.UI.PackStyle.PackStyle() -> void
+Mercator.UI.PackStyle.Padding.get -> Mercator.UI.Padding?
+Mercator.UI.PackStyle.Padding.init -> void
+Mercator.UI.PackStyle.RefusedSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.RefusedSurface.init -> void
+Mercator.UI.PackStyle.StyleClass.get -> string?
+Mercator.UI.PackStyle.StyleClass.init -> void
+Mercator.UI.PackStyle.Surface.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.Surface.init -> void
+Mercator.UI.PackStyle.Theme.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackStyle.Theme.init -> void
+Mercator.UI.PackStyle.Thickness.get -> int?
+Mercator.UI.PackStyle.Thickness.init -> void
+Mercator.UI.PackStyle.WheelStep.get -> int?
+Mercator.UI.PackStyle.WheelStep.init -> void
+Mercator.UI.PackStyle.Where.get -> Mercator.Content.ContentLocation
+Mercator.UI.PackStyle.Where.init -> void
+Mercator.UI.PackStyle.Widget.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackStyle.Widget.init -> void
+Mercator.UI.PackText
+Mercator.UI.PackText.<Clone>$() -> Mercator.UI.PackText!
+Mercator.UI.PackText.Equals(Mercator.UI.PackText? other) -> bool
+Mercator.UI.PackText.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackText.Id.init -> void
+Mercator.UI.PackText.Language.get -> string!
+Mercator.UI.PackText.Language.init -> void
+Mercator.UI.PackText.PackText() -> void
+Mercator.UI.PackText.Text.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackText.Text.init -> void
+Mercator.UI.PackText.Value.get -> string!
+Mercator.UI.PackText.Value.init -> void
+Mercator.UI.PackText.Where.get -> Mercator.Content.ContentLocation
+Mercator.UI.PackText.Where.init -> void
+Mercator.UI.PackTheme
+Mercator.UI.PackTheme.<Clone>$() -> Mercator.UI.PackTheme!
+Mercator.UI.PackTheme.BasedOn.get -> Mercator.Core.NamespacedId?
+Mercator.UI.PackTheme.BasedOn.init -> void
+Mercator.UI.PackTheme.Equals(Mercator.UI.PackTheme? other) -> bool
+Mercator.UI.PackTheme.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.PackTheme.Id.init -> void
+Mercator.UI.PackTheme.PackTheme() -> void
+Mercator.UI.PackTheme.Where.get -> Mercator.Content.ContentLocation
+Mercator.UI.PackTheme.Where.init -> void
+Mercator.UI.Padding
+Mercator.UI.Padding.Bottom.get -> int
+Mercator.UI.Padding.Bottom.init -> void
+Mercator.UI.Padding.Deconstruct(out int Left, out int Top, out int Right, out int Bottom) -> void
+Mercator.UI.Padding.Equals(Mercator.UI.Padding other) -> bool
+Mercator.UI.Padding.Left.get -> int
+Mercator.UI.Padding.Left.init -> void
+Mercator.UI.Padding.Padding() -> void
+Mercator.UI.Padding.Padding(int Left, int Top, int Right, int Bottom) -> void
+Mercator.UI.Padding.Right.get -> int
+Mercator.UI.Padding.Right.init -> void
+Mercator.UI.Padding.Top.get -> int
+Mercator.UI.Padding.Top.init -> void
+Mercator.UI.PaddingDef
+Mercator.UI.PaddingDef.<Clone>$() -> Mercator.UI.PaddingDef!
+Mercator.UI.PaddingDef.Bottom.get -> long
+Mercator.UI.PaddingDef.Bottom.init -> void
+Mercator.UI.PaddingDef.Equals(Mercator.UI.PaddingDef? other) -> bool
+Mercator.UI.PaddingDef.Left.get -> long
+Mercator.UI.PaddingDef.Left.init -> void
+Mercator.UI.PaddingDef.PaddingDef() -> void
+Mercator.UI.PaddingDef.Right.get -> long
+Mercator.UI.PaddingDef.Right.init -> void
+Mercator.UI.PaddingDef.Top.get -> long
+Mercator.UI.PaddingDef.Top.init -> void
+Mercator.UI.PixelsDef
+Mercator.UI.PixelsDef.<Clone>$() -> Mercator.UI.PixelsDef!
+Mercator.UI.PixelsDef.Equals(Mercator.UI.PixelsDef? other) -> bool
+Mercator.UI.PixelsDef.Pixels.get -> long
+Mercator.UI.PixelsDef.Pixels.init -> void
+Mercator.UI.PixelsDef.PixelsDef() -> void
+Mercator.UI.PlacesDef
+Mercator.UI.PlacesDef.<Clone>$() -> Mercator.UI.PlacesDef!
+Mercator.UI.PlacesDef.Equals(Mercator.UI.PlacesDef? other) -> bool
+Mercator.UI.PlacesDef.PlacesDef() -> void
+Mercator.UI.PlacesDef.Shown.get -> long
+Mercator.UI.PlacesDef.Shown.init -> void
+Mercator.UI.PointerFrame
+Mercator.UI.PointerFrame.AtMilliseconds.get -> long
+Mercator.UI.PointerFrame.AtMilliseconds.init -> void
+Mercator.UI.PointerFrame.Deconstruct(out int XInPixels, out int YInPixels) -> void
+Mercator.UI.PointerFrame.Equals(Mercator.UI.PointerFrame other) -> bool
+Mercator.UI.PointerFrame.IsDown.get -> bool
+Mercator.UI.PointerFrame.IsDown.init -> void
+Mercator.UI.PointerFrame.PointerFrame() -> void
+Mercator.UI.PointerFrame.PointerFrame(int XInPixels, int YInPixels) -> void
+Mercator.UI.PointerFrame.WentDown.get -> bool
+Mercator.UI.PointerFrame.WentDown.init -> void
+Mercator.UI.PointerFrame.WentUp.get -> bool
+Mercator.UI.PointerFrame.WentUp.init -> void
+Mercator.UI.PointerFrame.WheelNotches.get -> int
+Mercator.UI.PointerFrame.WheelNotches.init -> void
+Mercator.UI.PointerFrame.XInPixels.get -> int
+Mercator.UI.PointerFrame.XInPixels.init -> void
+Mercator.UI.PointerFrame.YInPixels.get -> int
+Mercator.UI.PointerFrame.YInPixels.init -> void
+Mercator.UI.PointsDef
+Mercator.UI.PointsDef.<Clone>$() -> Mercator.UI.PointsDef!
+Mercator.UI.PointsDef.Equals(Mercator.UI.PointsDef? other) -> bool
+Mercator.UI.PointsDef.Points.get -> long
+Mercator.UI.PointsDef.Points.init -> void
+Mercator.UI.PointsDef.PointsDef() -> void
+Mercator.UI.PresentationContent
+Mercator.UI.PresentationContent.PresentationContent(Mercator.UI.ThemeLibrary! themes, Mercator.UI.FontLibrary! fonts, Mercator.Content.ContentLookup! files, Mercator.UI.IconSource! icons) -> void
+Mercator.UI.PresentationContent.RegisterTheFontsTheStylesName(System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> int
+Mercator.UI.PresentationContent.Switching(Mercator.Core.NamespacedId theme, string! language) -> Mercator.UI.PresentationLoad!
+Mercator.UI.PresentationLoad
+Mercator.UI.PresentationReload
+Mercator.UI.PresentationReload.BeginWhatIsDue(Mercator.Core.NamespacedId theme, string! language, Mercator.UI.UiScale scale) -> bool
+Mercator.UI.PresentationReload.Reads.get -> int
+Mercator.UI.PresentationReload.Reloads.get -> int
+Mercator.UI.PresentationReload.SavesSeen.get -> int
+Mercator.UI.PresentationReload.SomethingWasSaved() -> void
+Mercator.UI.PresentationReload.TakeWhatTheReadLeft() -> bool
+Mercator.UI.PresentationReload.TheLastFault.get -> Mercator.Content.ContentError?
+Mercator.UI.PresentationReloadJson
+Mercator.UI.PresentationSet
+Mercator.UI.PresentationSet.Art.get -> Mercator.UI.ThemeArt!
+Mercator.UI.PresentationSet.Art.init -> void
+Mercator.UI.PresentationSet.Language.get -> string!
+Mercator.UI.PresentationSet.Language.init -> void
+Mercator.UI.PresentationSet.PresentationSet() -> void
+Mercator.UI.PresentationSet.Theme.get -> Mercator.UI.ResolvedTheme!
+Mercator.UI.PresentationSet.Theme.init -> void
+Mercator.UI.PresentationSwitch
+Mercator.UI.PresentationSwitch.Advance() -> bool
+Mercator.UI.PresentationSwitch.Begin(Mercator.UI.PresentationLoad! load, Mercator.UI.UiScale scale, params System.ReadOnlySpan<Mercator.UI.WidgetTree!> screens) -> void
+Mercator.UI.PresentationSwitch.Faults.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.UI.PresentationSwitch.FramesTaken.get -> int
+Mercator.UI.PresentationSwitch.GlyphsToWarm.get -> int
+Mercator.UI.PresentationSwitch.GlyphsWarmed.get -> int
+Mercator.UI.PresentationSwitch.InUse.get -> Mercator.UI.PresentationSet?
+Mercator.UI.PresentationSwitch.PresentationSwitch(Mercator.UI.TextLibrary! texts, Mercator.UI.FontLibrary! fonts, Mercator.UI.GlyphSupply! glyphs, int mostFramesAWarmingTakes, Mercator.Core.JsonLinesLogger! logger, System.Action<System.Action!>? inTheBackground = null) -> void
+Mercator.UI.PresentationSwitch.Refills.get -> int
+Mercator.UI.PresentationSwitch.State.get -> Mercator.UI.SwitchState
+Mercator.UI.PresentationSwitchJson
+Mercator.UI.RegisteredFont
+Mercator.UI.RegisteredFont.Deconstruct(out Mercator.Core.NamespacedId Id, out Mercator.UI.FontState State, out long MicrosecondsToLoad, out Mercator.Content.PackFile? File) -> void
+Mercator.UI.RegisteredFont.Equals(Mercator.UI.RegisteredFont other) -> bool
+Mercator.UI.RegisteredFont.File.get -> Mercator.Content.PackFile?
+Mercator.UI.RegisteredFont.File.init -> void
+Mercator.UI.RegisteredFont.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.RegisteredFont.Id.init -> void
+Mercator.UI.RegisteredFont.MicrosecondsToLoad.get -> long
+Mercator.UI.RegisteredFont.MicrosecondsToLoad.init -> void
+Mercator.UI.RegisteredFont.RegisteredFont() -> void
+Mercator.UI.RegisteredFont.RegisteredFont(Mercator.Core.NamespacedId Id, Mercator.UI.FontState State, long MicrosecondsToLoad, Mercator.Content.PackFile? File) -> void
+Mercator.UI.RegisteredFont.State.get -> Mercator.UI.FontState
+Mercator.UI.RegisteredFont.State.init -> void
+Mercator.UI.ReportedField
+Mercator.UI.ReportedField.Kind.get -> Mercator.UI.ReportedFieldKind
+Mercator.UI.ReportedField.Name.get -> System.ReadOnlySpan<char>
+Mercator.UI.ReportedField.ReportedField() -> void
+Mercator.UI.ReportedField.Text.get -> System.ReadOnlySpan<char>
+Mercator.UI.ReportedField.Truth.get -> bool
+Mercator.UI.ReportedField.Whole.get -> long
+Mercator.UI.ReportedFieldKind
+Mercator.UI.ReportedFieldKind.Text = 0 -> Mercator.UI.ReportedFieldKind
+Mercator.UI.ReportedFieldKind.Truth = 2 -> Mercator.UI.ReportedFieldKind
+Mercator.UI.ReportedFieldKind.Whole = 1 -> Mercator.UI.ReportedFieldKind
+Mercator.UI.ReportedState
+Mercator.UI.ReportedState.Write(string! name, System.ReadOnlySpan<char> text) -> void
+Mercator.UI.ReportedState.Write(string! name, bool truth) -> void
+Mercator.UI.ReportedState.Write(string! name, long whole) -> void
+Mercator.UI.ResolvedStyle
+Mercator.UI.ResolvedStyle.Accent.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Accent.init -> void
+Mercator.UI.ResolvedStyle.Backdrop.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Backdrop.init -> void
+Mercator.UI.ResolvedStyle.Background.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Background.init -> void
+Mercator.UI.ResolvedStyle.Caret.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Caret.init -> void
+Mercator.UI.ResolvedStyle.Composition.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Composition.init -> void
+Mercator.UI.ResolvedStyle.CrossAlignment.get -> Mercator.UI.CrossAlignment?
+Mercator.UI.ResolvedStyle.CrossAlignment.init -> void
+Mercator.UI.ResolvedStyle.Delay.get -> int?
+Mercator.UI.ResolvedStyle.Delay.init -> void
+Mercator.UI.ResolvedStyle.DisabledForeground.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.DisabledForeground.init -> void
+Mercator.UI.ResolvedStyle.DisabledSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.DisabledSurface.init -> void
+Mercator.UI.ResolvedStyle.Equals(Mercator.UI.ResolvedStyle other) -> bool
+Mercator.UI.ResolvedStyle.Font.get -> Mercator.Core.NamespacedId?
+Mercator.UI.ResolvedStyle.Font.init -> void
+Mercator.UI.ResolvedStyle.FontSize.get -> int?
+Mercator.UI.ResolvedStyle.FontSize.init -> void
+Mercator.UI.ResolvedStyle.Foreground.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Foreground.init -> void
+Mercator.UI.ResolvedStyle.Gap.get -> int?
+Mercator.UI.ResolvedStyle.Gap.init -> void
+Mercator.UI.ResolvedStyle.Grid.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Grid.init -> void
+Mercator.UI.ResolvedStyle.Height.get -> int?
+Mercator.UI.ResolvedStyle.Height.init -> void
+Mercator.UI.ResolvedStyle.HoveredSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.HoveredSurface.init -> void
+Mercator.UI.ResolvedStyle.Icon.get -> Mercator.Core.NamespacedId?
+Mercator.UI.ResolvedStyle.Icon.init -> void
+Mercator.UI.ResolvedStyle.MainAlignment.get -> Mercator.UI.MainAlignment?
+Mercator.UI.ResolvedStyle.MainAlignment.init -> void
+Mercator.UI.ResolvedStyle.Padding.get -> Mercator.UI.Padding?
+Mercator.UI.ResolvedStyle.Padding.init -> void
+Mercator.UI.ResolvedStyle.RefusedSurface.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.RefusedSurface.init -> void
+Mercator.UI.ResolvedStyle.ResolvedStyle() -> void
+Mercator.UI.ResolvedStyle.Surface.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.Surface.init -> void
+Mercator.UI.ResolvedStyle.Thickness.get -> int?
+Mercator.UI.ResolvedStyle.Thickness.init -> void
+Mercator.UI.ResolvedStyle.WheelStep.get -> int?
+Mercator.UI.ResolvedStyle.WheelStep.init -> void
+Mercator.UI.ResolvedTheme
+Mercator.UI.ResolvedTheme.Count.get -> int
+Mercator.UI.ResolvedTheme.SourceOf(int style, Mercator.UI.StyleField field) -> Mercator.UI.PackStyle?
+Mercator.UI.ResolvedTheme.Style(int style) -> Mercator.UI.ResolvedStyle
+Mercator.UI.ResolvedTheme.StyleClassOf(int style) -> string?
+Mercator.UI.ResolvedTheme.StyleOf(Mercator.Core.NamespacedId widget, string? styleClass) -> int
+Mercator.UI.ResolvedTheme.Theme.get -> Mercator.Core.NamespacedId
+Mercator.UI.ResolvedTheme.WidgetOf(int style) -> Mercator.Core.NamespacedId
+Mercator.UI.ResolvedThemeJson
+Mercator.UI.RowSource
+Mercator.UI.RowSource.ChangeCountOf(int row) -> int
+Mercator.UI.RowSource.FixedPoint(int row, int column) -> Mercator.Core.Fixed64
+Mercator.UI.RowSource.KindOf(int column) -> Mercator.UI.ColumnKind
+Mercator.UI.RowSource.ReportChanged(int firstRow, int rows) -> void
+Mercator.UI.RowSource.RowSource() -> void
+Mercator.UI.RowSource.Text(int row, int column) -> System.ReadOnlySpan<char>
+Mercator.UI.RowSource.Whole(int row, int column) -> long
+Mercator.UI.RowsOf<TRow>
+Mercator.UI.RowsOf<TRow>.ChangesApplied.get -> int
+Mercator.UI.RowsOf<TRow>.Rows.get -> System.ReadOnlySpan<TRow>
+Mercator.UI.RowsOf<TRow>.RowsCompared.get -> int
+Mercator.UI.RowsOf<TRow>.RowsOf() -> void
+Mercator.UI.RowsOf<TRow>.Take(System.ReadOnlySpan<TRow> rows) -> void
+Mercator.UI.ScreenBindings
+Mercator.UI.ScreenBindings.Clicked(Mercator.UI.WidgetTree! tree, int widget) -> bool
+Mercator.UI.ScreenBindings.Refresh(long tick) -> int
+Mercator.UI.ScreenBindings.Reword() -> int
+Mercator.UI.ScreenBindings.View.get -> Mercator.Core.NamespacedId
+Mercator.UI.ScreenCopy
+Mercator.UI.ScreenCopy.CellHoldsItsWholeText(int at, int row, int column) -> bool
+Mercator.UI.ScreenCopy.CellOf(int at, int row, int column) -> System.ReadOnlySpan<char>
+Mercator.UI.ScreenCopy.ChildCountOf(int at) -> int
+Mercator.UI.ScreenCopy.ColumnCountOf(int at) -> int
+Mercator.UI.ScreenCopy.Count.get -> int
+Mercator.UI.ScreenCopy.FieldCountOf(int at) -> int
+Mercator.UI.ScreenCopy.FieldOf(int at, int field) -> Mercator.UI.ReportedField
+Mercator.UI.ScreenCopy.FirstChildOf(int at) -> int
+Mercator.UI.ScreenCopy.FirstRowOf(int at) -> int
+Mercator.UI.ScreenCopy.Frame.get -> long
+Mercator.UI.ScreenCopy.From.get -> int
+Mercator.UI.ScreenCopy.HasRows(int at) -> bool
+Mercator.UI.ScreenCopy.IdOf(int at) -> System.ReadOnlySpan<char>
+Mercator.UI.ScreenCopy.IsDisabled(int at) -> bool
+Mercator.UI.ScreenCopy.IsFocused(int at) -> bool
+Mercator.UI.ScreenCopy.IsShown(int at) -> bool
+Mercator.UI.ScreenCopy.KindOf(int at) -> System.ReadOnlySpan<char>
+Mercator.UI.ScreenCopy.Limit.get -> int
+Mercator.UI.ScreenCopy.Next.get -> int?
+Mercator.UI.ScreenCopy.NextRowOf(int at) -> int?
+Mercator.UI.ScreenCopy.ParentOf(int at) -> int
+Mercator.UI.ScreenCopy.PixelRectangleOf(int at) -> Mercator.UI.LaidOutRect
+Mercator.UI.ScreenCopy.RectangleOf(int at) -> Mercator.UI.LaidOutRect
+Mercator.UI.ScreenCopy.RowLimit.get -> int
+Mercator.UI.ScreenCopy.RowNumberOf(int at, int row) -> int
+Mercator.UI.ScreenCopy.RowTotalOf(int at) -> int
+Mercator.UI.ScreenCopy.RowsAreTheOnesDrawn(int at) -> bool
+Mercator.UI.ScreenCopy.RowsHeldOf(int at) -> int
+Mercator.UI.ScreenCopy.ScreenCopy() -> void
+Mercator.UI.ScreenCopy.Take(Mercator.UI.WidgetTree! tree, long frame, int from = 0, int limit = 200, int fromRow = -1, int rowLimit = 50) -> void
+Mercator.UI.ScreenCopy.TextOf(int at) -> System.ReadOnlySpan<char>
+Mercator.UI.ScreenCopy.Total.get -> int
+Mercator.UI.ScreenCopyJson
+Mercator.UI.ScreenDef
+Mercator.UI.ScreenDef.<Clone>$() -> Mercator.UI.ScreenDef!
+Mercator.UI.ScreenDef.Equals(Mercator.UI.ScreenDef? other) -> bool
+Mercator.UI.ScreenDef.ScreenDef() -> void
+Mercator.UI.ScreenDef.View.get -> string?
+Mercator.UI.ScreenDef.View.init -> void
+Mercator.UI.ScreenInput
+Mercator.UI.ScreenInput.OwnerKeeps.get -> Mercator.UI.KeyTheOwnerKeeps?
+Mercator.UI.ScreenInput.OwnerKeeps.init -> void
+Mercator.UI.ScreenInput.Screen.get -> Mercator.UI.WidgetTree!
+Mercator.UI.ScreenInput.Screen.set -> void
+Mercator.UI.ScreenInput.ScreenInput(Mercator.UI.WidgetTree! screen, Mercator.Platform.InputBindings! bindings, Mercator.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
+Mercator.UI.ScreenInput.Showing.get -> bool
+Mercator.UI.ScreenInput.Showing.set -> void
+Mercator.UI.ScreenInput.WhatTheScreenTook(Mercator.Platform.InputState! input) -> Mercator.Platform.TakenInput
+Mercator.UI.ScreenInput.WidgetTheClickLandedOn.get -> int
+Mercator.UI.ScreenInput.WidgetTheKeyboardPressed.get -> int
+Mercator.UI.ScreenLibrary
+Mercator.UI.ScreenLibrary.Build(Mercator.UI.WidgetTree! tree, Mercator.Core.NamespacedId screen, Mercator.UI.IFontFace! face, int pixelSize) -> Mercator.UI.BuiltScreen!
+Mercator.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.UI.ScreenLibrary.Open(Mercator.UI.WidgetTree! tree, Mercator.Core.NamespacedId screen, Mercator.UI.IFontFace! face, int pixelSize, Mercator.UI.ScreenBindings? bindings = null) -> void
+Mercator.UI.ScreenLibrary.ScreenLibrary(Mercator.UI.WidgetTypes! types, Mercator.UI.ViewModelTypes! views) -> void
+Mercator.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Mercator.UI.PackScreen!>
+Mercator.UI.ScreenLibrary.Types.get -> Mercator.UI.WidgetTypes!
+Mercator.UI.ScreenReads
+Mercator.UI.ScreenReads.AnAskIsWaitingForAFrame.get -> bool
+Mercator.UI.ScreenReads.AnswersWritten.get -> int
+Mercator.UI.ScreenReads.Dispose() -> void
+Mercator.UI.ScreenReads.Drive(Mercator.UI.DrivenInput! input) -> Mercator.UI.InputAnswer
+Mercator.UI.ScreenReads.FramesServed.get -> long
+Mercator.UI.ScreenReads.InputsApplied.get -> int
+Mercator.UI.ScreenReads.Read(System.IO.Stream! output, int from = 0, int limit = 200, int fromRow = -1, int rowLimit = 50) -> long
+Mercator.UI.ScreenReads.ScreenReads() -> void
+Mercator.UI.ScreenReads.ServeTheFrame(Mercator.UI.WidgetTree! screen, long frame) -> void
+Mercator.UI.ScreenReads.ThreadThatWroteTheLastAnswer.get -> int
+Mercator.UI.ScreenReads.WidgetsAnswered.get -> long
+Mercator.UI.ScreenReload
+Mercator.UI.ScreenReload.Begin(Mercator.UI.WidgetTree! showing, Mercator.UI.IFontFace! face, int pixelSize) -> bool
+Mercator.UI.ScreenReload.IsBuilding.get -> bool
+Mercator.UI.ScreenReload.IsWaitingToGoOnView.get -> bool
+Mercator.UI.ScreenReload.PutOnViewWhatWasBuilt(Mercator.UI.ScreenBindings? bindings = null) -> Mercator.UI.WidgetTree?
+Mercator.UI.ScreenReload.Reloads.get -> int
+Mercator.UI.ScreenReload.ScreenReload(Mercator.UI.ScreenLibrary! screens, Mercator.Core.NamespacedId screen, System.Action<System.Action!>? inTheBackground = null) -> void
+Mercator.UI.SeriesDef
+Mercator.UI.SeriesDef.<Clone>$() -> Mercator.UI.SeriesDef!
+Mercator.UI.SeriesDef.Binding.get -> string?
+Mercator.UI.SeriesDef.Binding.init -> void
+Mercator.UI.SeriesDef.Colour.get -> string?
+Mercator.UI.SeriesDef.Colour.init -> void
+Mercator.UI.SeriesDef.Equals(Mercator.UI.SeriesDef? other) -> bool
+Mercator.UI.SeriesDef.SeriesDef() -> void
+Mercator.UI.ShownText
+Mercator.UI.ShownText.Add(System.ReadOnlySpan<char> text, int ownPixelSize, bool theStyleSizesIt) -> void
+Mercator.UI.SortDirection
+Mercator.UI.SortDirection.Ascending = 0 -> Mercator.UI.SortDirection
+Mercator.UI.SortDirection.Descending = 1 -> Mercator.UI.SortDirection
+Mercator.UI.StepRangeDef
+Mercator.UI.StepRangeDef.<Clone>$() -> Mercator.UI.StepRangeDef!
+Mercator.UI.StepRangeDef.Equals(Mercator.UI.StepRangeDef? other) -> bool
+Mercator.UI.StepRangeDef.Highest.get -> Mercator.Core.Fixed64
+Mercator.UI.StepRangeDef.Highest.init -> void
+Mercator.UI.StepRangeDef.Lowest.get -> Mercator.Core.Fixed64
+Mercator.UI.StepRangeDef.Lowest.init -> void
+Mercator.UI.StepRangeDef.StepRangeDef() -> void
+Mercator.UI.StyleDef
+Mercator.UI.StyleDef.<Clone>$() -> Mercator.UI.StyleDef!
+Mercator.UI.StyleDef.Accent.get -> string?
+Mercator.UI.StyleDef.Accent.init -> void
+Mercator.UI.StyleDef.Backdrop.get -> string?
+Mercator.UI.StyleDef.Backdrop.init -> void
+Mercator.UI.StyleDef.Background.get -> string?
+Mercator.UI.StyleDef.Background.init -> void
+Mercator.UI.StyleDef.Caret.get -> string?
+Mercator.UI.StyleDef.Caret.init -> void
+Mercator.UI.StyleDef.Composition.get -> string?
+Mercator.UI.StyleDef.Composition.init -> void
+Mercator.UI.StyleDef.CrossAlignment.get -> string?
+Mercator.UI.StyleDef.CrossAlignment.init -> void
+Mercator.UI.StyleDef.Delay.get -> Mercator.UI.MillisecondsDef?
+Mercator.UI.StyleDef.Delay.init -> void
+Mercator.UI.StyleDef.DisabledForeground.get -> string?
+Mercator.UI.StyleDef.DisabledForeground.init -> void
+Mercator.UI.StyleDef.DisabledSurface.get -> string?
+Mercator.UI.StyleDef.DisabledSurface.init -> void
+Mercator.UI.StyleDef.Equals(Mercator.UI.StyleDef? other) -> bool
+Mercator.UI.StyleDef.Font.get -> string?
+Mercator.UI.StyleDef.Font.init -> void
+Mercator.UI.StyleDef.FontSize.get -> Mercator.UI.PixelsDef?
+Mercator.UI.StyleDef.FontSize.init -> void
+Mercator.UI.StyleDef.Foreground.get -> string?
+Mercator.UI.StyleDef.Foreground.init -> void
+Mercator.UI.StyleDef.Gap.get -> Mercator.UI.PixelsDef?
+Mercator.UI.StyleDef.Gap.init -> void
+Mercator.UI.StyleDef.Grid.get -> string?
+Mercator.UI.StyleDef.Grid.init -> void
+Mercator.UI.StyleDef.Height.get -> Mercator.UI.PixelsDef?
+Mercator.UI.StyleDef.Height.init -> void
+Mercator.UI.StyleDef.HoveredSurface.get -> string?
+Mercator.UI.StyleDef.HoveredSurface.init -> void
+Mercator.UI.StyleDef.Icon.get -> string?
+Mercator.UI.StyleDef.Icon.init -> void
+Mercator.UI.StyleDef.MainAlignment.get -> string?
+Mercator.UI.StyleDef.MainAlignment.init -> void
+Mercator.UI.StyleDef.Padding.get -> Mercator.UI.PaddingDef?
+Mercator.UI.StyleDef.Padding.init -> void
+Mercator.UI.StyleDef.RefusedSurface.get -> string?
+Mercator.UI.StyleDef.RefusedSurface.init -> void
+Mercator.UI.StyleDef.StyleClass.get -> string?
+Mercator.UI.StyleDef.StyleClass.init -> void
+Mercator.UI.StyleDef.StyleDef() -> void
+Mercator.UI.StyleDef.Surface.get -> string?
+Mercator.UI.StyleDef.Surface.init -> void
+Mercator.UI.StyleDef.Theme.get -> string!
+Mercator.UI.StyleDef.Theme.init -> void
+Mercator.UI.StyleDef.Thickness.get -> Mercator.UI.PixelsDef?
+Mercator.UI.StyleDef.Thickness.init -> void
+Mercator.UI.StyleDef.WheelStep.get -> Mercator.UI.PixelsDef?
+Mercator.UI.StyleDef.WheelStep.init -> void
+Mercator.UI.StyleDef.Widget.get -> string!
+Mercator.UI.StyleDef.Widget.init -> void
+Mercator.UI.StyleField
+Mercator.UI.StyleField.Accent = 3 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Backdrop = 22 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Background = 0 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Caret = 18 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Composition = 19 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.CrossAlignment = 10 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Delay = 16 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.DisabledForeground = 14 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.DisabledSurface = 13 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Font = 4 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.FontSize = 5 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Foreground = 2 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Gap = 7 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Grid = 21 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Height = 6 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.HoveredSurface = 12 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Icon = 11 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.MainAlignment = 9 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Padding = 8 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.RefusedSurface = 17 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Surface = 1 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.Thickness = 20 -> Mercator.UI.StyleField
+Mercator.UI.StyleField.WheelStep = 15 -> Mercator.UI.StyleField
+Mercator.UI.SwitchState
+Mercator.UI.SwitchState.Loading = 1 -> Mercator.UI.SwitchState
+Mercator.UI.SwitchState.Refused = 3 -> Mercator.UI.SwitchState
+Mercator.UI.SwitchState.Settled = 0 -> Mercator.UI.SwitchState
+Mercator.UI.SwitchState.Warming = 2 -> Mercator.UI.SwitchState
+Mercator.UI.TableWidget
+Mercator.UI.TableWidget.CellTextsRebuilt.get -> int
+Mercator.UI.TableWidget.Cells.get -> System.ReadOnlySpan<Mercator.UI.LaidOutCell>
+Mercator.UI.TableWidget.FirstRowLaidOut.get -> int
+Mercator.UI.TableWidget.FocusedColumn.get -> int
+Mercator.UI.TableWidget.GlyphsOf(Mercator.UI.LaidOutCell cell) -> System.ReadOnlySpan<Mercator.UI.LaidOutGlyph>
+Mercator.UI.TableWidget.HeaderCount.get -> int
+Mercator.UI.TableWidget.HeaderHeight.get -> int
+Mercator.UI.TableWidget.HeaderIsFocused.get -> bool
+Mercator.UI.TableWidget.HeaderOf(int column) -> Mercator.UI.LaidOutRect
+Mercator.UI.TableWidget.RowHeight.get -> int
+Mercator.UI.TableWidget.Rows.get -> Mercator.UI.RowSource!
+Mercator.UI.TableWidget.RowsLaidOut.get -> int
+Mercator.UI.TableWidget.RowsRebuilt.get -> int
+Mercator.UI.TableWidget.ScrollLimit.get -> int
+Mercator.UI.TableWidget.ScrollOffset.get -> int
+Mercator.UI.TableWidget.ScrollOffset.set -> void
+Mercator.UI.TableWidget.Select(int row) -> void
+Mercator.UI.TableWidget.SelectedRow.get -> int
+Mercator.UI.TableWidget.SortBy(int column, Mercator.UI.SortDirection direction) -> void
+Mercator.UI.TableWidget.SortedColumn.get -> int
+Mercator.UI.TableWidget.SortedDirection.get -> Mercator.UI.SortDirection
+Mercator.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
+Mercator.UI.TableWidget.TableWidget(Mercator.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.TableWidget.TableWidget(Mercator.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Mercator.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>)) -> void
+Mercator.UI.TableWidget.TextOf(Mercator.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
+Mercator.UI.TableWidget.TheTopmostRowShown(Mercator.UI.WidgetTree! tree) -> (int Row, Mercator.UI.LaidOutRect Pixels)
+Mercator.UI.TableWidget.WasRebuilt(Mercator.UI.LaidOutCell cell) -> bool
+Mercator.UI.TabsWidget
+Mercator.UI.TabsWidget.Chosen.get -> int
+Mercator.UI.TabsWidget.Chosen.set -> void
+Mercator.UI.TabsWidget.HeaderHeight.get -> int
+Mercator.UI.TabsWidget.HeaderOf(int tab) -> Mercator.UI.LaidOutRect
+Mercator.UI.TabsWidget.HeaderPadding.get -> int
+Mercator.UI.TabsWidget.HeaderStrip.get -> Mercator.UI.LaidOutRect
+Mercator.UI.TabsWidget.LabelBoxOf(int tab) -> Mercator.UI.LaidOutRect
+Mercator.UI.TabsWidget.TabCount.get -> int
+Mercator.UI.TabsWidget.TabsWidget(System.ReadOnlySpan<string!> headers, int headerHeight, int headerPadding, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.TextDef
+Mercator.UI.TextDef.<Clone>$() -> Mercator.UI.TextDef!
+Mercator.UI.TextDef.Equals(Mercator.UI.TextDef? other) -> bool
+Mercator.UI.TextDef.Language.get -> string!
+Mercator.UI.TextDef.Language.init -> void
+Mercator.UI.TextDef.Text.get -> string!
+Mercator.UI.TextDef.Text.init -> void
+Mercator.UI.TextDef.TextDef() -> void
+Mercator.UI.TextDef.Value.get -> string!
+Mercator.UI.TextDef.Value.init -> void
+Mercator.UI.TextDrawer
+Mercator.UI.TextDrawer.Dispose() -> void
+Mercator.UI.TextDrawer.Draw(Mercator.Render.RenderPass pass, System.ReadOnlySpan<Mercator.UI.LaidOutGlyph> glyphs, int font, int pixelSize, System.Numerics.Vector2 origin, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.UI.TextDrawer.Report.get -> Mercator.UI.TextFrameReport
+Mercator.UI.TextDrawer.SendGlyphsToTheGpu() -> int
+Mercator.UI.TextDrawer.StartFrame() -> void
+Mercator.UI.TextDrawer.TextDrawer(Mercator.Render.IRenderer! renderer, Mercator.UI.GlyphSupply! supply) -> void
+Mercator.UI.TextDrawer.WritePages(string! folder) -> System.ReadOnlyMemory<string!>
+Mercator.UI.TextFieldWidget
+Mercator.UI.TextFieldWidget.Editable.get -> Mercator.UI.EditableText!
+Mercator.UI.TextFieldWidget.Enabled.get -> bool
+Mercator.UI.TextFieldWidget.Enabled.set -> void
+Mercator.UI.TextFieldWidget.Face.get -> Mercator.UI.IFontFace!
+Mercator.UI.TextFieldWidget.IsSelecting.get -> bool
+Mercator.UI.TextFieldWidget.PixelSize.get -> int
+Mercator.UI.TextFieldWidget.TextFieldWidget(Mercator.UI.IFontFace! face, int pixelSize, int mostCharacters = 256) -> void
+Mercator.UI.TextFrameReport
+Mercator.UI.TextFrameReport.Atlas.get -> Mercator.UI.AtlasStatistics
+Mercator.UI.TextFrameReport.Atlas.init -> void
+Mercator.UI.TextFrameReport.AtlasPages.get -> System.ReadOnlyMemory<string!>
+Mercator.UI.TextFrameReport.AtlasPages.init -> void
+Mercator.UI.TextFrameReport.Deconstruct(out int GlyphsDrawn, out int GlyphsPending, out int PagesWaitingForTheGpu, out Mercator.UI.AtlasStatistics Atlas, out System.ReadOnlyMemory<string!> AtlasPages) -> void
+Mercator.UI.TextFrameReport.Equals(Mercator.UI.TextFrameReport other) -> bool
+Mercator.UI.TextFrameReport.GlyphsDrawn.get -> int
+Mercator.UI.TextFrameReport.GlyphsDrawn.init -> void
+Mercator.UI.TextFrameReport.GlyphsPending.get -> int
+Mercator.UI.TextFrameReport.GlyphsPending.init -> void
+Mercator.UI.TextFrameReport.PagesWaitingForTheGpu.get -> int
+Mercator.UI.TextFrameReport.PagesWaitingForTheGpu.init -> void
+Mercator.UI.TextFrameReport.TextFrameReport() -> void
+Mercator.UI.TextFrameReport.TextFrameReport(int GlyphsDrawn, int GlyphsPending, int PagesWaitingForTheGpu, Mercator.UI.AtlasStatistics Atlas, System.ReadOnlyMemory<string!> AtlasPages) -> void
+Mercator.UI.TextFrameReportJson
+Mercator.UI.TextLayout
+Mercator.UI.TextLibrary
+Mercator.UI.TextLibrary.Choose(string! language) -> void
+Mercator.UI.TextLibrary.CutTexts.get -> int
+Mercator.UI.TextLibrary.DefaultLanguage.get -> string!
+Mercator.UI.TextLibrary.Fill(int number, System.Span<char> into, params System.ReadOnlySpan<Mercator.UI.TextValue> values) -> int
+Mercator.UI.TextLibrary.FormatNumbersOf(string! language, Mercator.UI.NumberText! numbers) -> void
+Mercator.UI.TextLibrary.FormatsNumbersItself(string! language) -> bool
+Mercator.UI.TextLibrary.Language.get -> string!
+Mercator.UI.TextLibrary.Languages.get -> System.Collections.Immutable.ImmutableArray<Mercator.UI.PackLanguage!>
+Mercator.UI.TextLibrary.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.UI.TextLibrary.NumberOf(Mercator.Core.NamespacedId text) -> int
+Mercator.UI.TextLibrary.Prepare(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.UI.TextLibrary.PutWhatWasPreparedInUse() -> bool
+Mercator.UI.TextLibrary.TextLibrary(Mercator.Core.JsonLinesLogger! logger) -> void
+Mercator.UI.TextLibrary.Texts.get -> System.Collections.Immutable.ImmutableArray<Mercator.UI.PackText!>
+Mercator.UI.TextLibrary.UseTheLanguageSetting(Mercator.Platform.PlayerSettings! settings) -> Mercator.Platform.ChoiceSetting!
+Mercator.UI.TextLibrary.Wording(Mercator.Core.NamespacedId text) -> string!
+Mercator.UI.TextNumber
+Mercator.UI.TextNumber.Deconstruct(out long Raw, out bool IsExactFraction, out int Places) -> void
+Mercator.UI.TextNumber.Equals(Mercator.UI.TextNumber other) -> bool
+Mercator.UI.TextNumber.ExactFraction.get -> Mercator.Core.Fixed64
+Mercator.UI.TextNumber.IsExactFraction.get -> bool
+Mercator.UI.TextNumber.IsExactFraction.init -> void
+Mercator.UI.TextNumber.Places.get -> int
+Mercator.UI.TextNumber.Places.init -> void
+Mercator.UI.TextNumber.Raw.get -> long
+Mercator.UI.TextNumber.Raw.init -> void
+Mercator.UI.TextNumber.TextNumber() -> void
+Mercator.UI.TextNumber.TextNumber(long Raw, bool IsExactFraction, int Places = -1) -> void
+Mercator.UI.TextValue
+Mercator.UI.TextValue.Equals(Mercator.UI.TextValue other) -> bool
+Mercator.UI.TextValue.Name.get -> string!
+Mercator.UI.TextValue.Number.get -> Mercator.UI.TextNumber
+Mercator.UI.TextValue.Text.get -> string?
+Mercator.UI.TextValue.TextValue() -> void
+Mercator.UI.TextValue.TextValue(string! name, string! text) -> void
+Mercator.UI.TextWidget
+Mercator.UI.TextWidget.BoundTo.get -> string?
+Mercator.UI.TextWidget.Face.get -> Mercator.UI.IFontFace!
+Mercator.UI.TextWidget.LaidOut.get -> Mercator.UI.LaidOutText
+Mercator.UI.TextWidget.PixelSize.get -> int
+Mercator.UI.TextWidget.Say(System.ReadOnlySpan<char> characters) -> bool
+Mercator.UI.TextWidget.Text.get -> string!
+Mercator.UI.TextWidget.Text.set -> void
+Mercator.UI.TextWidget.TextWidget(string! text, Mercator.UI.IFontFace! face, int pixelSize) -> void
+Mercator.UI.ThemeArt
+Mercator.UI.ThemeArt.FontOf(int style) -> int
+Mercator.UI.ThemeArt.IconOf(int style) -> Mercator.Render.ArtTexture?
+Mercator.UI.ThemeArtJson
+Mercator.UI.ThemeDef
+Mercator.UI.ThemeDef.<Clone>$() -> Mercator.UI.ThemeDef!
+Mercator.UI.ThemeDef.BasedOn.get -> string?
+Mercator.UI.ThemeDef.BasedOn.init -> void
+Mercator.UI.ThemeDef.Equals(Mercator.UI.ThemeDef? other) -> bool
+Mercator.UI.ThemeDef.ThemeDef() -> void
+Mercator.UI.ThemeLibrary
+Mercator.UI.ThemeLibrary.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.UI.ThemeLibrary.Resolve(Mercator.Core.NamespacedId theme) -> Mercator.UI.ResolvedTheme!
+Mercator.UI.ThemeLibrary.Styles.get -> System.Collections.Immutable.ImmutableArray<Mercator.UI.PackStyle!>
+Mercator.UI.ThemeLibrary.ThemeLibrary() -> void
+Mercator.UI.ThemeLibrary.Themes.get -> System.Collections.Immutable.ImmutableArray<Mercator.UI.PackTheme!>
+Mercator.UI.TooltipWidget
+Mercator.UI.TooltipWidget.Box.get -> Mercator.UI.LaidOutRect
+Mercator.UI.TooltipWidget.IsOpen(Mercator.UI.WidgetTree! tree, int delayInMilliseconds) -> bool
+Mercator.UI.TooltipWidget.Owner.get -> Mercator.UI.WidgetHandle
+Mercator.UI.TooltipWidget.Owner.set -> void
+Mercator.UI.TooltipWidget.Padding.get -> Mercator.UI.Padding
+Mercator.UI.TooltipWidget.Text.get -> Mercator.UI.TextWidget!
+Mercator.UI.TooltipWidget.TooltipWidget(string! text, Mercator.UI.IFontFace! face, int pixelSize, int widestLine, Mercator.UI.Padding padding) -> void
+Mercator.UI.TooltipWidget.WidestLine.get -> int
+Mercator.UI.TrueTypeFonts
+Mercator.UI.TruthDef
+Mercator.UI.TruthDef.<Clone>$() -> Mercator.UI.TruthDef!
+Mercator.UI.TruthDef.Equals(Mercator.UI.TruthDef? other) -> bool
+Mercator.UI.TruthDef.Truth.get -> bool
+Mercator.UI.TruthDef.Truth.init -> void
+Mercator.UI.TruthDef.TruthDef() -> void
+Mercator.UI.UiDrawList
+Mercator.UI.UiDrawList.AddGlyphRun(Mercator.UI.LaidOutRect area, int pixelSize, Mercator.Render.Rgba tint, System.ReadOnlySpan<Mercator.UI.LaidOutGlyph> glyphs) -> void
+Mercator.UI.UiDrawList.AddPolyline(System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Mercator.Render.Rgba tint) -> void
+Mercator.UI.UiDrawList.AddQuad(Mercator.UI.LaidOutRect rectangle, Mercator.Render.Rgba tint) -> void
+Mercator.UI.UiDrawList.Clips.get -> System.ReadOnlySpan<Mercator.UI.LaidOutRect>
+Mercator.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Mercator.UI.DrawGlyphRun>
+Mercator.UI.UiDrawList.Glyphs.get -> System.ReadOnlySpan<Mercator.UI.LaidOutGlyph>
+Mercator.UI.UiDrawList.LinePoints.get -> System.ReadOnlySpan<System.Numerics.Vector2>
+Mercator.UI.UiDrawList.Polylines.get -> System.ReadOnlySpan<Mercator.UI.DrawPolyline>
+Mercator.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Mercator.UI.DrawQuad>
+Mercator.UI.UiDrawList.RoomForGlyphRuns.get -> int
+Mercator.UI.UiDrawList.RoomForGlyphs.get -> int
+Mercator.UI.UiDrawList.RoomForLinePoints.get -> int
+Mercator.UI.UiDrawList.RoomForPolylines.get -> int
+Mercator.UI.UiDrawList.RoomForQuads.get -> int
+Mercator.UI.UiDrawList.StartFrame(Mercator.UI.LaidOutRect area) -> void
+Mercator.UI.UiDrawList.Textures.get -> System.ReadOnlySpan<Mercator.Core.NamespacedId>
+Mercator.UI.UiDrawList.UiDrawList(Mercator.UI.DrawQuad[]! quads, Mercator.UI.DrawGlyphRun[]! glyphRuns, Mercator.UI.LaidOutGlyph[]! glyphs) -> void
+Mercator.UI.UiDrawList.UiDrawList(Mercator.UI.DrawQuad[]! quads, Mercator.UI.DrawGlyphRun[]! glyphRuns, Mercator.UI.LaidOutGlyph[]! glyphs, Mercator.UI.DrawPolyline[]! polylines, System.Numerics.Vector2[]! linePoints) -> void
+Mercator.UI.UiDrawer
+Mercator.UI.UiDrawer.Draw(Mercator.UI.UiDrawList! list, Mercator.UI.UiScale scale, int font) -> void
+Mercator.UI.UiDrawer.UiDrawer(Mercator.Render.IRenderer! renderer, Mercator.UI.TextDrawer! text) -> void
+Mercator.UI.UiFrameReport
+Mercator.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int RowsLaidOut, out int RowsDrawn, out int UiDrawCalls, out int HitTests, out int FocusedWidget) -> void
+Mercator.UI.UiFrameReport.Equals(Mercator.UI.UiFrameReport other) -> bool
+Mercator.UI.UiFrameReport.FocusedWidget.get -> int
+Mercator.UI.UiFrameReport.FocusedWidget.init -> void
+Mercator.UI.UiFrameReport.GlyphRunsRebuilt.get -> int
+Mercator.UI.UiFrameReport.GlyphRunsRebuilt.init -> void
+Mercator.UI.UiFrameReport.HitTests.get -> int
+Mercator.UI.UiFrameReport.HitTests.init -> void
+Mercator.UI.UiFrameReport.RowsDrawn.get -> int
+Mercator.UI.UiFrameReport.RowsDrawn.init -> void
+Mercator.UI.UiFrameReport.RowsLaidOut.get -> int
+Mercator.UI.UiFrameReport.RowsLaidOut.init -> void
+Mercator.UI.UiFrameReport.UiDrawCalls.get -> int
+Mercator.UI.UiFrameReport.UiDrawCalls.init -> void
+Mercator.UI.UiFrameReport.UiFrameReport() -> void
+Mercator.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int RowsLaidOut, int RowsDrawn, int UiDrawCalls, int HitTests, int FocusedWidget) -> void
+Mercator.UI.UiFrameReport.WidgetsLaidOut.get -> int
+Mercator.UI.UiFrameReport.WidgetsLaidOut.init -> void
+Mercator.UI.UiFrameReportJson
+Mercator.UI.UiScale
+Mercator.UI.UiScale.Denominator.get -> int
+Mercator.UI.UiScale.Equals(Mercator.UI.UiScale other) -> bool
+Mercator.UI.UiScale.LogicalAt(int pixels) -> int
+Mercator.UI.UiScale.LogicalOf(int pixels) -> int
+Mercator.UI.UiScale.Numerator.get -> int
+Mercator.UI.UiScale.PixelsOf(Mercator.UI.LaidOutRect logical) -> Mercator.UI.LaidOutRect
+Mercator.UI.UiScale.PixelsOf(int logical) -> int
+Mercator.UI.UiScale.UiScale() -> void
+Mercator.UI.ViewDef
+Mercator.UI.ViewDef.<Clone>$() -> Mercator.UI.ViewDef!
+Mercator.UI.ViewDef.Equals(Mercator.UI.ViewDef? other) -> bool
+Mercator.UI.ViewDef.Gives.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Mercator.UI.ViewDef.Gives.init -> void
+Mercator.UI.ViewDef.Shows.get -> System.Collections.Generic.IReadOnlyList<Mercator.UI.BoundValueDef!>?
+Mercator.UI.ViewDef.Shows.init -> void
+Mercator.UI.ViewDef.ViewDef() -> void
+Mercator.UI.ViewModelAttribute
+Mercator.UI.ViewModelAttribute.ViewModelAttribute() -> void
+Mercator.UI.ViewModelType
+Mercator.UI.ViewModelType.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.ViewModelTypes
+Mercator.UI.ViewModelTypes.Count.get -> int
+Mercator.UI.ViewModelTypes.Register(Mercator.Core.NamespacedId registrant, Mercator.UI.ViewModelType! type) -> void
+Mercator.UI.ViewModelTypes.ViewModelTypes() -> void
+Mercator.UI.WholeRangeDef
+Mercator.UI.WholeRangeDef.<Clone>$() -> Mercator.UI.WholeRangeDef!
+Mercator.UI.WholeRangeDef.Equals(Mercator.UI.WholeRangeDef? other) -> bool
+Mercator.UI.WholeRangeDef.Highest.get -> long
+Mercator.UI.WholeRangeDef.Highest.init -> void
+Mercator.UI.WholeRangeDef.Lowest.get -> long
+Mercator.UI.WholeRangeDef.Lowest.init -> void
+Mercator.UI.WholeRangeDef.WholeRangeDef() -> void
+Mercator.UI.WidgetBinding
+Mercator.UI.WidgetBinding.Charts(Mercator.UI.BarChartWidget! chart, int column, Mercator.Render.Rgba? colour) -> void
+Mercator.UI.WidgetBinding.Charts(Mercator.UI.ChartSeries! series, string! name) -> void
+Mercator.UI.WidgetBinding.Equals(Mercator.UI.WidgetBinding other) -> bool
+Mercator.UI.WidgetBinding.Given.get -> string?
+Mercator.UI.WidgetBinding.Given.init -> void
+Mercator.UI.WidgetBinding.Gives(Mercator.UI.WidgetTree! tree, int widget) -> void
+Mercator.UI.WidgetBinding.Rows() -> Mercator.UI.RowSource!
+Mercator.UI.WidgetBinding.Said.get -> Mercator.Core.NamespacedId?
+Mercator.UI.WidgetBinding.Said.init -> void
+Mercator.UI.WidgetBinding.Says(Mercator.UI.TextWidget! widget) -> void
+Mercator.UI.WidgetBinding.Screen.get -> Mercator.UI.ScreenBindings?
+Mercator.UI.WidgetBinding.Screen.init -> void
+Mercator.UI.WidgetBinding.Shown.get -> string?
+Mercator.UI.WidgetBinding.Shown.init -> void
+Mercator.UI.WidgetBinding.Shows(Mercator.UI.CheckboxWidget! widget) -> void
+Mercator.UI.WidgetBinding.Shows(Mercator.UI.TextWidget! widget) -> void
+Mercator.UI.WidgetBinding.WidgetBinding() -> void
+Mercator.UI.WidgetDef
+Mercator.UI.WidgetDef.BelongsTo.get -> string?
+Mercator.UI.WidgetDef.BelongsTo.init -> void
+Mercator.UI.WidgetDef.Binding.get -> string?
+Mercator.UI.WidgetDef.Binding.init -> void
+Mercator.UI.WidgetDef.Colour.get -> string?
+Mercator.UI.WidgetDef.Colour.init -> void
+Mercator.UI.WidgetDef.Column.get -> Mercator.UI.ColumnIndexDef?
+Mercator.UI.WidgetDef.Column.init -> void
+Mercator.UI.WidgetDef.Columns.get -> System.Collections.Generic.IReadOnlyList<Mercator.UI.ColumnDef!>?
+Mercator.UI.WidgetDef.Columns.init -> void
+Mercator.UI.WidgetDef.Command.get -> string?
+Mercator.UI.WidgetDef.Command.init -> void
+Mercator.UI.WidgetDef.HeaderHeight.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.HeaderHeight.init -> void
+Mercator.UI.WidgetDef.HeaderPadding.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.HeaderPadding.init -> void
+Mercator.UI.WidgetDef.Headers.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Mercator.UI.WidgetDef.Headers.init -> void
+Mercator.UI.WidgetDef.Height.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.Height.init -> void
+Mercator.UI.WidgetDef.Holder.get -> string?
+Mercator.UI.WidgetDef.Holder.init -> void
+Mercator.UI.WidgetDef.Kind.get -> string!
+Mercator.UI.WidgetDef.Kind.init -> void
+Mercator.UI.WidgetDef.Opens.get -> string?
+Mercator.UI.WidgetDef.Opens.init -> void
+Mercator.UI.WidgetDef.Padding.get -> Mercator.UI.PaddingDef?
+Mercator.UI.WidgetDef.Padding.init -> void
+Mercator.UI.WidgetDef.PointsHeld.get -> Mercator.UI.PointsDef?
+Mercator.UI.WidgetDef.PointsHeld.init -> void
+Mercator.UI.WidgetDef.RowHeight.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.RowHeight.init -> void
+Mercator.UI.WidgetDef.Says.get -> string?
+Mercator.UI.WidgetDef.Says.init -> void
+Mercator.UI.WidgetDef.Screen.get -> string!
+Mercator.UI.WidgetDef.Screen.init -> void
+Mercator.UI.WidgetDef.Series.get -> System.Collections.Generic.IReadOnlyList<Mercator.UI.SeriesDef!>?
+Mercator.UI.WidgetDef.Series.init -> void
+Mercator.UI.WidgetDef.ShownWhile.get -> string?
+Mercator.UI.WidgetDef.ShownWhile.init -> void
+Mercator.UI.WidgetDef.StepRange.get -> Mercator.UI.StepRangeDef?
+Mercator.UI.WidgetDef.StepRange.init -> void
+Mercator.UI.WidgetDef.StyleClass.get -> string?
+Mercator.UI.WidgetDef.StyleClass.init -> void
+Mercator.UI.WidgetDef.Text.get -> string?
+Mercator.UI.WidgetDef.Text.init -> void
+Mercator.UI.WidgetDef.TurnedOff.get -> Mercator.UI.TruthDef?
+Mercator.UI.WidgetDef.TurnedOff.init -> void
+Mercator.UI.WidgetDef.WholeRange.get -> Mercator.UI.WholeRangeDef?
+Mercator.UI.WidgetDef.WholeRange.init -> void
+Mercator.UI.WidgetDef.WidestLine.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.WidestLine.init -> void
+Mercator.UI.WidgetDef.WidgetDef() -> void
+Mercator.UI.WidgetDef.WidgetDef(Mercator.UI.WidgetDef! original) -> void
+Mercator.UI.WidgetDef.Width.get -> Mercator.UI.PixelsDef?
+Mercator.UI.WidgetDef.Width.init -> void
+Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Colour = 16384 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Column = 8192 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Columns = 512 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.HeaderHeight = 8 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.HeaderPadding = 16 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Headers = 4 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.None = 0 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Padding = 256 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.PointsHeld = 4096 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.RowHeight = 1024 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Says = 2 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Series = 2048 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.StepRange = 64 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.Text = 1 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.WholeRange = 32 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetFields.WidestLine = 128 -> Mercator.UI.WidgetFields
+Mercator.UI.WidgetHandle
+Mercator.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void
+Mercator.UI.WidgetHandle.Equals(Mercator.UI.WidgetHandle other) -> bool
+Mercator.UI.WidgetHandle.Serial.get -> int
+Mercator.UI.WidgetHandle.Serial.init -> void
+Mercator.UI.WidgetHandle.Widget.get -> int
+Mercator.UI.WidgetHandle.Widget.init -> void
+Mercator.UI.WidgetHandle.WidgetHandle() -> void
+Mercator.UI.WidgetHandle.WidgetHandle(int Widget, int Serial) -> void
+Mercator.UI.WidgetLayout
+Mercator.UI.WidgetLayout.CrossAlignment.get -> Mercator.UI.CrossAlignment
+Mercator.UI.WidgetLayout.CrossAlignment.init -> void
+Mercator.UI.WidgetLayout.Equals(Mercator.UI.WidgetLayout other) -> bool
+Mercator.UI.WidgetLayout.Gap.get -> int
+Mercator.UI.WidgetLayout.Gap.init -> void
+Mercator.UI.WidgetLayout.Grow.get -> int
+Mercator.UI.WidgetLayout.Grow.init -> void
+Mercator.UI.WidgetLayout.Height.get -> int
+Mercator.UI.WidgetLayout.Height.init -> void
+Mercator.UI.WidgetLayout.MainAlignment.get -> Mercator.UI.MainAlignment
+Mercator.UI.WidgetLayout.MainAlignment.init -> void
+Mercator.UI.WidgetLayout.MaximumHeight.get -> int
+Mercator.UI.WidgetLayout.MaximumHeight.init -> void
+Mercator.UI.WidgetLayout.MaximumWidth.get -> int
+Mercator.UI.WidgetLayout.MaximumWidth.init -> void
+Mercator.UI.WidgetLayout.MinimumHeight.get -> int
+Mercator.UI.WidgetLayout.MinimumHeight.init -> void
+Mercator.UI.WidgetLayout.MinimumWidth.get -> int
+Mercator.UI.WidgetLayout.MinimumWidth.init -> void
+Mercator.UI.WidgetLayout.Padding.get -> Mercator.UI.Padding
+Mercator.UI.WidgetLayout.Padding.init -> void
+Mercator.UI.WidgetLayout.Shrink.get -> int
+Mercator.UI.WidgetLayout.Shrink.init -> void
+Mercator.UI.WidgetLayout.WidgetLayout() -> void
+Mercator.UI.WidgetLayout.Width.get -> int
+Mercator.UI.WidgetLayout.Width.init -> void
+Mercator.UI.WidgetRows
+Mercator.UI.WidgetRows.CellHoldsItsWholeText(int place, int column) -> bool
+Mercator.UI.WidgetRows.CellsWereLaidOutAt(int place) -> bool
+Mercator.UI.WidgetRows.FirstLaidOut.get -> int
+Mercator.UI.WidgetRows.LaidOut.get -> int
+Mercator.UI.WidgetRows.Order.get -> System.ReadOnlySpan<int>
+Mercator.UI.WidgetRows.PlacesOf(int column) -> int
+Mercator.UI.WidgetRows.Source.get -> Mercator.UI.RowSource?
+Mercator.UI.WidgetRows.WidgetRows() -> void
+Mercator.UI.WidgetRows.WidgetRows(Mercator.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>), System.ReadOnlySpan<Mercator.UI.LaidOutCell> cells = default(System.ReadOnlySpan<Mercator.UI.LaidOutCell>)) -> void
+Mercator.UI.WidgetTree
+Mercator.UI.WidgetTree.Add(int parent, int kind, Mercator.UI.WidgetLayout layout, object? state = null, string? styleClass = null, string? id = null) -> int
+Mercator.UI.WidgetTree.BlocksPointer(int widget) -> bool
+Mercator.UI.WidgetTree.ChildCountOf(int widget) -> int
+Mercator.UI.WidgetTree.ChildOf(int widget, int child) -> int
+Mercator.UI.WidgetTree.Clear() -> void
+Mercator.UI.WidgetTree.Click(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.ClipOf(int widget) -> Mercator.UI.LaidOutRect
+Mercator.UI.WidgetTree.Compose(System.ReadOnlySpan<char> text, int caret) -> int
+Mercator.UI.WidgetTree.ContentBoxOf(int widget) -> Mercator.UI.LaidOutRect
+Mercator.UI.WidgetTree.Count.get -> int
+Mercator.UI.WidgetTree.Edit(Mercator.UI.EditAction action, Mercator.Platform.Clipboard! clipboard) -> int
+Mercator.UI.WidgetTree.Face.get -> Mercator.UI.IFontFace?
+Mercator.UI.WidgetTree.Focus(int widget) -> void
+Mercator.UI.WidgetTree.Focus(string! id) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.FocusNothing() -> void
+Mercator.UI.WidgetTree.FocusTheNext() -> bool
+Mercator.UI.WidgetTree.FocusThePrevious() -> bool
+Mercator.UI.WidgetTree.Focused.get -> int
+Mercator.UI.WidgetTree.GlyphRunsRebuilt.get -> int
+Mercator.UI.WidgetTree.HandleOf(int widget) -> Mercator.UI.WidgetHandle
+Mercator.UI.WidgetTree.HitTests.get -> int
+Mercator.UI.WidgetTree.IdOf(int widget) -> string!
+Mercator.UI.WidgetTree.IdOfKind(int kind) -> Mercator.Core.NamespacedId
+Mercator.UI.WidgetTree.IsEnabled(int widget) -> bool
+Mercator.UI.WidgetTree.IsFocused(int widget) -> bool
+Mercator.UI.WidgetTree.IsHovered(int widget) -> bool
+Mercator.UI.WidgetTree.IsPressed(int widget) -> bool
+Mercator.UI.WidgetTree.IsShown(int widget) -> bool
+Mercator.UI.WidgetTree.KeyboardIsTaken.get -> bool
+Mercator.UI.WidgetTree.KindFor(Mercator.Core.NamespacedId id) -> int
+Mercator.UI.WidgetTree.KindOf(int widget) -> int
+Mercator.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
+Mercator.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Mercator.UI.UiScale scale) -> void
+Mercator.UI.WidgetTree.LogicalAt(int pixels) -> int
+Mercator.UI.WidgetTree.MillisecondsHovered.get -> int
+Mercator.UI.WidgetTree.Navigate(Mercator.UI.NavigationAction action) -> int
+Mercator.UI.WidgetTree.ParentOf(int widget) -> int
+Mercator.UI.WidgetTree.PixelRectangleOf(int widget) -> Mercator.UI.LaidOutRect
+Mercator.UI.WidgetTree.PixelsOf(Mercator.UI.LaidOutRect logical) -> Mercator.UI.LaidOutRect
+Mercator.UI.WidgetTree.PointAt(string! id, long atMilliseconds) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.PointerIsTaken.get -> bool
+Mercator.UI.WidgetTree.RectangleOf(int widget) -> Mercator.UI.LaidOutRect
+Mercator.UI.WidgetTree.ReportChanged(int widget) -> void
+Mercator.UI.WidgetTree.ReportPointer(Mercator.UI.PointerFrame frame) -> int
+Mercator.UI.WidgetTree.ReportThePointerLeft() -> void
+Mercator.UI.WidgetTree.Restyle(Mercator.UI.ResolvedTheme! theme) -> void
+Mercator.UI.WidgetTree.Restyle(Mercator.UI.ResolvedTheme! theme, Mercator.UI.IFontFace! face) -> void
+Mercator.UI.WidgetTree.RowsDrawn.get -> int
+Mercator.UI.WidgetTree.RowsLaidOut.get -> int
+Mercator.UI.WidgetTree.Screen.get -> Mercator.Core.NamespacedId?
+Mercator.UI.WidgetTree.ScreenOpenedBy(int widget) -> Mercator.Core.NamespacedId?
+Mercator.UI.WidgetTree.ScrollBy(string! id, int notches, long atMilliseconds) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
+Mercator.UI.WidgetTree.ScrollOffsetOf(int widget) -> int
+Mercator.UI.WidgetTree.ScrollTo(int widget, int offset) -> void
+Mercator.UI.WidgetTree.SetLayout(int widget, Mercator.UI.WidgetLayout layout) -> void
+Mercator.UI.WidgetTree.SortBy(string! id, int column, long atMilliseconds) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.StaleSweeps.get -> int
+Mercator.UI.WidgetTree.StateOf<T>(int widget) -> T!
+Mercator.UI.WidgetTree.StyleClassOf(int widget) -> string?
+Mercator.UI.WidgetTree.StyleNumberOf(int widget) -> int
+Mercator.UI.WidgetTree.StyleNumberOf(int widget, string? styleClass) -> int
+Mercator.UI.WidgetTree.StyleOf(int widget) -> Mercator.UI.ResolvedStyle
+Mercator.UI.WidgetTree.TakesFocus(int widget) -> bool
+Mercator.UI.WidgetTree.TakesPointer(int widget) -> bool
+Mercator.UI.WidgetTree.TextOf(int widget) -> System.ReadOnlySpan<char>
+Mercator.UI.WidgetTree.Theme.get -> Mercator.UI.ResolvedTheme!
+Mercator.UI.WidgetTree.Type(System.ReadOnlySpan<char> text) -> int
+Mercator.UI.WidgetTree.TypeInto(string! id, System.ReadOnlySpan<char> text) -> Mercator.UI.InputRefusal
+Mercator.UI.WidgetTree.Types.get -> Mercator.UI.WidgetTypes!
+Mercator.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
+Mercator.UI.WidgetTree.WidgetOf(Mercator.UI.WidgetHandle handle) -> int
+Mercator.UI.WidgetTree.WidgetOf(string! id) -> int
+Mercator.UI.WidgetTree.WidgetTree() -> void
+Mercator.UI.WidgetTree.WidgetTree(Mercator.UI.WidgetTypes! types) -> void
+Mercator.UI.WidgetTree.WidgetUnder(int xInPixels, int yInPixels) -> int
+Mercator.UI.WidgetTree.WidgetsLaidOutAgain.get -> int
+Mercator.UI.WidgetTree.WriteDrawList(Mercator.UI.UiDrawList! list) -> void
+Mercator.UI.WidgetType
+Mercator.UI.WidgetType.Id.get -> Mercator.Core.NamespacedId
+Mercator.UI.WidgetType.WidgetType(Mercator.Core.NamespacedId id) -> void
+Mercator.UI.WidgetTypes
+Mercator.UI.WidgetTypes.Count.get -> int
+Mercator.UI.WidgetTypes.IdOfKind(int kind) -> Mercator.Core.NamespacedId
+Mercator.UI.WidgetTypes.KindFor(Mercator.Core.NamespacedId id) -> int
+Mercator.UI.WidgetTypes.Register(Mercator.Core.NamespacedId registrant, Mercator.UI.WidgetType! type) -> int
+Mercator.UI.WidgetTypes.WidgetTypes() -> void
+Mercator.UI.WrittenWidget
+Mercator.UI.WrittenWidget.Def.get -> Mercator.Content.BoundDef!
+Mercator.UI.WrittenWidget.Def.init -> void
+Mercator.UI.WrittenWidget.Equals(Mercator.UI.WrittenWidget other) -> bool
+Mercator.UI.WrittenWidget.Faults.get -> System.Collections.Generic.ICollection<Mercator.Content.ContentError!>!
+Mercator.UI.WrittenWidget.Faults.init -> void
+Mercator.UI.WrittenWidget.Report(string! field, Mercator.Content.ContentErrorKind kind, string! message) -> void
+Mercator.UI.WrittenWidget.ReportASizeItCannotUse(string! field, Mercator.UI.PixelsDef? written, int least, string! says) -> void
+Mercator.UI.WrittenWidget.Written.get -> Mercator.UI.WidgetDef!
+Mercator.UI.WrittenWidget.Written.init -> void
+Mercator.UI.WrittenWidget.WrittenWidget() -> void
+abstract Mercator.UI.RowSource.ColumnCount.get -> int
+abstract Mercator.UI.RowSource.FixedPointOf(int row, int column) -> Mercator.Core.Fixed64
+abstract Mercator.UI.RowSource.KindOfColumn(int column) -> Mercator.UI.ColumnKind
+abstract Mercator.UI.RowSource.RowCount.get -> int
+abstract Mercator.UI.RowSource.TextOf(int row, int column) -> System.ReadOnlySpan<char>
+abstract Mercator.UI.RowSource.WholeOf(int row, int column) -> long
+abstract Mercator.UI.RowsOf<TRow>.MarkRowsThatMoved(System.ReadOnlySpan<TRow> was, System.ReadOnlySpan<TRow> now, System.Span<bool> moved) -> void
+abstract Mercator.UI.WidgetType.LayOut(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.LaidOutRect clip) -> int
+abstract Mercator.UI.WidgetType.TakesPointer(Mercator.UI.WidgetTree! tree, int widget) -> bool
+abstract Mercator.UI.WidgetType.WriteDrawList(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.UiDrawList! list) -> void
+const Mercator.UI.ChartAxis.LargestTargetTicks = 50 -> int
+const Mercator.UI.ChartAxis.LargestTickCount = 52 -> int
+const Mercator.UI.ChartAxis.LargestValue = 1E+21 -> double
+const Mercator.UI.ChartAxis.LongestLabel = 32 -> int
+const Mercator.UI.ChartAxis.SmallestTargetTicks = 2 -> int
+const Mercator.UI.EditableText.MostCharactersAFieldHolds = 256 -> int
+const Mercator.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
+const Mercator.UI.FontLibrary.FontFolder = "fonts" -> string!
+const Mercator.UI.ListWidget.NoRow = -1 -> int
+const Mercator.UI.NumberFieldWidget.MostCharactersANumberFieldHolds = 32 -> int
+const Mercator.UI.NumberRange.LongestText = 22 -> int
+const Mercator.UI.PackFontResult.NoFont = -1 -> int
+const Mercator.UI.ResolvedTheme.NothingStyled = 0 -> int
+const Mercator.UI.ScreenCopy.DefaultLimit = 200 -> int
+const Mercator.UI.ScreenCopy.DefaultRowLimit = 50 -> int
+const Mercator.UI.ScreenCopy.LargestLimit = 2000 -> int
+const Mercator.UI.ScreenCopy.LargestRowLimit = 500 -> int
+const Mercator.UI.ScreenCopy.MostFieldsAKindReports = 16 -> int
+const Mercator.UI.ScreenCopy.TheRowsOnShow = -1 -> int
+const Mercator.UI.ScreenLibrary.MostNesting = 64 -> int
+const Mercator.UI.ShownText.NumberCharacters = "0123456789-." -> string!
+const Mercator.UI.TableWidget.NoRow = -1 -> int
+const Mercator.UI.TextLayout.LargestPixelSize = 512 -> int
+const Mercator.UI.UiDrawList.GlyphPages = 1 -> int
+const Mercator.UI.UiDrawList.NoTexture = 0 -> int
+const Mercator.UI.UiDrawList.OverTheWholeFrame = 1 -> int
+const Mercator.UI.UiDrawList.TheScreen = 0 -> int
+const Mercator.UI.UiScale.LargestPlayerMultiplier = 300 -> int
+const Mercator.UI.UiScale.SmallestPlayerMultiplier = 50 -> int
+const Mercator.UI.WidgetTree.EveryChild = -1 -> int
+const Mercator.UI.WidgetTree.NoWidget = -1 -> int
+const Mercator.UI.WidgetTree.Root = 0 -> int
+override Mercator.UI.AtlasGlyph.GetHashCode() -> int
+override Mercator.UI.AtlasStatistics.GetHashCode() -> int
+override Mercator.UI.AxisLabels.GetHashCode() -> int
+override Mercator.UI.AxisTick.GetHashCode() -> int
+override Mercator.UI.BoundValueDef.Equals(object? obj) -> bool
+override Mercator.UI.BoundValueDef.GetHashCode() -> int
+override Mercator.UI.BoundValueDef.ToString() -> string!
+override Mercator.UI.CellWords.Equals(object? obj) -> bool
+override Mercator.UI.CellWords.GetHashCode() -> int
+override Mercator.UI.CellWords.ToString() -> string!
+override Mercator.UI.ChartAxis.GetHashCode() -> int
+override Mercator.UI.ChartPoint.GetHashCode() -> int
+override Mercator.UI.ChartReport.GetHashCode() -> int
+override Mercator.UI.ChartSeriesReport.GetHashCode() -> int
+override Mercator.UI.ChartStyle.GetHashCode() -> int
+override Mercator.UI.ColumnCountDef.Equals(object? obj) -> bool
+override Mercator.UI.ColumnCountDef.GetHashCode() -> int
+override Mercator.UI.ColumnCountDef.ToString() -> string!
+override Mercator.UI.ColumnDef.Equals(object? obj) -> bool
+override Mercator.UI.ColumnDef.GetHashCode() -> int
+override Mercator.UI.ColumnDef.ToString() -> string!
+override Mercator.UI.ColumnIndexDef.Equals(object? obj) -> bool
+override Mercator.UI.ColumnIndexDef.GetHashCode() -> int
+override Mercator.UI.ColumnIndexDef.ToString() -> string!
+override Mercator.UI.DrawGlyphRun.GetHashCode() -> int
+override Mercator.UI.DrawPolyline.GetHashCode() -> int
+override Mercator.UI.DrawQuad.GetHashCode() -> int
+override Mercator.UI.FontMetrics.GetHashCode() -> int
+override Mercator.UI.GlyphMetrics.GetHashCode() -> int
+override Mercator.UI.InputAnswer.GetHashCode() -> int
+override Mercator.UI.LaidOutCell.GetHashCode() -> int
+override Mercator.UI.LaidOutGlyph.GetHashCode() -> int
+override Mercator.UI.LaidOutRect.GetHashCode() -> int
+override Mercator.UI.LaidOutText.GetHashCode() -> int
+override Mercator.UI.LanguageDef.Equals(object? obj) -> bool
+override Mercator.UI.LanguageDef.GetHashCode() -> int
+override Mercator.UI.LanguageDef.ToString() -> string!
+override Mercator.UI.MillisecondsDef.Equals(object? obj) -> bool
+override Mercator.UI.MillisecondsDef.GetHashCode() -> int
+override Mercator.UI.MillisecondsDef.ToString() -> string!
+override Mercator.UI.NumberRange.GetHashCode() -> int
+override Mercator.UI.PackFontResult.GetHashCode() -> int
+override Mercator.UI.PackLanguage.Equals(object? obj) -> bool
+override Mercator.UI.PackLanguage.GetHashCode() -> int
+override Mercator.UI.PackLanguage.ToString() -> string!
+override Mercator.UI.PackScreen.Equals(object? obj) -> bool
+override Mercator.UI.PackScreen.GetHashCode() -> int
+override Mercator.UI.PackScreen.ToString() -> string!
+override Mercator.UI.PackStyle.Equals(object? obj) -> bool
+override Mercator.UI.PackStyle.GetHashCode() -> int
+override Mercator.UI.PackStyle.ToString() -> string!
+override Mercator.UI.PackText.Equals(object? obj) -> bool
+override Mercator.UI.PackText.GetHashCode() -> int
+override Mercator.UI.PackText.ToString() -> string!
+override Mercator.UI.PackTheme.Equals(object? obj) -> bool
+override Mercator.UI.PackTheme.GetHashCode() -> int
+override Mercator.UI.PackTheme.ToString() -> string!
+override Mercator.UI.Padding.GetHashCode() -> int
+override Mercator.UI.PaddingDef.Equals(object? obj) -> bool
+override Mercator.UI.PaddingDef.GetHashCode() -> int
+override Mercator.UI.PaddingDef.ToString() -> string!
+override Mercator.UI.PixelsDef.Equals(object? obj) -> bool
+override Mercator.UI.PixelsDef.GetHashCode() -> int
+override Mercator.UI.PixelsDef.ToString() -> string!
+override Mercator.UI.PlacesDef.Equals(object? obj) -> bool
+override Mercator.UI.PlacesDef.GetHashCode() -> int
+override Mercator.UI.PlacesDef.ToString() -> string!
+override Mercator.UI.PointerFrame.GetHashCode() -> int
+override Mercator.UI.PointsDef.Equals(object? obj) -> bool
+override Mercator.UI.PointsDef.GetHashCode() -> int
+override Mercator.UI.PointsDef.ToString() -> string!
+override Mercator.UI.RegisteredFont.GetHashCode() -> int
+override Mercator.UI.ResolvedStyle.GetHashCode() -> int
+override Mercator.UI.ScreenDef.Equals(object? obj) -> bool
+override Mercator.UI.ScreenDef.GetHashCode() -> int
+override Mercator.UI.ScreenDef.ToString() -> string!
+override Mercator.UI.SeriesDef.Equals(object? obj) -> bool
+override Mercator.UI.SeriesDef.GetHashCode() -> int
+override Mercator.UI.SeriesDef.ToString() -> string!
+override Mercator.UI.StepRangeDef.Equals(object? obj) -> bool
+override Mercator.UI.StepRangeDef.GetHashCode() -> int
+override Mercator.UI.StepRangeDef.ToString() -> string!
+override Mercator.UI.StyleDef.Equals(object? obj) -> bool
+override Mercator.UI.StyleDef.GetHashCode() -> int
+override Mercator.UI.StyleDef.ToString() -> string!
+override Mercator.UI.TextDef.Equals(object? obj) -> bool
+override Mercator.UI.TextDef.GetHashCode() -> int
+override Mercator.UI.TextDef.ToString() -> string!
+override Mercator.UI.TextFrameReport.GetHashCode() -> int
+override Mercator.UI.TextNumber.GetHashCode() -> int
+override Mercator.UI.TextValue.GetHashCode() -> int
+override Mercator.UI.ThemeDef.Equals(object? obj) -> bool
+override Mercator.UI.ThemeDef.GetHashCode() -> int
+override Mercator.UI.ThemeDef.ToString() -> string!
+override Mercator.UI.TruthDef.Equals(object? obj) -> bool
+override Mercator.UI.TruthDef.GetHashCode() -> int
+override Mercator.UI.TruthDef.ToString() -> string!
+override Mercator.UI.UiFrameReport.GetHashCode() -> int
+override Mercator.UI.UiScale.GetHashCode() -> int
+override Mercator.UI.ViewDef.Equals(object? obj) -> bool
+override Mercator.UI.ViewDef.GetHashCode() -> int
+override Mercator.UI.ViewDef.ToString() -> string!
+override Mercator.UI.WholeRangeDef.Equals(object? obj) -> bool
+override Mercator.UI.WholeRangeDef.GetHashCode() -> int
+override Mercator.UI.WholeRangeDef.ToString() -> string!
+override Mercator.UI.WidgetBinding.GetHashCode() -> int
+override Mercator.UI.WidgetDef.Equals(object? obj) -> bool
+override Mercator.UI.WidgetDef.GetHashCode() -> int
+override Mercator.UI.WidgetDef.ToString() -> string!
+override Mercator.UI.WidgetHandle.GetHashCode() -> int
+override Mercator.UI.WidgetLayout.GetHashCode() -> int
+override Mercator.UI.WrittenWidget.GetHashCode() -> int
+override sealed Mercator.UI.RowsOf<TRow>.RowCount.get -> int
+static Mercator.UI.AtlasGlyph.operator !=(Mercator.UI.AtlasGlyph left, Mercator.UI.AtlasGlyph right) -> bool
+static Mercator.UI.AtlasGlyph.operator ==(Mercator.UI.AtlasGlyph left, Mercator.UI.AtlasGlyph right) -> bool
+static Mercator.UI.AtlasStatistics.operator !=(Mercator.UI.AtlasStatistics left, Mercator.UI.AtlasStatistics right) -> bool
+static Mercator.UI.AtlasStatistics.operator ==(Mercator.UI.AtlasStatistics left, Mercator.UI.AtlasStatistics right) -> bool
+static Mercator.UI.AtlasStatisticsJson.Write(Mercator.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
+static Mercator.UI.AxisLabels.operator !=(Mercator.UI.AxisLabels left, Mercator.UI.AxisLabels right) -> bool
+static Mercator.UI.AxisLabels.operator ==(Mercator.UI.AxisLabels left, Mercator.UI.AxisLabels right) -> bool
+static Mercator.UI.AxisTick.operator !=(Mercator.UI.AxisTick left, Mercator.UI.AxisTick right) -> bool
+static Mercator.UI.AxisTick.operator ==(Mercator.UI.AxisTick left, Mercator.UI.AxisTick right) -> bool
+static Mercator.UI.BoundValueDef.operator !=(Mercator.UI.BoundValueDef? left, Mercator.UI.BoundValueDef? right) -> bool
+static Mercator.UI.BoundValueDef.operator ==(Mercator.UI.BoundValueDef? left, Mercator.UI.BoundValueDef? right) -> bool
+static Mercator.UI.CellWords.CharactersPerCell.get -> int
+static Mercator.UI.CellWords.Of(System.ReadOnlySpan<char> name) -> Mercator.UI.CellWords
+static Mercator.UI.CellWords.operator !=(Mercator.UI.CellWords left, Mercator.UI.CellWords right) -> bool
+static Mercator.UI.CellWords.operator ==(Mercator.UI.CellWords left, Mercator.UI.CellWords right) -> bool
+static Mercator.UI.ChartAxis.Of(double lowest, double highest, int plotPixels, Mercator.UI.AxisDirection direction, int targetTicks) -> Mercator.UI.ChartAxis
+static Mercator.UI.ChartAxis.operator !=(Mercator.UI.ChartAxis left, Mercator.UI.ChartAxis right) -> bool
+static Mercator.UI.ChartAxis.operator ==(Mercator.UI.ChartAxis left, Mercator.UI.ChartAxis right) -> bool
+static Mercator.UI.ChartAxisJson.Write(Mercator.UI.ChartAxis axis, Mercator.UI.AxisLabels labels, System.ReadOnlySpan<Mercator.UI.AxisTick> ticks, System.ReadOnlySpan<char> labelText, System.IO.Stream! output) -> void
+static Mercator.UI.ChartPoint.operator !=(Mercator.UI.ChartPoint left, Mercator.UI.ChartPoint right) -> bool
+static Mercator.UI.ChartPoint.operator ==(Mercator.UI.ChartPoint left, Mercator.UI.ChartPoint right) -> bool
+static Mercator.UI.ChartReport.operator !=(Mercator.UI.ChartReport left, Mercator.UI.ChartReport right) -> bool
+static Mercator.UI.ChartReport.operator ==(Mercator.UI.ChartReport left, Mercator.UI.ChartReport right) -> bool
+static Mercator.UI.ChartReportJson.Write(Mercator.UI.ChartReport report, System.IO.Stream! output) -> void
+static Mercator.UI.ChartSeriesReport.operator !=(Mercator.UI.ChartSeriesReport left, Mercator.UI.ChartSeriesReport right) -> bool
+static Mercator.UI.ChartSeriesReport.operator ==(Mercator.UI.ChartSeriesReport left, Mercator.UI.ChartSeriesReport right) -> bool
+static Mercator.UI.ChartSeriesReportJson.Write(Mercator.UI.ChartSeriesReport report, System.IO.Stream! output) -> void
+static Mercator.UI.ChartStyle.Neutral.get -> Mercator.UI.ChartStyle
+static Mercator.UI.ChartStyle.operator !=(Mercator.UI.ChartStyle left, Mercator.UI.ChartStyle right) -> bool
+static Mercator.UI.ChartStyle.operator ==(Mercator.UI.ChartStyle left, Mercator.UI.ChartStyle right) -> bool
+static Mercator.UI.ColumnCountDef.operator !=(Mercator.UI.ColumnCountDef? left, Mercator.UI.ColumnCountDef? right) -> bool
+static Mercator.UI.ColumnCountDef.operator ==(Mercator.UI.ColumnCountDef? left, Mercator.UI.ColumnCountDef? right) -> bool
+static Mercator.UI.ColumnDef.operator !=(Mercator.UI.ColumnDef? left, Mercator.UI.ColumnDef? right) -> bool
+static Mercator.UI.ColumnDef.operator ==(Mercator.UI.ColumnDef? left, Mercator.UI.ColumnDef? right) -> bool
+static Mercator.UI.ColumnIndexDef.operator !=(Mercator.UI.ColumnIndexDef? left, Mercator.UI.ColumnIndexDef? right) -> bool
+static Mercator.UI.ColumnIndexDef.operator ==(Mercator.UI.ColumnIndexDef? left, Mercator.UI.ColumnIndexDef? right) -> bool
+static Mercator.UI.DrawGlyphRun.operator !=(Mercator.UI.DrawGlyphRun left, Mercator.UI.DrawGlyphRun right) -> bool
+static Mercator.UI.DrawGlyphRun.operator ==(Mercator.UI.DrawGlyphRun left, Mercator.UI.DrawGlyphRun right) -> bool
+static Mercator.UI.DrawPolyline.operator !=(Mercator.UI.DrawPolyline left, Mercator.UI.DrawPolyline right) -> bool
+static Mercator.UI.DrawPolyline.operator ==(Mercator.UI.DrawPolyline left, Mercator.UI.DrawPolyline right) -> bool
+static Mercator.UI.DrawQuad.operator !=(Mercator.UI.DrawQuad left, Mercator.UI.DrawQuad right) -> bool
+static Mercator.UI.DrawQuad.operator ==(Mercator.UI.DrawQuad left, Mercator.UI.DrawQuad right) -> bool
+static Mercator.UI.EditActions.IdOf(Mercator.UI.EditAction action) -> Mercator.Core.NamespacedId
+static Mercator.UI.EditActions.TryOf(Mercator.Core.NamespacedId id, out Mercator.UI.EditAction action) -> bool
+static Mercator.UI.FontLibrary.FileOf(Mercator.Core.NamespacedId font) -> string!
+static Mercator.UI.FontLibraryJson.Write(Mercator.UI.FontLibrary! fonts, System.IO.Stream! output) -> void
+static Mercator.UI.FontMetrics.operator !=(Mercator.UI.FontMetrics left, Mercator.UI.FontMetrics right) -> bool
+static Mercator.UI.FontMetrics.operator ==(Mercator.UI.FontMetrics left, Mercator.UI.FontMetrics right) -> bool
+static Mercator.UI.GlyphAtlas.PixelSizeFor(int wantedPixelSize) -> int
+static Mercator.UI.GlyphMetrics.operator !=(Mercator.UI.GlyphMetrics left, Mercator.UI.GlyphMetrics right) -> bool
+static Mercator.UI.GlyphMetrics.operator ==(Mercator.UI.GlyphMetrics left, Mercator.UI.GlyphMetrics right) -> bool
+static Mercator.UI.InputAnswer.operator !=(Mercator.UI.InputAnswer left, Mercator.UI.InputAnswer right) -> bool
+static Mercator.UI.InputAnswer.operator ==(Mercator.UI.InputAnswer left, Mercator.UI.InputAnswer right) -> bool
+static Mercator.UI.LaidOutCell.operator !=(Mercator.UI.LaidOutCell left, Mercator.UI.LaidOutCell right) -> bool
+static Mercator.UI.LaidOutCell.operator ==(Mercator.UI.LaidOutCell left, Mercator.UI.LaidOutCell right) -> bool
+static Mercator.UI.LaidOutGlyph.operator !=(Mercator.UI.LaidOutGlyph left, Mercator.UI.LaidOutGlyph right) -> bool
+static Mercator.UI.LaidOutGlyph.operator ==(Mercator.UI.LaidOutGlyph left, Mercator.UI.LaidOutGlyph right) -> bool
+static Mercator.UI.LaidOutRect.operator !=(Mercator.UI.LaidOutRect left, Mercator.UI.LaidOutRect right) -> bool
+static Mercator.UI.LaidOutRect.operator ==(Mercator.UI.LaidOutRect left, Mercator.UI.LaidOutRect right) -> bool
+static Mercator.UI.LaidOutText.operator !=(Mercator.UI.LaidOutText left, Mercator.UI.LaidOutText right) -> bool
+static Mercator.UI.LaidOutText.operator ==(Mercator.UI.LaidOutText left, Mercator.UI.LaidOutText right) -> bool
+static Mercator.UI.LaidOutTextJson.Write(Mercator.UI.LaidOutText laidOut, System.ReadOnlySpan<Mercator.UI.LaidOutGlyph> glyphs, System.IO.Stream! output) -> void
+static Mercator.UI.LanguageDef.operator !=(Mercator.UI.LanguageDef? left, Mercator.UI.LanguageDef? right) -> bool
+static Mercator.UI.LanguageDef.operator ==(Mercator.UI.LanguageDef? left, Mercator.UI.LanguageDef? right) -> bool
+static Mercator.UI.LoadedTextsJson.Write(Mercator.UI.TextLibrary! texts, System.IO.Stream! output) -> void
+static Mercator.UI.MillisecondsDef.operator !=(Mercator.UI.MillisecondsDef? left, Mercator.UI.MillisecondsDef? right) -> bool
+static Mercator.UI.MillisecondsDef.operator ==(Mercator.UI.MillisecondsDef? left, Mercator.UI.MillisecondsDef? right) -> bool
+static Mercator.UI.NavigationActions.IdOf(Mercator.UI.NavigationAction action) -> Mercator.Core.NamespacedId
+static Mercator.UI.NavigationActions.TryOf(Mercator.Core.NamespacedId id, out Mercator.UI.NavigationAction action) -> bool
+static Mercator.UI.NeutralLook.Background.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.ButtonPadding.get -> Mercator.UI.Padding
+static Mercator.UI.NeutralLook.Caret.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.CheckboxGap.get -> int
+static Mercator.UI.NeutralLook.CheckboxSize.get -> int
+static Mercator.UI.NeutralLook.ChosenHeader.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.Composition.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.DisabledSurface.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.DisabledText.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.DoubleClickDelay.get -> int
+static Mercator.UI.NeutralLook.FieldLineThickness.get -> int
+static Mercator.UI.NeutralLook.FocusMark.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.FocusMarkThickness.get -> int
+static Mercator.UI.NeutralLook.Header.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.HoveredSurface.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.PlotBackground.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.PlotGrid.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.PlotInk.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.PlotLabels.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.PressedSurface.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.RefusedSurface.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.RowBackground.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.SelectedRow.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.SortedHeader.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.Surface.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.Text.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.Tick.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.TooltipBackground.get -> Mercator.Render.Rgba
+static Mercator.UI.NeutralLook.TooltipDelay.get -> int
+static Mercator.UI.NeutralLook.WheelStep.get -> int
+static Mercator.UI.NumberRange.OfSteps(Mercator.Core.Fixed64 lowest, Mercator.Core.Fixed64 highest) -> Mercator.UI.NumberRange
+static Mercator.UI.NumberRange.OfWholeNumbers(long lowest, long highest) -> Mercator.UI.NumberRange
+static Mercator.UI.NumberRange.operator !=(Mercator.UI.NumberRange left, Mercator.UI.NumberRange right) -> bool
+static Mercator.UI.NumberRange.operator ==(Mercator.UI.NumberRange left, Mercator.UI.NumberRange right) -> bool
+static Mercator.UI.PackFontResult.operator !=(Mercator.UI.PackFontResult left, Mercator.UI.PackFontResult right) -> bool
+static Mercator.UI.PackFontResult.operator ==(Mercator.UI.PackFontResult left, Mercator.UI.PackFontResult right) -> bool
+static Mercator.UI.PackLanguage.operator !=(Mercator.UI.PackLanguage? left, Mercator.UI.PackLanguage? right) -> bool
+static Mercator.UI.PackLanguage.operator ==(Mercator.UI.PackLanguage? left, Mercator.UI.PackLanguage? right) -> bool
+static Mercator.UI.PackScreen.operator !=(Mercator.UI.PackScreen? left, Mercator.UI.PackScreen? right) -> bool
+static Mercator.UI.PackScreen.operator ==(Mercator.UI.PackScreen? left, Mercator.UI.PackScreen? right) -> bool
+static Mercator.UI.PackStyle.operator !=(Mercator.UI.PackStyle? left, Mercator.UI.PackStyle? right) -> bool
+static Mercator.UI.PackStyle.operator ==(Mercator.UI.PackStyle? left, Mercator.UI.PackStyle? right) -> bool
+static Mercator.UI.PackText.operator !=(Mercator.UI.PackText? left, Mercator.UI.PackText? right) -> bool
+static Mercator.UI.PackText.operator ==(Mercator.UI.PackText? left, Mercator.UI.PackText? right) -> bool
+static Mercator.UI.PackTheme.operator !=(Mercator.UI.PackTheme? left, Mercator.UI.PackTheme? right) -> bool
+static Mercator.UI.PackTheme.operator ==(Mercator.UI.PackTheme? left, Mercator.UI.PackTheme? right) -> bool
+static Mercator.UI.Padding.operator !=(Mercator.UI.Padding left, Mercator.UI.Padding right) -> bool
+static Mercator.UI.Padding.operator ==(Mercator.UI.Padding left, Mercator.UI.Padding right) -> bool
+static Mercator.UI.PaddingDef.operator !=(Mercator.UI.PaddingDef? left, Mercator.UI.PaddingDef? right) -> bool
+static Mercator.UI.PaddingDef.operator ==(Mercator.UI.PaddingDef? left, Mercator.UI.PaddingDef? right) -> bool
+static Mercator.UI.PixelsDef.operator !=(Mercator.UI.PixelsDef? left, Mercator.UI.PixelsDef? right) -> bool
+static Mercator.UI.PixelsDef.operator ==(Mercator.UI.PixelsDef? left, Mercator.UI.PixelsDef? right) -> bool
+static Mercator.UI.PlacesDef.operator !=(Mercator.UI.PlacesDef? left, Mercator.UI.PlacesDef? right) -> bool
+static Mercator.UI.PlacesDef.operator ==(Mercator.UI.PlacesDef? left, Mercator.UI.PlacesDef? right) -> bool
+static Mercator.UI.PointerFrame.operator !=(Mercator.UI.PointerFrame left, Mercator.UI.PointerFrame right) -> bool
+static Mercator.UI.PointerFrame.operator ==(Mercator.UI.PointerFrame left, Mercator.UI.PointerFrame right) -> bool
+static Mercator.UI.PointsDef.operator !=(Mercator.UI.PointsDef? left, Mercator.UI.PointsDef? right) -> bool
+static Mercator.UI.PointsDef.operator ==(Mercator.UI.PointsDef? left, Mercator.UI.PointsDef? right) -> bool
+static Mercator.UI.PresentationReload.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, System.Collections.Generic.IReadOnlyList<string!>! playerOrder, Mercator.Content.DefTypeRegistry! defTypes, Mercator.Content.RuleValueCatalogue! values, Mercator.UI.ThemeLibrary! themes, Mercator.UI.TextLibrary! texts, Mercator.UI.FontLibrary! fonts, Mercator.UI.IconSource! icons, Mercator.UI.PresentationSwitch! switching, params System.ReadOnlySpan<Mercator.Content.ContentCheck!> stages) -> Mercator.UI.PresentationReload!
+static Mercator.UI.PresentationReloadJson.Write(Mercator.UI.PresentationReload! reload, System.IO.Stream! output) -> void
+static Mercator.UI.PresentationSwitchJson.NameOf(Mercator.UI.SwitchState state) -> string!
+static Mercator.UI.PresentationSwitchJson.Write(Mercator.UI.PresentationSwitch! switching, System.IO.Stream! output) -> void
+static Mercator.UI.RegisteredFont.operator !=(Mercator.UI.RegisteredFont left, Mercator.UI.RegisteredFont right) -> bool
+static Mercator.UI.RegisteredFont.operator ==(Mercator.UI.RegisteredFont left, Mercator.UI.RegisteredFont right) -> bool
+static Mercator.UI.ResolvedStyle.operator !=(Mercator.UI.ResolvedStyle left, Mercator.UI.ResolvedStyle right) -> bool
+static Mercator.UI.ResolvedStyle.operator ==(Mercator.UI.ResolvedStyle left, Mercator.UI.ResolvedStyle right) -> bool
+static Mercator.UI.ResolvedTheme.Nothing.get -> Mercator.UI.ResolvedTheme!
+static Mercator.UI.ResolvedThemeJson.Write(Mercator.UI.ResolvedTheme! theme, System.IO.Stream! output) -> void
+static Mercator.UI.ScreenBindings.Of<TView>(Mercator.UI.ViewModelType! view, Mercator.UI.BoundValues<TView!>! bound, Mercator.UI.BoundText? text = null, Mercator.UI.BoundTruth? truth = null, Mercator.UI.BoundRows? rows = null, Mercator.UI.BoundCommand? gives = null, Mercator.UI.BoundWhole? whole = null, Mercator.UI.BoundFixedPoint? point = null, Mercator.UI.TextLibrary? texts = null) -> Mercator.UI.ScreenBindings!
+static Mercator.UI.ScreenCopyJson.Write(Mercator.UI.ScreenCopy! copy, System.IO.Stream! output) -> void
+static Mercator.UI.ScreenCopyJson.WriteTo(System.Text.Json.Utf8JsonWriter! writer, Mercator.UI.ScreenCopy! copy) -> void
+static Mercator.UI.ScreenDef.operator !=(Mercator.UI.ScreenDef? left, Mercator.UI.ScreenDef? right) -> bool
+static Mercator.UI.ScreenDef.operator ==(Mercator.UI.ScreenDef? left, Mercator.UI.ScreenDef? right) -> bool
+static Mercator.UI.ScreenLibrary.Close(Mercator.UI.WidgetTree! tree, Mercator.Core.NamespacedId screen) -> void
+static Mercator.UI.ScreenLibrary.ScreenDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.ScreenLibrary.ViewDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.ScreenLibrary.WidgetDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.SeriesDef.operator !=(Mercator.UI.SeriesDef? left, Mercator.UI.SeriesDef? right) -> bool
+static Mercator.UI.SeriesDef.operator ==(Mercator.UI.SeriesDef? left, Mercator.UI.SeriesDef? right) -> bool
+static Mercator.UI.StepRangeDef.operator !=(Mercator.UI.StepRangeDef? left, Mercator.UI.StepRangeDef? right) -> bool
+static Mercator.UI.StepRangeDef.operator ==(Mercator.UI.StepRangeDef? left, Mercator.UI.StepRangeDef? right) -> bool
+static Mercator.UI.StyleDef.operator !=(Mercator.UI.StyleDef? left, Mercator.UI.StyleDef? right) -> bool
+static Mercator.UI.StyleDef.operator ==(Mercator.UI.StyleDef? left, Mercator.UI.StyleDef? right) -> bool
+static Mercator.UI.TableWidget.CharactersPerCell.get -> int
+static Mercator.UI.TableWidget.HeaderStyleClass.get -> string!
+static Mercator.UI.TableWidget.SourceOrder.get -> int
+static Mercator.UI.TextDef.operator !=(Mercator.UI.TextDef? left, Mercator.UI.TextDef? right) -> bool
+static Mercator.UI.TextDef.operator ==(Mercator.UI.TextDef? left, Mercator.UI.TextDef? right) -> bool
+static Mercator.UI.TextFrameReport.operator !=(Mercator.UI.TextFrameReport left, Mercator.UI.TextFrameReport right) -> bool
+static Mercator.UI.TextFrameReport.operator ==(Mercator.UI.TextFrameReport left, Mercator.UI.TextFrameReport right) -> bool
+static Mercator.UI.TextFrameReportJson.Write(Mercator.UI.TextFrameReport report, System.IO.Stream! output) -> void
+static Mercator.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Mercator.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Mercator.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Mercator.UI.LaidOutText
+static Mercator.UI.TextLayout.PenAfter(System.ReadOnlySpan<char> text, Mercator.UI.IFontFace! face, int pixelSize) -> int
+static Mercator.UI.TextLayout.PenAfterEach(System.ReadOnlySpan<char> text, Mercator.UI.IFontFace! face, int pixelSize, System.Span<int> pens) -> void
+static Mercator.UI.TextLibrary.LanguageDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.TextLibrary.LanguageSettingId.get -> Mercator.Core.NamespacedId
+static Mercator.UI.TextLibrary.TextDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.TextNumber.Of(Mercator.Core.Fixed64 fraction) -> Mercator.UI.TextNumber
+static Mercator.UI.TextNumber.Of(long whole) -> Mercator.UI.TextNumber
+static Mercator.UI.TextNumber.operator !=(Mercator.UI.TextNumber left, Mercator.UI.TextNumber right) -> bool
+static Mercator.UI.TextNumber.operator ==(Mercator.UI.TextNumber left, Mercator.UI.TextNumber right) -> bool
+static Mercator.UI.TextValue.Of(string! name, Mercator.Core.Fixed64 fraction) -> Mercator.UI.TextValue
+static Mercator.UI.TextValue.Of(string! name, long whole) -> Mercator.UI.TextValue
+static Mercator.UI.TextValue.operator !=(Mercator.UI.TextValue left, Mercator.UI.TextValue right) -> bool
+static Mercator.UI.TextValue.operator ==(Mercator.UI.TextValue left, Mercator.UI.TextValue right) -> bool
+static Mercator.UI.ThemeArt.Of(Mercator.UI.ResolvedTheme! theme, Mercator.UI.FontLibrary! fonts, Mercator.Content.ContentLookup! files, Mercator.UI.IconSource! icons, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> Mercator.UI.ThemeArt!
+static Mercator.UI.ThemeArtJson.Write(Mercator.UI.ResolvedTheme! theme, Mercator.UI.ThemeArt! art, System.IO.Stream! output) -> void
+static Mercator.UI.ThemeDef.operator !=(Mercator.UI.ThemeDef? left, Mercator.UI.ThemeDef? right) -> bool
+static Mercator.UI.ThemeDef.operator ==(Mercator.UI.ThemeDef? left, Mercator.UI.ThemeDef? right) -> bool
+static Mercator.UI.ThemeLibrary.StyleDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.ThemeLibrary.ThemeDefType.get -> Mercator.Core.NamespacedId
+static Mercator.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Mercator.UI.IFontFace!
+static Mercator.UI.TruthDef.operator !=(Mercator.UI.TruthDef? left, Mercator.UI.TruthDef? right) -> bool
+static Mercator.UI.TruthDef.operator ==(Mercator.UI.TruthDef? left, Mercator.UI.TruthDef? right) -> bool
+static Mercator.UI.UiFrameReport.Of(Mercator.UI.WidgetTree! tree, Mercator.Render.PassReport ui) -> Mercator.UI.UiFrameReport
+static Mercator.UI.UiFrameReport.operator !=(Mercator.UI.UiFrameReport left, Mercator.UI.UiFrameReport right) -> bool
+static Mercator.UI.UiFrameReport.operator ==(Mercator.UI.UiFrameReport left, Mercator.UI.UiFrameReport right) -> bool
+static Mercator.UI.UiFrameReportJson.Write(Mercator.UI.UiFrameReport report, System.IO.Stream! output) -> void
+static Mercator.UI.UiScale.Of(float displayScale, int playerMultiplierPercent) -> Mercator.UI.UiScale
+static Mercator.UI.UiScale.OfRatio(int numerator, int denominator) -> Mercator.UI.UiScale
+static Mercator.UI.UiScale.One.get -> Mercator.UI.UiScale
+static Mercator.UI.UiScale.PixelInTheWindow(float position, int windowSize, int windowSizeInPixels) -> int
+static Mercator.UI.UiScale.operator !=(Mercator.UI.UiScale left, Mercator.UI.UiScale right) -> bool
+static Mercator.UI.UiScale.operator ==(Mercator.UI.UiScale left, Mercator.UI.UiScale right) -> bool
+static Mercator.UI.ViewDef.operator !=(Mercator.UI.ViewDef? left, Mercator.UI.ViewDef? right) -> bool
+static Mercator.UI.ViewDef.operator ==(Mercator.UI.ViewDef? left, Mercator.UI.ViewDef? right) -> bool
+static Mercator.UI.ViewModelType.Of<TView>(Mercator.Core.NamespacedId id) -> Mercator.UI.ViewModelType!
+static Mercator.UI.WholeRangeDef.operator !=(Mercator.UI.WholeRangeDef? left, Mercator.UI.WholeRangeDef? right) -> bool
+static Mercator.UI.WholeRangeDef.operator ==(Mercator.UI.WholeRangeDef? left, Mercator.UI.WholeRangeDef? right) -> bool
+static Mercator.UI.WidgetBinding.operator !=(Mercator.UI.WidgetBinding left, Mercator.UI.WidgetBinding right) -> bool
+static Mercator.UI.WidgetBinding.operator ==(Mercator.UI.WidgetBinding left, Mercator.UI.WidgetBinding right) -> bool
+static Mercator.UI.WidgetDef.operator !=(Mercator.UI.WidgetDef? left, Mercator.UI.WidgetDef? right) -> bool
+static Mercator.UI.WidgetDef.operator ==(Mercator.UI.WidgetDef? left, Mercator.UI.WidgetDef? right) -> bool
+static Mercator.UI.WidgetHandle.None.get -> Mercator.UI.WidgetHandle
+static Mercator.UI.WidgetHandle.operator !=(Mercator.UI.WidgetHandle left, Mercator.UI.WidgetHandle right) -> bool
+static Mercator.UI.WidgetHandle.operator ==(Mercator.UI.WidgetHandle left, Mercator.UI.WidgetHandle right) -> bool
+static Mercator.UI.WidgetLayout.operator !=(Mercator.UI.WidgetLayout left, Mercator.UI.WidgetLayout right) -> bool
+static Mercator.UI.WidgetLayout.operator ==(Mercator.UI.WidgetLayout left, Mercator.UI.WidgetLayout right) -> bool
+static Mercator.UI.WidgetTree.BarChart.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Button.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Checkbox.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Column.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.FocusMark.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.LineChart.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.List.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.NumberField.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Row.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Scroll.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Table.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Tabs.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Text.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.TextField.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTree.Tooltip.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WidgetTypes.Engine.get -> Mercator.Core.NamespacedId
+static Mercator.UI.WrittenWidget.operator !=(Mercator.UI.WrittenWidget left, Mercator.UI.WrittenWidget right) -> bool
+static Mercator.UI.WrittenWidget.operator ==(Mercator.UI.WrittenWidget left, Mercator.UI.WrittenWidget right) -> bool
+virtual Mercator.UI.BoundCommand.Invoke(int index) -> void
+virtual Mercator.UI.BoundFixedPoint.Invoke(int index) -> Mercator.Core.Fixed64
+virtual Mercator.UI.BoundRows.Invoke(int index) -> Mercator.UI.RowSource!
+virtual Mercator.UI.BoundText.Invoke(int index) -> string!
+virtual Mercator.UI.BoundTruth.Invoke(int index) -> bool
+virtual Mercator.UI.BoundWhole.Invoke(int index) -> long
+virtual Mercator.UI.DrivenInput.Invoke(Mercator.UI.WidgetTree! screen) -> Mercator.UI.InputRefusal
+virtual Mercator.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Mercator.UI.IFontFace!
+virtual Mercator.UI.IconSource.Invoke(Mercator.Core.NamespacedId icon) -> Mercator.Render.ArtTexture!
+virtual Mercator.UI.KeyTheOwnerKeeps.Invoke(Mercator.Core.NamespacedId action, Mercator.Platform.Key key, bool pressed) -> bool
+virtual Mercator.UI.NumberText.Invoke(Mercator.UI.TextNumber number, System.Span<char> into, out int written) -> bool
+virtual Mercator.UI.PresentationLoad.Invoke(System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> Mercator.UI.PresentationSet?
+virtual Mercator.UI.WidgetDef.<Clone>$() -> Mercator.UI.WidgetDef!
+virtual Mercator.UI.WidgetDef.EqualityContract.get -> System.Type!
+virtual Mercator.UI.WidgetDef.Equals(Mercator.UI.WidgetDef? other) -> bool
+virtual Mercator.UI.WidgetDef.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Mercator.UI.WidgetType.BelongsTo(Mercator.UI.WidgetTree! tree, int widget, int another) -> void
+virtual Mercator.UI.WidgetType.BelongsToAnotherWidget.get -> bool
+virtual Mercator.UI.WidgetType.Bind(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.WidgetBinding binding) -> void
+virtual Mercator.UI.WidgetType.BlocksPointer(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.CanBeTurnedOff.get -> bool
+virtual Mercator.UI.WidgetType.ChildShown(Mercator.UI.WidgetTree! tree, int widget, out Mercator.UI.LaidOutRect box) -> int
+virtual Mercator.UI.WidgetType.Clicked(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.PointerFrame frame) -> void
+virtual Mercator.UI.WidgetType.ColumnReadOfTheRows(Mercator.UI.WidgetDef! written) -> int?
+virtual Mercator.UI.WidgetType.ColumnsShown(Mercator.UI.WidgetDef! written) -> int?
+virtual Mercator.UI.WidgetType.Compose(Mercator.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text, int caret) -> bool
+virtual Mercator.UI.WidgetType.DrawnOverEverything.get -> bool
+virtual Mercator.UI.WidgetType.Edit(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.EditAction action, Mercator.Platform.Clipboard! clipboard) -> bool
+virtual Mercator.UI.WidgetType.FieldsItReads.get -> Mercator.UI.WidgetFields
+virtual Mercator.UI.WidgetType.GivesACommand.get -> bool
+virtual Mercator.UI.WidgetType.HeaderOfColumn(Mercator.UI.WidgetTree! tree, int widget, int column) -> Mercator.UI.LaidOutRect
+virtual Mercator.UI.WidgetType.Hovered(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.PointerFrame frame) -> void
+virtual Mercator.UI.WidgetType.IsEnabled(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.MakeStale(Mercator.UI.WidgetTree! tree, int widget) -> void
+virtual Mercator.UI.WidgetType.Navigate(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.NavigationAction action) -> bool
+virtual Mercator.UI.WidgetType.Noted(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.TooltipWidget! note) -> void
+virtual Mercator.UI.WidgetType.OpensAScreen.get -> bool
+virtual Mercator.UI.WidgetType.ReportWhatItCannotUse(Mercator.UI.WrittenWidget written) -> void
+virtual Mercator.UI.WidgetType.Restyled(Mercator.UI.WidgetTree! tree, int widget) -> void
+virtual Mercator.UI.WidgetType.RowsOf(Mercator.UI.WidgetTree! tree, int widget) -> Mercator.UI.WidgetRows
+virtual Mercator.UI.WidgetType.ScreenOpenedBy(Mercator.UI.WidgetTree! tree, int widget) -> Mercator.Core.NamespacedId?
+virtual Mercator.UI.WidgetType.Scrolls(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.ShownNow(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.ShowsBoundValue.get -> Mercator.UI.BoundKind?
+virtual Mercator.UI.WidgetType.SortableColumns(Mercator.UI.WidgetTree! tree, int widget) -> int
+virtual Mercator.UI.WidgetType.StartLayout(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.StateFrom(Mercator.UI.WidgetDef! written, Mercator.UI.WidgetBinding binding, Mercator.UI.IFontFace! face, int pixelSize) -> object?
+virtual Mercator.UI.WidgetType.StateReadsTheViewModel.get -> bool
+virtual Mercator.UI.WidgetType.TakeThePointer(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.PointerFrame frame) -> void
+virtual Mercator.UI.WidgetType.TakeTheWheel(Mercator.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool
+virtual Mercator.UI.WidgetType.TakesFocus(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.TakesTheKeyboard(Mercator.UI.WidgetTree! tree, int widget) -> bool
+virtual Mercator.UI.WidgetType.TextOf(Mercator.UI.WidgetTree! tree, int widget) -> System.ReadOnlySpan<char>
+virtual Mercator.UI.WidgetType.Type(Mercator.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text) -> bool
+virtual Mercator.UI.WidgetType.WriteShownText(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.ShownText! into) -> void
+virtual Mercator.UI.WidgetType.WriteState(Mercator.UI.WidgetTree! tree, int widget, Mercator.UI.ReportedState! state) -> void
+~override Mercator.UI.AtlasGlyph.Equals(object obj) -> bool
+~override Mercator.UI.AtlasGlyph.ToString() -> string
+~override Mercator.UI.AtlasStatistics.Equals(object obj) -> bool
+~override Mercator.UI.AtlasStatistics.ToString() -> string
+~override Mercator.UI.AxisLabels.Equals(object obj) -> bool
+~override Mercator.UI.AxisLabels.ToString() -> string
+~override Mercator.UI.AxisTick.Equals(object obj) -> bool
+~override Mercator.UI.AxisTick.ToString() -> string
+~override Mercator.UI.ChartAxis.Equals(object obj) -> bool
+~override Mercator.UI.ChartAxis.ToString() -> string
+~override Mercator.UI.ChartPoint.Equals(object obj) -> bool
+~override Mercator.UI.ChartPoint.ToString() -> string
+~override Mercator.UI.ChartReport.Equals(object obj) -> bool
+~override Mercator.UI.ChartReport.ToString() -> string
+~override Mercator.UI.ChartSeriesReport.Equals(object obj) -> bool
+~override Mercator.UI.ChartSeriesReport.ToString() -> string
+~override Mercator.UI.ChartStyle.Equals(object obj) -> bool
+~override Mercator.UI.ChartStyle.ToString() -> string
+~override Mercator.UI.DrawGlyphRun.Equals(object obj) -> bool
+~override Mercator.UI.DrawGlyphRun.ToString() -> string
+~override Mercator.UI.DrawPolyline.Equals(object obj) -> bool
+~override Mercator.UI.DrawPolyline.ToString() -> string
+~override Mercator.UI.DrawQuad.Equals(object obj) -> bool
+~override Mercator.UI.DrawQuad.ToString() -> string
+~override Mercator.UI.FontMetrics.Equals(object obj) -> bool
+~override Mercator.UI.FontMetrics.ToString() -> string
+~override Mercator.UI.GlyphMetrics.Equals(object obj) -> bool
+~override Mercator.UI.GlyphMetrics.ToString() -> string
+~override Mercator.UI.InputAnswer.Equals(object obj) -> bool
+~override Mercator.UI.InputAnswer.ToString() -> string
+~override Mercator.UI.LaidOutCell.Equals(object obj) -> bool
+~override Mercator.UI.LaidOutCell.ToString() -> string
+~override Mercator.UI.LaidOutGlyph.Equals(object obj) -> bool
+~override Mercator.UI.LaidOutGlyph.ToString() -> string
+~override Mercator.UI.LaidOutRect.Equals(object obj) -> bool
+~override Mercator.UI.LaidOutRect.ToString() -> string
+~override Mercator.UI.LaidOutText.Equals(object obj) -> bool
+~override Mercator.UI.LaidOutText.ToString() -> string
+~override Mercator.UI.NumberRange.Equals(object obj) -> bool
+~override Mercator.UI.NumberRange.ToString() -> string
+~override Mercator.UI.PackFontResult.Equals(object obj) -> bool
+~override Mercator.UI.PackFontResult.ToString() -> string
+~override Mercator.UI.Padding.Equals(object obj) -> bool
+~override Mercator.UI.Padding.ToString() -> string
+~override Mercator.UI.PointerFrame.Equals(object obj) -> bool
+~override Mercator.UI.PointerFrame.ToString() -> string
+~override Mercator.UI.RegisteredFont.Equals(object obj) -> bool
+~override Mercator.UI.RegisteredFont.ToString() -> string
+~override Mercator.UI.ResolvedStyle.Equals(object obj) -> bool
+~override Mercator.UI.ResolvedStyle.ToString() -> string
+~override Mercator.UI.TextFrameReport.Equals(object obj) -> bool
+~override Mercator.UI.TextFrameReport.ToString() -> string
+~override Mercator.UI.TextNumber.Equals(object obj) -> bool
+~override Mercator.UI.TextNumber.ToString() -> string
+~override Mercator.UI.TextValue.Equals(object obj) -> bool
+~override Mercator.UI.TextValue.ToString() -> string
+~override Mercator.UI.UiFrameReport.Equals(object obj) -> bool
+~override Mercator.UI.UiFrameReport.ToString() -> string
+~override Mercator.UI.UiScale.Equals(object obj) -> bool
+~override Mercator.UI.UiScale.ToString() -> string
+~override Mercator.UI.WidgetBinding.Equals(object obj) -> bool
+~override Mercator.UI.WidgetBinding.ToString() -> string
+~override Mercator.UI.WidgetHandle.Equals(object obj) -> bool
+~override Mercator.UI.WidgetHandle.ToString() -> string
+~override Mercator.UI.WidgetLayout.Equals(object obj) -> bool
+~override Mercator.UI.WidgetLayout.ToString() -> string
+~override Mercator.UI.WrittenWidget.Equals(object obj) -> bool
+~override Mercator.UI.WrittenWidget.ToString() -> string
+Mercator.UI.PackStyle.SelectedForeground.get -> Mercator.Render.Rgba?
+Mercator.UI.PackStyle.SelectedForeground.init -> void
+Mercator.UI.ResolvedStyle.SelectedForeground.get -> Mercator.Render.Rgba?
+Mercator.UI.ResolvedStyle.SelectedForeground.init -> void
+Mercator.UI.StyleDef.SelectedForeground.get -> string?
+Mercator.UI.StyleDef.SelectedForeground.init -> void
+Mercator.UI.StyleField.SelectedForeground = 23 -> Mercator.UI.StyleField
+static Mercator.UI.NeutralLook.SelectedRowText.get -> Mercator.Render.Rgba

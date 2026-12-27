@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.UI;
+using Mercator.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;
@@ -19,7 +19,7 @@ public class SampleScreenReportTests
         "{\"widgetsLaidOut\":5,\"glyphRunsRebuilt\":2,\"rowsLaidOut\":15,\"rowsDrawn\":15,"
         + "\"uiDrawCalls\":1,\"hitTests\":0,\"focusedWidget\":-1}";
 
-    private static readonly string[] ThePacksLoaded = ["economicon.ui", "samplescreen"];
+    private static readonly string[] ThePacksLoaded = ["mercator.ui", "samplescreen"];
 
     [Test]
     public void ToJson_OfARunThatDrewTheScreen_NamesTheScreenTheWidgetsTheTickAndWhatTheFramesCost()
@@ -135,7 +135,7 @@ public class SampleScreenReportTests
         int widgets, long? publicationTick, TextFrameReport? text = null) =>
         new(
             ContentRoot: "beside-the-program",
-            Packs: ["economicon.ui", "samplescreen"],
+            Packs: ["mercator.ui", "samplescreen"],
             Variant: "base",
             Screen: "samplescreen:main",
             Widgets: widgets,

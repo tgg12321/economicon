@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Mods;
+using Mercator.Mods;
 using IdleGameCodeMod.Screens;
 
 // The screens this assembly brings, in one line, as the mod's simulation side declares its modules: the

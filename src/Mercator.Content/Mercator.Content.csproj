@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The content model of the Mercator engine: the defs a content pack declares, and the registry a mod adds def types of its own to.</Description>
+    <RootNamespace>Mercator.Content</RootNamespace>
+    <MercatorSimTier>L</MercatorSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Mercator.Content are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The binding spike (work/m3-defs-binding T3) is internal: its stand-in tree is replaced by the tree
+         m3-content-packs ships, so none of it is declared public API yet. T4 publishes the registry. -->
+    <InternalsVisibleTo Include="Mercator.Content.Tests" />
+    <!-- The patched-load fixture measures internal stage boundaries in the CLI tests. -->
+    <InternalsVisibleTo Include="Mercator.Cli.Tests" />
+    <!-- A registry is made where the modules register their def types, which is Mercator.Sim's module pass
+         (ModuleDefTypes): nothing else may make one, so its constructor is internal (work/m3-world-content,
+         T1). -->
+    <InternalsVisibleTo Include="Mercator.Sim" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Content sits on the foundation alone (design section 3): Mercator.Core for its tier stamp, and the
+         numbers and IDs that defs are made of. -->
+    <ProjectReference Include="../Mercator.Core/Mercator.Core.csproj" />
+  </ItemGroup>
+</Project>

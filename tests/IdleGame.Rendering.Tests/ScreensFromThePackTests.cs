@@ -1,10 +1,10 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Quality.Tests;
-using Economicon.Testing;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.Quality.Tests;
+using Mercator.Testing;
+using Mercator.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
 using NUnit.Framework;
@@ -91,7 +91,7 @@ public class ScreensFromThePackTests
 
     [SetUp]
     public void MakeAContentRootOfItsOwn() =>
-        _root = Path.Combine(Path.GetTempPath(), $"economicon-idle-screens-{Guid.NewGuid():N}");
+        _root = Path.Combine(Path.GetTempPath(), $"mercator-idle-screens-{Guid.NewGuid():N}");
 
     [TearDown]
     public void RemoveTheContentRoot()

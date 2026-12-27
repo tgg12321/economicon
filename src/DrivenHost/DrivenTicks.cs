@@ -3,16 +3,16 @@
 // A composition root's own control wiring, compiled into every program that serves a game host: the smoke
 // program and the sample both include this folder (their .csproj files link it), so there is one copy of the
 // logic and no assembly between them. An engine library cannot hold it - a presentation project reaches no
-// project that writes sim state (PresentationArchitectureTests), and the serve needs Economicon.Session -
+// project that writes sim state (PresentationArchitectureTests), and the serve needs Mercator.Session -
 // so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
 
 using System.Diagnostics;
 using System.Text;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Render;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Render;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// A hosted run as its control client sees it: the frames it draws, and pause, step, run-to and state
@@ -128,7 +128,7 @@ internal sealed partial class DrivenTicks
     /// <summary>
     /// What the frame the host last submitted did, as the host's own report writes it: the frame's numbers,
     /// the picture it drew and each of its passes with what recording that pass cost
-    /// (<see cref="Economicon.Host.HostFrameReport.Passes"/>). Built here and not on the frame path, so a
+    /// (<see cref="Mercator.Host.HostFrameReport.Passes"/>). Built here and not on the frame path, so a
     /// frame nobody asks about pays nothing for it.
     /// </summary>
     public string FrameReportJson() => _host.Report.ToJson();

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.Sim;
 
 namespace SampleScene.Run;
 
@@ -34,7 +34,7 @@ internal sealed class SampleTunables(Func<ActionCommands> commands)
     private const string NotReadYet = "this run has not built its world yet.";
 
     // Held per run rather than statically: a presentation assembly keeps no static state of its own
-    // (tests/Economicon.Quality.Tests/PresentationArchitectureTests).
+    // (tests/Mercator.Quality.Tests/PresentationArchitectureTests).
     private readonly NamespacedId _set = new(SetFromThePanel);
 
     private readonly Func<ActionCommands> _commands = commands;

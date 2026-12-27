@@ -3,7 +3,7 @@
     <RootNamespace>TestMod</RootNamespace>
     <!-- A mod that registers systems is a simulation assembly: what it reports through must build under the
          determinism bans too. -->
-    <EconomiconSimTier>L</EconomiconSimTier>
+    <MercatorSimTier>L</MercatorSimTier>
   </PropertyGroup>
   <ItemGroup>
     <!-- The scenarios the mod ships travel with the mod, in a folder of its own: a mod's files never land
@@ -16,10 +16,10 @@
   <ItemGroup>
     <!-- The engine assemblies a mod sees, and only their public API: Core's numbers, IDs and instruments,
          and Sim's modules, systems and world. -->
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
     <!-- Content's public API, for the def type this mod brings: the registry it registers through. -->
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
     <!-- The sample base pack, as a mod sees the base game it is built on: its def types are how this mod
          follows a reference its own defs write into content it did not bring. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />

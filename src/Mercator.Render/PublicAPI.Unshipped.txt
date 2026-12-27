@@ -1,0 +1,425 @@
+#nullable enable
+Mercator.Render.ArtFile
+Mercator.Render.ArtFile.ArtFile() -> void
+Mercator.Render.ArtFile.ArtFile(string! Pack, string! Name, System.IO.Stream! Bytes) -> void
+Mercator.Render.ArtFile.Bytes.get -> System.IO.Stream!
+Mercator.Render.ArtFile.Bytes.init -> void
+Mercator.Render.ArtFile.Deconstruct(out string! Pack, out string! Name, out System.IO.Stream! Bytes) -> void
+Mercator.Render.ArtFile.Equals(Mercator.Render.ArtFile other) -> bool
+Mercator.Render.ArtFile.Name.get -> string!
+Mercator.Render.ArtFile.Name.init -> void
+Mercator.Render.ArtFile.Pack.get -> string!
+Mercator.Render.ArtFile.Pack.init -> void
+Mercator.Render.ArtSource
+Mercator.Render.ArtTexture
+Mercator.Render.ArtTexture.DecodeTime.get -> System.TimeSpan
+Mercator.Render.ArtTexture.Failure.get -> System.Exception?
+Mercator.Render.ArtTexture.Id.get -> Mercator.Core.NamespacedId
+Mercator.Render.ArtTexture.IsReady.get -> bool
+Mercator.Render.ArtTexture.Loaded.get -> Mercator.Render.Texture?
+Mercator.Render.CompiledShader
+Mercator.Render.FrameReport
+Mercator.Render.FrameReport.Batches.get -> int
+Mercator.Render.FrameReport.CpuTimeToSubmit.get -> System.TimeSpan
+Mercator.Render.FrameReport.DrawCalls.get -> int
+Mercator.Render.FrameReport.FrameTime.get -> System.TimeSpan
+Mercator.Render.FrameReport.Passes.get -> System.ReadOnlySpan<Mercator.Render.PassReport>
+Mercator.Render.FrameReport.SpentInsideTheSubmission.get -> System.TimeSpan
+Mercator.Render.FrameReport.SpritesDrawn.get -> int
+Mercator.Render.FrameReport.SpritesSkipped.get -> int
+Mercator.Render.FrameReport.TargetHeight.get -> int
+Mercator.Render.FrameReport.TargetWidth.get -> int
+Mercator.Render.FrameReport.TexturesFailed.get -> int
+Mercator.Render.FrameReport.TexturesLoaded.get -> int
+Mercator.Render.FrameReport.TexturesPending.get -> int
+Mercator.Render.FrameReport.ToJson() -> string!
+Mercator.Render.FrameReport.UploadedBytes.get -> int
+Mercator.Render.FrameReport.WaitedForAFrameInFlight.get -> System.TimeSpan
+Mercator.Render.FrameReport.WaitedForTheWindowsNextImage.get -> System.TimeSpan
+Mercator.Render.IRenderer
+Mercator.Render.IRenderer.BeginFrame(Mercator.Render.OffscreenTarget! target, Mercator.Render.Rgba clearColour, int clears) -> void
+Mercator.Render.IRenderer.BeginFrame(Mercator.Render.WindowTarget! target, Mercator.Render.Rgba clearColour, int clears) -> void
+Mercator.Render.IRenderer.CreateOffscreenTarget(int width, int height) -> Mercator.Render.OffscreenTarget!
+Mercator.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Mercator.Render.Texture!
+Mercator.Render.IRenderer.CreateWindowTarget(Mercator.Platform.Window! window) -> Mercator.Render.WindowTarget!
+Mercator.Render.IRenderer.DrawSprite(Mercator.Render.RenderPass pass, Mercator.Render.ArtTexture! art, Mercator.Render.Material material, in Mercator.Render.Sprite sprite) -> void
+Mercator.Render.IRenderer.DrawSprite(Mercator.Render.RenderPass pass, Mercator.Render.Texture! texture, Mercator.Render.Material material, in Mercator.Render.Sprite sprite) -> void
+Mercator.Render.IRenderer.DrawSprites(Mercator.Render.RenderPass pass, Mercator.Render.Texture! texture, Mercator.Render.Material material, System.ReadOnlySpan<Mercator.Render.Sprite> sprites) -> void
+Mercator.Render.IRenderer.EndFrame() -> Mercator.Render.FrameReport!
+Mercator.Render.IRenderer.LoadTexture(Mercator.Core.NamespacedId id) -> Mercator.Render.ArtTexture!
+Mercator.Render.IRenderer.MaxTargetSize.get -> int
+Mercator.Render.IRenderer.UseCamera(Mercator.Render.RenderPass pass, in Mercator.Render.OrthographicCamera camera) -> void
+Mercator.Render.IRenderer.WriteTexture(Mercator.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
+Mercator.Render.Material
+Mercator.Render.Material.Deconstruct(out Mercator.Render.TextureFilter Filter) -> void
+Mercator.Render.Material.Equals(Mercator.Render.Material other) -> bool
+Mercator.Render.Material.Filter.get -> Mercator.Render.TextureFilter
+Mercator.Render.Material.Filter.init -> void
+Mercator.Render.Material.Material() -> void
+Mercator.Render.Material.Material(Mercator.Render.TextureFilter Filter) -> void
+Mercator.Render.OffscreenTarget
+Mercator.Render.OffscreenTarget.Dispose() -> void
+Mercator.Render.OffscreenTarget.Height.get -> int
+Mercator.Render.OffscreenTarget.ReadPixels(System.Span<byte> pixels) -> void
+Mercator.Render.OffscreenTarget.Width.get -> int
+Mercator.Render.OrthographicCamera
+Mercator.Render.OrthographicCamera.Deconstruct(out System.Numerics.Vector2 Position, out float Zoom) -> void
+Mercator.Render.OrthographicCamera.Equals(Mercator.Render.OrthographicCamera other) -> bool
+Mercator.Render.OrthographicCamera.OrthographicCamera() -> void
+Mercator.Render.OrthographicCamera.OrthographicCamera(System.Numerics.Vector2 Position, float Zoom) -> void
+Mercator.Render.OrthographicCamera.Position.get -> System.Numerics.Vector2
+Mercator.Render.OrthographicCamera.Position.init -> void
+Mercator.Render.OrthographicCamera.Zoom.get -> float
+Mercator.Render.OrthographicCamera.Zoom.init -> void
+Mercator.Render.PackArt
+Mercator.Render.PackArt.Open(Mercator.Core.NamespacedId id) -> Mercator.Render.ArtFile
+Mercator.Render.PackArt.PackArt(Mercator.Content.ContentLookup! lookup) -> void
+Mercator.Render.PassReport
+Mercator.Render.PassReport.Batches.get -> int
+Mercator.Render.PassReport.Batches.init -> void
+Mercator.Render.PassReport.Deconstruct(out Mercator.Render.RenderPass Pass, out int DrawCalls, out int Batches, out int SpritesDrawn) -> void
+Mercator.Render.PassReport.DrawCalls.get -> int
+Mercator.Render.PassReport.DrawCalls.init -> void
+Mercator.Render.PassReport.Equals(Mercator.Render.PassReport other) -> bool
+Mercator.Render.PassReport.Pass.get -> Mercator.Render.RenderPass
+Mercator.Render.PassReport.Pass.init -> void
+Mercator.Render.PassReport.PassReport() -> void
+Mercator.Render.PassReport.PassReport(Mercator.Render.RenderPass Pass, int DrawCalls, int Batches, int SpritesDrawn) -> void
+Mercator.Render.PassReport.SpritesDrawn.get -> int
+Mercator.Render.PassReport.SpritesDrawn.init -> void
+Mercator.Render.PictureDestination
+Mercator.Render.PictureWrites
+Mercator.Render.PictureWrites.BytesTheWriteThreadAllocated.get -> long
+Mercator.Render.PictureWrites.Dispose() -> void
+Mercator.Render.PictureWrites.PictureWrites(Mercator.Render.PictureDestination? destination = null) -> void
+Mercator.Render.PictureWrites.PicturesWritten.get -> int
+Mercator.Render.PictureWrites.Save(Mercator.Render.OffscreenTarget! target, string! path) -> void
+Mercator.Render.PictureWrites.ThreadThatWroteTheLastPicture.get -> int
+Mercator.Render.PictureWrites.WaitForEveryPicture() -> void
+Mercator.Render.RenderPass
+Mercator.Render.RenderPass.Overlays = 2 -> Mercator.Render.RenderPass
+Mercator.Render.RenderPass.Scene = 1 -> Mercator.Render.RenderPass
+Mercator.Render.RenderPass.Shadows = 0 -> Mercator.Render.RenderPass
+Mercator.Render.RenderPass.Ui = 3 -> Mercator.Render.RenderPass
+Mercator.Render.Renderer
+Mercator.Render.Renderer.BeginFrame(Mercator.Render.OffscreenTarget! target, Mercator.Render.Rgba clearColour, int clears) -> void
+Mercator.Render.Renderer.BeginFrame(Mercator.Render.WindowTarget! target, Mercator.Render.Rgba clearColour, int clears) -> void
+Mercator.Render.Renderer.BytesTheUploadThreadAllocated.get -> long
+Mercator.Render.Renderer.BytesTheLoadingThreadAllocated.get -> long
+Mercator.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Mercator.Render.OffscreenTarget!
+Mercator.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Mercator.Render.Texture!
+Mercator.Render.Renderer.CreateWindowTarget(Mercator.Platform.Window! window) -> Mercator.Render.WindowTarget!
+Mercator.Render.Renderer.Dispose() -> void
+Mercator.Render.Renderer.DrawSprite(Mercator.Render.RenderPass pass, Mercator.Render.ArtTexture! art, Mercator.Render.Material material, in Mercator.Render.Sprite sprite) -> void
+Mercator.Render.Renderer.DrawSprite(Mercator.Render.RenderPass pass, Mercator.Render.Texture! texture, Mercator.Render.Material material, in Mercator.Render.Sprite sprite) -> void
+Mercator.Render.Renderer.DrawSprites(Mercator.Render.RenderPass pass, Mercator.Render.Texture! texture, Mercator.Render.Material material, System.ReadOnlySpan<Mercator.Render.Sprite> sprites) -> void
+Mercator.Render.Renderer.EndFrame() -> Mercator.Render.FrameReport!
+Mercator.Render.Renderer.LoadTexture(Mercator.Core.NamespacedId id) -> Mercator.Render.ArtTexture!
+Mercator.Render.Renderer.MaxTargetSize.get -> int
+Mercator.Render.Renderer.Renderer(Mercator.Platform.App! app, Mercator.Render.RendererSettings settings, Mercator.Core.JsonLinesLog! log, Mercator.Render.ArtSource? art = null) -> void
+Mercator.Render.Renderer.ThreadThatLoadedTheLastTexture.get -> int
+Mercator.Render.Renderer.ThreadThatStagedTheLastTexture.get -> int
+Mercator.Render.Renderer.TexturesCarriedOffTheFrameThread.get -> long
+Mercator.Render.Renderer.UseCamera(Mercator.Render.RenderPass pass, in Mercator.Render.OrthographicCamera camera) -> void
+Mercator.Render.Renderer.WaitForEveryTexture() -> void
+Mercator.Render.Renderer.WriteTexture(Mercator.Render.Texture! texture, int firstRow, int rows, System.ReadOnlyMemory<byte> pixels) -> void
+Mercator.Render.RendererSettings
+Mercator.Render.RendererSettings.Deconstruct(out int FramesInFlight, out int SpritesPerFrame, out int UploadBytesPerFrame) -> void
+Mercator.Render.RendererSettings.Equals(Mercator.Render.RendererSettings other) -> bool
+Mercator.Render.RendererSettings.FramesInFlight.get -> int
+Mercator.Render.RendererSettings.FramesInFlight.init -> void
+Mercator.Render.RendererSettings.RendererSettings() -> void
+Mercator.Render.RendererSettings.RendererSettings(int FramesInFlight, int SpritesPerFrame, int UploadBytesPerFrame) -> void
+Mercator.Render.RendererSettings.SpritesPerFrame.get -> int
+Mercator.Render.RendererSettings.SpritesPerFrame.init -> void
+Mercator.Render.RendererSettings.UploadBytesPerFrame.get -> int
+Mercator.Render.RendererSettings.UploadBytesPerFrame.init -> void
+Mercator.Render.Rgba
+Mercator.Render.Rgba.Alpha.get -> byte
+Mercator.Render.Rgba.Alpha.init -> void
+Mercator.Render.Rgba.Blue.get -> byte
+Mercator.Render.Rgba.Blue.init -> void
+Mercator.Render.Rgba.Deconstruct(out byte Red, out byte Green, out byte Blue, out byte Alpha) -> void
+Mercator.Render.Rgba.Equals(Mercator.Render.Rgba other) -> bool
+Mercator.Render.Rgba.Green.get -> byte
+Mercator.Render.Rgba.Green.init -> void
+Mercator.Render.Rgba.Red.get -> byte
+Mercator.Render.Rgba.Red.init -> void
+Mercator.Render.Rgba.Rgba() -> void
+Mercator.Render.Rgba.Rgba(byte Red, byte Green, byte Blue, byte Alpha) -> void
+Mercator.Render.Sprite
+Mercator.Render.Sprite.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size, out Mercator.Render.TexelRect Source, out Mercator.Render.Rgba Tint, out int SortKey) -> void
+Mercator.Render.Sprite.Equals(Mercator.Render.Sprite other) -> bool
+Mercator.Render.Sprite.Position.get -> System.Numerics.Vector2
+Mercator.Render.Sprite.Position.init -> void
+Mercator.Render.Sprite.Size.get -> System.Numerics.Vector2
+Mercator.Render.Sprite.Size.init -> void
+Mercator.Render.Sprite.SortKey.get -> int
+Mercator.Render.Sprite.SortKey.init -> void
+Mercator.Render.Sprite.Source.get -> Mercator.Render.TexelRect
+Mercator.Render.Sprite.Source.init -> void
+Mercator.Render.Sprite.Sprite() -> void
+Mercator.Render.Sprite.Sprite(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size, Mercator.Render.TexelRect Source, Mercator.Render.Rgba Tint, int SortKey = 0) -> void
+Mercator.Render.Sprite.Tint.get -> Mercator.Render.Rgba
+Mercator.Render.Sprite.Tint.init -> void
+Mercator.Render.TexelRect
+Mercator.Render.TexelRect.Deconstruct(out int Left, out int Top, out int Width, out int Height) -> void
+Mercator.Render.TexelRect.Equals(Mercator.Render.TexelRect other) -> bool
+Mercator.Render.TexelRect.Height.get -> int
+Mercator.Render.TexelRect.Height.init -> void
+Mercator.Render.TexelRect.Left.get -> int
+Mercator.Render.TexelRect.Left.init -> void
+Mercator.Render.TexelRect.TexelRect() -> void
+Mercator.Render.TexelRect.TexelRect(int Left, int Top, int Width, int Height) -> void
+Mercator.Render.TexelRect.Top.get -> int
+Mercator.Render.TexelRect.Top.init -> void
+Mercator.Render.TexelRect.Width.get -> int
+Mercator.Render.TexelRect.Width.init -> void
+Mercator.Render.Texture
+Mercator.Render.Texture.Dispose() -> void
+Mercator.Render.Texture.Height.get -> int
+Mercator.Render.Texture.IsCarryingAWrite.get -> bool
+Mercator.Render.Texture.IsReady.get -> bool
+Mercator.Render.Texture.UploadTime.get -> System.TimeSpan
+Mercator.Render.Texture.Width.get -> int
+Mercator.Render.Texture.WritesFinished.get -> long
+Mercator.Render.TextureFilter
+Mercator.Render.TextureFilter.Linear = 1 -> Mercator.Render.TextureFilter
+Mercator.Render.TextureFilter.Nearest = 0 -> Mercator.Render.TextureFilter
+Mercator.Render.WindowTarget
+Mercator.Render.WindowTarget.Dispose() -> void
+Mercator.Render.WindowTarget.Height.get -> int
+Mercator.Render.WindowTarget.ReadPixels(System.Span<byte> pixels) -> void
+Mercator.Render.WindowTarget.Width.get -> int
+const Mercator.Render.OffscreenTarget.BytesPerPixel = 4 -> int
+const Mercator.Render.RendererSettings.DefaultFramesInFlight = 2 -> int
+const Mercator.Render.RendererSettings.DefaultSpritesPerFrame = 100000 -> int
+const Mercator.Render.RendererSettings.DefaultUploadBytesPerFrame = 2097152 -> int
+override Mercator.Render.ArtFile.GetHashCode() -> int
+override Mercator.Render.Material.GetHashCode() -> int
+override Mercator.Render.OrthographicCamera.GetHashCode() -> int
+override Mercator.Render.PassReport.GetHashCode() -> int
+override Mercator.Render.RendererSettings.GetHashCode() -> int
+override Mercator.Render.Rgba.GetHashCode() -> int
+override Mercator.Render.Sprite.GetHashCode() -> int
+override Mercator.Render.TexelRect.GetHashCode() -> int
+static Mercator.Render.ArtFile.operator !=(Mercator.Render.ArtFile left, Mercator.Render.ArtFile right) -> bool
+static Mercator.Render.ArtFile.operator ==(Mercator.Render.ArtFile left, Mercator.Render.ArtFile right) -> bool
+static Mercator.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
+static Mercator.Render.Material.operator !=(Mercator.Render.Material left, Mercator.Render.Material right) -> bool
+static Mercator.Render.Material.operator ==(Mercator.Render.Material left, Mercator.Render.Material right) -> bool
+static Mercator.Render.OrthographicCamera.OverPixels(int width, int height) -> Mercator.Render.OrthographicCamera
+static Mercator.Render.OrthographicCamera.operator !=(Mercator.Render.OrthographicCamera left, Mercator.Render.OrthographicCamera right) -> bool
+static Mercator.Render.OrthographicCamera.operator ==(Mercator.Render.OrthographicCamera left, Mercator.Render.OrthographicCamera right) -> bool
+static Mercator.Render.PassReport.operator !=(Mercator.Render.PassReport left, Mercator.Render.PassReport right) -> bool
+static Mercator.Render.PassReport.operator ==(Mercator.Render.PassReport left, Mercator.Render.PassReport right) -> bool
+static Mercator.Render.RendererSettings.operator !=(Mercator.Render.RendererSettings left, Mercator.Render.RendererSettings right) -> bool
+static Mercator.Render.RendererSettings.operator ==(Mercator.Render.RendererSettings left, Mercator.Render.RendererSettings right) -> bool
+static Mercator.Render.Rgba.operator !=(Mercator.Render.Rgba left, Mercator.Render.Rgba right) -> bool
+static Mercator.Render.Rgba.operator ==(Mercator.Render.Rgba left, Mercator.Render.Rgba right) -> bool
+static Mercator.Render.Sprite.operator !=(Mercator.Render.Sprite left, Mercator.Render.Sprite right) -> bool
+static Mercator.Render.Sprite.operator ==(Mercator.Render.Sprite left, Mercator.Render.Sprite right) -> bool
+static Mercator.Render.TexelRect.operator !=(Mercator.Render.TexelRect left, Mercator.Render.TexelRect right) -> bool
+static Mercator.Render.TexelRect.operator ==(Mercator.Render.TexelRect left, Mercator.Render.TexelRect right) -> bool
+virtual Mercator.Render.ArtSource.Invoke(Mercator.Core.NamespacedId id) -> Mercator.Render.ArtFile
+virtual Mercator.Render.PictureDestination.Invoke(string! path) -> System.IO.Stream!
+~override Mercator.Render.ArtFile.Equals(object obj) -> bool
+~override Mercator.Render.ArtFile.ToString() -> string
+~override Mercator.Render.Material.Equals(object obj) -> bool
+~override Mercator.Render.Material.ToString() -> string
+~override Mercator.Render.OrthographicCamera.Equals(object obj) -> bool
+~override Mercator.Render.OrthographicCamera.ToString() -> string
+~override Mercator.Render.PassReport.Equals(object obj) -> bool
+~override Mercator.Render.PassReport.ToString() -> string
+~override Mercator.Render.RendererSettings.Equals(object obj) -> bool
+~override Mercator.Render.RendererSettings.ToString() -> string
+~override Mercator.Render.Rgba.Equals(object obj) -> bool
+~override Mercator.Render.Rgba.ToString() -> string
+~override Mercator.Render.Sprite.Equals(object obj) -> bool
+~override Mercator.Render.Sprite.ToString() -> string
+~override Mercator.Render.TexelRect.Equals(object obj) -> bool
+~override Mercator.Render.TexelRect.ToString() -> string
+Mercator.Render.FrameReport.CompletedFrame.get -> long
+Mercator.Render.FrameReport.SubmittedFrame.get -> long
+Mercator.Render.FrameReport.UnfinishedFrames.get -> int
+Mercator.Render.Renderer.WaitForSubmittedFrames() -> void
+Mercator.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
+Mercator.Render.Renderer.CompletedTimestamp(long frame) -> long
+Mercator.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices) -> Mercator.Render.Mesh!
+Mercator.Render.Renderer.CreateMesh(int maxVertices, int maxIndices) -> Mercator.Render.Mesh!
+Mercator.Render.Mesh
+Mercator.Render.Mesh.Dispose() -> void
+Mercator.Render.Mesh.IsPending.get -> bool
+Mercator.Render.Mesh.IsReady.get -> bool
+Mercator.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices) -> System.Threading.Tasks.Task!
+Mercator.Render.FrameReport.MeshBatches.get -> int
+Mercator.Render.FrameReport.MeshDrawCalls.get -> int
+Mercator.Render.FrameReport.MeshInstancesDrawn.get -> int
+Mercator.Render.FrameReport.MeshInstancesSkipped.get -> int
+Mercator.Render.FrameReport.MeshUploadedBytes.get -> int
+Mercator.Render.FrameReport.MeshesPending.get -> int
+Mercator.Render.IRenderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.Render.MeshMaterial
+Mercator.Render.MeshMaterial.Colour.get -> Mercator.Render.Rgba
+Mercator.Render.MeshMaterial.Colour.init -> void
+Mercator.Render.MeshMaterial.Deconstruct(out Mercator.Render.Rgba Colour) -> void
+Mercator.Render.MeshMaterial.Equals(Mercator.Render.MeshMaterial other) -> bool
+Mercator.Render.MeshMaterial.MeshMaterial() -> void
+Mercator.Render.MeshMaterial.MeshMaterial(Mercator.Render.Rgba Colour) -> void
+Mercator.Render.PassReport.MeshBatches.get -> int
+Mercator.Render.PassReport.MeshBatches.init -> void
+Mercator.Render.PassReport.MeshDrawCalls.get -> int
+Mercator.Render.PassReport.MeshDrawCalls.init -> void
+Mercator.Render.PassReport.MeshInstancesDrawn.get -> int
+Mercator.Render.PassReport.MeshInstancesDrawn.init -> void
+Mercator.Render.PassReport.MeshInstancesSkipped.get -> int
+Mercator.Render.PassReport.MeshInstancesSkipped.init -> void
+Mercator.Render.PassReport.MeshUploadedBytes.get -> int
+Mercator.Render.PassReport.MeshUploadedBytes.init -> void
+Mercator.Render.PassReport.MeshesPending.get -> int
+Mercator.Render.PassReport.MeshesPending.init -> void
+Mercator.Render.Renderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.Render.RendererSettings.MeshInstancesPerFrame.get -> int
+Mercator.Render.RendererSettings.MeshInstancesPerFrame.init -> void
+override Mercator.Render.MeshMaterial.GetHashCode() -> int
+static Mercator.Render.MeshMaterial.operator !=(Mercator.Render.MeshMaterial left, Mercator.Render.MeshMaterial right) -> bool
+static Mercator.Render.MeshMaterial.operator ==(Mercator.Render.MeshMaterial left, Mercator.Render.MeshMaterial right) -> bool
+~override Mercator.Render.MeshMaterial.Equals(object obj) -> bool
+~override Mercator.Render.MeshMaterial.ToString() -> string
+Mercator.Render.EngineShaders
+Mercator.Render.ShaderDescription
+Mercator.Render.ShaderDescription.Id.get -> Mercator.Core.NamespacedId
+Mercator.Render.ShaderDescription.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Mercator.Render.ShaderParameter>!
+Mercator.Render.ShaderParameter
+Mercator.Render.ShaderParameter.Colour = 0 -> Mercator.Render.ShaderParameter
+Mercator.Render.ShaderParameter.Texture = 1 -> Mercator.Render.ShaderParameter
+Mercator.Render.ShaderParameter.Number = 2 -> Mercator.Render.ShaderParameter
+Mercator.Render.MeshMaterial.MeshMaterial(Mercator.Render.Rgba colour, Mercator.Render.Texture? texture, float opacity) -> void
+Mercator.Render.MeshMaterial.Texture.get -> Mercator.Render.Texture?
+Mercator.Render.MeshMaterial.Opacity.get -> float
+Mercator.Render.EngineShaders.EngineShaders() -> void
+Mercator.Render.EngineShaders.ForMesh(Mercator.Render.MeshMaterial material) -> Mercator.Render.ShaderDescription!
+Mercator.Render.EngineShaders.All.get -> System.Collections.Generic.IReadOnlyList<Mercator.Render.ShaderDescription!>!
+Mercator.Render.EngineShaders.Mesh.get -> Mercator.Core.NamespacedId
+Mercator.Render.EngineShaders.Sprite.get -> Mercator.Core.NamespacedId
+Mercator.Render.EngineShaders.TexturedMesh.get -> Mercator.Core.NamespacedId
+Mercator.Render.EngineShaders.Resolve(Mercator.Core.NamespacedId id) -> Mercator.Render.ShaderDescription?
+Mercator.Render.EngineShaders.ToJson() -> string!
+Mercator.Render.PackMaterials
+Mercator.Render.PackMaterials.PackMaterials() -> void
+Mercator.Render.PackMaterials.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+static Mercator.Render.PackMaterials.DefType.get -> Mercator.Core.NamespacedId
+Mercator.Render.MaterialDef
+Mercator.Render.MaterialDef.MaterialDef() -> void
+Mercator.Render.MaterialDef.Shader.get -> string!
+Mercator.Render.MaterialDef.Shader.init -> void
+Mercator.Render.MaterialDef.Colour.get -> long[]!
+Mercator.Render.MaterialDef.Colour.init -> void
+Mercator.Render.MaterialDef.Opacity.get -> Mercator.Core.Fixed64
+Mercator.Render.MaterialDef.Opacity.init -> void
+Mercator.Render.MaterialDef.Texture.get -> string?
+Mercator.Render.MaterialDef.Texture.init -> void
+Mercator.Render.PackMaterials.Prepare(Mercator.Render.IRenderer! renderer) -> void
+Mercator.Render.PackMaterials.TryResolve(Mercator.Core.NamespacedId id, out Mercator.Render.MeshMaterial material) -> bool
+Mercator.Render.PackMaterials.Failure(Mercator.Core.NamespacedId id) -> System.Exception?
+Mercator.Render.ClipRect
+Mercator.Render.ClipRect.ClipRect() -> void
+Mercator.Render.ClipRect.ClipRect(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size) -> void
+Mercator.Render.ClipRect.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size) -> void
+Mercator.Render.ClipRect.Equals(Mercator.Render.ClipRect other) -> bool
+Mercator.Render.ClipRect.Position.get -> System.Numerics.Vector2
+Mercator.Render.ClipRect.Position.init -> void
+Mercator.Render.ClipRect.Size.get -> System.Numerics.Vector2
+Mercator.Render.ClipRect.Size.init -> void
+Mercator.Render.IRenderer.ClipTo(Mercator.Render.RenderPass pass, in Mercator.Render.ClipRect clip) -> void
+Mercator.Render.IRenderer.DrawRectangle(Mercator.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.Render.Renderer.ClipTo(Mercator.Render.RenderPass pass, in Mercator.Render.ClipRect clip) -> void
+Mercator.Render.Renderer.DrawRectangle(Mercator.Render.RenderPass pass, System.Numerics.Vector2 position, System.Numerics.Vector2 size, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+override Mercator.Render.ClipRect.GetHashCode() -> int
+static Mercator.Render.ClipRect.operator !=(Mercator.Render.ClipRect left, Mercator.Render.ClipRect right) -> bool
+static Mercator.Render.ClipRect.operator ==(Mercator.Render.ClipRect left, Mercator.Render.ClipRect right) -> bool
+~override Mercator.Render.ClipRect.Equals(object obj) -> bool
+~override Mercator.Render.ClipRect.ToString() -> string
+Mercator.Render.WindowTarget.DisplayScale.get -> float
+Mercator.Render.FenceTrace
+Mercator.Render.FenceTrace.Capacity.get -> int
+Mercator.Render.FenceTrace.FenceTrace(int frames) -> void
+Mercator.Render.FenceTrace.Stamped.get -> int
+Mercator.Render.FenceTrace.ToJson() -> string!
+Mercator.Render.Renderer.Fences.get -> Mercator.Render.FenceTrace?
+Mercator.Render.Renderer.Fences.set -> void
+const Mercator.Render.RendererSettings.FewestFramesInFlight = 1 -> int
+const Mercator.Render.RendererSettings.MostFramesInFlight = 3 -> int
+Mercator.Render.FenceObservation
+Mercator.Render.FenceObservation.Deconstruct(out long Frames, out System.TimeSpan Delay, out System.TimeSpan Total, out System.TimeSpan Longest) -> void
+Mercator.Render.FenceObservation.Delay.get -> System.TimeSpan
+Mercator.Render.FenceObservation.Delay.init -> void
+Mercator.Render.FenceObservation.Equals(Mercator.Render.FenceObservation other) -> bool
+Mercator.Render.FenceObservation.FenceObservation() -> void
+Mercator.Render.FenceObservation.FenceObservation(long Frames, System.TimeSpan Delay, System.TimeSpan Total, System.TimeSpan Longest) -> void
+Mercator.Render.FenceObservation.Frames.get -> long
+Mercator.Render.FenceObservation.Frames.init -> void
+Mercator.Render.FenceObservation.Longest.get -> System.TimeSpan
+Mercator.Render.FenceObservation.Longest.init -> void
+Mercator.Render.FenceObservation.Mean.get -> System.TimeSpan
+Mercator.Render.FenceObservation.Total.get -> System.TimeSpan
+Mercator.Render.FenceObservation.Total.init -> void
+Mercator.Render.FrameReport.Observation.get -> Mercator.Render.FenceObservation
+override Mercator.Render.FenceObservation.GetHashCode() -> int
+static Mercator.Render.FenceObservation.operator !=(Mercator.Render.FenceObservation left, Mercator.Render.FenceObservation right) -> bool
+static Mercator.Render.FenceObservation.operator ==(Mercator.Render.FenceObservation left, Mercator.Render.FenceObservation right) -> bool
+~override Mercator.Render.FenceObservation.Equals(object obj) -> bool
+~override Mercator.Render.FenceObservation.ToString() -> string
+Mercator.Render.FrameReport.Backend.get -> string?
+Mercator.Render.FrameReport.Device.get -> string?
+Mercator.Render.CapturedFrame
+Mercator.Render.CapturedFrame.CapturedFrame() -> void
+Mercator.Render.CapturedFrame.CapturedFrame(string! Path, int Width, int Height, System.Exception? Failure) -> void
+Mercator.Render.CapturedFrame.Deconstruct(out string! Path, out int Width, out int Height, out System.Exception? Failure) -> void
+Mercator.Render.CapturedFrame.Equals(Mercator.Render.CapturedFrame other) -> bool
+Mercator.Render.CapturedFrame.Failure.get -> System.Exception?
+Mercator.Render.CapturedFrame.Failure.init -> void
+Mercator.Render.CapturedFrame.Height.get -> int
+Mercator.Render.CapturedFrame.Height.init -> void
+Mercator.Render.CapturedFrame.Path.get -> string!
+Mercator.Render.CapturedFrame.Path.init -> void
+Mercator.Render.CapturedFrame.Width.get -> int
+Mercator.Render.CapturedFrame.Width.init -> void
+Mercator.Render.FrameCaptured
+Mercator.Render.FrameCaptures
+Mercator.Render.FrameCaptures.BytesTheCaptureThreadAllocated.get -> long
+Mercator.Render.FrameCaptures.Capacity.get -> int
+Mercator.Render.FrameCaptures.CapturesInFlight.get -> int
+Mercator.Render.FrameCaptures.CapturesWritten.get -> int
+Mercator.Render.FrameCaptures.Dispose() -> void
+Mercator.Render.FrameCaptures.DownloadBuffersMade.get -> int
+Mercator.Render.FrameCaptures.FrameCaptures(Mercator.Platform.App! app, int capacity, Mercator.Render.PictureDestination? destination = null) -> void
+Mercator.Render.FrameCaptures.PrepareToCapture(Mercator.Render.OffscreenTarget! target) -> bool
+Mercator.Render.FrameCaptures.PrepareToCaptureTheFrameShown(Mercator.Render.WindowTarget! window) -> bool
+Mercator.Render.FrameCaptures.ThreadThatWroteTheLastCapture.get -> int
+Mercator.Render.FrameCaptures.TryCapture(Mercator.Render.OffscreenTarget! target, string! path, Mercator.Render.FrameCaptured? captured = null) -> bool
+Mercator.Render.FrameCaptures.TryCaptureTheFrameShown(Mercator.Render.WindowTarget! window, string! path, Mercator.Render.FrameCaptured? captured = null) -> bool
+Mercator.Render.FrameCaptures.WaitForEveryCapture() -> void
+static Mercator.Render.PackArt.PathOf(Mercator.Core.NamespacedId id) -> string!
+override Mercator.Render.CapturedFrame.GetHashCode() -> int
+static Mercator.Render.CapturedFrame.operator !=(Mercator.Render.CapturedFrame left, Mercator.Render.CapturedFrame right) -> bool
+static Mercator.Render.CapturedFrame.operator ==(Mercator.Render.CapturedFrame left, Mercator.Render.CapturedFrame right) -> bool
+virtual Mercator.Render.FrameCaptured.Invoke(Mercator.Render.CapturedFrame frame) -> void
+~override Mercator.Render.CapturedFrame.Equals(object obj) -> bool
+~override Mercator.Render.CapturedFrame.ToString() -> string
+Mercator.Render.FrameReport.LineBatches.get -> int
+Mercator.Render.FrameReport.LineDrawCalls.get -> int
+Mercator.Render.FrameReport.LineSegmentsDrawn.get -> int
+Mercator.Render.IRenderer.DrawLine(Mercator.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.Render.PassReport.LineBatches.get -> int
+Mercator.Render.PassReport.LineBatches.init -> void
+Mercator.Render.PassReport.LineDrawCalls.get -> int
+Mercator.Render.PassReport.LineDrawCalls.init -> void
+Mercator.Render.PassReport.LineSegmentsDrawn.get -> int
+Mercator.Render.PassReport.LineSegmentsDrawn.init -> void
+Mercator.Render.Renderer.DrawLine(Mercator.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Mercator.Render.Rgba tint, int sortKey = 0) -> void
+Mercator.Render.RendererSettings.LineSegmentsPerFrame.get -> int
+Mercator.Render.RendererSettings.LineSegmentsPerFrame.init -> void
+const Mercator.Render.RendererSettings.DefaultLineSegmentsPerFrame = 65536 -> int
+Mercator.Render.PassReport.CpuTimeToRecord.get -> System.TimeSpan
+Mercator.Render.PassReport.CpuTimeToRecord.init -> void

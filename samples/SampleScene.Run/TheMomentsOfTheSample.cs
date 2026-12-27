@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Host;
-using Economicon.Moments;
-using Economicon.Persistence;
-using Economicon.Platform;
-using Economicon.Reports;
-using Economicon.Samples;
-using Economicon.Session;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Host;
+using Mercator.Moments;
+using Mercator.Persistence;
+using Mercator.Platform;
+using Mercator.Reports;
+using Mercator.Samples;
+using Mercator.Session;
+using Mercator.Sim;
+using Mercator.UI;
 using SampleScene.Presentation;
 
 namespace SampleScene.Run;
@@ -94,7 +94,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
     }
 
     /// <summary>What the run's log calls the lines the report surface writes.</summary>
-    internal const string LogCategory = "economicon.moments";
+    internal const string LogCategory = "mercator.moments";
 
     /// <summary>
     /// The pack folder every build of the program adds to its load order: the engine's own, which holds the
@@ -103,7 +103,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
     internal static string ThePackItAdds => MomentReporting.PackFolder;
 
     /// <summary>What that pack calls itself, which is how a load order names it.</summary>
-    internal static string ThePackIdItAdds => "economicon.moments";
+    internal static string ThePackIdItAdds => "mercator.moments";
 
     /// <summary>
     /// The view the box is drawn in, opened after the scene's own and after the tools' so the box lands over
@@ -238,7 +238,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
 
     // The copy of the world a report carries, taken on the simulation thread between two ticks: the snapshot
     // and the saved stores are copies, and the writing, compressing and file are left to the report's own
-    // thread (Economicon.Host.CopyTheState). A request that arrives before the simulation was built is told
+    // thread (Mercator.Host.CopyTheState). A request that arrives before the simulation was built is told
     // there was nothing to copy rather than given a copy of nothing.
     private StateOfTheMoment CopyTheWorld(long tick)
     {

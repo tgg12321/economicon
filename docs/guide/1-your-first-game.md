@@ -17,26 +17,26 @@ walk. If a step does not do what it says, that is a bug in the engine, not in yo
 
 ```text aside
 source/repos/
-  economicon/     <- this engine
+  mercator/     <- this engine
   my-game/        <- the game you are about to make
 ```
 
-  Your game finds the engine by walking up for a folder called `economicon`. Nothing else connects them, and
+  Your game finds the engine by walking up for a folder called `mercator`. Nothing else connects them, and
   nothing of yours goes in the engine's folder.
 
 - The engine's own tool, `econ`. Build it once:
 
 ```text aside
-dotnet build economicon/src/Economicon.Cli
+dotnet build mercator/src/Mercator.Cli
 ```
 
   Wherever this guide says `econ`, run
-  `dotnet economicon/src/Economicon.Cli/bin/Debug/net10.0/econ.dll` - or put that on your path as `econ` and
+  `dotnet mercator/src/Mercator.Cli/bin/Debug/net10.0/econ.dll` - or put that on your path as `econ` and
   save yourself the typing.
 
 ## Make it
 
-From the folder that holds `economicon`:
+From the folder that holds `mercator`:
 
 ```pwsh run
 econ new-game my-game
@@ -99,7 +99,7 @@ program with one line different, so what you see is what the test sees.
 ```pwsh run
 git init
 git add --all
-git commit -m "a game on the Economicon engine"
+git commit -m "a game on the Mercator engine"
 pwsh -NoProfile -File scripts/check.ps1
 ```
 

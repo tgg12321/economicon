@@ -2,10 +2,10 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Platform;
-using Economicon.Render;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Platform;
+using Mercator.Render;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -31,7 +31,7 @@ public class WidgetShopfrontTests
     // so neither part of the wait is work the frame loop here does: a count of frames would bound how often
     // this thread spun rather than how long the other had, and 200 of them ran out while a nested gate had
     // the machine. The clock bounds both parts, so a busy PC makes the wait longer instead of making the
-    // bound too small (tests/Economicon.Render.Tests/Uploads.cs, work/m4-render-core T14). Measured here at
+    // bound too small (tests/Mercator.Render.Tests/Uploads.cs, work/m4-render-core T14). Measured here at
     // 32 ms for the whole fixture on an idle PC, so this is some sixty times the work.
     private static readonly TimeSpan LongestUploadWait = TimeSpan.FromSeconds(2);
 
@@ -45,7 +45,7 @@ public class WidgetShopfrontTests
     [OneTimeSetUp]
     public void OpenThePacksAndCarryTheirPicturesToTheGpu()
     {
-        _packs = Directory.CreateTempSubdirectory("economicon-widget-shopfront-").FullName;
+        _packs = Directory.CreateTempSubdirectory("mercator-widget-shopfront-").FullName;
         _loaded =
         [
             PackOf("base", (ArtPathOf(WidgetShopfront.Sign), BasePackSign)),

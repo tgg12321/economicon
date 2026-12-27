@@ -180,7 +180,7 @@ function Get-TickLines {
 }
 
 # Rooted before anything is written into it: the scenario names the pack folder, and a scenario file reads a
-# relative path as relative to itself (src/Economicon.Cli/ScenarioFile.cs), not to the folder the script ran in.
+# relative path as relative to itself (src/Mercator.Cli/ScenarioFile.cs), not to the folder the script ran in.
 $Folder = [System.IO.Path]::GetFullPath($Folder, $PWD.Path)
 
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null

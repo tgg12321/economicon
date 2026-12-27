@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The look the sample screen is drawn in, as pack data and not as code: one theme, and one style for each
 // kind of widget the layout file uses. Every value here is the engine's own neutral look for that kind
-// (src/Economicon.UI/NeutralLook.cs) written out, so the base screen is drawn exactly as it was before the
+// (src/Mercator.UI/NeutralLook.cs) written out, so the base screen is drawn exactly as it was before the
 // theme existed and the picture of it did not move a pixel. The point of writing them out is that a mod can
 // patch them: a pack with no code of its own changes any colour on this screen by naming the style and the
 // field, and the fields it does not name stay as they are here (samples/SampleScreenModPack).

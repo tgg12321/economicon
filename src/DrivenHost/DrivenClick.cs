@@ -3,9 +3,9 @@
 // A composition root's own control wiring, compiled into every program that serves a game host showing a
 // screen, as the rest of this folder is (src/DrivenHost/DrivenTicks.cs says why).
 
-using Economicon.UI;
+using Mercator.UI;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// Clicks one widget of a host's screen by ID and gives whatever that click reaches, which is the step the

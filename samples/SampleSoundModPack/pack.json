@@ -8,6 +8,6 @@
   "id": "sample.sound.mod",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["sample.sound", "economicon.audio"],
+  "dependencies": ["sample.sound", "mercator.audio"],
   "carriesCode": false
 }

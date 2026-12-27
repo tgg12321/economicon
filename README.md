@@ -1,4 +1,4 @@
-# Economicon
+# Mercator
 
 A deterministic, headless-first C# / .NET 10 engine for simulationist strategy games: deep economies,
 grand strategy, colony and world simulation. Multiplayer-ready (deterministic lockstep), deeply moddable,
@@ -11,8 +11,8 @@ with a screen of its own, and [the map of the engine](docs/guide/parts-of-the-en
 what each part of it is for.
 
 ```
-dotnet test Economicon.slnx
-dotnet run --project src/Economicon.Cli -c Release -- info
+dotnet test Mercator.slnx
+dotnet run --project src/Mercator.Cli -c Release -- info
 ```
 
 Requires the .NET 10 SDK.

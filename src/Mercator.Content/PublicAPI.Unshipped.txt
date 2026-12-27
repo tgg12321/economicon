@@ -1,0 +1,1001 @@
+#nullable enable
+Mercator.Content.BoundDef
+Mercator.Content.BoundDef.Fields.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundField>
+Mercator.Content.BoundDef.Id.get -> Mercator.Core.NamespacedId
+Mercator.Content.BoundDef.TypeId.get -> Mercator.Core.NamespacedId
+Mercator.Content.BoundDef.Value.get -> object!
+Mercator.Content.BoundDef.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.BoundDef.WhereOf(string! fieldPath) -> Mercator.Content.ContentLocation?
+Mercator.Content.BoundField
+Mercator.Content.BoundField.BoundField() -> void
+Mercator.Content.BoundField.BoundField(string! Path, Mercator.Content.ContentLocation Where) -> void
+Mercator.Content.BoundField.Deconstruct(out string! Path, out Mercator.Content.ContentLocation Where) -> void
+Mercator.Content.BoundField.Equals(Mercator.Content.BoundField other) -> bool
+Mercator.Content.BoundField.Path.get -> string!
+Mercator.Content.BoundField.Path.init -> void
+Mercator.Content.BoundField.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.BoundField.Where.init -> void
+Mercator.Content.CanonicalContent
+Mercator.Content.CanonicalContent.Files.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.CanonicalFile>
+Mercator.Content.CanonicalContent.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.CanonicalPack>
+Mercator.Content.CanonicalContent.WriteTo(string! folder) -> void
+Mercator.Content.CanonicalFile
+Mercator.Content.CanonicalFile.CanonicalFile() -> void
+Mercator.Content.CanonicalFile.CanonicalFile(string! Path, string! Text) -> void
+Mercator.Content.CanonicalFile.Deconstruct(out string! Path, out string! Text) -> void
+Mercator.Content.CanonicalFile.Equals(Mercator.Content.CanonicalFile other) -> bool
+Mercator.Content.CanonicalFile.Path.get -> string!
+Mercator.Content.CanonicalFile.Path.init -> void
+Mercator.Content.CanonicalFile.Text.get -> string!
+Mercator.Content.CanonicalFile.Text.init -> void
+Mercator.Content.CanonicalPack
+Mercator.Content.CanonicalPack.CanonicalPack() -> void
+Mercator.Content.CanonicalPack.CanonicalPack(string! Id, int Defs) -> void
+Mercator.Content.CanonicalPack.Deconstruct(out string! Id, out int Defs) -> void
+Mercator.Content.CanonicalPack.Defs.get -> int
+Mercator.Content.CanonicalPack.Defs.init -> void
+Mercator.Content.CanonicalPack.Equals(Mercator.Content.CanonicalPack other) -> bool
+Mercator.Content.CanonicalPack.Id.get -> string!
+Mercator.Content.CanonicalPack.Id.init -> void
+Mercator.Content.CheckedEffect
+Mercator.Content.CheckedEffect.Kind.get -> Mercator.Content.RuleEffectKind
+Mercator.Content.CheckedEffect.Target.get -> Mercator.Content.RuleValue!
+Mercator.Content.CheckedEffect.Value.get -> Mercator.Content.CheckedRule!
+Mercator.Content.CheckedEffect.When.get -> Mercator.Content.CheckedRule?
+Mercator.Content.CheckedModifier
+Mercator.Content.CheckedModifier.Kind.get -> Mercator.Content.RuleModifierKind
+Mercator.Content.CheckedModifier.Target.get -> Mercator.Content.RuleValue!
+Mercator.Content.CheckedModifier.Value.get -> Mercator.Content.CheckedRule!
+Mercator.Content.CheckedModifier.When.get -> Mercator.Content.CheckedRule?
+Mercator.Content.CheckedRule
+Mercator.Content.CheckedRule.Syntax.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.CheckedRule.Type.get -> Mercator.Content.RuleValueType
+Mercator.Content.CheckedRule.TypeOf(Mercator.Content.RuleSyntax! node) -> Mercator.Content.RuleValueType
+Mercator.Content.CompiledEffect
+Mercator.Content.CompiledEffect.Kind.get -> Mercator.Content.RuleEffectKind
+Mercator.Content.CompiledEffect.Target.get -> Mercator.Content.RuleValue!
+Mercator.Content.CompiledEffect.Value.get -> Mercator.Content.CompiledRule!
+Mercator.Content.CompiledEffect.When.get -> Mercator.Content.CompiledRule?
+Mercator.Content.CompiledModifier
+Mercator.Content.CompiledModifier.Kind.get -> Mercator.Content.RuleModifierKind
+Mercator.Content.CompiledModifier.Target.get -> Mercator.Content.RuleValue!
+Mercator.Content.CompiledModifier.Value.get -> Mercator.Content.CompiledRule!
+Mercator.Content.CompiledModifier.When.get -> Mercator.Content.CompiledRule?
+Mercator.Content.CompiledRule
+Mercator.Content.CompiledRule.Evaluate<TValues>(ref TValues values, int firstRow, int count, System.Span<long> scratch, System.Span<long> results, System.Span<int> failures) -> void
+Mercator.Content.CompiledRule.FailureOf(int failure) -> Mercator.Content.RuleFailure
+Mercator.Content.CompiledRule.ScratchLength.get -> int
+Mercator.Content.CompiledRule.Type.get -> Mercator.Content.RuleValueType
+Mercator.Content.CompiledRule.ValueNumbers.get -> System.Collections.Immutable.ImmutableArray<int>
+Mercator.Content.CompiledRules
+Mercator.Content.CompiledRules.Count.get -> int
+Mercator.Content.CompiledRules.Effects.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.DefEffect!>
+Mercator.Content.CompiledRules.EffectsOn(string! value) -> Mercator.Content.ValueEffects!
+Mercator.Content.CompiledRules.Modifiers.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.DefModifier!>
+Mercator.Content.CompiledRules.ModifiersOf(string! value) -> Mercator.Content.ValueModifiers!
+Mercator.Content.CompiledRules.Rules.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.DefRule!>
+Mercator.Content.CompiledRules.TryFind(Mercator.Core.NamespacedId def, string! field, out Mercator.Content.CompiledRule? rule) -> bool
+Mercator.Content.CompiledRules.Values.get -> Mercator.Content.RuleValueCatalogue!
+Mercator.Content.ContentCheck
+Mercator.Content.ContentError
+Mercator.Content.ContentError.<Clone>$() -> Mercator.Content.ContentError!
+Mercator.Content.ContentError.Also.get -> Mercator.Content.ContentLocation?
+Mercator.Content.ContentError.Also.init -> void
+Mercator.Content.ContentError.ContentError(Mercator.Content.ContentErrorKind kind, Mercator.Content.ContentStage stage, Mercator.Content.ContentLocation where, string! message) -> void
+Mercator.Content.ContentError.Equals(Mercator.Content.ContentError? other) -> bool
+Mercator.Content.ContentError.Ids.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Content.ContentError.Ids.init -> void
+Mercator.Content.ContentError.Kind.get -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentError.Message.get -> string!
+Mercator.Content.ContentError.Stage.get -> Mercator.Content.ContentStage
+Mercator.Content.ContentError.Stage.init -> void
+Mercator.Content.ContentError.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! writer) -> void
+Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.AssemblyDeclaresNoModule = 63 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.AssemblyDeclaresNoScreens = 87 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.AssemblyNamedWithoutCode = 66 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.AssemblyNotStampedWithTier = 62 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.BindingOfAnotherKind = 83 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.CodeFromAnUndeclaredPack = 68 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.CodeNeedsAMissingMember = 71 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.CodeWithNoAssemblyNamed = 65 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.CompressesTooWell = 37 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ControlCharacterInString = 14 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DeclaredModuleUnusable = 64 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DeclaredScreensUnusable = 88 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DefIdAlreadyDeclared = 57 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DependencyCycle = 40 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DependencyVersionMismatch = 51 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DuplicateModuleId = 67 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.DuplicatePackId = 33 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.EmptyDocument = 1 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ExpectedMemberName = 4 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FieldOutOfRange = 59 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FieldTheWidgetKindHasNot = 84 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FileIsNotAnAssembly = 70 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FileNotInPack = 20 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FileTooLarge = 24 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.FileUnreadable = 60 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.GameVersionMismatch = 41 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.HostLoadsNoCode = 61 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.InvalidEscape = 12 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.InvalidUtf8 = 16 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ListTooLong = 46 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedDependencyVersions = 50 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedGameVersions = 31 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedNumber = 15 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedPackId = 29 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedPlaceholder = 74 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MalformedVersion = 30 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ManifestMissing = 25 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingColon = 5 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingComma = 7 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingDependency = 39 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingField = 28 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingParent = 53 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingReference = 52 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.MissingValue = 6 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ModuleIdOutsideItsPack = 69 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ModuleThrewWhenMade = 72 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.NestingTooDeep = 17 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.None = 0 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.OperationOnMissingDef = 56 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PackHoldsLink = 22 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PackNotFound = 19 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ParentChainTooLong = 55 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ParentCycle = 54 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PathNotInsidePack = 21 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PathTwiceInPack = 38 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PathsDifferOnlyInCase = 23 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PictureUnreadable = 58 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PlaceholderTheFallbackLacks = 75 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.PlayerOrderBreaksDependency = 42 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.RepeatedKey = 18 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ReservedFieldName = 45 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ReservedPackId = 32 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.RuleSyntax = 48 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.RuleType = 49 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ScreenNotDeclared = 78 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ScreensIdOutsideItsPack = 90 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.ScreensThrewWhenMade = 89 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.StrayCharacter = 3 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.StyleClassNothingStyles = 85 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.TextNothingWords = 86 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.TextTooLong = 47 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.TextWordedTwiceInOneLanguage = 73 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.TooManyEntries = 36 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.TwoTopLevelValues = 2 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnclosedArray = 9 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnclosedComment = 11 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnclosedObject = 8 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnclosedString = 10 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnknownBinding = 82 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnknownDefType = 43 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnknownField = 26 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnknownViewModel = 77 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnknownWidgetKind = 76 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.UnpairedSurrogate = 13 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.WidgetNestedTooDeep = 81 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.WidgetNotOnTheScreen = 79 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.WidgetsHoldEachOther = 80 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentErrorKind.WrongFieldType = 27 -> Mercator.Content.ContentErrorKind
+Mercator.Content.ContentException
+Mercator.Content.ContentException.ContentException(Mercator.Content.ContentError! error) -> void
+Mercator.Content.ContentException.Error.get -> Mercator.Content.ContentError!
+Mercator.Content.ContentFile
+Mercator.Content.ContentFile.Pack.get -> string!
+Mercator.Content.ContentFile.Path.get -> string!
+Mercator.Content.ContentFile.Root.get -> Mercator.Content.ContentValue
+Mercator.Content.ContentFile.ValueCount.get -> int
+Mercator.Content.ContentLimits
+Mercator.Content.ContentLimits.<Clone>$() -> Mercator.Content.ContentLimits!
+Mercator.Content.ContentLimits.ContentLimits() -> void
+Mercator.Content.ContentLimits.Equals(Mercator.Content.ContentLimits? other) -> bool
+Mercator.Content.ContentLimits.MaxCompressionRatio.get -> int
+Mercator.Content.ContentLimits.MaxCompressionRatio.init -> void
+Mercator.Content.ContentLimits.MaxEntries.get -> int
+Mercator.Content.ContentLimits.MaxEntries.init -> void
+Mercator.Content.ContentLimits.MaxFileBytes.get -> int
+Mercator.Content.ContentLimits.MaxFileBytes.init -> void
+Mercator.Content.ContentLimits.MaxUnpackedBytes.get -> long
+Mercator.Content.ContentLimits.MaxUnpackedBytes.init -> void
+Mercator.Content.ContentLimits.RatioCountsPastBytes.get -> int
+Mercator.Content.ContentLimits.RatioCountsPastBytes.init -> void
+Mercator.Content.ContentLoad
+Mercator.Content.ContentLoad.Database.get -> Mercator.Content.DefDatabase?
+Mercator.Content.ContentLoad.Defs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!>
+Mercator.Content.ContentLoad.DefsChecked.get -> bool
+Mercator.Content.ContentLoad.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Content.ContentLoad.Ok.get -> bool
+Mercator.Content.ContentLoad.ReferencesResolved.get -> int
+Mercator.Content.ContentLoad.Rules.get -> Mercator.Content.CompiledRules!
+Mercator.Content.ContentLocation
+Mercator.Content.ContentLocation.Column.get -> int
+Mercator.Content.ContentLocation.Column.init -> void
+Mercator.Content.ContentLocation.ContentLocation() -> void
+Mercator.Content.ContentLocation.ContentLocation(string! Pack, string! Path, int Line, int Column) -> void
+Mercator.Content.ContentLocation.Deconstruct(out string! Pack, out string! Path, out int Line, out int Column) -> void
+Mercator.Content.ContentLocation.Equals(Mercator.Content.ContentLocation other) -> bool
+Mercator.Content.ContentLocation.Line.get -> int
+Mercator.Content.ContentLocation.Line.init -> void
+Mercator.Content.ContentLocation.Pack.get -> string!
+Mercator.Content.ContentLocation.Pack.init -> void
+Mercator.Content.ContentLocation.Path.get -> string!
+Mercator.Content.ContentLocation.Path.init -> void
+Mercator.Content.ContentLookup
+Mercator.Content.ContentLookup.Files.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.PackFile>
+Mercator.Content.ContentLookup.Find(string! path) -> Mercator.Content.LayeredFileResult
+Mercator.Content.ContentPack
+Mercator.Content.ContentPack.Dispose() -> void
+Mercator.Content.ContentPack.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Content.ContentPack.Limits.get -> Mercator.Content.ContentLimits!
+Mercator.Content.ContentPack.OpenRead(string! path) -> Mercator.Content.PackFileOpen
+Mercator.Content.ContentPack.Pack.get -> string!
+Mercator.Content.ContentPack.Read(string! path) -> Mercator.Content.PackFileResult
+Mercator.Content.ContentReadResult
+Mercator.Content.ContentReadResult.ContentReadResult() -> void
+Mercator.Content.ContentReadResult.ContentReadResult(Mercator.Content.ContentFile? File, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.ContentReadResult.Deconstruct(out Mercator.Content.ContentFile? File, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.ContentReadResult.Equals(Mercator.Content.ContentReadResult other) -> bool
+Mercator.Content.ContentReadResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.ContentReadResult.Error.init -> void
+Mercator.Content.ContentReadResult.File.get -> Mercator.Content.ContentFile?
+Mercator.Content.ContentReadResult.File.init -> void
+Mercator.Content.ContentReadResult.Ok.get -> bool
+Mercator.Content.ContentReader
+Mercator.Content.ContentRef
+Mercator.Content.ContentRef.ContentRef() -> void
+Mercator.Content.ContentRef.DenseId.get -> int
+Mercator.Content.ContentRef.Equals(Mercator.Content.ContentRef other) -> bool
+Mercator.Content.ContentRef.HasContent.get -> bool
+Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Binding = 3 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Checks = 7 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.None = 0 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Ordering = 2 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Reading = 1 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.References = 5 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Resolving = 6 -> Mercator.Content.ContentStage
+Mercator.Content.ContentStage.Rules = 4 -> Mercator.Content.ContentStage
+Mercator.Content.ContentValue
+Mercator.Content.ContentValue.Child(int index) -> Mercator.Content.ContentValue
+Mercator.Content.ContentValue.ChildCount.get -> int
+Mercator.Content.ContentValue.Column.get -> int
+Mercator.Content.ContentValue.ContentValue() -> void
+Mercator.Content.ContentValue.Equals(Mercator.Content.ContentValue other) -> bool
+Mercator.Content.ContentValue.Kind.get -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValue.Line.get -> int
+Mercator.Content.ContentValue.Pack.get -> string!
+Mercator.Content.ContentValue.Path.get -> string!
+Mercator.Content.ContentValue.Text.get -> string!
+Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Array = 2 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.False = 7 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Member = 3 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.None = 0 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Null = 8 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Number = 5 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Record = 1 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.Text = 4 -> Mercator.Content.ContentValueKind
+Mercator.Content.ContentValueKind.True = 6 -> Mercator.Content.ContentValueKind
+Mercator.Content.DefDatabase
+Mercator.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Mercator.Core.NamespacedId Id, TDef! Def)>
+Mercator.Content.DefDatabase.Count.get -> int
+Mercator.Content.DefDatabase.FillContentSection(Mercator.Content.IdTableBuilder! ids) -> void
+Mercator.Content.DefDatabase.Get<TDef>(Mercator.Content.ContentRef reference) -> TDef!
+Mercator.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
+Mercator.Content.DefDatabase.TheOnly<TDef>() -> TDef?
+Mercator.Content.DefDatabase.TryGetSlot(Mercator.Core.NamespacedId id, out int slot) -> bool
+Mercator.Content.DefEffect
+Mercator.Content.DefEffect.<Clone>$() -> Mercator.Content.DefEffect!
+Mercator.Content.DefEffect.Deconstruct(out Mercator.Core.NamespacedId Def, out string! Field, out Mercator.Content.RulePosition Where, out Mercator.Content.CompiledEffect! Effect) -> void
+Mercator.Content.DefEffect.Def.get -> Mercator.Core.NamespacedId
+Mercator.Content.DefEffect.Def.init -> void
+Mercator.Content.DefEffect.DefEffect(Mercator.Core.NamespacedId Def, string! Field, Mercator.Content.RulePosition Where, Mercator.Content.CompiledEffect! Effect) -> void
+Mercator.Content.DefEffect.Effect.get -> Mercator.Content.CompiledEffect!
+Mercator.Content.DefEffect.Effect.init -> void
+Mercator.Content.DefEffect.Equals(Mercator.Content.DefEffect? other) -> bool
+Mercator.Content.DefEffect.Field.get -> string!
+Mercator.Content.DefEffect.Field.init -> void
+Mercator.Content.DefEffect.Where.get -> Mercator.Content.RulePosition
+Mercator.Content.DefEffect.Where.init -> void
+Mercator.Content.DefModifier
+Mercator.Content.DefModifier.<Clone>$() -> Mercator.Content.DefModifier!
+Mercator.Content.DefModifier.Deconstruct(out Mercator.Core.NamespacedId Def, out string! Field, out Mercator.Content.RulePosition Where, out Mercator.Content.CompiledModifier! Modifier) -> void
+Mercator.Content.DefModifier.Def.get -> Mercator.Core.NamespacedId
+Mercator.Content.DefModifier.Def.init -> void
+Mercator.Content.DefModifier.DefModifier(Mercator.Core.NamespacedId Def, string! Field, Mercator.Content.RulePosition Where, Mercator.Content.CompiledModifier! Modifier) -> void
+Mercator.Content.DefModifier.Equals(Mercator.Content.DefModifier? other) -> bool
+Mercator.Content.DefModifier.Field.get -> string!
+Mercator.Content.DefModifier.Field.init -> void
+Mercator.Content.DefModifier.Modifier.get -> Mercator.Content.CompiledModifier!
+Mercator.Content.DefModifier.Modifier.init -> void
+Mercator.Content.DefModifier.Where.get -> Mercator.Content.RulePosition
+Mercator.Content.DefModifier.Where.init -> void
+Mercator.Content.DefPrinter
+Mercator.Content.DefRule
+Mercator.Content.DefRule.<Clone>$() -> Mercator.Content.DefRule!
+Mercator.Content.DefRule.Deconstruct(out Mercator.Core.NamespacedId Def, out string! Field, out Mercator.Content.RuleFieldKind Kind, out Mercator.Content.RulePosition Where, out Mercator.Content.CompiledRule! Rule) -> void
+Mercator.Content.DefRule.Def.get -> Mercator.Core.NamespacedId
+Mercator.Content.DefRule.Def.init -> void
+Mercator.Content.DefRule.DefRule(Mercator.Core.NamespacedId Def, string! Field, Mercator.Content.RuleFieldKind Kind, Mercator.Content.RulePosition Where, Mercator.Content.CompiledRule! Rule) -> void
+Mercator.Content.DefRule.Equals(Mercator.Content.DefRule? other) -> bool
+Mercator.Content.DefRule.Field.get -> string!
+Mercator.Content.DefRule.Field.init -> void
+Mercator.Content.DefRule.Kind.get -> Mercator.Content.RuleFieldKind
+Mercator.Content.DefRule.Kind.init -> void
+Mercator.Content.DefRule.Rule.get -> Mercator.Content.CompiledRule!
+Mercator.Content.DefRule.Rule.init -> void
+Mercator.Content.DefRule.Where.get -> Mercator.Content.RulePosition
+Mercator.Content.DefRule.Where.init -> void
+Mercator.Content.DefSchema
+Mercator.Content.DefSet
+Mercator.Content.DefSet.Defs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!>
+Mercator.Content.DefSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Content.DefSet.Ok.get -> bool
+Mercator.Content.DefTypeRegistry
+Mercator.Content.DefTypeRegistry.Add<TDef>(Mercator.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
+Mercator.Content.DefTypeRegistry.Count.get -> int
+Mercator.Content.DefTypeRegistry.TypeIds.get -> System.Collections.Immutable.ImmutableArray<Mercator.Core.NamespacedId>
+Mercator.Content.EffectFailure
+Mercator.Content.EffectFailure.Code.get -> int
+Mercator.Content.EffectFailure.Code.init -> void
+Mercator.Content.EffectFailure.Deconstruct(out int Effect, out int Code, out bool InCondition) -> void
+Mercator.Content.EffectFailure.Effect.get -> int
+Mercator.Content.EffectFailure.Effect.init -> void
+Mercator.Content.EffectFailure.EffectFailure() -> void
+Mercator.Content.EffectFailure.EffectFailure(int Effect, int Code, bool InCondition) -> void
+Mercator.Content.EffectFailure.Equals(Mercator.Content.EffectFailure other) -> bool
+Mercator.Content.EffectFailure.InCondition.get -> bool
+Mercator.Content.EffectFailure.InCondition.init -> void
+Mercator.Content.FolderPack
+Mercator.Content.IRuleValues
+Mercator.Content.IRuleValues.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
+Mercator.Content.IdTable
+Mercator.Content.IdTable.SectionAt(int index) -> Mercator.Content.IdTableSection!
+Mercator.Content.IdTable.SectionCount.get -> int
+Mercator.Content.IdTable.TryGetSection(Mercator.Core.NamespacedId id, out Mercator.Content.IdTableSection? section) -> bool
+Mercator.Content.IdTable.WriteBytes(Mercator.Core.ByteWriter! writer) -> void
+Mercator.Content.IdTableBuilder
+Mercator.Content.IdTableBuilder.Add(Mercator.Core.NamespacedId section, int denseId, Mercator.Core.NamespacedId name) -> Mercator.Content.IdTableBuilder!
+Mercator.Content.IdTableBuilder.Build() -> Mercator.Content.IdTable!
+Mercator.Content.IdTableBuilder.IdTableBuilder() -> void
+Mercator.Content.IdTableSection
+Mercator.Content.IdTableSection.Count.get -> int
+Mercator.Content.IdTableSection.DenseIdAt(int entry) -> int
+Mercator.Content.IdTableSection.Id.get -> Mercator.Core.NamespacedId
+Mercator.Content.IdTableSection.NameAt(int entry) -> Mercator.Core.NamespacedId
+Mercator.Content.IdTableSection.TryGetDenseId(Mercator.Core.NamespacedId name, out int denseId) -> bool
+Mercator.Content.IdTableSection.TryGetName(int denseId, out Mercator.Core.NamespacedId name) -> bool
+Mercator.Content.InstalledMods
+Mercator.Content.InstalledMods.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.InstalledPack>
+Mercator.Content.InstalledMods.Refused.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Content.InstalledPack
+Mercator.Content.InstalledPack.Deconstruct(out string! Folder, out string! Id) -> void
+Mercator.Content.InstalledPack.Equals(Mercator.Content.InstalledPack other) -> bool
+Mercator.Content.InstalledPack.Folder.get -> string!
+Mercator.Content.InstalledPack.Folder.init -> void
+Mercator.Content.InstalledPack.Id.get -> string!
+Mercator.Content.InstalledPack.Id.init -> void
+Mercator.Content.InstalledPack.InstalledPack() -> void
+Mercator.Content.InstalledPack.InstalledPack(string! Folder, string! Id) -> void
+Mercator.Content.LayeredFileResult
+Mercator.Content.LayeredFileResult.Deconstruct(out Mercator.Content.PackFile? File, out System.Collections.Immutable.ImmutableArray<string!> Overrides, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.LayeredFileResult.Equals(Mercator.Content.LayeredFileResult other) -> bool
+Mercator.Content.LayeredFileResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.LayeredFileResult.Error.init -> void
+Mercator.Content.LayeredFileResult.File.get -> Mercator.Content.PackFile?
+Mercator.Content.LayeredFileResult.File.init -> void
+Mercator.Content.LayeredFileResult.LayeredFileResult() -> void
+Mercator.Content.LayeredFileResult.LayeredFileResult(Mercator.Content.PackFile? File, System.Collections.Immutable.ImmutableArray<string!> Overrides, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.LayeredFileResult.Ok.get -> bool
+Mercator.Content.LayeredFileResult.Overrides.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Content.LayeredFileResult.Overrides.init -> void
+Mercator.Content.ModifierFailure
+Mercator.Content.ModifierFailure.Code.get -> int
+Mercator.Content.ModifierFailure.Code.init -> void
+Mercator.Content.ModifierFailure.Deconstruct(out int Modifier, out int Code, out bool InCondition) -> void
+Mercator.Content.ModifierFailure.Equals(Mercator.Content.ModifierFailure other) -> bool
+Mercator.Content.ModifierFailure.InCondition.get -> bool
+Mercator.Content.ModifierFailure.InCondition.init -> void
+Mercator.Content.ModifierFailure.Modifier.get -> int
+Mercator.Content.ModifierFailure.Modifier.init -> void
+Mercator.Content.ModifierFailure.ModifierFailure() -> void
+Mercator.Content.ModifierFailure.ModifierFailure(int Modifier, int Code, bool InCondition) -> void
+Mercator.Content.OrderedPack
+Mercator.Content.OrderedPack.Deconstruct(out Mercator.Content.PackManifest! Manifest, out Mercator.Content.PackOrderReason Reason, out string! Follows) -> void
+Mercator.Content.OrderedPack.Equals(Mercator.Content.OrderedPack other) -> bool
+Mercator.Content.OrderedPack.Follows.get -> string!
+Mercator.Content.OrderedPack.Follows.init -> void
+Mercator.Content.OrderedPack.Manifest.get -> Mercator.Content.PackManifest!
+Mercator.Content.OrderedPack.Manifest.init -> void
+Mercator.Content.OrderedPack.OrderedPack() -> void
+Mercator.Content.OrderedPack.OrderedPack(Mercator.Content.PackManifest! Manifest, Mercator.Content.PackOrderReason Reason, string! Follows) -> void
+Mercator.Content.OrderedPack.Reason.get -> Mercator.Content.PackOrderReason
+Mercator.Content.OrderedPack.Reason.init -> void
+Mercator.Content.PackAssembly
+Mercator.Content.PackAssembly.Deconstruct(out string! Path, out Mercator.Content.PackAssemblyRuns Runs, out Mercator.Content.ContentLocation Where) -> void
+Mercator.Content.PackAssembly.Equals(Mercator.Content.PackAssembly other) -> bool
+Mercator.Content.PackAssembly.PackAssembly() -> void
+Mercator.Content.PackAssembly.PackAssembly(string! Path, Mercator.Content.PackAssemblyRuns Runs, Mercator.Content.ContentLocation Where) -> void
+Mercator.Content.PackAssembly.Path.get -> string!
+Mercator.Content.PackAssembly.Path.init -> void
+Mercator.Content.PackAssembly.Runs.get -> Mercator.Content.PackAssemblyRuns
+Mercator.Content.PackAssembly.Runs.init -> void
+Mercator.Content.PackAssembly.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackAssembly.Where.init -> void
+Mercator.Content.PackAssemblyRuns
+Mercator.Content.PackAssemblyRuns.Presentation = 1 -> Mercator.Content.PackAssemblyRuns
+Mercator.Content.PackAssemblyRuns.Simulation = 0 -> Mercator.Content.PackAssemblyRuns
+Mercator.Content.PackDependency
+Mercator.Content.PackDependency.Deconstruct(out string! Id, out Mercator.Content.ContentLocation Where, out Mercator.Content.PackVersionRange? Versions, out Mercator.Content.ContentLocation VersionsWhere) -> void
+Mercator.Content.PackDependency.Equals(Mercator.Content.PackDependency other) -> bool
+Mercator.Content.PackDependency.Id.get -> string!
+Mercator.Content.PackDependency.Id.init -> void
+Mercator.Content.PackDependency.PackDependency() -> void
+Mercator.Content.PackDependency.PackDependency(string! Id, Mercator.Content.ContentLocation Where, Mercator.Content.PackVersionRange? Versions, Mercator.Content.ContentLocation VersionsWhere) -> void
+Mercator.Content.PackDependency.Versions.get -> Mercator.Content.PackVersionRange?
+Mercator.Content.PackDependency.Versions.init -> void
+Mercator.Content.PackDependency.VersionsWhere.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackDependency.VersionsWhere.init -> void
+Mercator.Content.PackDependency.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackDependency.Where.init -> void
+Mercator.Content.PackFile
+Mercator.Content.PackFile.Deconstruct(out Mercator.Content.ContentPack! Pack, out string! Path) -> void
+Mercator.Content.PackFile.Equals(Mercator.Content.PackFile other) -> bool
+Mercator.Content.PackFile.OpenRead() -> Mercator.Content.PackFileOpen
+Mercator.Content.PackFile.Pack.get -> Mercator.Content.ContentPack!
+Mercator.Content.PackFile.Pack.init -> void
+Mercator.Content.PackFile.PackFile() -> void
+Mercator.Content.PackFile.PackFile(Mercator.Content.ContentPack! Pack, string! Path) -> void
+Mercator.Content.PackFile.Path.get -> string!
+Mercator.Content.PackFile.Path.init -> void
+Mercator.Content.PackFile.Read() -> Mercator.Content.PackFileResult
+Mercator.Content.PackFileOpen
+Mercator.Content.PackFileOpen.Deconstruct(out System.IO.Stream? Stream, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackFileOpen.Dispose() -> void
+Mercator.Content.PackFileOpen.Equals(Mercator.Content.PackFileOpen other) -> bool
+Mercator.Content.PackFileOpen.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.PackFileOpen.Error.init -> void
+Mercator.Content.PackFileOpen.Ok.get -> bool
+Mercator.Content.PackFileOpen.PackFileOpen() -> void
+Mercator.Content.PackFileOpen.PackFileOpen(System.IO.Stream? Stream, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackFileOpen.Stream.get -> System.IO.Stream?
+Mercator.Content.PackFileOpen.Stream.init -> void
+Mercator.Content.PackFileResult
+Mercator.Content.PackFileResult.Bytes.get -> System.ReadOnlyMemory<byte>
+Mercator.Content.PackFileResult.Bytes.init -> void
+Mercator.Content.PackFileResult.Deconstruct(out System.ReadOnlyMemory<byte> Bytes, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackFileResult.Equals(Mercator.Content.PackFileResult other) -> bool
+Mercator.Content.PackFileResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.PackFileResult.Error.init -> void
+Mercator.Content.PackFileResult.Ok.get -> bool
+Mercator.Content.PackFileResult.PackFileResult() -> void
+Mercator.Content.PackFileResult.PackFileResult(System.ReadOnlyMemory<byte> Bytes, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackManifest
+Mercator.Content.PackManifest.Assemblies.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.PackAssembly>
+Mercator.Content.PackManifest.CarriesCode.get -> bool
+Mercator.Content.PackManifest.Dependencies.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.PackDependency>
+Mercator.Content.PackManifest.GameVersions.get -> Mercator.Content.PackVersionRange
+Mercator.Content.PackManifest.GameVersionsWhere.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackManifest.Id.get -> string!
+Mercator.Content.PackManifest.IdWhere.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackManifest.Version.get -> Mercator.Content.PackVersion
+Mercator.Content.PackManifest.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.PackManifestResult
+Mercator.Content.PackManifestResult.Deconstruct(out Mercator.Content.PackManifest? Manifest, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackManifestResult.Equals(Mercator.Content.PackManifestResult other) -> bool
+Mercator.Content.PackManifestResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.PackManifestResult.Error.init -> void
+Mercator.Content.PackManifestResult.Manifest.get -> Mercator.Content.PackManifest?
+Mercator.Content.PackManifestResult.Manifest.init -> void
+Mercator.Content.PackManifestResult.Ok.get -> bool
+Mercator.Content.PackManifestResult.PackManifestResult() -> void
+Mercator.Content.PackManifestResult.PackManifestResult(Mercator.Content.PackManifest? Manifest, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackOpenResult
+Mercator.Content.PackOpenResult.Deconstruct(out Mercator.Content.ContentPack? Pack, out Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackOpenResult.Equals(Mercator.Content.PackOpenResult other) -> bool
+Mercator.Content.PackOpenResult.Error.get -> Mercator.Content.ContentError?
+Mercator.Content.PackOpenResult.Error.init -> void
+Mercator.Content.PackOpenResult.Ok.get -> bool
+Mercator.Content.PackOpenResult.Pack.get -> Mercator.Content.ContentPack?
+Mercator.Content.PackOpenResult.Pack.init -> void
+Mercator.Content.PackOpenResult.PackOpenResult() -> void
+Mercator.Content.PackOpenResult.PackOpenResult(Mercator.Content.ContentPack? Pack, Mercator.Content.ContentError? Error) -> void
+Mercator.Content.PackOrder
+Mercator.Content.PackOrder.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Content.PackOrder.Ok.get -> bool
+Mercator.Content.PackOrder.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.OrderedPack>
+Mercator.Content.PackOrderReason
+Mercator.Content.PackOrderReason.FollowsDependency = 1 -> Mercator.Content.PackOrderReason
+Mercator.Content.PackOrderReason.IdTieBreak = 2 -> Mercator.Content.PackOrderReason
+Mercator.Content.PackOrderReason.None = 0 -> Mercator.Content.PackOrderReason
+Mercator.Content.PackOrderReason.PlayerOrder = 3 -> Mercator.Content.PackOrderReason
+Mercator.Content.PackSet
+Mercator.Content.PackSet.Dispose() -> void
+Mercator.Content.PackSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentError!>
+Mercator.Content.PackSet.Lookup.get -> Mercator.Content.ContentLookup!
+Mercator.Content.PackSet.Ok.get -> bool
+Mercator.Content.PackSet.Opened.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentPack!>
+Mercator.Content.PackSet.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.OrderedPack>
+Mercator.Content.PackVersion
+Mercator.Content.PackVersion.CompareTo(Mercator.Content.PackVersion other) -> int
+Mercator.Content.PackVersion.Equals(Mercator.Content.PackVersion other) -> bool
+Mercator.Content.PackVersion.Major.get -> int
+Mercator.Content.PackVersion.Minor.get -> int
+Mercator.Content.PackVersion.PackVersion() -> void
+Mercator.Content.PackVersion.PackVersion(int major, int minor, int patch) -> void
+Mercator.Content.PackVersion.Patch.get -> int
+Mercator.Content.PackVersionRange
+Mercator.Content.PackVersionRange.Allows(Mercator.Content.PackVersion version) -> bool
+Mercator.Content.PackVersionRange.Equals(Mercator.Content.PackVersionRange other) -> bool
+Mercator.Content.PackVersionRange.PackVersionRange() -> void
+Mercator.Content.PrintedDefField
+Mercator.Content.PrintedDefField.Deconstruct(out string! Path, out string! Kind, out string! Value, out Mercator.Content.ContentLocation Where, out Mercator.Content.ContentRef Reference) -> void
+Mercator.Content.PrintedDefField.Equals(Mercator.Content.PrintedDefField other) -> bool
+Mercator.Content.PrintedDefField.Kind.get -> string!
+Mercator.Content.PrintedDefField.Kind.init -> void
+Mercator.Content.PrintedDefField.Path.get -> string!
+Mercator.Content.PrintedDefField.Path.init -> void
+Mercator.Content.PrintedDefField.PrintedDefField() -> void
+Mercator.Content.PrintedDefField.PrintedDefField(string! Path, string! Kind, string! Value, Mercator.Content.ContentLocation Where, Mercator.Content.ContentRef Reference) -> void
+Mercator.Content.PrintedDefField.Reference.get -> Mercator.Content.ContentRef
+Mercator.Content.PrintedDefField.Reference.init -> void
+Mercator.Content.PrintedDefField.Value.get -> string!
+Mercator.Content.PrintedDefField.Value.init -> void
+Mercator.Content.PrintedDefField.Where.get -> Mercator.Content.ContentLocation
+Mercator.Content.PrintedDefField.Where.init -> void
+Mercator.Content.RuleBinary
+Mercator.Content.RuleBinary.Left.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.RuleBinary.Operator.get -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinary.Right.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Add = 0 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.And = 11 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Divide = 3 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Equal = 9 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.FloorDivide = 4 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Greater = 7 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.GreaterOrEqual = 8 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Less = 5 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.LessOrEqual = 6 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Multiply = 2 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.NotEqual = 10 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Or = 12 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBinaryOperator.Subtract = 1 -> Mercator.Content.RuleBinaryOperator
+Mercator.Content.RuleBoolLiteral
+Mercator.Content.RuleBoolLiteral.Value.get -> bool
+Mercator.Content.RuleCall
+Mercator.Content.RuleCall.Arguments.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleSyntax!>
+Mercator.Content.RuleCall.Function.get -> string!
+Mercator.Content.RuleChanges
+Mercator.Content.RuleChecker
+Mercator.Content.RuleCompiler
+Mercator.Content.RuleCondition
+Mercator.Content.RuleEffect
+Mercator.Content.RuleEffect.<Clone>$() -> Mercator.Content.RuleEffect!
+Mercator.Content.RuleEffect.Equals(Mercator.Content.RuleEffect? other) -> bool
+Mercator.Content.RuleEffect.Kind.get -> string!
+Mercator.Content.RuleEffect.Kind.init -> void
+Mercator.Content.RuleEffect.RuleEffect() -> void
+Mercator.Content.RuleEffect.Target.get -> string!
+Mercator.Content.RuleEffect.Target.init -> void
+Mercator.Content.RuleEffect.Value.get -> Mercator.Content.TargetFormula!
+Mercator.Content.RuleEffect.Value.init -> void
+Mercator.Content.RuleEffect.When.get -> Mercator.Content.RuleCondition?
+Mercator.Content.RuleEffect.When.init -> void
+Mercator.Content.RuleEffectKind
+Mercator.Content.RuleEffectKind.Add = 1 -> Mercator.Content.RuleEffectKind
+Mercator.Content.RuleEffectKind.Set = 0 -> Mercator.Content.RuleEffectKind
+Mercator.Content.RuleEffectSyntax
+Mercator.Content.RuleEffectSyntax.Kind.get -> Mercator.Content.RuleEffectKind
+Mercator.Content.RuleEffectSyntax.KindPosition.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleEffectSyntax.RuleEffectSyntax(string! target, Mercator.Content.RulePosition targetPosition, Mercator.Content.RuleEffectKind kind, Mercator.Content.RulePosition kindPosition, Mercator.Content.RuleSyntax! value) -> void
+Mercator.Content.RuleEffectSyntax.Target.get -> string!
+Mercator.Content.RuleEffectSyntax.TargetPosition.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleEffectSyntax.Value.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.RuleEffectSyntax.When.get -> Mercator.Content.RuleSyntax?
+Mercator.Content.RuleEffectSyntax.When.init -> void
+Mercator.Content.RuleFailure
+Mercator.Content.RuleFailure.Deconstruct(out Mercator.Content.RuleFailureKind Kind, out string! Operation, out Mercator.Content.RulePosition Position) -> void
+Mercator.Content.RuleFailure.Equals(Mercator.Content.RuleFailure other) -> bool
+Mercator.Content.RuleFailure.Kind.get -> Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFailure.Kind.init -> void
+Mercator.Content.RuleFailure.Operation.get -> string!
+Mercator.Content.RuleFailure.Operation.init -> void
+Mercator.Content.RuleFailure.Position.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleFailure.Position.init -> void
+Mercator.Content.RuleFailure.RuleFailure() -> void
+Mercator.Content.RuleFailure.RuleFailure(Mercator.Content.RuleFailureKind Kind, string! Operation, Mercator.Content.RulePosition Position) -> void
+Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFailureKind.DivideByZero = 2 -> Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFailureKind.None = 0 -> Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFailureKind.OutOfDomain = 3 -> Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFailureKind.Overflow = 1 -> Mercator.Content.RuleFailureKind
+Mercator.Content.RuleFieldKind
+Mercator.Content.RuleFieldKind.Condition = 1 -> Mercator.Content.RuleFieldKind
+Mercator.Content.RuleFieldKind.Effect = 3 -> Mercator.Content.RuleFieldKind
+Mercator.Content.RuleFieldKind.Formula = 0 -> Mercator.Content.RuleFieldKind
+Mercator.Content.RuleFieldKind.Modifier = 2 -> Mercator.Content.RuleFieldKind
+Mercator.Content.RuleFixedLiteral
+Mercator.Content.RuleFixedLiteral.Text.get -> string!
+Mercator.Content.RuleLongLiteral
+Mercator.Content.RuleLongLiteral.Value.get -> long
+Mercator.Content.RuleModifier
+Mercator.Content.RuleModifier.<Clone>$() -> Mercator.Content.RuleModifier!
+Mercator.Content.RuleModifier.Equals(Mercator.Content.RuleModifier? other) -> bool
+Mercator.Content.RuleModifier.Kind.get -> string!
+Mercator.Content.RuleModifier.Kind.init -> void
+Mercator.Content.RuleModifier.RuleModifier() -> void
+Mercator.Content.RuleModifier.Target.get -> string!
+Mercator.Content.RuleModifier.Target.init -> void
+Mercator.Content.RuleModifier.Value.get -> Mercator.Content.TargetFormula!
+Mercator.Content.RuleModifier.Value.init -> void
+Mercator.Content.RuleModifier.When.get -> Mercator.Content.RuleCondition?
+Mercator.Content.RuleModifier.When.init -> void
+Mercator.Content.RuleModifierKind
+Mercator.Content.RuleModifierKind.Add = 0 -> Mercator.Content.RuleModifierKind
+Mercator.Content.RuleModifierKind.Multiply = 1 -> Mercator.Content.RuleModifierKind
+Mercator.Content.RuleModifierSyntax
+Mercator.Content.RuleModifierSyntax.Kind.get -> Mercator.Content.RuleModifierKind
+Mercator.Content.RuleModifierSyntax.KindPosition.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleModifierSyntax.RuleModifierSyntax(string! target, Mercator.Content.RulePosition targetPosition, Mercator.Content.RuleModifierKind kind, Mercator.Content.RulePosition kindPosition, Mercator.Content.RuleSyntax! value) -> void
+Mercator.Content.RuleModifierSyntax.Target.get -> string!
+Mercator.Content.RuleModifierSyntax.TargetPosition.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleModifierSyntax.Value.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.RuleModifierSyntax.When.get -> Mercator.Content.RuleSyntax?
+Mercator.Content.RuleModifierSyntax.When.init -> void
+Mercator.Content.RuleParser
+Mercator.Content.RulePosition
+Mercator.Content.RulePosition.Column.get -> int
+Mercator.Content.RulePosition.Column.init -> void
+Mercator.Content.RulePosition.Deconstruct(out string! Pack, out string! File, out int Line, out int Column) -> void
+Mercator.Content.RulePosition.Equals(Mercator.Content.RulePosition other) -> bool
+Mercator.Content.RulePosition.File.get -> string!
+Mercator.Content.RulePosition.File.init -> void
+Mercator.Content.RulePosition.Line.get -> int
+Mercator.Content.RulePosition.Line.init -> void
+Mercator.Content.RulePosition.Pack.get -> string!
+Mercator.Content.RulePosition.Pack.init -> void
+Mercator.Content.RulePosition.RulePosition() -> void
+Mercator.Content.RulePosition.RulePosition(string! Pack, string! File, int Line, int Column) -> void
+Mercator.Content.RulePrinter
+Mercator.Content.RuleReference
+Mercator.Content.RuleReference.Name.get -> string!
+Mercator.Content.RuleScratch
+Mercator.Content.RuleScratch.RuleScratch(Mercator.Content.ValueEffects! effects) -> void
+Mercator.Content.RuleScratch.RuleScratch(Mercator.Content.ValueModifiers! modifiers) -> void
+Mercator.Content.RuleSyntax
+Mercator.Content.RuleSyntax.Position.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleSyntaxError
+Mercator.Content.RuleSyntaxError.Kind.get -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxError.Message.get -> string!
+Mercator.Content.RuleSyntaxError.Position.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.ChainedComparison = 5 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.ForbiddenCharacter = 0 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.IntegerOutOfRange = 7 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.MalformedName = 8 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.MalformedNumber = 6 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.MissingOperand = 3 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.TooDeep = 10 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.TooLong = 9 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.UnbalancedParenthesis = 2 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.UnexpectedEnd = 1 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleSyntaxErrorKind.UnexpectedToken = 4 -> Mercator.Content.RuleSyntaxErrorKind
+Mercator.Content.RuleTypeError
+Mercator.Content.RuleTypeError.Kind.get -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeError.Message.get -> string!
+Mercator.Content.RuleTypeError.Position.get -> Mercator.Content.RulePosition
+Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.ConditionNotBool = 7 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.FieldNotAValue = 12 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.KindNotAccepted = 10 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.MixedOperands = 0 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.NotReadable = 6 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.NotWritable = 9 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.NumberOutOfRange = 11 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.OperatorNotForType = 1 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.UnknownFunction = 4 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.UnknownName = 5 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.WrongArgumentCount = 2 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.WrongArgumentType = 3 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleTypeErrorKind.WrongResultType = 8 -> Mercator.Content.RuleTypeErrorKind
+Mercator.Content.RuleUnary
+Mercator.Content.RuleUnary.Operand.get -> Mercator.Content.RuleSyntax!
+Mercator.Content.RuleUnary.Operator.get -> Mercator.Content.RuleUnaryOperator
+Mercator.Content.RuleUnaryOperator
+Mercator.Content.RuleUnaryOperator.Negate = 0 -> Mercator.Content.RuleUnaryOperator
+Mercator.Content.RuleUnaryOperator.Not = 1 -> Mercator.Content.RuleUnaryOperator
+Mercator.Content.RuleValue
+Mercator.Content.RuleValue.AcceptsAdd.get -> bool
+Mercator.Content.RuleValue.AcceptsAdd.init -> void
+Mercator.Content.RuleValue.AcceptsMultiply.get -> bool
+Mercator.Content.RuleValue.AcceptsMultiply.init -> void
+Mercator.Content.RuleValue.Name.get -> string!
+Mercator.Content.RuleValue.Readable.get -> bool
+Mercator.Content.RuleValue.Readable.init -> void
+Mercator.Content.RuleValue.RuleValue(string! name, Mercator.Content.RuleValueType type) -> void
+Mercator.Content.RuleValue.Type.get -> Mercator.Content.RuleValueType
+Mercator.Content.RuleValue.Writable.get -> bool
+Mercator.Content.RuleValue.Writable.init -> void
+Mercator.Content.RuleValueCatalogue
+Mercator.Content.RuleValueCatalogue.RuleValueCatalogue(System.Collections.Generic.IEnumerable<Mercator.Content.RuleValue!>! values) -> void
+Mercator.Content.RuleValueCatalogue.TryFind(string! name, out Mercator.Content.RuleValue? value) -> bool
+Mercator.Content.RuleValueCatalogue.TryNumberOf(string! name, out int number) -> bool
+Mercator.Content.RuleValueCatalogue.Values.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleValue!>
+Mercator.Content.RuleValueRegistry
+Mercator.Content.RuleValueRegistry.Add(Mercator.Content.RuleValue! value) -> void
+Mercator.Content.RuleValueType
+Mercator.Content.RuleValueType.Bool = 2 -> Mercator.Content.RuleValueType
+Mercator.Content.RuleValueType.Fixed64 = 0 -> Mercator.Content.RuleValueType
+Mercator.Content.RuleValueType.Whole = 1 -> Mercator.Content.RuleValueType
+Mercator.Content.StepFormula
+Mercator.Content.TargetFormula
+Mercator.Content.ValueEffects
+Mercator.Content.ValueEffects.Apply<TValues>(ref TValues values, int firstRow, int count, Mercator.Content.RuleScratch! scratch, System.Span<long> rows, System.Span<Mercator.Content.EffectFailure> failures) -> void
+Mercator.Content.ValueEffects.FailureOf(Mercator.Content.EffectFailure failure) -> Mercator.Content.RuleFailure
+Mercator.Content.ValueEffects.InOrder.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.DefEffect!>
+Mercator.Content.ValueEffects.Target.get -> Mercator.Content.RuleValue!
+Mercator.Content.ValueModifiers
+Mercator.Content.ValueModifiers.Adds.get -> int
+Mercator.Content.ValueModifiers.Combine<TValues>(ref TValues values, int firstRow, int count, System.ReadOnlySpan<long> baseValues, Mercator.Content.RuleScratch! scratch, System.Span<long> results, System.Span<Mercator.Content.ModifierFailure> failures) -> void
+Mercator.Content.ValueModifiers.FailureOf(Mercator.Content.ModifierFailure failure) -> Mercator.Content.RuleFailure
+Mercator.Content.ValueModifiers.InOrder.get -> System.Collections.Immutable.ImmutableArray<Mercator.Content.DefModifier!>
+Mercator.Content.ValueModifiers.Value.get -> Mercator.Content.RuleValue!
+Mercator.Content.WholeFormula
+Mercator.Content.WorldSettingsDef
+Mercator.Content.WorldSettingsDef.<Clone>$() -> Mercator.Content.WorldSettingsDef!
+Mercator.Content.WorldSettingsDef.ChunkSize.get -> long
+Mercator.Content.WorldSettingsDef.ChunkSize.init -> void
+Mercator.Content.WorldSettingsDef.CommandCapacity.get -> long
+Mercator.Content.WorldSettingsDef.CommandCapacity.init -> void
+Mercator.Content.WorldSettingsDef.CommandPayloadByteCapacity.get -> long
+Mercator.Content.WorldSettingsDef.CommandPayloadByteCapacity.init -> void
+Mercator.Content.WorldSettingsDef.CommandPayloadByteLimit.get -> long
+Mercator.Content.WorldSettingsDef.CommandPayloadByteLimit.init -> void
+Mercator.Content.WorldSettingsDef.Equals(Mercator.Content.WorldSettingsDef? other) -> bool
+Mercator.Content.WorldSettingsDef.EventCapacity.get -> long
+Mercator.Content.WorldSettingsDef.EventCapacity.init -> void
+Mercator.Content.WorldSettingsDef.StoreHashInterval.get -> long
+Mercator.Content.WorldSettingsDef.StoreHashInterval.init -> void
+Mercator.Content.WorldSettingsDef.WorldSettingsDef() -> void
+Mercator.Content.WrittenRule
+Mercator.Content.WrittenRule.Text.get -> string!
+Mercator.Content.ZipPack
+const Mercator.Content.ContentLimits.MaxPathLength = 200 -> int
+const Mercator.Content.ContentReader.MaxDepth = 64 -> int
+const Mercator.Content.ContentRef.NoContent = -1 -> int
+const Mercator.Content.DefSchema.Draft = "http://json-schema.org/draft-07/schema#" -> string!
+const Mercator.Content.DefSet.Folder = "defs/" -> string!
+const Mercator.Content.DefSet.MaxListLength = 4096 -> int
+const Mercator.Content.DefSet.MaxTextBytes = 8192 -> int
+const Mercator.Content.InstalledMods.FolderName = "mods" -> string!
+const Mercator.Content.PackManifest.FileName = "pack.json" -> string!
+const Mercator.Content.PackManifest.ReservedId = "engine" -> string!
+const Mercator.Content.PackVersion.MaxPart = 999999999 -> int
+const Mercator.Content.RuleParser.MaxDepth = 32 -> int
+const Mercator.Content.RuleParser.MaxLength = 1024 -> int
+override Mercator.Content.BoundField.GetHashCode() -> int
+override Mercator.Content.CanonicalFile.GetHashCode() -> int
+override Mercator.Content.CanonicalPack.GetHashCode() -> int
+override Mercator.Content.ContentError.Equals(object? obj) -> bool
+override Mercator.Content.ContentError.GetHashCode() -> int
+override Mercator.Content.ContentError.ToString() -> string!
+override Mercator.Content.ContentLimits.Equals(object? obj) -> bool
+override Mercator.Content.ContentLimits.GetHashCode() -> int
+override Mercator.Content.ContentLimits.ToString() -> string!
+override Mercator.Content.ContentLocation.GetHashCode() -> int
+override Mercator.Content.ContentLocation.ToString() -> string!
+override Mercator.Content.ContentReadResult.GetHashCode() -> int
+override Mercator.Content.ContentRef.Equals(object? obj) -> bool
+override Mercator.Content.ContentRef.GetHashCode() -> int
+override Mercator.Content.ContentRef.ToString() -> string!
+override Mercator.Content.ContentValue.GetHashCode() -> int
+override Mercator.Content.ContentValue.ToString() -> string!
+override Mercator.Content.DefEffect.Equals(object? obj) -> bool
+override Mercator.Content.DefEffect.GetHashCode() -> int
+override Mercator.Content.DefEffect.ToString() -> string!
+override Mercator.Content.DefModifier.Equals(object? obj) -> bool
+override Mercator.Content.DefModifier.GetHashCode() -> int
+override Mercator.Content.DefModifier.ToString() -> string!
+override Mercator.Content.DefRule.Equals(object? obj) -> bool
+override Mercator.Content.DefRule.GetHashCode() -> int
+override Mercator.Content.DefRule.ToString() -> string!
+override Mercator.Content.EffectFailure.GetHashCode() -> int
+override Mercator.Content.InstalledPack.GetHashCode() -> int
+override Mercator.Content.LayeredFileResult.GetHashCode() -> int
+override Mercator.Content.ModifierFailure.GetHashCode() -> int
+override Mercator.Content.OrderedPack.GetHashCode() -> int
+override Mercator.Content.PackAssembly.GetHashCode() -> int
+override Mercator.Content.PackDependency.GetHashCode() -> int
+override Mercator.Content.PackFile.GetHashCode() -> int
+override Mercator.Content.PackFileOpen.GetHashCode() -> int
+override Mercator.Content.PackFileResult.GetHashCode() -> int
+override Mercator.Content.PackManifestResult.GetHashCode() -> int
+override Mercator.Content.PackOpenResult.GetHashCode() -> int
+override Mercator.Content.PackVersion.GetHashCode() -> int
+override Mercator.Content.PackVersion.ToString() -> string!
+override Mercator.Content.PackVersionRange.GetHashCode() -> int
+override Mercator.Content.PackVersionRange.ToString() -> string!
+override Mercator.Content.PrintedDefField.GetHashCode() -> int
+override Mercator.Content.RuleBinary.ToString() -> string!
+override Mercator.Content.RuleBoolLiteral.ToString() -> string!
+override Mercator.Content.RuleCall.ToString() -> string!
+override Mercator.Content.RuleEffect.Equals(object? obj) -> bool
+override Mercator.Content.RuleEffect.GetHashCode() -> int
+override Mercator.Content.RuleEffect.ToString() -> string!
+override Mercator.Content.RuleFailure.GetHashCode() -> int
+override Mercator.Content.RuleFixedLiteral.ToString() -> string!
+override Mercator.Content.RuleLongLiteral.ToString() -> string!
+override Mercator.Content.RuleModifier.Equals(object? obj) -> bool
+override Mercator.Content.RuleModifier.GetHashCode() -> int
+override Mercator.Content.RuleModifier.ToString() -> string!
+override Mercator.Content.RulePosition.GetHashCode() -> int
+override Mercator.Content.RuleReference.ToString() -> string!
+override Mercator.Content.RuleUnary.ToString() -> string!
+override Mercator.Content.WorldSettingsDef.Equals(object? obj) -> bool
+override Mercator.Content.WorldSettingsDef.GetHashCode() -> int
+override Mercator.Content.WorldSettingsDef.ToString() -> string!
+override Mercator.Content.WrittenRule.ToString() -> string!
+override abstract Mercator.Content.RuleSyntax.ToString() -> string!
+static Mercator.Content.BoundField.operator !=(Mercator.Content.BoundField left, Mercator.Content.BoundField right) -> bool
+static Mercator.Content.BoundField.operator ==(Mercator.Content.BoundField left, Mercator.Content.BoundField right) -> bool
+static Mercator.Content.CanonicalContent.Of(Mercator.Content.ContentLoad! load, Mercator.Content.PackSet! packs, Mercator.Content.DefTypeRegistry! defTypes) -> Mercator.Content.CanonicalContent!
+static Mercator.Content.CanonicalFile.operator !=(Mercator.Content.CanonicalFile left, Mercator.Content.CanonicalFile right) -> bool
+static Mercator.Content.CanonicalFile.operator ==(Mercator.Content.CanonicalFile left, Mercator.Content.CanonicalFile right) -> bool
+static Mercator.Content.CanonicalPack.operator !=(Mercator.Content.CanonicalPack left, Mercator.Content.CanonicalPack right) -> bool
+static Mercator.Content.CanonicalPack.operator ==(Mercator.Content.CanonicalPack left, Mercator.Content.CanonicalPack right) -> bool
+static Mercator.Content.CompiledRules.None() -> Mercator.Content.CompiledRules!
+static Mercator.Content.CompiledRules.None(Mercator.Content.RuleValueCatalogue! values) -> Mercator.Content.CompiledRules!
+static Mercator.Content.ContentError.NameOf(Mercator.Content.ContentErrorKind kind) -> string!
+static Mercator.Content.ContentError.NameOf(Mercator.Content.ContentStage stage) -> string!
+static Mercator.Content.ContentError.operator !=(Mercator.Content.ContentError? left, Mercator.Content.ContentError? right) -> bool
+static Mercator.Content.ContentError.operator ==(Mercator.Content.ContentError? left, Mercator.Content.ContentError? right) -> bool
+static Mercator.Content.ContentLimits.operator !=(Mercator.Content.ContentLimits? left, Mercator.Content.ContentLimits? right) -> bool
+static Mercator.Content.ContentLimits.operator ==(Mercator.Content.ContentLimits? left, Mercator.Content.ContentLimits? right) -> bool
+static Mercator.Content.ContentLoad.Of(Mercator.Content.PackSet! packs, Mercator.Content.DefTypeRegistry! defTypes, Mercator.Content.RuleValueCatalogue! values, params System.ReadOnlySpan<Mercator.Content.ContentCheck!> later) -> Mercator.Content.ContentLoad!
+static Mercator.Content.ContentLocation.operator !=(Mercator.Content.ContentLocation left, Mercator.Content.ContentLocation right) -> bool
+static Mercator.Content.ContentLocation.operator ==(Mercator.Content.ContentLocation left, Mercator.Content.ContentLocation right) -> bool
+static Mercator.Content.ContentLookup.Of(System.Collections.Immutable.ImmutableArray<Mercator.Content.ContentPack!> packsInLoadOrder) -> Mercator.Content.ContentLookup!
+static Mercator.Content.ContentReadResult.operator !=(Mercator.Content.ContentReadResult left, Mercator.Content.ContentReadResult right) -> bool
+static Mercator.Content.ContentReadResult.operator ==(Mercator.Content.ContentReadResult left, Mercator.Content.ContentReadResult right) -> bool
+static Mercator.Content.ContentReader.Read(string! pack, string! path, System.ReadOnlyMemory<byte> source) -> Mercator.Content.ContentReadResult
+static Mercator.Content.ContentRef.None.get -> Mercator.Content.ContentRef
+static Mercator.Content.ContentRef.Of(int denseId) -> Mercator.Content.ContentRef
+static Mercator.Content.ContentRef.Read(ref Mercator.Core.ByteReader reader) -> Mercator.Content.ContentRef
+static Mercator.Content.ContentRef.Write(Mercator.Core.ByteWriter! writer, in Mercator.Content.ContentRef value) -> void
+static Mercator.Content.ContentRef.operator !=(Mercator.Content.ContentRef left, Mercator.Content.ContentRef right) -> bool
+static Mercator.Content.ContentRef.operator ==(Mercator.Content.ContentRef left, Mercator.Content.ContentRef right) -> bool
+static Mercator.Content.ContentValue.operator !=(Mercator.Content.ContentValue left, Mercator.Content.ContentValue right) -> bool
+static Mercator.Content.ContentValue.operator ==(Mercator.Content.ContentValue left, Mercator.Content.ContentValue right) -> bool
+static Mercator.Content.DefDatabase.None() -> Mercator.Content.DefDatabase!
+static Mercator.Content.DefEffect.operator !=(Mercator.Content.DefEffect? left, Mercator.Content.DefEffect? right) -> bool
+static Mercator.Content.DefEffect.operator ==(Mercator.Content.DefEffect? left, Mercator.Content.DefEffect? right) -> bool
+static Mercator.Content.DefModifier.operator !=(Mercator.Content.DefModifier? left, Mercator.Content.DefModifier? right) -> bool
+static Mercator.Content.DefModifier.operator ==(Mercator.Content.DefModifier? left, Mercator.Content.DefModifier? right) -> bool
+static Mercator.Content.DefPrinter.FieldsOf(Mercator.Content.BoundDef! def, Mercator.Content.DefTypeRegistry! defTypes) -> System.Collections.Immutable.ImmutableArray<Mercator.Content.PrintedDefField>
+static Mercator.Content.DefRule.operator !=(Mercator.Content.DefRule? left, Mercator.Content.DefRule? right) -> bool
+static Mercator.Content.DefRule.operator ==(Mercator.Content.DefRule? left, Mercator.Content.DefRule? right) -> bool
+static Mercator.Content.DefSchema.Of(Mercator.Content.DefTypeRegistry! registry, Mercator.Core.NamespacedId typeId) -> System.Text.Json.Nodes.JsonObject!
+static Mercator.Content.DefSet.Of(Mercator.Content.ContentLookup! files, Mercator.Content.DefTypeRegistry! defTypes) -> Mercator.Content.DefSet!
+static Mercator.Content.EffectFailure.operator !=(Mercator.Content.EffectFailure left, Mercator.Content.EffectFailure right) -> bool
+static Mercator.Content.EffectFailure.operator ==(Mercator.Content.EffectFailure left, Mercator.Content.EffectFailure right) -> bool
+static Mercator.Content.FolderPack.Open(string! pack, string! root, Mercator.Content.ContentLimits? limits = null) -> Mercator.Content.PackOpenResult
+static Mercator.Content.IdTable.ContentSection.get -> Mercator.Core.NamespacedId
+static Mercator.Content.IdTable.Read(ref Mercator.Core.ByteReader reader, int maxSections, int maxEntriesPerSection) -> Mercator.Content.IdTable!
+static Mercator.Content.IdTable.StoreSection.get -> Mercator.Core.NamespacedId
+static Mercator.Content.InstalledMods.Beside(string! programFolder) -> Mercator.Content.InstalledMods!
+static Mercator.Content.InstalledPack.operator !=(Mercator.Content.InstalledPack left, Mercator.Content.InstalledPack right) -> bool
+static Mercator.Content.InstalledPack.operator ==(Mercator.Content.InstalledPack left, Mercator.Content.InstalledPack right) -> bool
+static Mercator.Content.LayeredFileResult.operator !=(Mercator.Content.LayeredFileResult left, Mercator.Content.LayeredFileResult right) -> bool
+static Mercator.Content.LayeredFileResult.operator ==(Mercator.Content.LayeredFileResult left, Mercator.Content.LayeredFileResult right) -> bool
+static Mercator.Content.ModifierFailure.operator !=(Mercator.Content.ModifierFailure left, Mercator.Content.ModifierFailure right) -> bool
+static Mercator.Content.ModifierFailure.operator ==(Mercator.Content.ModifierFailure left, Mercator.Content.ModifierFailure right) -> bool
+static Mercator.Content.OrderedPack.operator !=(Mercator.Content.OrderedPack left, Mercator.Content.OrderedPack right) -> bool
+static Mercator.Content.OrderedPack.operator ==(Mercator.Content.OrderedPack left, Mercator.Content.OrderedPack right) -> bool
+static Mercator.Content.PackAssembly.operator !=(Mercator.Content.PackAssembly left, Mercator.Content.PackAssembly right) -> bool
+static Mercator.Content.PackAssembly.operator ==(Mercator.Content.PackAssembly left, Mercator.Content.PackAssembly right) -> bool
+static Mercator.Content.PackDependency.operator !=(Mercator.Content.PackDependency left, Mercator.Content.PackDependency right) -> bool
+static Mercator.Content.PackDependency.operator ==(Mercator.Content.PackDependency left, Mercator.Content.PackDependency right) -> bool
+static Mercator.Content.PackFile.operator !=(Mercator.Content.PackFile left, Mercator.Content.PackFile right) -> bool
+static Mercator.Content.PackFile.operator ==(Mercator.Content.PackFile left, Mercator.Content.PackFile right) -> bool
+static Mercator.Content.PackFileOpen.operator !=(Mercator.Content.PackFileOpen left, Mercator.Content.PackFileOpen right) -> bool
+static Mercator.Content.PackFileOpen.operator ==(Mercator.Content.PackFileOpen left, Mercator.Content.PackFileOpen right) -> bool
+static Mercator.Content.PackFileResult.operator !=(Mercator.Content.PackFileResult left, Mercator.Content.PackFileResult right) -> bool
+static Mercator.Content.PackFileResult.operator ==(Mercator.Content.PackFileResult left, Mercator.Content.PackFileResult right) -> bool
+static Mercator.Content.PackManifest.DuplicateIdFault(System.Collections.Immutable.ImmutableArray<Mercator.Content.PackManifest!> manifests) -> Mercator.Content.ContentError?
+static Mercator.Content.PackManifest.Read(string! pack, System.ReadOnlyMemory<byte> source) -> Mercator.Content.PackManifestResult
+static Mercator.Content.PackManifest.ReadFrom(Mercator.Content.ContentPack! pack) -> Mercator.Content.PackManifestResult
+static Mercator.Content.PackManifestResult.operator !=(Mercator.Content.PackManifestResult left, Mercator.Content.PackManifestResult right) -> bool
+static Mercator.Content.PackManifestResult.operator ==(Mercator.Content.PackManifestResult left, Mercator.Content.PackManifestResult right) -> bool
+static Mercator.Content.PackOpenResult.operator !=(Mercator.Content.PackOpenResult left, Mercator.Content.PackOpenResult right) -> bool
+static Mercator.Content.PackOpenResult.operator ==(Mercator.Content.PackOpenResult left, Mercator.Content.PackOpenResult right) -> bool
+static Mercator.Content.PackOrder.Of(System.Collections.Immutable.ImmutableArray<Mercator.Content.PackManifest!> manifests, Mercator.Content.PackVersion? game = null, System.Collections.Immutable.ImmutableArray<string!> playerOrder = default(System.Collections.Immutable.ImmutableArray<string!>)) -> Mercator.Content.PackOrder!
+static Mercator.Content.PackSet.Open(System.Collections.Immutable.ImmutableArray<string!> sources, Mercator.Content.PackVersion? game = null, System.Collections.Immutable.ImmutableArray<string!> playerOrder = default(System.Collections.Immutable.ImmutableArray<string!>), Mercator.Content.ContentLimits? limits = null) -> Mercator.Content.PackSet!
+static Mercator.Content.PackVersion.TryRead(string! text, out Mercator.Content.PackVersion version) -> bool
+static Mercator.Content.PackVersion.operator !=(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersion.operator <(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersion.operator <=(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersion.operator ==(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersion.operator >(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersion.operator >=(Mercator.Content.PackVersion left, Mercator.Content.PackVersion right) -> bool
+static Mercator.Content.PackVersionRange.TryRead(string! text, out Mercator.Content.PackVersionRange range) -> bool
+static Mercator.Content.PackVersionRange.operator !=(Mercator.Content.PackVersionRange left, Mercator.Content.PackVersionRange right) -> bool
+static Mercator.Content.PackVersionRange.operator ==(Mercator.Content.PackVersionRange left, Mercator.Content.PackVersionRange right) -> bool
+static Mercator.Content.PrintedDefField.operator !=(Mercator.Content.PrintedDefField left, Mercator.Content.PrintedDefField right) -> bool
+static Mercator.Content.PrintedDefField.operator ==(Mercator.Content.PrintedDefField left, Mercator.Content.PrintedDefField right) -> bool
+static Mercator.Content.RuleChanges.Between(Mercator.Content.CompiledRules! inUse, Mercator.Content.CompiledRules! candidate) -> System.Collections.Immutable.ImmutableArray<string!>
+static Mercator.Content.RuleChecker.TryCheckCondition(Mercator.Content.RuleSyntax! tree, Mercator.Content.RuleValueCatalogue! catalogue, out Mercator.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleTypeError!> errors) -> bool
+static Mercator.Content.RuleChecker.TryCheckEffect(Mercator.Content.RuleEffectSyntax! effect, Mercator.Content.RuleValueCatalogue! catalogue, out Mercator.Content.CheckedEffect? checked, out System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleTypeError!> errors) -> bool
+static Mercator.Content.RuleChecker.TryCheckFormula(Mercator.Content.RuleSyntax! tree, Mercator.Content.RuleValueType expected, Mercator.Content.RuleValueCatalogue! catalogue, out Mercator.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleTypeError!> errors) -> bool
+static Mercator.Content.RuleChecker.TryCheckModifier(Mercator.Content.RuleModifierSyntax! modifier, Mercator.Content.RuleValueCatalogue! catalogue, out Mercator.Content.CheckedModifier? checked, out System.Collections.Immutable.ImmutableArray<Mercator.Content.RuleTypeError!> errors) -> bool
+static Mercator.Content.RuleCompiler.Compile(Mercator.Content.CheckedEffect! effect) -> Mercator.Content.CompiledEffect!
+static Mercator.Content.RuleCompiler.Compile(Mercator.Content.CheckedModifier! modifier) -> Mercator.Content.CompiledModifier!
+static Mercator.Content.RuleCompiler.Compile(Mercator.Content.CheckedRule! rule) -> Mercator.Content.CompiledRule!
+static Mercator.Content.RuleEffect.operator !=(Mercator.Content.RuleEffect? left, Mercator.Content.RuleEffect? right) -> bool
+static Mercator.Content.RuleEffect.operator ==(Mercator.Content.RuleEffect? left, Mercator.Content.RuleEffect? right) -> bool
+static Mercator.Content.RuleFailure.operator !=(Mercator.Content.RuleFailure left, Mercator.Content.RuleFailure right) -> bool
+static Mercator.Content.RuleFailure.operator ==(Mercator.Content.RuleFailure left, Mercator.Content.RuleFailure right) -> bool
+static Mercator.Content.RuleModifier.operator !=(Mercator.Content.RuleModifier? left, Mercator.Content.RuleModifier? right) -> bool
+static Mercator.Content.RuleModifier.operator ==(Mercator.Content.RuleModifier? left, Mercator.Content.RuleModifier? right) -> bool
+static Mercator.Content.RuleParser.TryParse(string! text, Mercator.Content.RulePosition start, out Mercator.Content.RuleSyntax? tree, out Mercator.Content.RuleSyntaxError? error) -> bool
+static Mercator.Content.RulePosition.operator !=(Mercator.Content.RulePosition left, Mercator.Content.RulePosition right) -> bool
+static Mercator.Content.RulePosition.operator ==(Mercator.Content.RulePosition left, Mercator.Content.RulePosition right) -> bool
+static Mercator.Content.RulePrinter.ToJson(Mercator.Content.CompiledEffect! effect) -> string!
+static Mercator.Content.RulePrinter.ToJson(Mercator.Content.CompiledModifier! modifier) -> string!
+static Mercator.Content.RulePrinter.ToJson(Mercator.Content.CompiledRule! rule) -> string!
+static Mercator.Content.RulePrinter.ToText(Mercator.Content.CompiledEffect! effect) -> string!
+static Mercator.Content.RulePrinter.ToText(Mercator.Content.CompiledModifier! modifier) -> string!
+static Mercator.Content.RulePrinter.ToText(Mercator.Content.CompiledRule! rule) -> string!
+static Mercator.Content.WorldSettingsDef.Check(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+static Mercator.Content.WorldSettingsDef.operator !=(Mercator.Content.WorldSettingsDef? left, Mercator.Content.WorldSettingsDef? right) -> bool
+static Mercator.Content.WorldSettingsDef.operator ==(Mercator.Content.WorldSettingsDef? left, Mercator.Content.WorldSettingsDef? right) -> bool
+static Mercator.Content.ZipPack.Open(string! pack, string! path, Mercator.Content.ContentLimits? limits = null) -> Mercator.Content.PackOpenResult
+virtual Mercator.Content.ContentCheck.Invoke(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+~override Mercator.Content.BoundField.Equals(object obj) -> bool
+~override Mercator.Content.BoundField.ToString() -> string
+~override Mercator.Content.CanonicalFile.Equals(object obj) -> bool
+~override Mercator.Content.CanonicalFile.ToString() -> string
+~override Mercator.Content.CanonicalPack.Equals(object obj) -> bool
+~override Mercator.Content.CanonicalPack.ToString() -> string
+~override Mercator.Content.ContentLocation.Equals(object obj) -> bool
+~override Mercator.Content.ContentReadResult.Equals(object obj) -> bool
+~override Mercator.Content.ContentReadResult.ToString() -> string
+~override Mercator.Content.ContentValue.Equals(object obj) -> bool
+~override Mercator.Content.EffectFailure.Equals(object obj) -> bool
+~override Mercator.Content.EffectFailure.ToString() -> string
+~override Mercator.Content.InstalledPack.Equals(object obj) -> bool
+~override Mercator.Content.InstalledPack.ToString() -> string
+~override Mercator.Content.LayeredFileResult.Equals(object obj) -> bool
+~override Mercator.Content.LayeredFileResult.ToString() -> string
+~override Mercator.Content.ModifierFailure.Equals(object obj) -> bool
+~override Mercator.Content.ModifierFailure.ToString() -> string
+~override Mercator.Content.OrderedPack.Equals(object obj) -> bool
+~override Mercator.Content.OrderedPack.ToString() -> string
+~override Mercator.Content.PackAssembly.Equals(object obj) -> bool
+~override Mercator.Content.PackAssembly.ToString() -> string
+~override Mercator.Content.PackDependency.Equals(object obj) -> bool
+~override Mercator.Content.PackDependency.ToString() -> string
+~override Mercator.Content.PackFile.Equals(object obj) -> bool
+~override Mercator.Content.PackFile.ToString() -> string
+~override Mercator.Content.PackFileOpen.Equals(object obj) -> bool
+~override Mercator.Content.PackFileOpen.ToString() -> string
+~override Mercator.Content.PackFileResult.Equals(object obj) -> bool
+~override Mercator.Content.PackFileResult.ToString() -> string
+~override Mercator.Content.PackManifestResult.Equals(object obj) -> bool
+~override Mercator.Content.PackManifestResult.ToString() -> string
+~override Mercator.Content.PackOpenResult.Equals(object obj) -> bool
+~override Mercator.Content.PackOpenResult.ToString() -> string
+~override Mercator.Content.PackVersion.Equals(object obj) -> bool
+~override Mercator.Content.PackVersionRange.Equals(object obj) -> bool
+~override Mercator.Content.PrintedDefField.Equals(object obj) -> bool
+~override Mercator.Content.PrintedDefField.ToString() -> string
+~override Mercator.Content.RuleFailure.Equals(object obj) -> bool
+~override Mercator.Content.RuleFailure.ToString() -> string
+~override Mercator.Content.RulePosition.Equals(object obj) -> bool
+~override Mercator.Content.RulePosition.ToString() -> string

@@ -1,5 +1,5 @@
 <Project>
-  <Import Project="quality/Economicon.props" />
+  <Import Project="quality/Mercator.props" />
   <PropertyGroup>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
     <Authors>Trenton Goins</Authors>
@@ -11,10 +11,10 @@
     renaming its projects. Every other project of the solution packs nothing.
   -->
   <PropertyGroup>
-    <EconomiconPackageVersion>0.1.0-alpha</EconomiconPackageVersion>
-    <EconomiconPackedProjects>;Economicon.Core;Economicon.Content;Economicon.Sim;Economicon.Audio;Economicon.Platform;Economicon.Render;Economicon.UI;Economicon.Mods;Economicon.ModSdk;</EconomiconPackedProjects>
-    <IsPackable>$(EconomiconPackedProjects.Contains(';$(MSBuildProjectName);'))</IsPackable>
-    <PackageVersion>$(EconomiconPackageVersion)</PackageVersion>
+    <MercatorPackageVersion>0.1.0-alpha</MercatorPackageVersion>
+    <MercatorPackedProjects>;Mercator.Core;Mercator.Content;Mercator.Sim;Mercator.Audio;Mercator.Platform;Mercator.Render;Mercator.UI;Mercator.Mods;Mercator.ModSdk;</MercatorPackedProjects>
+    <IsPackable>$(MercatorPackedProjects.Contains(';$(MSBuildProjectName);'))</IsPackable>
+    <PackageVersion>$(MercatorPackageVersion)</PackageVersion>
   </PropertyGroup>
 
   <!--

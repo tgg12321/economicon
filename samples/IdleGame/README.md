@@ -44,25 +44,25 @@ in a row is read as a file the part is compiled into.
 
 | Part | Subsystem | Where the game uses it, or why it does not |
 |------|-----------|--------------------------------------------|
-| `Economicon.Platform` | Presentation | `samples/IdleGame.Presentation/GameReadings.Settings.cs` declares the window, the size of the interface and the game's own key bindings as settings a player sets. |
-| `Economicon.Render` | Presentation | `samples/IdleGame.Presentation/WorkshopsView.cs` draws the workshop rows, their sprites and their numbers. |
-| `Economicon.UI` | Presentation | `samples/IdleGame.Presentation/GameScreens.cs` declares every screen the game has as widgets. |
-| `Economicon.Host` | Presentation | `samples/IdleGame.Presentation/GameReadings.cs` publishes what a frame reads, and `samples/IdleGame.Run/IdleGameRun.cs` runs the frame loop with the simulation thread beside it. |
-| `Economicon.Audio` | Presentation | Not used: the game is silent. The host brings the mixer with it, but nothing of the game, its packs or its mods reaches it. |
-| `Economicon.DevTools` | Presentation | Not used: the console, the tunables panel and the time controls belong to a development build, and this game's program leaves them out. |
-| `Economicon.Moments` | Presentation | Not used: a game's own program decides whether a player can send a moment back, and this one does not install it. |
-| `Economicon.Session` | Session | `samples/IdleGame.Run/IdleGameRun.cs` plays the world through a one-player session, and `samples/IdleGame.Run/SaveSlots.cs` asks that session for the state a slot is written from. |
-| `Economicon.Net` | Network | `samples/IdleGame.Run/IdleGameRun.cs` opens the control channel a tool, a test or an agent drives the game through. |
-| `Economicon.Persistence` | Persistence | `samples/IdleGame.Run/SavedGames.cs` copies the world at a tick boundary and writes the save slots away from the frame's thread. |
-| `Economicon.Sim` | Simulation runtime | `samples/IdleGame/IdleModule.cs` registers every store, system and command the game has through the module API. |
-| `Economicon.Authority` | Simulation runtime | Not used: the game is lockstep throughout and has no land, climate or generation to run on one machine. |
-| `Economicon.Content` | Content | `samples/IdleGame/IdlePack.cs` declares the def types the game's content is read into, and `samples/IdleGame.Run/GameContent.cs` loads the packs they come from. |
-| `Economicon.Mods` | Content | `samples/IdleGame.Run/GameContent.cs` loads every pack of the game through the path a mod takes, and reads the code and screens a pack carries the same way. |
-| `Economicon.HotReload` | Content | Not used: watching a pack's files and loading a change into a running world is the run program's to install, and this one does not. |
-| `Economicon.Core` | Foundation | `samples/IdleGame/Market.cs` prices every good in fixed-point and runs the market's own work as a job. |
-| `Economicon.FloatMath` | Foundation | Not used: every number the game keeps is a count or a fixed-point value, so it never reaches decimal maths. |
-| `Economicon.Reports` | Foundation | Not used by name: the host installs the crash guard around every run of the game, so the game's own files never reach it. |
-| `Economicon.Testing` | Tooling | Not used by anything the game ships: measuring what a tick allocates is a test project's reference, never a game's. |
+| `Mercator.Platform` | Presentation | `samples/IdleGame.Presentation/GameReadings.Settings.cs` declares the window, the size of the interface and the game's own key bindings as settings a player sets. |
+| `Mercator.Render` | Presentation | `samples/IdleGame.Presentation/WorkshopsView.cs` draws the workshop rows, their sprites and their numbers. |
+| `Mercator.UI` | Presentation | `samples/IdleGame.Presentation/GameScreens.cs` declares every screen the game has as widgets. |
+| `Mercator.Host` | Presentation | `samples/IdleGame.Presentation/GameReadings.cs` publishes what a frame reads, and `samples/IdleGame.Run/IdleGameRun.cs` runs the frame loop with the simulation thread beside it. |
+| `Mercator.Audio` | Presentation | Not used: the game is silent. The host brings the mixer with it, but nothing of the game, its packs or its mods reaches it. |
+| `Mercator.DevTools` | Presentation | Not used: the console, the tunables panel and the time controls belong to a development build, and this game's program leaves them out. |
+| `Mercator.Moments` | Presentation | Not used: a game's own program decides whether a player can send a moment back, and this one does not install it. |
+| `Mercator.Session` | Session | `samples/IdleGame.Run/IdleGameRun.cs` plays the world through a one-player session, and `samples/IdleGame.Run/SaveSlots.cs` asks that session for the state a slot is written from. |
+| `Mercator.Net` | Network | `samples/IdleGame.Run/IdleGameRun.cs` opens the control channel a tool, a test or an agent drives the game through. |
+| `Mercator.Persistence` | Persistence | `samples/IdleGame.Run/SavedGames.cs` copies the world at a tick boundary and writes the save slots away from the frame's thread. |
+| `Mercator.Sim` | Simulation runtime | `samples/IdleGame/IdleModule.cs` registers every store, system and command the game has through the module API. |
+| `Mercator.Authority` | Simulation runtime | Not used: the game is lockstep throughout and has no land, climate or generation to run on one machine. |
+| `Mercator.Content` | Content | `samples/IdleGame/IdlePack.cs` declares the def types the game's content is read into, and `samples/IdleGame.Run/GameContent.cs` loads the packs they come from. |
+| `Mercator.Mods` | Content | `samples/IdleGame.Run/GameContent.cs` loads every pack of the game through the path a mod takes, and reads the code and screens a pack carries the same way. |
+| `Mercator.HotReload` | Content | Not used: watching a pack's files and loading a change into a running world is the run program's to install, and this one does not. |
+| `Mercator.Core` | Foundation | `samples/IdleGame/Market.cs` prices every good in fixed-point and runs the market's own work as a job. |
+| `Mercator.FloatMath` | Foundation | Not used: every number the game keeps is a count or a fixed-point value, so it never reaches decimal maths. |
+| `Mercator.Reports` | Foundation | Not used by name: the host installs the crash guard around every run of the game, so the game's own files never reach it. |
+| `Mercator.Testing` | Tooling | Not used by anything the game ships: measuring what a tick allocates is a test project's reference, never a game's. |
 
 The engine's own map, [parts of the engine](../../docs/guide/parts-of-the-engine.md), is the same ground from
 the other side: what each part is for and the command that shows it working.

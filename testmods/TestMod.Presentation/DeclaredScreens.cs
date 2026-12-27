@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Mods;
+using Mercator.Mods;
 using TestMod.Presentation;
 
 // The screens this assembly brings, in one line, as the simulation side declares its modules: the loader

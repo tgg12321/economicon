@@ -38,9 +38,9 @@ payload by what the run that wrote it allowed rather than by a constant of the b
 
 ## Reading one
 
-`Economicon.Persistence.CommandLogReader` reads a log back: the command types, then every command through
+`Mercator.Persistence.CommandLogReader` reads a log back: the command types, then every command through
 `TryReadNext`. A log is a file, so it is untrusted input however it was made. Every number is read with
-`Economicon.Core`'s bounds-checked `ByteReader` and judged against the log's own header, and anything else -
+`Mercator.Core`'s bounds-checked `ByteReader` and judged against the log's own header, and anything else -
 the wrong four opening bytes, a version this build does not read, a type the header does not name, a record
 cut short, bytes where a record should start - is a `ByteFormatException` naming the byte it was refused at,
 never another exception and never a crash.

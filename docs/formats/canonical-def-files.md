@@ -8,7 +8,7 @@ writer's defaults.
 
 The files are ordinary def files: the engine's own content reader loads them back, and a person or an agent
 writing a pack by hand can follow the same rules and have the writer agree with them byte for byte.
-`Economicon.Content.CanonicalContent.Of` builds the files and `WriteTo` puts them on the disk.
+`Mercator.Content.CanonicalContent.Of` builds the files and `WriteTo` puts them on the disk.
 
 ## Layout
 

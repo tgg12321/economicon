@@ -35,10 +35,10 @@ public sealed class ReleaseBuildOfTheSampleTests
     /// The assembly the tools live in, named rather than referenced: naming the type would load it, and this
     /// whole project is the release build that must not hold it.
     /// </summary>
-    private const string TheToolsAssembly = "Economicon.DevTools";
+    private const string TheToolsAssembly = "Mercator.DevTools";
 
     /// <summary>What the tools' own pack calls itself, which this build's load order must not name.</summary>
-    private const string TheToolsPack = "economicon.devtools";
+    private const string TheToolsPack = "mercator.devtools";
 
     /// <summary>How long a run waits for its pictures to reach the GPU before it gives up.</summary>
     private static readonly TimeSpan LongestUploadWait = TimeSpan.FromSeconds(30);

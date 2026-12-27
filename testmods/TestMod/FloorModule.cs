@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -9,7 +9,7 @@ namespace TestMod;
 /// The stand-in mod's map-like state: the workshop floor as a grid of cells, kept in a table store the mod
 /// registers under its own pack with a width and a height, and a system that warms every cell by how near it
 /// stands to the stove. The store, its grid shape and the write all go through the public API of
-/// Economicon.Core and Economicon.Sim, which is all a mod has, so a picture of the mod's grid is asked for by
+/// Mercator.Core and Mercator.Sim, which is all a mod has, so a picture of the mod's grid is asked for by
 /// its <c>pack:name</c> exactly as a picture of the engine's own is.
 /// </summary>
 public sealed class FloorModule : IModule

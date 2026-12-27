@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>SampleScene.Presentation</RootNamespace>
-    <!-- No EconomiconSimTier: this is the reader's side of the sample's scene, where the floating point a
+    <!-- No MercatorSimTier: this is the reader's side of the sample's scene, where the floating point a
          frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100).
          A game ships exactly this shape, so the architecture tests hold it to the engine's own rules. -->
   </PropertyGroup>
@@ -14,19 +14,19 @@
   <ItemGroup>
     <!-- The engine assemblies a game's presentation side sees, and only their public API: Core's numbers, IDs
          and structured log, Sim's publications and world, the host's views, and the public render API the
-         sprites go through. Economicon.Platform arrives through the render reference, as it does for any
+         sprites go through. Mercator.Platform arrives through the render reference, as it does for any
          other caller of the renderer. -->
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
-    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
     <!-- The text side of the same renderer: the font library a pack's font is registered with, the glyph
          atlas it fills and the drawer a frame lays glyphs down through. -->
-    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
     <!-- The engine's public audio API: the mixer a frame hands its device, the sounds and the tracks a pack
          holds, and the voices they play on (SceneSounds). A game plays sound from its presentation side and
          nowhere else, which is why the reference sits here and in no simulation project. -->
-    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../src/Mercator.Audio/Mercator.Audio.csproj" />
     <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
          runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
@@ -64,8 +64,8 @@
              Link="samples/SampleToolsModPack/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The engine's own audio pack, which holds the volume buses the scene's sounds name, where a game puts
          it in its load order: beside its own content, read off disk exactly as a mod's pack is. -->
-    <Content Include="../../packs/economicon.audio/**/*" CopyToOutputDirectory="PreserveNewest"
-             Link="samples/economicon.audio/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../packs/mercator.audio/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/mercator.audio/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The font the mod puts at the base pack's font path, so the scene's text is laid out with other metrics
          while the scene goes on asking for the same font by name. These are the Ultra bytes the font tests
          already replace a base font with: linked rather than copied so the bytes exist once, and the Apache-2.0

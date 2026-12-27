@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
+using Mercator.Core;
 
 namespace TestMod;
 
 /// <summary>
 /// What the stand-in mod does with the engine's exact numbers: it prices a batch of widgets as a
 /// <see cref="Fixed64"/> and turns that into money in minor units, reaching <see cref="Fixed64"/>,
-/// <see cref="DMath"/> and the money helpers through Economicon.Core's public API alone. A mod's own tick
+/// <see cref="DMath"/> and the money helpers through Mercator.Core's public API alone. A mod's own tick
 /// (<see cref="Workshop"/>) and a mod's own benchmark scenario (<see cref="PricingBenchmark"/>) both price
 /// through here.
 /// </summary>

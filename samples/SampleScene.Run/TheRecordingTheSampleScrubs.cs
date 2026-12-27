@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Host;
-using Economicon.Persistence;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Host;
+using Mercator.Persistence;
+using Mercator.Sim;
 using SampleBasePack;
 using SampleScene.Presentation;
 

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Quality.Tests;
+using Mercator.Quality.Tests;
 
 namespace IdleGame.Soak.Tests;
 
 /// <content>
 /// What the game's data mod is called, held apart from the rest of the fixture because no file but a sample
-/// data pack's own may name one (the rule Economicon.Quality.Tests holds every sample pack to), and this
+/// data pack's own may name one (the rule Mercator.Quality.Tests holds every sample pack to), and this
 /// file is named after it.
 /// </content>
 internal sealed partial class SoakWithAModsPackTests

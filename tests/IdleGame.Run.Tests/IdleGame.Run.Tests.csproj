@@ -9,14 +9,14 @@
     <!-- Where the worktree is, so a test can resolve the look out of the data mod's committed packs the way
          a player who installed them would. Linked rather than referenced, as the other sample test projects
          link it. -->
-    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
+    <Compile Include="../Mercator.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The game's program, whose command line, report and failures these tests drive. Its pack arrives
          beside these binaries through its own references, so a run here finds content as the program does. -->
     <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
     <!-- The allocation counter the frame path's saving is measured with. -->
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
     <!-- The assembly that declares SDL's own P/Invokes, which is where a resolver that refuses to load the
          native library is set. Already the engine's SDL package; nothing new. -->
     <PackageReference Include="ppy.SDL3-CS" />

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Persistence;
-using Economicon.Session;
-using Economicon.Sim;
+using Mercator.Persistence;
+using Mercator.Session;
+using Mercator.Sim;
 
 namespace IdleGame.Run;
 
@@ -107,7 +107,7 @@ internal sealed class SavedGames : IDisposable
         _thread = new Thread(WriteSavesUntilStopped)
         {
             // A run that forgets to dispose this must still be able to exit, as the engine's own saving
-            // thread is (src/Economicon.Cli/SnapshotWriteThread.cs).
+            // thread is (src/Mercator.Cli/SnapshotWriteThread.cs).
             IsBackground = true,
             Name = "Idle game saves",
         };

@@ -72,7 +72,7 @@ the systems that write that store, and never in the middle of them.
 ## The bot
 
 ```csharp file=src/Game.Run/BoostBot.cs
-using Economicon.Sim;
+using Mercator.Sim;
 
 namespace Game.Run;
 
@@ -324,8 +324,8 @@ walks through it.
 ## Prove it
 
 ```csharp file=tests/Game.Tests/BotTests.cs
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 using Game.Run;
 using NUnit.Framework;
 

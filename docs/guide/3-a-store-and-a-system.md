@@ -145,8 +145,8 @@ exists.
 So what there is to prove now is that the world grew a store of the right shape and still does what it did:
 
 ```csharp file=tests/Game.Tests/BoostingSystemTests.cs
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 using NUnit.Framework;
 
 namespace Game.Tests;

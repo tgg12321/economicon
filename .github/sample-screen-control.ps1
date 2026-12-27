@@ -18,8 +18,8 @@
 #
 #   a click on a button          ui:click    on the toolbar's bound button
 #   a click on a table header     ui:sort     on the ten thousand row table, by one of its columns
-#   Tab                          ui:navigate economicon.ui:focus-the-next
-#   an arrow key                 ui:navigate economicon.ui:move-down, inside the focused table
+#   Tab                          ui:navigate mercator.ui:focus-the-next
+#   an arrow key                 ui:navigate mercator.ui:move-down, inside the focused table
 #   typed text                   ui:type     into the toolbar's field
 #
 # After each one the tree is read and the effect checked in it, and the frame the tree was taken at is held
@@ -245,7 +245,7 @@ function Invoke-TheFiveInputs {
             "not the $readingColumn its header was pressed on.")
     }
 
-    $tabbed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'economicon.ui:focus-the-next')
+    $tabbed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'mercator.ui:focus-the-next')
     $afterTab = Read-Tree -Round $Round -After 'Tab'
     Test-LandedAfterTheFrameItNamed -Answer $tabbed -Tree $afterTab -What "$Round, Tab"
     if ($null -ne $tabbed) {
@@ -268,7 +268,7 @@ function Invoke-TheFiveInputs {
     $onTheTable = Read-Tree -Round $Round -After 'the keyboard given to the table'
     $rowBefore = (Get-Widget -Tree $onTheTable -Id $table).state.selectedRow
 
-    $arrowed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'economicon.ui:move-down')
+    $arrowed = Invoke-ServedMethod -Method 'ui:navigate' -Takes @('--action', 'mercator.ui:move-down')
     $afterArrow = Read-Tree -Round $Round -After 'an arrow key'
     Test-LandedAfterTheFrameItNamed -Answer $arrowed -Tree $afterArrow -What "$Round, the arrow key"
     if ($null -ne $arrowed -and $arrowed.widget -ne $table) {

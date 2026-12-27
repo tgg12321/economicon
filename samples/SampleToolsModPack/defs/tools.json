@@ -5,7 +5,7 @@
 [
   {
     "type": "engine:widget",
-    "id": "economicon.devtools:console-heading",
+    "id": "mercator.devtools:console-heading",
     "patch": { "text": "Console, from the sample's mod" }
   }
 ]

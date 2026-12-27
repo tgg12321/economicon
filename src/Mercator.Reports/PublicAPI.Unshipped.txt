@@ -1,0 +1,367 @@
+#nullable enable
+Mercator.Reports.MomentRequests.PiecesOfTheWayAReportBeginsMade.get -> int
+Mercator.Reports.MomentRequests.PrepareTheWayAReportBegins() -> bool
+Mercator.Reports.MomentRequests.RemoveThePreparedPicture() -> void
+Mercator.Reports.MomentRequests.TheFilePreparedPictureGoesIn.get -> string!
+Mercator.Reports.RunFacts
+Mercator.Reports.RunFacts.<Clone>$() -> Mercator.Reports.RunFacts!
+Mercator.Reports.RunFacts.ContentFingerprint.get -> string?
+Mercator.Reports.RunFacts.ContentFingerprint.init -> void
+Mercator.Reports.RunFacts.RunFacts() -> void
+Mercator.Reports.RunFacts.Equals(Mercator.Reports.RunFacts? other) -> bool
+Mercator.Reports.RunFacts.Game.get -> string?
+Mercator.Reports.RunFacts.Game.init -> void
+Mercator.Reports.RunFacts.Mods.get -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.VersionedId>
+Mercator.Reports.RunFacts.Mods.init -> void
+Mercator.Reports.RunFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.VersionedId>
+Mercator.Reports.RunFacts.Packs.init -> void
+Mercator.Reports.CrashGuard
+Mercator.Reports.CrashGuard.Dispose() -> void
+Mercator.Reports.CrashGuard.Facts.get -> Mercator.Reports.RunFacts!
+Mercator.Reports.CrashGuard.Facts.set -> void
+Mercator.Reports.CrashGuard.OnThread(Mercator.Reports.EngineThread kind, System.Action! body) -> void
+Mercator.Reports.EngineThread
+Mercator.Reports.EngineThread.Background = 3 -> Mercator.Reports.EngineThread
+Mercator.Reports.EngineThread.Frame = 0 -> Mercator.Reports.EngineThread
+Mercator.Reports.EngineThread.JobWorker = 2 -> Mercator.Reports.EngineThread
+Mercator.Reports.EngineThread.Simulation = 1 -> Mercator.Reports.EngineThread
+Mercator.Reports.ReportsFolder
+Mercator.Reports.ThreadAFailureCameFrom
+Mercator.Reports.VersionedId
+Mercator.Reports.VersionedId.Deconstruct(out string! Id, out string! Version) -> void
+Mercator.Reports.VersionedId.Equals(Mercator.Reports.VersionedId other) -> bool
+Mercator.Reports.VersionedId.Id.get -> string!
+Mercator.Reports.VersionedId.Id.init -> void
+Mercator.Reports.VersionedId.Version.get -> string!
+Mercator.Reports.VersionedId.Version.init -> void
+Mercator.Reports.VersionedId.VersionedId() -> void
+Mercator.Reports.VersionedId.VersionedId(string! Id, string! Version) -> void
+const Mercator.Reports.CrashGuard.ExitCode = 3 -> int
+override Mercator.Reports.RunFacts.Equals(object? obj) -> bool
+override Mercator.Reports.RunFacts.GetHashCode() -> int
+override Mercator.Reports.RunFacts.ToString() -> string!
+override Mercator.Reports.VersionedId.GetHashCode() -> int
+static Mercator.Reports.RunFacts.operator !=(Mercator.Reports.RunFacts? left, Mercator.Reports.RunFacts? right) -> bool
+static Mercator.Reports.RunFacts.operator ==(Mercator.Reports.RunFacts? left, Mercator.Reports.RunFacts? right) -> bool
+static Mercator.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Mercator.Core.RecentLines? recentLog = null) -> Mercator.Reports.CrashGuard!
+static Mercator.Reports.ReportsFolder.Default(string! game) -> string!
+static Mercator.Reports.ThreadAFailureCameFrom.Of(System.Exception! failure) -> Mercator.Reports.EngineThread?
+static Mercator.Reports.ThreadAFailureCameFrom.Was(System.Exception! failure, Mercator.Reports.EngineThread kind) -> void
+static Mercator.Reports.VersionedId.operator !=(Mercator.Reports.VersionedId left, Mercator.Reports.VersionedId right) -> bool
+static Mercator.Reports.VersionedId.operator ==(Mercator.Reports.VersionedId left, Mercator.Reports.VersionedId right) -> bool
+~override Mercator.Reports.VersionedId.Equals(object obj) -> bool
+~override Mercator.Reports.VersionedId.ToString() -> string
+Mercator.Reports.CpuModel
+Mercator.Reports.MachineFacts
+Mercator.Reports.MachineFacts.<Clone>$() -> Mercator.Reports.MachineFacts!
+Mercator.Reports.MachineFacts.Equals(Mercator.Reports.MachineFacts? other) -> bool
+Mercator.Reports.MachineFacts.GraphicsDevice.get -> string?
+Mercator.Reports.MachineFacts.GraphicsDevice.init -> void
+Mercator.Reports.MachineFacts.GraphicsDriver.get -> string?
+Mercator.Reports.MachineFacts.GraphicsDriver.init -> void
+Mercator.Reports.MachineFacts.MachineFacts() -> void
+Mercator.Reports.MachineFacts.Memory.get -> string?
+Mercator.Reports.MachineFacts.Memory.init -> void
+Mercator.Reports.MachineFacts.Processor.get -> string?
+Mercator.Reports.MachineFacts.Processor.init -> void
+Mercator.Reports.MachineFacts.System.get -> string?
+Mercator.Reports.MachineFacts.System.init -> void
+override Mercator.Reports.MachineFacts.Equals(object? obj) -> bool
+override Mercator.Reports.MachineFacts.GetHashCode() -> int
+override Mercator.Reports.MachineFacts.ToString() -> string!
+static Mercator.Reports.CpuModel.FromCpuId(System.Func<int, (int Eax, int Ebx, int Ecx, int Edx)>! leaf) -> (string? Model, string! CameBack)
+static Mercator.Reports.CpuModel.FromLinuxArmIdRegister(string? register) -> (string? Model, string! CameBack)
+static Mercator.Reports.CpuModel.FromSysctlLine(string? line) -> (string? Model, string! CameBack)
+static Mercator.Reports.CpuModel.PrintedBySysctl() -> string?
+static Mercator.Reports.CpuModel.PublishedByLinuxOnArm() -> string?
+static Mercator.Reports.MachineFacts.Of(System.Func<string?>! system, System.Func<string?>! processor, System.Func<string?>! memory) -> Mercator.Reports.MachineFacts!
+static Mercator.Reports.MachineFacts.OfThisMachine() -> Mercator.Reports.MachineFacts!
+static Mercator.Reports.MachineFacts.operator !=(Mercator.Reports.MachineFacts? left, Mercator.Reports.MachineFacts? right) -> bool
+static Mercator.Reports.MachineFacts.operator ==(Mercator.Reports.MachineFacts? left, Mercator.Reports.MachineFacts? right) -> bool
+Mercator.Reports.CrashGuard.Machine.get -> Mercator.Reports.MachineFacts!
+Mercator.Reports.CrashGuard.Machine.set -> void
+Mercator.Reports.CrashGuard.LastGoodSave.get -> string?
+Mercator.Reports.CrashGuard.SaveWritten(string! path) -> void
+Mercator.Reports.CrashGuard.WorldFaulted() -> void
+Mercator.Reports.CommandLogBeingWritten
+Mercator.Reports.CommandLogBeingWritten.<Clone>$() -> Mercator.Reports.CommandLogBeingWritten!
+Mercator.Reports.CommandLogBeingWritten.CommandLogBeingWritten(string! Path, System.Action! Flush) -> void
+Mercator.Reports.CommandLogBeingWritten.Deconstruct(out string! Path, out System.Action! Flush) -> void
+Mercator.Reports.CommandLogBeingWritten.Equals(Mercator.Reports.CommandLogBeingWritten? other) -> bool
+Mercator.Reports.CommandLogBeingWritten.Flush.get -> System.Action!
+Mercator.Reports.CommandLogBeingWritten.Flush.init -> void
+Mercator.Reports.CommandLogBeingWritten.Path.get -> string!
+Mercator.Reports.CommandLogBeingWritten.Path.init -> void
+Mercator.Reports.CrashGuard.CommandLog.get -> Mercator.Reports.CommandLogBeingWritten?
+Mercator.Reports.CrashGuard.CommandLog.set -> void
+override Mercator.Reports.CommandLogBeingWritten.Equals(object? obj) -> bool
+override Mercator.Reports.CommandLogBeingWritten.GetHashCode() -> int
+override Mercator.Reports.CommandLogBeingWritten.ToString() -> string!
+static Mercator.Reports.CommandLogBeingWritten.operator !=(Mercator.Reports.CommandLogBeingWritten? left, Mercator.Reports.CommandLogBeingWritten? right) -> bool
+static Mercator.Reports.CommandLogBeingWritten.operator ==(Mercator.Reports.CommandLogBeingWritten? left, Mercator.Reports.CommandLogBeingWritten? right) -> bool
+Mercator.Reports.CrashGuard.LogFile.get -> string?
+Mercator.Reports.CrashGuard.LogFile.set -> void
+Mercator.Reports.CrashGuard.MarkersIgnored.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Reports.CrashGuard.RunsThatDidNotEnd.get -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.RunThatDidNotEnd!>
+Mercator.Reports.RunThatDidNotEnd
+Mercator.Reports.RunThatDidNotEnd.<Clone>$() -> Mercator.Reports.RunThatDidNotEnd!
+Mercator.Reports.RunThatDidNotEnd.Deconstruct(out string! Report, out string? LastGoodSave) -> void
+Mercator.Reports.RunThatDidNotEnd.Equals(Mercator.Reports.RunThatDidNotEnd? other) -> bool
+Mercator.Reports.RunThatDidNotEnd.LastGoodSave.get -> string?
+Mercator.Reports.RunThatDidNotEnd.LastGoodSave.init -> void
+Mercator.Reports.RunThatDidNotEnd.Report.get -> string!
+Mercator.Reports.RunThatDidNotEnd.Report.init -> void
+Mercator.Reports.RunThatDidNotEnd.RunThatDidNotEnd(string! Report, string? LastGoodSave) -> void
+override Mercator.Reports.RunThatDidNotEnd.Equals(object? obj) -> bool
+override Mercator.Reports.RunThatDidNotEnd.GetHashCode() -> int
+override Mercator.Reports.RunThatDidNotEnd.ToString() -> string!
+static Mercator.Reports.RunThatDidNotEnd.operator !=(Mercator.Reports.RunThatDidNotEnd? left, Mercator.Reports.RunThatDidNotEnd? right) -> bool
+static Mercator.Reports.RunThatDidNotEnd.operator ==(Mercator.Reports.RunThatDidNotEnd? left, Mercator.Reports.RunThatDidNotEnd? right) -> bool
+Mercator.Reports.CrashGuard.KeepOutOfReports(string! secret) -> void
+Mercator.Reports.ReportedPath
+static Mercator.Reports.ReportedPath.OnThisMachine(string! named) -> string!
+Mercator.Reports.ReportsInTheFolder
+Mercator.Reports.ReportsInTheFolder.<Clone>$() -> Mercator.Reports.ReportsInTheFolder!
+Mercator.Reports.ReportsInTheFolder.Deconstruct(out int Kept, out int Removed, out int NotTheEngines) -> void
+Mercator.Reports.ReportsInTheFolder.Equals(Mercator.Reports.ReportsInTheFolder? other) -> bool
+Mercator.Reports.ReportsInTheFolder.Kept.get -> int
+Mercator.Reports.ReportsInTheFolder.Kept.init -> void
+Mercator.Reports.ReportsInTheFolder.NotTheEngines.get -> int
+Mercator.Reports.ReportsInTheFolder.NotTheEngines.init -> void
+Mercator.Reports.ReportsInTheFolder.Removed.get -> int
+Mercator.Reports.ReportsInTheFolder.Removed.init -> void
+Mercator.Reports.ReportsInTheFolder.ReportsInTheFolder(int Kept, int Removed, int NotTheEngines) -> void
+Mercator.Reports.CrashGuard.Reports.get -> Mercator.Reports.ReportsInTheFolder!
+const Mercator.Reports.ReportsInTheFolder.HowManyAreKept = 20 -> int
+override Mercator.Reports.ReportsInTheFolder.Equals(object? obj) -> bool
+override Mercator.Reports.ReportsInTheFolder.GetHashCode() -> int
+override Mercator.Reports.ReportsInTheFolder.ToString() -> string!
+static Mercator.Reports.ReportsInTheFolder.operator !=(Mercator.Reports.ReportsInTheFolder? left, Mercator.Reports.ReportsInTheFolder? right) -> bool
+static Mercator.Reports.ReportsInTheFolder.operator ==(Mercator.Reports.ReportsInTheFolder? left, Mercator.Reports.ReportsInTheFolder? right) -> bool
+Mercator.Reports.CrashGuard.ModsInTheRun.get -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.ModInTheRun!>
+Mercator.Reports.CrashGuard.ModsInTheRun.set -> void
+Mercator.Reports.ModInTheRun
+Mercator.Reports.ModInTheRun.<Clone>$() -> Mercator.Reports.ModInTheRun!
+Mercator.Reports.ModInTheRun.Code.get -> System.Type!
+Mercator.Reports.ModInTheRun.Code.init -> void
+Mercator.Reports.ModInTheRun.Deconstruct(out Mercator.Reports.VersionedId Pack, out string! Module, out System.Type! Code) -> void
+Mercator.Reports.ModInTheRun.Equals(Mercator.Reports.ModInTheRun? other) -> bool
+Mercator.Reports.ModInTheRun.ModInTheRun(Mercator.Reports.VersionedId Pack, string! Module, System.Type! Code) -> void
+Mercator.Reports.ModInTheRun.Module.get -> string!
+Mercator.Reports.ModInTheRun.Module.init -> void
+Mercator.Reports.ModInTheRun.Pack.get -> Mercator.Reports.VersionedId
+Mercator.Reports.ModInTheRun.Pack.init -> void
+Mercator.Reports.ModInTheRun.ReportLines.get -> System.Action<System.IO.TextWriter!>?
+Mercator.Reports.ModInTheRun.ReportLines.init -> void
+override Mercator.Reports.ModInTheRun.Equals(object? obj) -> bool
+override Mercator.Reports.ModInTheRun.GetHashCode() -> int
+override Mercator.Reports.ModInTheRun.ToString() -> string!
+static Mercator.Reports.ModInTheRun.operator !=(Mercator.Reports.ModInTheRun? left, Mercator.Reports.ModInTheRun? right) -> bool
+static Mercator.Reports.ModInTheRun.operator ==(Mercator.Reports.ModInTheRun? left, Mercator.Reports.ModInTheRun? right) -> bool
+Mercator.Reports.ReportOnDisk
+Mercator.Reports.ReportOnDisk.<Clone>$() -> Mercator.Reports.ReportOnDisk!
+Mercator.Reports.ReportOnDisk.Equals(Mercator.Reports.ReportOnDisk? other) -> bool
+Mercator.Reports.ReportOnDisk.Folder.get -> string!
+Mercator.Reports.ReportOnDisk.Folder.init -> void
+Mercator.Reports.ReportOnDisk.Id.get -> string!
+Mercator.Reports.ReportOnDisk.Id.init -> void
+Mercator.Reports.ReportOnDisk.Written.get -> System.DateTimeOffset?
+Mercator.Reports.ReportOnDisk.Written.init -> void
+override Mercator.Reports.ReportOnDisk.Equals(object? obj) -> bool
+override Mercator.Reports.ReportOnDisk.GetHashCode() -> int
+override Mercator.Reports.ReportOnDisk.ToString() -> string!
+static Mercator.Reports.ReportOnDisk.At(string! folder) -> Mercator.Reports.ReportOnDisk?
+static Mercator.Reports.ReportOnDisk.In(string! reportsFolder) -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.ReportOnDisk!>
+static Mercator.Reports.ReportOnDisk.Named(string! reportsFolder, string! id) -> Mercator.Reports.ReportOnDisk?
+static Mercator.Reports.ReportOnDisk.operator !=(Mercator.Reports.ReportOnDisk? left, Mercator.Reports.ReportOnDisk? right) -> bool
+static Mercator.Reports.ReportOnDisk.operator ==(Mercator.Reports.ReportOnDisk? left, Mercator.Reports.ReportOnDisk? right) -> bool
+Mercator.Reports.MomentEvidence
+Mercator.Reports.MomentEvidence.<Clone>$() -> Mercator.Reports.MomentEvidence!
+Mercator.Reports.MomentEvidence.Equals(Mercator.Reports.MomentEvidence? other) -> bool
+Mercator.Reports.MomentEvidence.Machine.get -> Mercator.Reports.MachineFacts!
+Mercator.Reports.MomentEvidence.Machine.init -> void
+Mercator.Reports.MomentEvidence.MomentEvidence() -> void
+Mercator.Reports.MomentEvidence.Note.get -> string!
+Mercator.Reports.MomentEvidence.Note.init -> void
+Mercator.Reports.MomentEvidence.Picture.get -> Mercator.Reports.PictureOfTheMoment?
+Mercator.Reports.MomentEvidence.Picture.init -> void
+Mercator.Reports.MomentEvidence.RecentLog.get -> Mercator.Reports.RecentLogCopy?
+Mercator.Reports.MomentEvidence.RecentLog.init -> void
+Mercator.Reports.MomentEvidence.Run.get -> Mercator.Reports.RunFacts!
+Mercator.Reports.MomentEvidence.Run.init -> void
+Mercator.Reports.MomentEvidence.Save.get -> Mercator.Reports.SaveOfTheMoment?
+Mercator.Reports.MomentEvidence.Save.init -> void
+Mercator.Reports.MomentReport
+Mercator.Reports.MomentReport.Finish(Mercator.Reports.MomentEvidence! evidence) -> void
+Mercator.Reports.MomentReport.Folder.get -> string!
+Mercator.Reports.MomentReport.Id.get -> string!
+Mercator.Reports.MomentReport.Log.get -> string!
+Mercator.Reports.MomentReport.Picture.get -> string!
+Mercator.Reports.MomentReport.Save.get -> string!
+Mercator.Reports.PictureOfTheMoment
+Mercator.Reports.PictureOfTheMoment.Equals(Mercator.Reports.PictureOfTheMoment other) -> bool
+Mercator.Reports.PictureOfTheMoment.Frame.get -> long
+Mercator.Reports.PictureOfTheMoment.Frame.init -> void
+Mercator.Reports.PictureOfTheMoment.NotWritten.get -> string?
+Mercator.Reports.PictureOfTheMoment.NotWritten.init -> void
+Mercator.Reports.PictureOfTheMoment.PictureOfTheMoment() -> void
+Mercator.Reports.PictureOfTheMoment.ShownTick.get -> long?
+Mercator.Reports.PictureOfTheMoment.ShownTick.init -> void
+Mercator.Reports.RecentLogCopy
+Mercator.Reports.RecentLogCopy.Deconstruct(out Mercator.Core.RecentLinesKept? Kept, out string? NotWritten) -> void
+Mercator.Reports.RecentLogCopy.Equals(Mercator.Reports.RecentLogCopy other) -> bool
+Mercator.Reports.RecentLogCopy.Kept.get -> Mercator.Core.RecentLinesKept?
+Mercator.Reports.RecentLogCopy.Kept.init -> void
+Mercator.Reports.RecentLogCopy.NotWritten.get -> string?
+Mercator.Reports.RecentLogCopy.NotWritten.init -> void
+Mercator.Reports.RecentLogCopy.RecentLogCopy() -> void
+Mercator.Reports.RecentLogCopy.RecentLogCopy(Mercator.Core.RecentLinesKept? Kept, string? NotWritten) -> void
+Mercator.Reports.ReportKind
+Mercator.Reports.ReportKind.Crash = 0 -> Mercator.Reports.ReportKind
+Mercator.Reports.ReportKind.Moment = 1 -> Mercator.Reports.ReportKind
+Mercator.Reports.ReportOnDisk.Deconstruct(out string! Id, out string! Folder, out System.DateTimeOffset? Written, out Mercator.Reports.ReportKind? Kind) -> void
+Mercator.Reports.ReportOnDisk.Kind.get -> Mercator.Reports.ReportKind?
+Mercator.Reports.ReportOnDisk.Kind.init -> void
+Mercator.Reports.ReportOnDisk.Manifest.get -> string?
+Mercator.Reports.ReportOnDisk.ReportOnDisk(string! Id, string! Folder, System.DateTimeOffset? Written, Mercator.Reports.ReportKind? Kind) -> void
+Mercator.Reports.SaveOfTheMoment
+Mercator.Reports.SaveOfTheMoment.Deconstruct(out long Tick, out string? NotWritten) -> void
+Mercator.Reports.SaveOfTheMoment.Equals(Mercator.Reports.SaveOfTheMoment other) -> bool
+Mercator.Reports.SaveOfTheMoment.NotWritten.get -> string?
+Mercator.Reports.SaveOfTheMoment.NotWritten.init -> void
+Mercator.Reports.SaveOfTheMoment.SaveOfTheMoment() -> void
+Mercator.Reports.SaveOfTheMoment.SaveOfTheMoment(long Tick, string? NotWritten) -> void
+Mercator.Reports.SaveOfTheMoment.Tick.get -> long
+Mercator.Reports.SaveOfTheMoment.Tick.init -> void
+const Mercator.Reports.MomentReport.FileName = "moment.json" -> string!
+const Mercator.Reports.MomentReport.LogFileName = "log.jsonl" -> string!
+const Mercator.Reports.MomentReport.MostNoteCharacters = 256 -> int
+const Mercator.Reports.MomentReport.PictureFileName = "picture.png" -> string!
+const Mercator.Reports.MomentReport.SaveFileName = "save.esav" -> string!
+override Mercator.Reports.MomentEvidence.Equals(object? obj) -> bool
+override Mercator.Reports.MomentEvidence.GetHashCode() -> int
+override Mercator.Reports.MomentEvidence.ToString() -> string!
+override Mercator.Reports.PictureOfTheMoment.GetHashCode() -> int
+override Mercator.Reports.RecentLogCopy.GetHashCode() -> int
+override Mercator.Reports.SaveOfTheMoment.GetHashCode() -> int
+static Mercator.Reports.MomentEvidence.operator !=(Mercator.Reports.MomentEvidence? left, Mercator.Reports.MomentEvidence? right) -> bool
+static Mercator.Reports.MomentEvidence.operator ==(Mercator.Reports.MomentEvidence? left, Mercator.Reports.MomentEvidence? right) -> bool
+static Mercator.Reports.MomentReport.Begun(string! reportsFolder, System.TimeProvider! time) -> Mercator.Reports.MomentReport!
+static Mercator.Reports.PictureOfTheMoment.operator !=(Mercator.Reports.PictureOfTheMoment left, Mercator.Reports.PictureOfTheMoment right) -> bool
+static Mercator.Reports.PictureOfTheMoment.operator ==(Mercator.Reports.PictureOfTheMoment left, Mercator.Reports.PictureOfTheMoment right) -> bool
+static Mercator.Reports.RecentLogCopy.operator !=(Mercator.Reports.RecentLogCopy left, Mercator.Reports.RecentLogCopy right) -> bool
+static Mercator.Reports.RecentLogCopy.operator ==(Mercator.Reports.RecentLogCopy left, Mercator.Reports.RecentLogCopy right) -> bool
+static Mercator.Reports.ReportOnDisk.FormatVersionOf(Mercator.Reports.ReportKind kind) -> int
+static Mercator.Reports.SaveOfTheMoment.operator !=(Mercator.Reports.SaveOfTheMoment left, Mercator.Reports.SaveOfTheMoment right) -> bool
+static Mercator.Reports.SaveOfTheMoment.operator ==(Mercator.Reports.SaveOfTheMoment left, Mercator.Reports.SaveOfTheMoment right) -> bool
+~override Mercator.Reports.PictureOfTheMoment.Equals(object obj) -> bool
+~override Mercator.Reports.PictureOfTheMoment.ToString() -> string
+~override Mercator.Reports.RecentLogCopy.Equals(object obj) -> bool
+~override Mercator.Reports.RecentLogCopy.ToString() -> string
+~override Mercator.Reports.SaveOfTheMoment.Equals(object obj) -> bool
+~override Mercator.Reports.SaveOfTheMoment.ToString() -> string
+Mercator.Reports.PictureOfTheMoment.Deconstruct(out long Frame, out long? ShownTick, out System.Collections.Immutable.ImmutableArray<Mercator.Reports.ViewInThePicture> Views, out string? NotWritten) -> void
+Mercator.Reports.PictureOfTheMoment.PictureOfTheMoment(long Frame, long? ShownTick, System.Collections.Immutable.ImmutableArray<Mercator.Reports.ViewInThePicture> Views, string? NotWritten) -> void
+Mercator.Reports.PictureOfTheMoment.Views.get -> System.Collections.Immutable.ImmutableArray<Mercator.Reports.ViewInThePicture>
+Mercator.Reports.PictureOfTheMoment.Views.init -> void
+Mercator.Reports.ViewInThePicture
+Mercator.Reports.ViewInThePicture.Deconstruct(out Mercator.Core.NamespacedId Id, out long? ShownTick) -> void
+Mercator.Reports.ViewInThePicture.Equals(Mercator.Reports.ViewInThePicture other) -> bool
+Mercator.Reports.ViewInThePicture.Id.get -> Mercator.Core.NamespacedId
+Mercator.Reports.ViewInThePicture.Id.init -> void
+Mercator.Reports.ViewInThePicture.ShownTick.get -> long?
+Mercator.Reports.ViewInThePicture.ShownTick.init -> void
+Mercator.Reports.ViewInThePicture.ViewInThePicture() -> void
+Mercator.Reports.ViewInThePicture.ViewInThePicture(Mercator.Core.NamespacedId Id, long? ShownTick) -> void
+override Mercator.Reports.ViewInThePicture.GetHashCode() -> int
+static Mercator.Reports.ViewInThePicture.operator !=(Mercator.Reports.ViewInThePicture left, Mercator.Reports.ViewInThePicture right) -> bool
+static Mercator.Reports.ViewInThePicture.operator ==(Mercator.Reports.ViewInThePicture left, Mercator.Reports.ViewInThePicture right) -> bool
+~override Mercator.Reports.ViewInThePicture.Equals(object obj) -> bool
+~override Mercator.Reports.ViewInThePicture.ToString() -> string
+Mercator.Reports.MomentReport.TheRecentLogWritten(Mercator.Core.RecentLines! recentLog, System.TimeSpan wait) -> Mercator.Reports.RecentLogCopy
+Mercator.Reports.MomentReport.TheSaveWritten(Mercator.Reports.StateOfTheMoment state) -> Mercator.Reports.SaveOfTheMoment
+Mercator.Reports.StateOfTheMoment
+Mercator.Reports.StateOfTheMoment.Deconstruct(out long Tick, out Mercator.Reports.WriteTheState? Write, out string? NotCopied) -> void
+Mercator.Reports.StateOfTheMoment.Equals(Mercator.Reports.StateOfTheMoment other) -> bool
+Mercator.Reports.StateOfTheMoment.NotCopied.get -> string?
+Mercator.Reports.StateOfTheMoment.NotCopied.init -> void
+Mercator.Reports.StateOfTheMoment.StateOfTheMoment() -> void
+Mercator.Reports.StateOfTheMoment.StateOfTheMoment(long Tick, Mercator.Reports.WriteTheState? Write, string? NotCopied) -> void
+Mercator.Reports.StateOfTheMoment.Tick.get -> long
+Mercator.Reports.StateOfTheMoment.Tick.init -> void
+Mercator.Reports.StateOfTheMoment.Write.get -> Mercator.Reports.WriteTheState?
+Mercator.Reports.StateOfTheMoment.Write.init -> void
+Mercator.Reports.WriteTheState
+override Mercator.Reports.StateOfTheMoment.GetHashCode() -> int
+static Mercator.Reports.StateOfTheMoment.operator !=(Mercator.Reports.StateOfTheMoment left, Mercator.Reports.StateOfTheMoment right) -> bool
+static Mercator.Reports.StateOfTheMoment.operator ==(Mercator.Reports.StateOfTheMoment left, Mercator.Reports.StateOfTheMoment right) -> bool
+virtual Mercator.Reports.WriteTheState.Invoke(System.IO.Stream! to) -> void
+~override Mercator.Reports.StateOfTheMoment.Equals(object obj) -> bool
+~override Mercator.Reports.StateOfTheMoment.ToString() -> string
+Mercator.Reports.MomentBeingCollected
+Mercator.Reports.MomentBeingCollected.CollectTheEvidence(System.TimeSpan wait) -> bool
+Mercator.Reports.MomentBeingCollected.Dispose() -> void
+Mercator.Reports.MomentBeingCollected.MomentBeingCollected(Mercator.Reports.MomentReport! report, Mercator.Reports.RunFacts! run, Mercator.Reports.MachineFacts! machine, Mercator.Core.RecentLines? recentLog) -> void
+Mercator.Reports.MomentBeingCollected.PictureSelected(Mercator.Reports.PictureOfTheMoment picture) -> void
+Mercator.Reports.MomentBeingCollected.PictureWritten(string? notWritten) -> void
+Mercator.Reports.MomentBeingCollected.Published(string! note) -> void
+Mercator.Reports.MomentBeingCollected.StateCopied(Mercator.Reports.StateOfTheMoment state) -> void
+Mercator.Reports.HowAMomentEnded
+Mercator.Reports.HowAMomentEnded.Cancelled = 1 -> Mercator.Reports.HowAMomentEnded
+Mercator.Reports.HowAMomentEnded.Failed = 2 -> Mercator.Reports.HowAMomentEnded
+Mercator.Reports.HowAMomentEnded.Published = 0 -> Mercator.Reports.HowAMomentEnded
+Mercator.Reports.MomentBeingCollected.Cancel() -> void
+Mercator.Reports.MomentBeingCollected.Cancelled.get -> bool
+Mercator.Reports.MomentBeingCollected.Report.get -> Mercator.Reports.MomentReport!
+Mercator.Reports.MomentReportLimits
+Mercator.Reports.MomentReportLimits.<Clone>$() -> Mercator.Reports.MomentReportLimits!
+Mercator.Reports.MomentReportLimits.Equals(Mercator.Reports.MomentReportLimits? other) -> bool
+Mercator.Reports.MomentReportLimits.EvidenceWait.get -> System.TimeSpan
+Mercator.Reports.MomentReportLimits.EvidenceWait.init -> void
+Mercator.Reports.MomentReportLimits.MomentReportLimits() -> void
+Mercator.Reports.MomentReportLimits.NewRecentLog() -> Mercator.Core.RecentLines!
+Mercator.Reports.MomentReportLimits.Outstanding.get -> int
+Mercator.Reports.MomentReportLimits.Outstanding.init -> void
+Mercator.Reports.MomentReportLimits.PicturesHeldAtOnce.get -> int
+Mercator.Reports.MomentReportLimits.PicturesHeldAtOnce.init -> void
+Mercator.Reports.MomentReportLimits.RecentLogBytes.get -> int
+Mercator.Reports.MomentReportLimits.RecentLogBytes.init -> void
+Mercator.Reports.MomentReportLimits.RecentLogLines.get -> int
+Mercator.Reports.MomentReportLimits.RecentLogLines.init -> void
+Mercator.Reports.MomentRequests
+Mercator.Reports.MomentRequests.Cancel(Mercator.Reports.MomentBeingCollected! request) -> void
+Mercator.Reports.MomentRequests.Dispose() -> void
+Mercator.Reports.MomentRequests.HowManyAreCollecting.get -> int
+Mercator.Reports.MomentRequests.MomentRequests(string! reportsFolder, System.TimeProvider! time, Mercator.Reports.MomentReportLimits! limits, Mercator.Core.RecentLines? recentLog) -> void
+Mercator.Reports.MomentRequests.PicturesHeldAtOnce.get -> int
+Mercator.Reports.MomentRequests.Submit(Mercator.Reports.MomentBeingCollected! request, string! note) -> void
+Mercator.Reports.MomentRequests.TryBegin(Mercator.Reports.RunFacts! run, Mercator.Reports.MachineFacts! machine, out Mercator.Reports.MomentBeingCollected? request, out string? refused) -> bool
+Mercator.Reports.MomentRequests.TryTakeWhatEnded(out Mercator.Reports.MomentThatEnded? ended) -> bool
+Mercator.Reports.MomentThatEnded
+Mercator.Reports.MomentThatEnded.<Clone>$() -> Mercator.Reports.MomentThatEnded!
+Mercator.Reports.MomentThatEnded.Deconstruct(out string! Id, out string! Folder, out Mercator.Reports.HowAMomentEnded How, out string? Stage, out string? Why) -> void
+Mercator.Reports.MomentThatEnded.Equals(Mercator.Reports.MomentThatEnded? other) -> bool
+Mercator.Reports.MomentThatEnded.Folder.get -> string!
+Mercator.Reports.MomentThatEnded.Folder.init -> void
+Mercator.Reports.MomentThatEnded.How.get -> Mercator.Reports.HowAMomentEnded
+Mercator.Reports.MomentThatEnded.How.init -> void
+Mercator.Reports.MomentThatEnded.Id.get -> string!
+Mercator.Reports.MomentThatEnded.Id.init -> void
+Mercator.Reports.MomentThatEnded.MomentThatEnded(string! Id, string! Folder, Mercator.Reports.HowAMomentEnded How, string? Stage, string? Why) -> void
+Mercator.Reports.MomentThatEnded.Stage.get -> string?
+Mercator.Reports.MomentThatEnded.Stage.init -> void
+Mercator.Reports.MomentThatEnded.Why.get -> string?
+Mercator.Reports.MomentThatEnded.Why.init -> void
+override Mercator.Reports.MomentReportLimits.Equals(object? obj) -> bool
+override Mercator.Reports.MomentReportLimits.GetHashCode() -> int
+override Mercator.Reports.MomentReportLimits.ToString() -> string!
+override Mercator.Reports.MomentThatEnded.Equals(object? obj) -> bool
+override Mercator.Reports.MomentThatEnded.GetHashCode() -> int
+override Mercator.Reports.MomentThatEnded.ToString() -> string!
+static Mercator.Reports.MomentReportLimits.operator !=(Mercator.Reports.MomentReportLimits? left, Mercator.Reports.MomentReportLimits? right) -> bool
+static Mercator.Reports.MomentReportLimits.operator ==(Mercator.Reports.MomentReportLimits? left, Mercator.Reports.MomentReportLimits? right) -> bool
+static Mercator.Reports.MomentThatEnded.operator !=(Mercator.Reports.MomentThatEnded? left, Mercator.Reports.MomentThatEnded? right) -> bool
+static Mercator.Reports.MomentThatEnded.operator ==(Mercator.Reports.MomentThatEnded? left, Mercator.Reports.MomentThatEnded? right) -> bool
+Mercator.Reports.MomentBeingCollected.HoldsTheCopyOfTheWorld.get -> bool
+static Mercator.Reports.ReportOnDisk.WordFor(Mercator.Reports.ReportKind kind) -> string!
+Mercator.Reports.MomentRequests.KeepOutOfReports(string! secret) -> void

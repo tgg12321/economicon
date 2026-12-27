@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
-using Economicon.Platform;
-using Economicon.UI;
+using Mercator.Platform;
+using Mercator.UI;
 
 namespace TestMod.Presentation.Tests;
 
@@ -15,6 +15,6 @@ namespace TestMod.Presentation.Tests;
 [JsonSerializable(typeof(ThemeDef))]
 [JsonSerializable(typeof(StyleDef))]
 [JsonSerializable(typeof(ScreenDef))]
-[JsonSerializable(typeof(Economicon.UI.WidgetDef))]
+[JsonSerializable(typeof(Mercator.UI.WidgetDef))]
 [JsonSerializable(typeof(ViewDef))]
 internal sealed partial class ReportPackDefs : JsonSerializerContext;

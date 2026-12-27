@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Core.Jobs;
-using Economicon.Reports;
+using Mercator.Core.Jobs;
+using Mercator.Reports;
 
 namespace SampleScene.Run;
 

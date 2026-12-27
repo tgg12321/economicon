@@ -3,12 +3,12 @@
 // A composition root's own control wiring, compiled into every program that serves a game host: the smoke
 // program and the sample both include this folder (their .csproj files link it), so there is one copy of the
 // logic and no assembly between them. An engine library cannot hold it - a presentation project reaches no
-// project that writes sim state (PresentationArchitectureTests), and the serve needs Economicon.Session -
+// project that writes sim state (PresentationArchitectureTests), and the serve needs Mercator.Session -
 // so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
 
-using Economicon.Render;
+using Mercator.Render;
 
-namespace Economicon.DrivenHost;
+namespace Mercator.DrivenHost;
 
 /// <summary>
 /// What one screenshot of a hosted run became, as the client that asked for it is told: the picture, the
@@ -30,7 +30,7 @@ namespace Economicon.DrivenHost;
 /// <param name="FramesTimed">How many completion intervals <paramref name="LongestFrame"/> is the longest of.</param>
 /// <param name="FramesUntimed">
 /// Completions whose interval could not be read, the renderer keeping only its last
-/// <see cref="Economicon.Host.GameHost.FramesInFlight"/> of them. Zero in an ordinary run, where every frame
+/// <see cref="Mercator.Host.GameHost.FramesInFlight"/> of them. Zero in an ordinary run, where every frame
 /// the run draws reads what has completed; a number here says the frame evidence has a hole in it rather than
 /// letting one pass unseen.
 /// </param>

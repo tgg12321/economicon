@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using Economicon.Core;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.UI;
 
 namespace TestMod.Presentation;
 

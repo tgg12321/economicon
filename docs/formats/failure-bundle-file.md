@@ -101,10 +101,10 @@ version, and then this build refuses the file, naming its version and the one th
 
 ## Reading one
 
-`Economicon.Persistence.FailureBundle.ReadFrom` reads a bundle back: its versions, the run and the scenario,
+`Mercator.Persistence.FailureBundle.ReadFrom` reads a bundle back: its versions, the run and the scenario,
 the failure, the replay as one span for `Replay.ReadFrom`, the snapshot as a `SavedWorld`, the log lines with
 the total, the hash trail and the difference. A bundle comes out of a bug report, which is untrusted input
-however it was made (design section 8). Every number is read with `Economicon.Core`'s bounds-checked
+however it was made (design section 8). Every number is read with `Mercator.Core`'s bounds-checked
 `ByteReader`, and anything else - the wrong four opening bytes, a version this build does not read, a chunk
 longer than the file, a chunk cut short, bytes after the last chunk that cannot open a chunk of their own -
 is a `ByteFormatException` naming the byte it was refused at, never another exception and never a crash.

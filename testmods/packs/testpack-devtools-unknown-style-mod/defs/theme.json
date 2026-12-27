@@ -3,7 +3,7 @@
   // no such value by.
   {
     "type": "engine:ui-style",
-    "id": "economicon.devtools:plain-column",
+    "id": "mercator.devtools:plain-column",
     "patch": { "mainAlignment": "sideways" }
   }
 ]

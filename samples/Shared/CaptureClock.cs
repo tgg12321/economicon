@@ -2,7 +2,7 @@
 
 using System.Diagnostics;
 
-namespace Economicon.Samples;
+namespace Mercator.Samples;
 
 /// <summary>
 /// The clock a capture hands the simulation so that the picture shows the tick that was asked for: time runs

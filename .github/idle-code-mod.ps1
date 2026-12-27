@@ -78,7 +78,7 @@ $sources = @($Feed | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($sources.Count -eq 0) {
     $packed = Join-Path $Work 'feed'
     Invoke-Step -What 'Packing the shipped packages' -Arguments @(
-        'pack', (Join-Path $repository 'Economicon.slnx'), '--nologo', '-c', $Configuration, '-o', $packed)
+        'pack', (Join-Path $repository 'Mercator.slnx'), '--nologo', '-c', $Configuration, '-o', $packed)
     # Every other package from nuget.org: that pack holds the engine's own and not what it depends on.
     $sources = @($packed, 'https://api.nuget.org/v3/index.json')
 }

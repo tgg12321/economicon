@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Platform;
+using Mercator.Platform;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -10,7 +10,7 @@ namespace IdleGame.Rendering.Tests;
 /// The player's own settings are no part of the world: two runs of one world whose interface size, window
 /// size and keys all differ stand in the same state at the same tick (work/m7-idle-game/plan.json, T8).
 /// That no simulation assembly can reach the registry at all is held apart from this, by the reference rule
-/// in Economicon.Quality.Tests (PresentationArchitectureTests).
+/// in Mercator.Quality.Tests (PresentationArchitectureTests).
 /// </summary>
 /// <remarks>
 /// Each run opens a GPU device, so these run where a device exists, and each is handed a player folder of

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Testing;
+using Mercator.Testing;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -58,7 +58,7 @@ public class IdleGameRunTests
             Assert.That(report.GetProperty("visible").GetBoolean(), Is.False);
             Assert.That(
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                Is.EqualTo(["economicon.ui", "idle", "idle.keys", "idle.look", "idle.screens"]).AsCollection);
+                Is.EqualTo(["mercator.ui", "idle", "idle.keys", "idle.look", "idle.screens"]).AsCollection);
             Assert.That(report.GetProperty("gpuBackend").GetString(), Is.Not.Empty);
             Assert.That(
                 report.GetProperty("host").GetProperty("hostFrame").GetInt64(),

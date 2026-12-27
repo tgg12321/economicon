@@ -1,0 +1,283 @@
+﻿#nullable enable
+Mercator.Host.DrawView
+Mercator.Host.GameHost
+Mercator.Host.GameHost.Bindings.get -> Mercator.Platform.InputBindings!
+Mercator.Host.GameHost.CloseView(Mercator.Core.NamespacedId id) -> bool
+Mercator.Host.GameHost.Commands.get -> Mercator.Platform.ActionCommands!
+Mercator.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
+Mercator.Host.GameHost.Dispose() -> void
+Mercator.Host.GameHost.Fences.get -> Mercator.Render.FenceTrace?
+Mercator.Host.GameHost.Fences.set -> void
+Mercator.Host.GameHost.GpuBackend.get -> string?
+Mercator.Host.GameHost.GpuDevice.get -> string?
+Mercator.Host.GameHost.Injection.get -> Mercator.Platform.InjectedInput!
+Mercator.Host.GameHost.InputStep.get -> Mercator.Host.TakeInput?
+Mercator.Host.GameHost.InputStep.set -> void
+Mercator.Host.GameHost.NextFrame(Mercator.Render.Rgba clear) -> Mercator.Render.FrameReport!
+Mercator.Host.GameHost.OpenEvents<T>(Mercator.Core.NamespacedId id, int capacity = 1024) -> Mercator.Host.OutboundEvents<T>!
+Mercator.Host.GameHost.OpenView(Mercator.Core.NamespacedId id, Mercator.Host.DrawView! draw) -> void
+Mercator.Host.GameHost.OpenView<T>(Mercator.Core.NamespacedId id, Mercator.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Mercator.Host.ViewFrame, Mercator.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
+Mercator.Host.GameHost.PiecesOfTheSystemsTextInputMade.get -> int
+Mercator.Host.GameHost.PrepareTheSystemsTextInput() -> bool
+Mercator.Host.GameHost.QueueOrder(int slot, Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Host.GameHost.QueueSpeed(int ticksPerSecond) -> void
+Mercator.Host.GameHost.ReadPixels(System.Span<byte> pixels) -> void
+Mercator.Host.GameHost.Report.get -> Mercator.Host.HostFrameReport!
+Mercator.Host.GameHost.RequestStop() -> void
+Mercator.Host.GameHost.Resize(int width, int height) -> void
+Mercator.Host.GameHost.Size.get -> (int Width, int Height)
+Mercator.Host.GameHost.StopRequested.get -> bool
+Mercator.Host.GameHost.Tick.get -> long
+Mercator.Host.GameHost.TryReadSpeed(out int ticksPerSecond, out long scheduledTick) -> bool
+Mercator.Host.GameHost.TryReadTarget(out long targetTick) -> bool
+Mercator.Host.GameHost.WaitForFrame() -> void
+Mercator.Host.GameHost.WaitingOnTurn.get -> long
+Mercator.Host.HostFrameReport
+Mercator.Host.HostFrameReport.BindingChanges.get -> int
+Mercator.Host.HostFrameReport.DroppedEvents.get -> long
+Mercator.Host.HostFrameReport.HostFrame.get -> long
+Mercator.Host.HostFrameReport.PumpedFrame.get -> long?
+Mercator.Host.HostFrameReport.RefusedOrders.get -> int
+Mercator.Host.HostFrameReport.ResponseFrame.get -> long?
+Mercator.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
+Mercator.Host.HostFrameReport.ResponseSubmission.get -> long?
+Mercator.Host.HostFrameReport.RowsCompared.get -> int
+Mercator.Host.HostFrameReport.RowsRebuilt.get -> int
+Mercator.Host.HostFrameReport.ToJson() -> string!
+Mercator.Host.OutboundEvents<T>
+Mercator.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
+Mercator.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
+Mercator.Host.SessionPort
+Mercator.Host.SubmitOrder
+Mercator.Host.TakeInput
+Mercator.Host.ViewFrame
+Mercator.Host.ViewFrame.Bindings.get -> Mercator.Platform.InputBindings!
+Mercator.Host.ViewFrame.DisplayScale.get -> float
+Mercator.Host.ViewFrame.Input.get -> Mercator.Platform.InputState!
+Mercator.Host.ViewFrame.Renderer.get -> Mercator.Render.IRenderer!
+Mercator.Host.ViewFrame.ReportBinding(int changesApplied, int rowsCompared, int rowsRebuilt) -> void
+Mercator.Host.ViewFrame.Respond() -> void
+Mercator.Host.ViewFrame.SizeInPixels.get -> (int Width, int Height)
+Mercator.Host.ViewFrame.ViewFrame() -> void
+Mercator.Host.ViewLease<T>
+Mercator.Host.ViewLease<T>.CanInterpolate.get -> bool
+Mercator.Host.ViewLease<T>.Previous.get -> System.ReadOnlySpan<T>
+Mercator.Host.ViewLease<T>.PreviousTick.get -> long
+Mercator.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
+Mercator.Host.ViewLease<T>.Tick.get -> long
+Mercator.Host.ViewLease<T>.ViewLease() -> void
+const Mercator.Host.GameHost.DefaultEventCapacity = 1024 -> int
+virtual Mercator.Host.DrawView.Invoke(Mercator.Host.ViewFrame frame) -> void
+virtual Mercator.Host.SubmitOrder.Invoke(int slot, Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
+virtual Mercator.Host.TakeInput.Invoke(Mercator.Platform.InputState! input) -> Mercator.Platform.TakenInput
+Mercator.Host.GameHost.TexturesCarriedOffTheFrameThread.get -> long
+Mercator.Host.GameHost.BytesTheLoadingThreadsAllocated.get -> long
+Mercator.Host.HostFrameReport.PublicationTick.get -> long?
+Mercator.Host.GameHost.Profiler.get -> Mercator.Core.Profiler?
+Mercator.Host.GameHost.Profiler.set -> void
+Mercator.Host.GameHost.CompletedFrame.get -> long
+Mercator.Host.GameHost.FramesInFlight.get -> int
+Mercator.Host.GameHost.QueueStateHash() -> void
+Mercator.Host.GameHost.QueueStep(long ticks) -> void
+Mercator.Host.GameHost.SpritesTheLastViewPictureSkipped.get -> int
+Mercator.Host.GameHost.TryCaptureFrame(string! path, Mercator.Render.FrameCaptured! captured, out long frame) -> bool
+Mercator.Host.GameHost.TryCaptureView(Mercator.Core.NamespacedId view, int width, int height, Mercator.Render.Rgba clear, string! path, Mercator.Render.FrameCaptured! captured, out long frame, out long? shownTick) -> bool
+Mercator.Host.GameHost.TryReadStateHash(out long tick, out ulong hash) -> bool
+Mercator.Host.GameHost.TryReadStep(out long tick) -> bool
+Mercator.Host.GameHost.WaitForEveryPicture() -> void
+Mercator.Host.GameHost.TextInputStarted.get -> bool
+Mercator.Host.GameHost.SimulationPasses.get -> long
+Mercator.Host.HowTheLastRunEnded
+Mercator.Host.HowTheLastRunEnded.<Clone>$() -> Mercator.Host.HowTheLastRunEnded!
+Mercator.Host.HowTheLastRunEnded.Badly.get -> bool
+Mercator.Host.HowTheLastRunEnded.Badly.init -> void
+Mercator.Host.HowTheLastRunEnded.Deconstruct(out bool Badly, out string? Report, out string? LastGoodSave) -> void
+Mercator.Host.HowTheLastRunEnded.Equals(Mercator.Host.HowTheLastRunEnded? other) -> bool
+Mercator.Host.HowTheLastRunEnded.HowTheLastRunEnded(bool Badly, string? Report, string? LastGoodSave) -> void
+Mercator.Host.HowTheLastRunEnded.LastGoodSave.get -> string?
+Mercator.Host.HowTheLastRunEnded.LastGoodSave.init -> void
+Mercator.Host.HowTheLastRunEnded.Report.get -> string?
+Mercator.Host.HowTheLastRunEnded.Report.init -> void
+override Mercator.Host.HowTheLastRunEnded.Equals(object? obj) -> bool
+override Mercator.Host.HowTheLastRunEnded.GetHashCode() -> int
+override Mercator.Host.HowTheLastRunEnded.ToString() -> string!
+static Mercator.Host.HowTheLastRunEnded.TheRunBefore(System.Collections.Immutable.ImmutableArray<Mercator.Reports.RunThatDidNotEnd!> runs) -> Mercator.Host.HowTheLastRunEnded!
+static Mercator.Host.HowTheLastRunEnded.Well.get -> Mercator.Host.HowTheLastRunEnded!
+static Mercator.Host.HowTheLastRunEnded.operator !=(Mercator.Host.HowTheLastRunEnded? left, Mercator.Host.HowTheLastRunEnded? right) -> bool
+static Mercator.Host.HowTheLastRunEnded.operator ==(Mercator.Host.HowTheLastRunEnded? left, Mercator.Host.HowTheLastRunEnded? right) -> bool
+Mercator.Host.GameHost.UsePlayerSettings(Mercator.Platform.EngineSettings! settings, Mercator.Platform.SettingsFile? file = null) -> void
+Mercator.Host.ViewFrame.InterfaceScalePercent.get -> int
+Mercator.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
+Mercator.Host.GameHost.ListDisplays() -> Mercator.Platform.Display[]!
+Mercator.Host.GameHost.GameHost(Mercator.Core.JsonLinesLog! log, Mercator.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Mercator.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false, Mercator.Platform.PlayerSettings? playerSettings = null, string? chosenGpuDriver = null) -> void
+Mercator.Host.GameHost.OpenSound(Mercator.Audio.Mixer! mixer) -> bool
+Mercator.Host.GameHost.OpenSound(Mercator.Audio.Mixer! mixer, Mercator.Audio.SoundDevice! device) -> bool
+Mercator.Host.HostFrameReport.Sound.get -> Mercator.Host.SoundFrame?
+Mercator.Host.SoundFrame
+Mercator.Host.SoundFrame.BlocksMixed.get -> long
+Mercator.Host.SoundFrame.BlocksMixed.init -> void
+Mercator.Host.SoundFrame.Deconstruct(out int VoicesPlaying, out long VoicesRefused, out long BlocksMixed, out long FramesPlayed, out int FramesAhead, out long Underruns) -> void
+Mercator.Host.SoundFrame.Equals(Mercator.Host.SoundFrame other) -> bool
+Mercator.Host.SoundFrame.FramesAhead.get -> int
+Mercator.Host.SoundFrame.FramesAhead.init -> void
+Mercator.Host.SoundFrame.FramesPlayed.get -> long
+Mercator.Host.SoundFrame.FramesPlayed.init -> void
+Mercator.Host.SoundFrame.SoundFrame() -> void
+Mercator.Host.SoundFrame.SoundFrame(int VoicesPlaying, long VoicesRefused, long BlocksMixed, long FramesPlayed, int FramesAhead, long Underruns) -> void
+Mercator.Host.SoundFrame.Underruns.get -> long
+Mercator.Host.SoundFrame.Underruns.init -> void
+Mercator.Host.SoundFrame.VoicesPlaying.get -> int
+Mercator.Host.SoundFrame.VoicesPlaying.init -> void
+Mercator.Host.SoundFrame.VoicesRefused.get -> long
+Mercator.Host.SoundFrame.VoicesRefused.init -> void
+override Mercator.Host.SoundFrame.GetHashCode() -> int
+static Mercator.Host.SoundFrame.operator !=(Mercator.Host.SoundFrame left, Mercator.Host.SoundFrame right) -> bool
+static Mercator.Host.SoundFrame.operator ==(Mercator.Host.SoundFrame left, Mercator.Host.SoundFrame right) -> bool
+~override Mercator.Host.SoundFrame.Equals(object obj) -> bool
+~override Mercator.Host.SoundFrame.ToString() -> string
+Mercator.Host.CopyTheState
+Mercator.Host.GameHost.QueueStateCopy(Mercator.Host.CopyTheState! copy) -> void
+Mercator.Host.GameHost.TryReadStateCopy(out Mercator.Reports.StateOfTheMoment copied) -> bool
+virtual Mercator.Host.CopyTheState.Invoke(long tick) -> Mercator.Reports.StateOfTheMoment
+Mercator.Host.GameHost.AFrameHasBeenShown.get -> bool
+Mercator.Host.GameHost.PicturesHeldAtOnce.get -> int
+Mercator.Host.GameHost.PicturesHeldAtOnce.set -> void
+Mercator.Host.HostFrameReport.ViewShownAt(int index) -> Mercator.Reports.ViewInThePicture
+Mercator.Host.HostFrameReport.ViewsShown.get -> int
+Mercator.Host.GameHost.QueueStateQuery(Mercator.Core.StateQuery query, Mercator.Core.StatePage page) -> void
+Mercator.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Mercator.Core.Jobs.JobScheduler!, Mercator.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Mercator.Reports.CrashGuard? guard = null, int stateAnswerBytes = 65536) -> void
+Mercator.Host.GameHost.TryReadStateQuery(out long tick, out System.ReadOnlySpan<byte> answer) -> bool
+Mercator.Host.HostFrameReport.StateAnswerTick.get -> long?
+Mercator.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Mercator.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null, Mercator.Host.WriteState? writeState = null) -> void
+Mercator.Host.WriteState
+virtual Mercator.Host.WriteState.Invoke(Mercator.Core.StateQuery query, Mercator.Core.StatePage page, System.IO.Stream! output) -> void
+const Mercator.Host.GameHost.DefaultStateAnswerBytes = 65536 -> int
+Mercator.Host.HostFrameReport.Passes.get -> System.ReadOnlySpan<Mercator.Render.PassReport>
+Mercator.Host.CapturedHitches
+Mercator.Host.CapturedHitches.Budget.get -> System.TimeSpan
+Mercator.Host.CapturedHitches.Captured.get -> int
+Mercator.Host.CapturedHitches.GetHitch(int index) -> Mercator.Host.Hitch
+Mercator.Host.CapturedHitches.GetZone(int hitch, int zone) -> Mercator.Host.HitchZone
+Mercator.Host.CapturedHitches.Total.get -> int
+Mercator.Host.GameHost.CaptureHitchesOver(System.TimeSpan budget) -> Mercator.Host.CapturedHitches!
+Mercator.Host.GameHost.Hitches.get -> Mercator.Host.CapturedHitches?
+Mercator.Host.Hitch
+Mercator.Host.Hitch.Deconstruct(out long Frame, out System.TimeSpan Duration, out System.TimeSpan WaitedForAFrameInFlight, out int ZoneCount, out int ZonesOmitted) -> void
+Mercator.Host.Hitch.Duration.get -> System.TimeSpan
+Mercator.Host.Hitch.Duration.init -> void
+Mercator.Host.Hitch.Equals(Mercator.Host.Hitch other) -> bool
+Mercator.Host.Hitch.Frame.get -> long
+Mercator.Host.Hitch.Frame.init -> void
+Mercator.Host.Hitch.Hitch() -> void
+Mercator.Host.Hitch.Hitch(long Frame, System.TimeSpan Duration, System.TimeSpan WaitedForAFrameInFlight, int ZoneCount, int ZonesOmitted) -> void
+Mercator.Host.Hitch.WaitedForAFrameInFlight.get -> System.TimeSpan
+Mercator.Host.Hitch.WaitedForAFrameInFlight.init -> void
+Mercator.Host.Hitch.ZoneCount.get -> int
+Mercator.Host.Hitch.ZoneCount.init -> void
+Mercator.Host.Hitch.ZonesOmitted.get -> int
+Mercator.Host.Hitch.ZonesOmitted.init -> void
+Mercator.Host.HitchZone
+Mercator.Host.HitchZone.Deconstruct(out string! Name, out int Thread, out long StartNanoseconds, out long DurationNanoseconds) -> void
+Mercator.Host.HitchZone.DurationNanoseconds.get -> long
+Mercator.Host.HitchZone.DurationNanoseconds.init -> void
+Mercator.Host.HitchZone.Equals(Mercator.Host.HitchZone other) -> bool
+Mercator.Host.HitchZone.HitchZone() -> void
+Mercator.Host.HitchZone.HitchZone(string! Name, int Thread, long StartNanoseconds, long DurationNanoseconds) -> void
+Mercator.Host.HitchZone.Name.get -> string!
+Mercator.Host.HitchZone.Name.init -> void
+Mercator.Host.HitchZone.StartNanoseconds.get -> long
+Mercator.Host.HitchZone.StartNanoseconds.init -> void
+Mercator.Host.HitchZone.Thread.get -> int
+Mercator.Host.HitchZone.Thread.init -> void
+Mercator.Host.HostFrameReport.Hitches.get -> Mercator.Host.CapturedHitches?
+const Mercator.Host.CapturedHitches.HitchesHeld = 16 -> int
+const Mercator.Host.CapturedHitches.ZonesAHitch = 64 -> int
+override Mercator.Host.Hitch.GetHashCode() -> int
+override Mercator.Host.HitchZone.GetHashCode() -> int
+static Mercator.Host.Hitch.operator !=(Mercator.Host.Hitch left, Mercator.Host.Hitch right) -> bool
+static Mercator.Host.Hitch.operator ==(Mercator.Host.Hitch left, Mercator.Host.Hitch right) -> bool
+static Mercator.Host.HitchZone.operator !=(Mercator.Host.HitchZone left, Mercator.Host.HitchZone right) -> bool
+static Mercator.Host.HitchZone.operator ==(Mercator.Host.HitchZone left, Mercator.Host.HitchZone right) -> bool
+~override Mercator.Host.Hitch.Equals(object obj) -> bool
+~override Mercator.Host.Hitch.ToString() -> string
+~override Mercator.Host.HitchZone.Equals(object obj) -> bool
+~override Mercator.Host.HitchZone.ToString() -> string
+Mercator.Host.GameHost.PicturesBeingWritten.get -> int
+Mercator.Host.GameHost.PiecesOfACaptureMade.get -> int
+Mercator.Host.GameHost.PrepareOnePieceOfACapture() -> bool
+Mercator.Host.GameHost.GpuStart.get -> Mercator.Platform.GpuStart!
+static Mercator.Host.GameHost.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Host.FrameNumbers
+Mercator.Host.FrameNumbers.CollectionPause.get -> System.TimeSpan
+Mercator.Host.FrameNumbers.CollectionPause.init -> void
+Mercator.Host.FrameNumbers.CpuTime.get -> System.TimeSpan
+Mercator.Host.FrameNumbers.CpuTime.init -> void
+Mercator.Host.FrameNumbers.Deconstruct(out System.TimeSpan CpuTime, out System.TimeSpan WaitedForAFrameInFlight, out System.TimeSpan WaitedForTheWindowsNextImage, out System.TimeSpan CollectionPause, out System.TimeSpan? ProcessorTime) -> void
+Mercator.Host.FrameNumbers.Equals(Mercator.Host.FrameNumbers other) -> bool
+Mercator.Host.FrameNumbers.FrameNumbers() -> void
+Mercator.Host.FrameNumbers.FrameNumbers(System.TimeSpan CpuTime, System.TimeSpan WaitedForAFrameInFlight, System.TimeSpan WaitedForTheWindowsNextImage, System.TimeSpan CollectionPause, System.TimeSpan? ProcessorTime) -> void
+Mercator.Host.FrameNumbers.ProcessorTime.get -> System.TimeSpan?
+Mercator.Host.FrameNumbers.ProcessorTime.init -> void
+Mercator.Host.FrameNumbers.WaitedForAFrameInFlight.get -> System.TimeSpan
+Mercator.Host.FrameNumbers.WaitedForAFrameInFlight.init -> void
+Mercator.Host.FrameNumbers.WaitedForTheWindowsNextImage.get -> System.TimeSpan
+Mercator.Host.FrameNumbers.WaitedForTheWindowsNextImage.init -> void
+Mercator.Host.FrameNumbers.WhyItWasLate(System.TimeSpan budget) -> Mercator.Host.LateFrameCause
+Mercator.Host.HostFrameReport.WhereTheFrameWent.get -> Mercator.Host.FrameNumbers
+Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.ACollectionByTheRuntime = 3 -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.NoProcessorForTheThread = 4 -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.NotExplained = 5 -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.NotLate = 0 -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.TheEnginesOwnWork = 1 -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrameCause.WaitingForTheScreen = 2 -> Mercator.Host.LateFrameCause
+Mercator.Host.GameHost.CountLateFramesOver(System.TimeSpan budget) -> Mercator.Host.LateFrames!
+Mercator.Host.HostFrameReport.LateFrames.get -> Mercator.Host.LateFrames?
+Mercator.Host.LateFrames
+Mercator.Host.LateFrames.Budget.get -> System.TimeSpan
+Mercator.Host.LateFrames.CountOf(Mercator.Host.LateFrameCause cause) -> int
+Mercator.Host.LateFrames.LatestCause.get -> Mercator.Host.LateFrameCause
+Mercator.Host.LateFrames.LatestFrame.get -> long?
+Mercator.Host.LateFrames.Total.get -> int
+override Mercator.Host.FrameNumbers.GetHashCode() -> int
+static Mercator.Host.FrameNumbers.operator !=(Mercator.Host.FrameNumbers left, Mercator.Host.FrameNumbers right) -> bool
+static Mercator.Host.FrameNumbers.operator ==(Mercator.Host.FrameNumbers left, Mercator.Host.FrameNumbers right) -> bool
+~override Mercator.Host.FrameNumbers.Equals(object obj) -> bool
+~override Mercator.Host.FrameNumbers.ToString() -> string
+Mercator.Host.HostFrameReport.FirstPicture.get -> Mercator.Host.FirstPicture?
+Mercator.Host.HostFrameReport.SlowestView.get -> Mercator.Host.SlowestView?
+Mercator.Host.LateFrames.LatestSlowestView.get -> Mercator.Host.SlowestView?
+Mercator.Host.FirstPicture
+Mercator.Host.FirstPicture.Deconstruct(out long Frame, out int SpritesDrawn, out int SpritesSkipped, out int TexturesStillToReachTheGpu, out int MeshesStillToReachTheGpu) -> void
+Mercator.Host.FirstPicture.Equals(Mercator.Host.FirstPicture other) -> bool
+Mercator.Host.FirstPicture.FirstPicture() -> void
+Mercator.Host.FirstPicture.FirstPicture(long Frame, int SpritesDrawn, int SpritesSkipped, int TexturesStillToReachTheGpu, int MeshesStillToReachTheGpu) -> void
+Mercator.Host.FirstPicture.Frame.get -> long
+Mercator.Host.FirstPicture.Frame.init -> void
+Mercator.Host.FirstPicture.MeshesStillToReachTheGpu.get -> int
+Mercator.Host.FirstPicture.MeshesStillToReachTheGpu.init -> void
+Mercator.Host.FirstPicture.SpritesDrawn.get -> int
+Mercator.Host.FirstPicture.SpritesDrawn.init -> void
+Mercator.Host.FirstPicture.SpritesSkipped.get -> int
+Mercator.Host.FirstPicture.SpritesSkipped.init -> void
+Mercator.Host.FirstPicture.TexturesStillToReachTheGpu.get -> int
+Mercator.Host.FirstPicture.TexturesStillToReachTheGpu.init -> void
+override Mercator.Host.FirstPicture.GetHashCode() -> int
+static Mercator.Host.FirstPicture.operator !=(Mercator.Host.FirstPicture left, Mercator.Host.FirstPicture right) -> bool
+static Mercator.Host.FirstPicture.operator ==(Mercator.Host.FirstPicture left, Mercator.Host.FirstPicture right) -> bool
+~override Mercator.Host.FirstPicture.Equals(object obj) -> bool
+~override Mercator.Host.FirstPicture.ToString() -> string
+Mercator.Host.SlowestView
+Mercator.Host.SlowestView.CpuTime.get -> System.TimeSpan
+Mercator.Host.SlowestView.CpuTime.init -> void
+Mercator.Host.SlowestView.Deconstruct(out Mercator.Core.NamespacedId View, out System.TimeSpan CpuTime) -> void
+Mercator.Host.SlowestView.Equals(Mercator.Host.SlowestView other) -> bool
+Mercator.Host.SlowestView.SlowestView() -> void
+Mercator.Host.SlowestView.SlowestView(Mercator.Core.NamespacedId View, System.TimeSpan CpuTime) -> void
+Mercator.Host.SlowestView.View.get -> Mercator.Core.NamespacedId
+Mercator.Host.SlowestView.View.init -> void
+override Mercator.Host.SlowestView.GetHashCode() -> int
+static Mercator.Host.SlowestView.operator !=(Mercator.Host.SlowestView left, Mercator.Host.SlowestView right) -> bool
+static Mercator.Host.SlowestView.operator ==(Mercator.Host.SlowestView left, Mercator.Host.SlowestView right) -> bool
+~override Mercator.Host.SlowestView.Equals(object obj) -> bool
+~override Mercator.Host.SlowestView.ToString() -> string

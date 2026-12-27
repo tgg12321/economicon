@@ -9,18 +9,18 @@
          which a test that takes the packs away from a run next door must not have to move. -->
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
     <!-- The client that ships: what a developer and CI reach a served run with is what these reach it with. -->
-    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <ProjectReference Include="../../src/Mercator.Cli/Mercator.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Finding a served run by its connection file, as econ call does; shared with the CLI's own tests
          rather than written again here. -->
-    <Compile Include="../Economicon.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
+    <Compile Include="../Mercator.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
     <!-- The PNG reader that takes a written picture apart the way the specification says it is laid out,
          without trusting the encoder that wrote it: the picture a moment report of the sample holds is read
          back with the same reader every other test of a written picture uses. -->
-    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <Compile Include="../Mercator.Core.Tests/PngFile.cs" Link="PngFile.cs" />
     <!-- And how long to wait for a run on this machine: a hosted runner is given longer than the owner's PC,
          which one place in the suite decides, so a case here waits the same multiple as every other. -->
-    <Compile Include="../Economicon.Quality.Tests/ChildProcessTimeout.cs" Link="ChildProcessTimeout.cs" />
+    <Compile Include="../Mercator.Quality.Tests/ChildProcessTimeout.cs" Link="ChildProcessTimeout.cs" />
   </ItemGroup>
 </Project>

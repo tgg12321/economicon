@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -10,7 +10,7 @@ namespace TestMod;
 /// the engine module running <c>core-load</c> and adds the workshop's night shift to that world - a table
 /// store of its stations, an entity component for the crates it stacks, the archetype those crates live in,
 /// and one system placed after one of the load's visit systems and before another. It names the engine's
-/// module and systems by their IDs alone, through the public API of Economicon.Core and Economicon.Sim,
+/// module and systems by their IDs alone, through the public API of Mercator.Core and Mercator.Sim,
 /// which is all a mod has: the world runs the mod's system where it asked, hashes the mod's store and
 /// component into its trail, and holds the mod's system to the stores it declared, as it does the engine's.
 /// </summary>

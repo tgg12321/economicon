@@ -1,0 +1,581 @@
+﻿#nullable enable
+Mercator.Platform.App
+Mercator.Platform.App.Dispose() -> void
+Mercator.Platform.App.DriverDiagnostics.get -> bool
+Mercator.Platform.App.GpuBackend.get -> string?
+Mercator.Platform.App.GpuDevice.get -> string?
+const Mercator.Platform.App.DriverDiagnosticsHint = "MERCATOR_GPU_DIAGNOSTICS" -> string!
+Mercator.Platform.GpuStart.AskedForByTheEnvironment.get -> bool
+Mercator.Platform.PlatformException
+Mercator.Platform.SettingsFile
+Mercator.Platform.SettingsFile.Dispose() -> void
+Mercator.Platform.SettingsFile.SaveAnyChange() -> bool
+Mercator.Platform.SettingsFile.SavesWritten.get -> int
+Mercator.Platform.SettingsFile.SettingsFile(Mercator.Platform.PlayerFolder! folder, Mercator.Platform.PlayerSettings! settings, Mercator.Core.JsonLinesLogger? log = null) -> void
+Mercator.Platform.SettingsFile.ThreadThatWroteTheLastSave.get -> int
+Mercator.Platform.SettingsFile.WaitForTheSave() -> void
+const Mercator.Platform.SettingsFile.Format = 1 -> int
+const Mercator.Platform.SettingsFile.Name = "settings.json" -> string!
+const Mercator.Platform.SettingsFile.NameWhenItIsKeptAside = "settings.json.unreadable" -> string!
+const Mercator.Platform.SettingsFile.NameWhileItIsWritten = "settings.json.writing" -> string!
+static Mercator.Platform.App.SdlVersion.get -> string!
+Mercator.Platform.PlatformException.PlatformException(string! message) -> void
+Mercator.Platform.Window
+Mercator.Platform.Window.DisplayScale.get -> float
+Mercator.Platform.Window.Focusable.get -> bool
+Mercator.Platform.Window.Dispose() -> void
+Mercator.Platform.Window.Height.get -> int
+Mercator.Platform.Window.HeightInPixels.get -> int
+Mercator.Platform.Window.Resize(int width, int height) -> void
+Mercator.Platform.Window.Visible.get -> bool
+Mercator.Platform.Window.Width.get -> int
+Mercator.Platform.Window.WidthInPixels.get -> int
+Mercator.Platform.Window.Window(Mercator.Platform.App! app, string! title, int width, int height, Mercator.Platform.WindowMode mode = Mercator.Platform.WindowMode.Windowed, Mercator.Platform.WindowPlace? place = null, bool visible = false, bool focusable = true, Mercator.Core.JsonLinesLogger? log = null) -> void
+Mercator.Platform.EventPump
+Mercator.Platform.EventPump.EventPump(Mercator.Platform.App! app, Mercator.Core.JsonLinesLogger? log = null) -> void
+Mercator.Platform.EventPump.Input.get -> Mercator.Platform.InputState!
+Mercator.Platform.EventPump.NextFrame() -> void
+Mercator.Platform.InputState
+Mercator.Platform.InputState.WindowCloseRequested.get -> bool
+Mercator.Platform.InputState.WindowFocused.get -> bool
+Mercator.Platform.InjectedInput
+Mercator.Platform.InjectedInput.GainFocus() -> void
+Mercator.Platform.InjectedInput.InjectedInput(Mercator.Platform.Window! window) -> void
+Mercator.Platform.InjectedInput.LoseFocus() -> void
+Mercator.Platform.InjectedInput.RequestClose() -> void
+Mercator.Platform.Key
+Mercator.Platform.Key.A = 4 -> Mercator.Platform.Key
+Mercator.Platform.Key.B = 5 -> Mercator.Platform.Key
+Mercator.Platform.Key.C = 6 -> Mercator.Platform.Key
+Mercator.Platform.Key.D = 7 -> Mercator.Platform.Key
+Mercator.Platform.Key.E = 8 -> Mercator.Platform.Key
+Mercator.Platform.Key.F = 9 -> Mercator.Platform.Key
+Mercator.Platform.Key.G = 10 -> Mercator.Platform.Key
+Mercator.Platform.Key.H = 11 -> Mercator.Platform.Key
+Mercator.Platform.Key.I = 12 -> Mercator.Platform.Key
+Mercator.Platform.Key.J = 13 -> Mercator.Platform.Key
+Mercator.Platform.Key.K = 14 -> Mercator.Platform.Key
+Mercator.Platform.Key.L = 15 -> Mercator.Platform.Key
+Mercator.Platform.Key.M = 16 -> Mercator.Platform.Key
+Mercator.Platform.Key.N = 17 -> Mercator.Platform.Key
+Mercator.Platform.Key.O = 18 -> Mercator.Platform.Key
+Mercator.Platform.Key.P = 19 -> Mercator.Platform.Key
+Mercator.Platform.Key.Q = 20 -> Mercator.Platform.Key
+Mercator.Platform.Key.R = 21 -> Mercator.Platform.Key
+Mercator.Platform.Key.S = 22 -> Mercator.Platform.Key
+Mercator.Platform.Key.T = 23 -> Mercator.Platform.Key
+Mercator.Platform.Key.U = 24 -> Mercator.Platform.Key
+Mercator.Platform.Key.V = 25 -> Mercator.Platform.Key
+Mercator.Platform.Key.W = 26 -> Mercator.Platform.Key
+Mercator.Platform.Key.X = 27 -> Mercator.Platform.Key
+Mercator.Platform.Key.Y = 28 -> Mercator.Platform.Key
+Mercator.Platform.Key.Z = 29 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit1 = 30 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit2 = 31 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit3 = 32 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit4 = 33 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit5 = 34 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit6 = 35 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit7 = 36 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit8 = 37 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit9 = 38 -> Mercator.Platform.Key
+Mercator.Platform.Key.Digit0 = 39 -> Mercator.Platform.Key
+Mercator.Platform.Key.Return = 40 -> Mercator.Platform.Key
+Mercator.Platform.Key.Escape = 41 -> Mercator.Platform.Key
+Mercator.Platform.Key.Backspace = 42 -> Mercator.Platform.Key
+Mercator.Platform.Key.Tab = 43 -> Mercator.Platform.Key
+Mercator.Platform.Key.Space = 44 -> Mercator.Platform.Key
+Mercator.Platform.Key.Minus = 45 -> Mercator.Platform.Key
+Mercator.Platform.Key.Equal = 46 -> Mercator.Platform.Key
+Mercator.Platform.Key.LeftBracket = 47 -> Mercator.Platform.Key
+Mercator.Platform.Key.RightBracket = 48 -> Mercator.Platform.Key
+Mercator.Platform.Key.Backslash = 49 -> Mercator.Platform.Key
+Mercator.Platform.Key.NonUsHash = 50 -> Mercator.Platform.Key
+Mercator.Platform.Key.Semicolon = 51 -> Mercator.Platform.Key
+Mercator.Platform.Key.Apostrophe = 52 -> Mercator.Platform.Key
+Mercator.Platform.Key.Grave = 53 -> Mercator.Platform.Key
+Mercator.Platform.Key.Comma = 54 -> Mercator.Platform.Key
+Mercator.Platform.Key.Period = 55 -> Mercator.Platform.Key
+Mercator.Platform.Key.Slash = 56 -> Mercator.Platform.Key
+Mercator.Platform.Key.CapsLock = 57 -> Mercator.Platform.Key
+Mercator.Platform.Key.F1 = 58 -> Mercator.Platform.Key
+Mercator.Platform.Key.F2 = 59 -> Mercator.Platform.Key
+Mercator.Platform.Key.F3 = 60 -> Mercator.Platform.Key
+Mercator.Platform.Key.F4 = 61 -> Mercator.Platform.Key
+Mercator.Platform.Key.F5 = 62 -> Mercator.Platform.Key
+Mercator.Platform.Key.F6 = 63 -> Mercator.Platform.Key
+Mercator.Platform.Key.F7 = 64 -> Mercator.Platform.Key
+Mercator.Platform.Key.F8 = 65 -> Mercator.Platform.Key
+Mercator.Platform.Key.F9 = 66 -> Mercator.Platform.Key
+Mercator.Platform.Key.F10 = 67 -> Mercator.Platform.Key
+Mercator.Platform.Key.F11 = 68 -> Mercator.Platform.Key
+Mercator.Platform.Key.F12 = 69 -> Mercator.Platform.Key
+Mercator.Platform.Key.PrintScreen = 70 -> Mercator.Platform.Key
+Mercator.Platform.Key.ScrollLock = 71 -> Mercator.Platform.Key
+Mercator.Platform.Key.Pause = 72 -> Mercator.Platform.Key
+Mercator.Platform.Key.Insert = 73 -> Mercator.Platform.Key
+Mercator.Platform.Key.Home = 74 -> Mercator.Platform.Key
+Mercator.Platform.Key.PageUp = 75 -> Mercator.Platform.Key
+Mercator.Platform.Key.Delete = 76 -> Mercator.Platform.Key
+Mercator.Platform.Key.End = 77 -> Mercator.Platform.Key
+Mercator.Platform.Key.PageDown = 78 -> Mercator.Platform.Key
+Mercator.Platform.Key.Right = 79 -> Mercator.Platform.Key
+Mercator.Platform.Key.Left = 80 -> Mercator.Platform.Key
+Mercator.Platform.Key.Down = 81 -> Mercator.Platform.Key
+Mercator.Platform.Key.Up = 82 -> Mercator.Platform.Key
+Mercator.Platform.Key.NumLockClear = 83 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadDivide = 84 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMultiply = 85 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMinus = 86 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadPlus = 87 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadEnter = 88 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad1 = 89 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad2 = 90 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad3 = 91 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad4 = 92 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad5 = 93 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad6 = 94 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad7 = 95 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad8 = 96 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad9 = 97 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad0 = 98 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadPeriod = 99 -> Mercator.Platform.Key
+Mercator.Platform.Key.NonUsBackslash = 100 -> Mercator.Platform.Key
+Mercator.Platform.Key.Application = 101 -> Mercator.Platform.Key
+Mercator.Platform.Key.Power = 102 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadEqual = 103 -> Mercator.Platform.Key
+Mercator.Platform.Key.F13 = 104 -> Mercator.Platform.Key
+Mercator.Platform.Key.F14 = 105 -> Mercator.Platform.Key
+Mercator.Platform.Key.F15 = 106 -> Mercator.Platform.Key
+Mercator.Platform.Key.F16 = 107 -> Mercator.Platform.Key
+Mercator.Platform.Key.F17 = 108 -> Mercator.Platform.Key
+Mercator.Platform.Key.F18 = 109 -> Mercator.Platform.Key
+Mercator.Platform.Key.F19 = 110 -> Mercator.Platform.Key
+Mercator.Platform.Key.F20 = 111 -> Mercator.Platform.Key
+Mercator.Platform.Key.F21 = 112 -> Mercator.Platform.Key
+Mercator.Platform.Key.F22 = 113 -> Mercator.Platform.Key
+Mercator.Platform.Key.F23 = 114 -> Mercator.Platform.Key
+Mercator.Platform.Key.F24 = 115 -> Mercator.Platform.Key
+Mercator.Platform.Key.Execute = 116 -> Mercator.Platform.Key
+Mercator.Platform.Key.Help = 117 -> Mercator.Platform.Key
+Mercator.Platform.Key.Menu = 118 -> Mercator.Platform.Key
+Mercator.Platform.Key.Select = 119 -> Mercator.Platform.Key
+Mercator.Platform.Key.Stop = 120 -> Mercator.Platform.Key
+Mercator.Platform.Key.Again = 121 -> Mercator.Platform.Key
+Mercator.Platform.Key.Undo = 122 -> Mercator.Platform.Key
+Mercator.Platform.Key.Cut = 123 -> Mercator.Platform.Key
+Mercator.Platform.Key.Copy = 124 -> Mercator.Platform.Key
+Mercator.Platform.Key.Paste = 125 -> Mercator.Platform.Key
+Mercator.Platform.Key.Find = 126 -> Mercator.Platform.Key
+Mercator.Platform.Key.Mute = 127 -> Mercator.Platform.Key
+Mercator.Platform.Key.VolumeUp = 128 -> Mercator.Platform.Key
+Mercator.Platform.Key.VolumeDown = 129 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadComma = 133 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadEqualAs400 = 134 -> Mercator.Platform.Key
+Mercator.Platform.Key.International1 = 135 -> Mercator.Platform.Key
+Mercator.Platform.Key.International2 = 136 -> Mercator.Platform.Key
+Mercator.Platform.Key.International3 = 137 -> Mercator.Platform.Key
+Mercator.Platform.Key.International4 = 138 -> Mercator.Platform.Key
+Mercator.Platform.Key.International5 = 139 -> Mercator.Platform.Key
+Mercator.Platform.Key.International6 = 140 -> Mercator.Platform.Key
+Mercator.Platform.Key.International7 = 141 -> Mercator.Platform.Key
+Mercator.Platform.Key.International8 = 142 -> Mercator.Platform.Key
+Mercator.Platform.Key.International9 = 143 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language1 = 144 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language2 = 145 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language3 = 146 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language4 = 147 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language5 = 148 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language6 = 149 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language7 = 150 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language8 = 151 -> Mercator.Platform.Key
+Mercator.Platform.Key.Language9 = 152 -> Mercator.Platform.Key
+Mercator.Platform.Key.AltErase = 153 -> Mercator.Platform.Key
+Mercator.Platform.Key.SysReq = 154 -> Mercator.Platform.Key
+Mercator.Platform.Key.Cancel = 155 -> Mercator.Platform.Key
+Mercator.Platform.Key.Clear = 156 -> Mercator.Platform.Key
+Mercator.Platform.Key.Prior = 157 -> Mercator.Platform.Key
+Mercator.Platform.Key.Return2 = 158 -> Mercator.Platform.Key
+Mercator.Platform.Key.Separator = 159 -> Mercator.Platform.Key
+Mercator.Platform.Key.Out = 160 -> Mercator.Platform.Key
+Mercator.Platform.Key.Oper = 161 -> Mercator.Platform.Key
+Mercator.Platform.Key.ClearAgain = 162 -> Mercator.Platform.Key
+Mercator.Platform.Key.CrSel = 163 -> Mercator.Platform.Key
+Mercator.Platform.Key.ExSel = 164 -> Mercator.Platform.Key
+Mercator.Platform.Key.Front = 165 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad00 = 176 -> Mercator.Platform.Key
+Mercator.Platform.Key.Keypad000 = 177 -> Mercator.Platform.Key
+Mercator.Platform.Key.ThousandsSeparator = 178 -> Mercator.Platform.Key
+Mercator.Platform.Key.DecimalSeparator = 179 -> Mercator.Platform.Key
+Mercator.Platform.Key.CurrencyUnit = 180 -> Mercator.Platform.Key
+Mercator.Platform.Key.CurrencySubunit = 181 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadLeftParenthesis = 182 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadRightParenthesis = 183 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadLeftBrace = 184 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadRightBrace = 185 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadTab = 186 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadBackspace = 187 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadA = 188 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadB = 189 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadC = 190 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadD = 191 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadE = 192 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadF = 193 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadXor = 194 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadPower = 195 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadPercent = 196 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadLess = 197 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadGreater = 198 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadAmpersand = 199 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadDoubleAmpersand = 200 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadVerticalBar = 201 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadDoubleVerticalBar = 202 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadColon = 203 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadHash = 204 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadSpace = 205 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadAt = 206 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadExclamation = 207 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryStore = 208 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryRecall = 209 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryClear = 210 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryAdd = 211 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemorySubtract = 212 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryMultiply = 213 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadMemoryDivide = 214 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadPlusMinus = 215 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadClear = 216 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadClearEntry = 217 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadBinary = 218 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadOctal = 219 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadDecimal = 220 -> Mercator.Platform.Key
+Mercator.Platform.Key.KeypadHexadecimal = 221 -> Mercator.Platform.Key
+Mercator.Platform.Key.LeftControl = 224 -> Mercator.Platform.Key
+Mercator.Platform.Key.LeftShift = 225 -> Mercator.Platform.Key
+Mercator.Platform.Key.LeftAlt = 226 -> Mercator.Platform.Key
+Mercator.Platform.Key.LeftGui = 227 -> Mercator.Platform.Key
+Mercator.Platform.Key.RightControl = 228 -> Mercator.Platform.Key
+Mercator.Platform.Key.RightShift = 229 -> Mercator.Platform.Key
+Mercator.Platform.Key.RightAlt = 230 -> Mercator.Platform.Key
+Mercator.Platform.Key.RightGui = 231 -> Mercator.Platform.Key
+Mercator.Platform.Key.Unknown = 0 -> Mercator.Platform.Key
+Mercator.Platform.InputState.IsKeyHeld(Mercator.Platform.Key key) -> bool
+Mercator.Platform.InputState.WasKeyPressed(Mercator.Platform.Key key) -> bool
+Mercator.Platform.InputState.WasKeyReleased(Mercator.Platform.Key key) -> bool
+Mercator.Platform.InjectedInput.PressKey(Mercator.Platform.Key key) -> void
+Mercator.Platform.InjectedInput.ReleaseKey(Mercator.Platform.Key key) -> void
+Mercator.Platform.InjectedInput.RepeatKey(Mercator.Platform.Key key) -> void
+Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Unknown = 0 -> Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Left = 1 -> Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Middle = 2 -> Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Right = 3 -> Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Extra1 = 4 -> Mercator.Platform.MouseButton
+Mercator.Platform.MouseButton.Extra2 = 5 -> Mercator.Platform.MouseButton
+Mercator.Platform.InputState.MouseX.get -> float
+Mercator.Platform.InputState.MouseY.get -> float
+Mercator.Platform.InputState.MouseMovementX.get -> float
+Mercator.Platform.InputState.MouseMovementY.get -> float
+Mercator.Platform.InputState.WheelX.get -> float
+Mercator.Platform.InputState.WheelY.get -> float
+Mercator.Platform.InputState.IsMouseButtonHeld(Mercator.Platform.MouseButton button) -> bool
+Mercator.Platform.InputState.WasMouseButtonPressed(Mercator.Platform.MouseButton button) -> bool
+Mercator.Platform.InputState.WasMouseButtonReleased(Mercator.Platform.MouseButton button) -> bool
+Mercator.Platform.InjectedInput.MoveMouse(float x, float y, float movementX, float movementY) -> void
+Mercator.Platform.InjectedInput.PressMouseButton(Mercator.Platform.MouseButton button, float x, float y) -> void
+Mercator.Platform.InjectedInput.ReleaseMouseButton(Mercator.Platform.MouseButton button, float x, float y) -> void
+Mercator.Platform.InjectedInput.ScrollWheel(float x, float y) -> void
+Mercator.Platform.Gamepad
+Mercator.Platform.Gamepad.Axis(Mercator.Platform.GamepadAxis axis) -> float
+Mercator.Platform.Gamepad.Connected.get -> bool
+Mercator.Platform.Gamepad.Id.get -> Mercator.Platform.GamepadId
+Mercator.Platform.Gamepad.IsButtonHeld(Mercator.Platform.GamepadButton button) -> bool
+Mercator.Platform.Gamepad.Name.get -> string!
+Mercator.Platform.Gamepad.WasAdded.get -> bool
+Mercator.Platform.Gamepad.WasButtonPressed(Mercator.Platform.GamepadButton button) -> bool
+Mercator.Platform.Gamepad.WasButtonReleased(Mercator.Platform.GamepadButton button) -> bool
+Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.LeftTrigger = 4 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.LeftX = 0 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.LeftY = 1 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.RightTrigger = 5 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.RightX = 2 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.RightY = 3 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadAxis.Unknown = -1 -> Mercator.Platform.GamepadAxis
+Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.Back = 4 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.DpadDown = 12 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.DpadLeft = 13 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.DpadRight = 14 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.DpadUp = 11 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.East = 1 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.Guide = 5 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.LeftShoulder = 9 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.LeftStick = 7 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.North = 3 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.RightShoulder = 10 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.RightStick = 8 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.South = 0 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.Start = 6 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.Unknown = -1 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadButton.West = 2 -> Mercator.Platform.GamepadButton
+Mercator.Platform.GamepadId
+Mercator.Platform.GamepadId.Equals(Mercator.Platform.GamepadId other) -> bool
+Mercator.Platform.GamepadId.GamepadId() -> void
+Mercator.Platform.GamepadId.GamepadId(uint number) -> void
+Mercator.Platform.GamepadId.Number.get -> uint
+Mercator.Platform.InjectedDevice
+Mercator.Platform.InjectedDevice.Id.get -> Mercator.Platform.GamepadId
+Mercator.Platform.InjectedDevice.InjectedDevice(Mercator.Platform.App! app, string! name, bool asGamepad = true) -> void
+Mercator.Platform.InjectedDevice.MoveAxis(Mercator.Platform.GamepadAxis axis, float value) -> void
+Mercator.Platform.InjectedDevice.PressButton(Mercator.Platform.GamepadButton button) -> void
+Mercator.Platform.InjectedDevice.ReleaseButton(Mercator.Platform.GamepadButton button) -> void
+Mercator.Platform.InjectedDevice.Unplug() -> void
+Mercator.Platform.InputState.FindGamepad(Mercator.Platform.GamepadId id) -> Mercator.Platform.Gamepad?
+Mercator.Platform.InputState.GamepadAt(int index) -> Mercator.Platform.Gamepad!
+Mercator.Platform.InputState.GamepadCount.get -> int
+override Mercator.Platform.GamepadId.Equals(object? obj) -> bool
+override Mercator.Platform.GamepadId.GetHashCode() -> int
+override Mercator.Platform.GamepadId.ToString() -> string!
+static Mercator.Platform.GamepadId.operator !=(Mercator.Platform.GamepadId left, Mercator.Platform.GamepadId right) -> bool
+static Mercator.Platform.GamepadId.operator ==(Mercator.Platform.GamepadId left, Mercator.Platform.GamepadId right) -> bool
+Mercator.Platform.InputState.Frame.get -> long
+Mercator.Platform.InjectedInput.ChangeDisplayScale() -> void
+Mercator.Platform.InputStateJson
+static Mercator.Platform.InputStateJson.Write(Mercator.Platform.InputState! state, System.IO.Stream! output) -> void
+Mercator.Platform.ActionState
+Mercator.Platform.ActionState.ActionState() -> void
+Mercator.Platform.ActionState.IsHeld.get -> bool
+Mercator.Platform.ActionState.Value.get -> float
+Mercator.Platform.ActionState.WasPressed.get -> bool
+Mercator.Platform.ActionState.WasReleased.get -> bool
+Mercator.Platform.InputBindingDef
+Mercator.Platform.InputBindingDef.<Clone>$() -> Mercator.Platform.InputBindingDef!
+Mercator.Platform.InputBindingDef.Action.get -> string!
+Mercator.Platform.InputBindingDef.Action.init -> void
+Mercator.Platform.InputBindingDef.Device.get -> string!
+Mercator.Platform.InputBindingDef.Device.init -> void
+Mercator.Platform.InputBindingDef.Equals(Mercator.Platform.InputBindingDef? other) -> bool
+Mercator.Platform.InputBindingDef.Input.get -> string!
+Mercator.Platform.InputBindingDef.Input.init -> void
+Mercator.Platform.InputBindingDef.InputBindingDef() -> void
+Mercator.Platform.InputBindingDef.Modifiers.get -> string![]?
+Mercator.Platform.InputBindingDef.Modifiers.init -> void
+Mercator.Platform.InputBindings
+Mercator.Platform.InputBindings.Action(Mercator.Core.NamespacedId action) -> Mercator.Platform.ActionState
+Mercator.Platform.InputBindings.ActionAt(int index) -> Mercator.Core.NamespacedId
+Mercator.Platform.InputBindings.ActionCount.get -> int
+Mercator.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Platform.InputBindings.Resolve(Mercator.Platform.InputState! input, Mercator.Platform.TakenInput taken = default(Mercator.Platform.TakenInput)) -> void
+Mercator.Platform.InputBindings.TryAction(Mercator.Platform.Key key, Mercator.Platform.InputState! input, out Mercator.Core.NamespacedId action) -> bool
+Mercator.Platform.InputBindings.TryKey(Mercator.Core.NamespacedId action, out Mercator.Platform.Key key) -> bool
+override Mercator.Platform.InputBindingDef.Equals(object? obj) -> bool
+override Mercator.Platform.InputBindingDef.GetHashCode() -> int
+override Mercator.Platform.InputBindingDef.ToString() -> string!
+static Mercator.Platform.InputBindingDef.operator !=(Mercator.Platform.InputBindingDef? left, Mercator.Platform.InputBindingDef? right) -> bool
+static Mercator.Platform.InputBindingDef.operator ==(Mercator.Platform.InputBindingDef? left, Mercator.Platform.InputBindingDef? right) -> bool
+static Mercator.Platform.InputBindings.DefType.get -> Mercator.Core.NamespacedId
+static Mercator.Platform.InputStateJson.Write(Mercator.Platform.InputState! state, Mercator.Platform.InputBindings! bindings, System.IO.Stream! output) -> void
+Mercator.Platform.ActionCommands
+Mercator.Platform.ActionCommands.ActionCommands(Mercator.Platform.CommandSubmission! submit, int payloadByteLimit) -> void
+Mercator.Platform.ActionCommands.Add(Mercator.Core.NamespacedId action, Mercator.Core.NamespacedId commandType, Mercator.Platform.CommandPayloadWriter! payload) -> void
+Mercator.Platform.ActionCommands.Count.get -> int
+Mercator.Platform.ActionCommands.Submit(Mercator.Core.NamespacedId action) -> void
+Mercator.Platform.ActionCommands.SubmitWhatWasPressed(Mercator.Platform.InputBindings! bindings) -> void
+Mercator.Platform.CommandPayloadWriter
+Mercator.Platform.CommandSubmission
+virtual Mercator.Platform.CommandPayloadWriter.Invoke(Mercator.Core.ByteWriter! payload) -> void
+virtual Mercator.Platform.CommandSubmission.Invoke(Mercator.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Mercator.Platform.InjectedInput.InjectedInput(Mercator.Platform.App! app) -> void
+Mercator.Platform.InputState.HasPress.get -> bool
+Mercator.Platform.MouseWheel
+Mercator.Platform.MouseWheel.Unknown = 0 -> Mercator.Platform.MouseWheel
+Mercator.Platform.MouseWheel.WheelUp = 1 -> Mercator.Platform.MouseWheel
+Mercator.Platform.MouseWheel.WheelDown = 2 -> Mercator.Platform.MouseWheel
+Mercator.Platform.TakenInput
+Mercator.Platform.TakenInput.TakenInput() -> void
+Mercator.Platform.TakenInput.PointerIsTaken.get -> bool
+Mercator.Platform.TakenInput.PointerIsTaken.init -> void
+Mercator.Platform.TakenInput.Equals(Mercator.Platform.TakenInput other) -> bool
+override Mercator.Platform.TakenInput.GetHashCode() -> int
+static Mercator.Platform.TakenInput.operator !=(Mercator.Platform.TakenInput left, Mercator.Platform.TakenInput right) -> bool
+static Mercator.Platform.TakenInput.operator ==(Mercator.Platform.TakenInput left, Mercator.Platform.TakenInput right) -> bool
+~override Mercator.Platform.TakenInput.Equals(object obj) -> bool
+~override Mercator.Platform.TakenInput.ToString() -> string
+Mercator.Platform.InputEvent
+Mercator.Platform.InputEvent.CompositionCaret.get -> int
+Mercator.Platform.InputEvent.CompositionReplaced.get -> int
+Mercator.Platform.InputEvent.InputEvent() -> void
+Mercator.Platform.InputEvent.Key.get -> Mercator.Platform.Key
+Mercator.Platform.InputEvent.Kind.get -> Mercator.Platform.InputEventKind
+Mercator.Platform.InputEvent.Text.get -> System.ReadOnlySpan<char>
+Mercator.Platform.InputEventKind
+Mercator.Platform.InputEventKind.Composition = 1 -> Mercator.Platform.InputEventKind
+Mercator.Platform.InputEventKind.KeyPress = 2 -> Mercator.Platform.InputEventKind
+Mercator.Platform.InputEventKind.KeyRepeat = 3 -> Mercator.Platform.InputEventKind
+Mercator.Platform.InputEventKind.TypedText = 0 -> Mercator.Platform.InputEventKind
+Mercator.Platform.InputState.EventAt(int index) -> Mercator.Platform.InputEvent
+Mercator.Platform.InputState.EventCount.get -> int
+Mercator.Platform.InputState.EventsDropped.get -> int
+Mercator.Platform.InjectedInput.ComposeText(string! text, int caret, int replaced) -> void
+Mercator.Platform.InjectedInput.TypeText(string! text) -> void
+Mercator.Platform.Window.StartTextInput() -> void
+Mercator.Platform.Window.StopTextInput() -> void
+Mercator.Platform.Window.TextInputStarted.get -> bool
+Mercator.Platform.Clipboard
+Mercator.Platform.Clipboard.Clipboard() -> void
+Mercator.Platform.InMemoryClipboard
+Mercator.Platform.InMemoryClipboard.InMemoryClipboard() -> void
+Mercator.Platform.SystemClipboard
+Mercator.Platform.SystemClipboard.SystemClipboard(Mercator.Platform.App! app) -> void
+abstract Mercator.Platform.Clipboard.ReadText() -> string!
+abstract Mercator.Platform.Clipboard.WriteText(string! text) -> void
+override Mercator.Platform.InMemoryClipboard.ReadText() -> string!
+override Mercator.Platform.InMemoryClipboard.WriteText(string! text) -> void
+override Mercator.Platform.SystemClipboard.ReadText() -> string!
+override Mercator.Platform.SystemClipboard.WriteText(string! text) -> void
+Mercator.Platform.KeySet
+Mercator.Platform.KeySet.Add(Mercator.Platform.Key key) -> void
+Mercator.Platform.KeySet.AddEveryKey() -> void
+Mercator.Platform.KeySet.Any.get -> bool
+Mercator.Platform.KeySet.Clear() -> void
+Mercator.Platform.KeySet.Contains(Mercator.Platform.Key key) -> bool
+Mercator.Platform.KeySet.KeySet() -> void
+Mercator.Platform.KeySet.Remove(Mercator.Platform.Key key) -> void
+Mercator.Platform.TakenInput.KeysTaken.get -> Mercator.Platform.KeySet?
+Mercator.Platform.TakenInput.KeysTaken.init -> void
+Mercator.Platform.TakenInput.TextIsBeingTyped.get -> bool
+Mercator.Platform.TakenInput.TextIsBeingTyped.init -> void
+Mercator.Platform.ChoiceSetting
+Mercator.Platform.ChoiceSetting.Chosen.get -> string!
+Mercator.Platform.ChoiceSetting.Default.get -> string!
+Mercator.Platform.ChoiceSetting.Id.get -> Mercator.Core.NamespacedId
+Mercator.Platform.ChoiceSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Platform.PlayerFolder
+Mercator.Platform.PlayerFolder.File(string! name) -> string!
+Mercator.Platform.PlayerFolder.Path.get -> string!
+Mercator.Platform.PlayerSettings
+Mercator.Platform.PlayerSettings.PlayerSettings() -> void
+Mercator.Platform.WholeSetting
+Mercator.Platform.WholeSetting.Default.get -> long
+Mercator.Platform.WholeSetting.Id.get -> Mercator.Core.NamespacedId
+Mercator.Platform.WholeSetting.Maximum.get -> long
+Mercator.Platform.WholeSetting.Minimum.get -> long
+Mercator.Platform.WholeSetting.Value.get -> long
+static Mercator.Platform.PlayerFolder.At(string! path) -> Mercator.Platform.PlayerFolder!
+static Mercator.Platform.PlayerFolder.ForGame(string! game) -> Mercator.Platform.PlayerFolder!
+Mercator.Platform.Display
+Mercator.Platform.Display.Bounds.get -> Mercator.Platform.WindowPlace
+Mercator.Platform.Display.Display() -> void
+Mercator.Platform.Display.Display(string! name, Mercator.Platform.WindowPlace bounds) -> void
+Mercator.Platform.Display.Equals(Mercator.Platform.Display other) -> bool
+Mercator.Platform.Display.Id.get -> string!
+Mercator.Platform.Display.Name.get -> string!
+Mercator.Platform.WindowPlace
+Mercator.Platform.WindowPlace.Equals(Mercator.Platform.WindowPlace other) -> bool
+Mercator.Platform.WindowPlace.Height.get -> int
+Mercator.Platform.WindowPlace.IsOn(System.Collections.Generic.IReadOnlyList<Mercator.Platform.Display>! displays) -> bool
+Mercator.Platform.WindowPlace.Left.get -> int
+Mercator.Platform.WindowPlace.MovedOnto(System.Collections.Generic.IReadOnlyList<Mercator.Platform.Display>! displays) -> Mercator.Platform.WindowPlace
+Mercator.Platform.WindowPlace.Top.get -> int
+Mercator.Platform.WindowPlace.Width.get -> int
+Mercator.Platform.WindowPlace.WindowPlace() -> void
+Mercator.Platform.WindowPlace.WindowPlace(int left, int top, int width, int height) -> void
+override Mercator.Platform.Display.GetHashCode() -> int
+override Mercator.Platform.WindowPlace.GetHashCode() -> int
+static Mercator.Platform.Display.operator !=(Mercator.Platform.Display left, Mercator.Platform.Display right) -> bool
+static Mercator.Platform.Display.operator ==(Mercator.Platform.Display left, Mercator.Platform.Display right) -> bool
+static Mercator.Platform.WindowPlace.operator !=(Mercator.Platform.WindowPlace left, Mercator.Platform.WindowPlace right) -> bool
+static Mercator.Platform.WindowPlace.operator ==(Mercator.Platform.WindowPlace left, Mercator.Platform.WindowPlace right) -> bool
+~override Mercator.Platform.Display.Equals(object obj) -> bool
+~override Mercator.Platform.Display.ToString() -> string
+~override Mercator.Platform.WindowPlace.Equals(object obj) -> bool
+~override Mercator.Platform.WindowPlace.ToString() -> string
+Mercator.Platform.App.ListDisplays() -> Mercator.Platform.Display[]!
+Mercator.Platform.Window.ChangeTo(Mercator.Platform.WindowMode mode) -> void
+Mercator.Platform.Window.Display.get -> Mercator.Platform.Display
+Mercator.Platform.Window.Mode.get -> Mercator.Platform.WindowMode
+Mercator.Platform.Window.MoveTo(Mercator.Platform.Display display) -> void
+Mercator.Platform.Window.Place.get -> Mercator.Platform.WindowPlace
+Mercator.Platform.WindowMode
+Mercator.Platform.WindowMode.BorderlessFullscreen = 1 -> Mercator.Platform.WindowMode
+Mercator.Platform.WindowMode.Maximized = 2 -> Mercator.Platform.WindowMode
+Mercator.Platform.WindowMode.Windowed = 0 -> Mercator.Platform.WindowMode
+static Mercator.Platform.WindowPlace.InTheMiddleOf(Mercator.Platform.Display display, int width, int height) -> Mercator.Platform.WindowPlace
+Mercator.Platform.ChoiceSetting.ChosenIndex.get -> int
+Mercator.Platform.EngineSettings
+Mercator.Platform.EngineSettings.ApplyAnyChange(Mercator.Platform.Window! window) -> bool
+Mercator.Platform.EngineSettings.Display.get -> Mercator.Platform.Display
+Mercator.Platform.EngineSettings.EngineSettings(Mercator.Platform.PlayerSettings! settings, System.Collections.Generic.IReadOnlyList<Mercator.Platform.Display>! displays) -> void
+Mercator.Platform.EngineSettings.InterfaceScalePercent.get -> int
+Mercator.Platform.EngineSettings.Mode.get -> Mercator.Platform.WindowMode
+const Mercator.Platform.EngineSettings.InterfaceScaleWhenUnchanged = 100 -> int
+const Mercator.Platform.EngineSettings.LargestInterfaceScale = 300 -> int
+const Mercator.Platform.EngineSettings.SmallestInterfaceScale = 50 -> int
+static Mercator.Platform.EngineSettings.DisplayId.get -> Mercator.Core.NamespacedId
+static Mercator.Platform.EngineSettings.InterfaceScaleId.get -> Mercator.Core.NamespacedId
+static Mercator.Platform.EngineSettings.WindowModeId.get -> Mercator.Core.NamespacedId
+Mercator.Platform.ChoiceSetting.Effect.get -> Mercator.Platform.SettingEffect
+Mercator.Platform.PlayerSettings.DeclareChoice(Mercator.Core.NamespacedId id, System.Collections.Immutable.ImmutableArray<string!> options, string! default, Mercator.Platform.SettingEffect effect = Mercator.Platform.SettingEffect.AtOnce) -> Mercator.Platform.ChoiceSetting!
+Mercator.Platform.PlayerSettings.DeclareWhole(Mercator.Core.NamespacedId id, long minimum, long maximum, long default, Mercator.Platform.SettingEffect effect = Mercator.Platform.SettingEffect.AtOnce) -> Mercator.Platform.WholeSetting!
+Mercator.Platform.PlayerSettings.SetChoice(Mercator.Core.NamespacedId id, string! option) -> Mercator.Platform.SettingEffect
+Mercator.Platform.PlayerSettings.SetWhole(Mercator.Core.NamespacedId id, long value) -> Mercator.Platform.SettingEffect
+Mercator.Platform.SettingEffect
+Mercator.Platform.SettingEffect.AtOnce = 0 -> Mercator.Platform.SettingEffect
+Mercator.Platform.SettingEffect.AtTheNextStart = 1 -> Mercator.Platform.SettingEffect
+Mercator.Platform.WholeSetting.Effect.get -> Mercator.Platform.SettingEffect
+Mercator.Platform.InputBindings.InputBindings(Mercator.Platform.PlayerSettings? player = null) -> void
+Mercator.Platform.InputBindings.Rebind(Mercator.Core.NamespacedId action, Mercator.Platform.Key key) -> void
+Mercator.Platform.InputBindings.ResetBinding(Mercator.Core.NamespacedId action) -> bool
+Mercator.Platform.DeclaredSetting
+Mercator.Platform.DeclaredSetting.ChosenOption.get -> string?
+Mercator.Platform.DeclaredSetting.Default.get -> long
+Mercator.Platform.DeclaredSetting.DefaultOption.get -> string?
+Mercator.Platform.DeclaredSetting.Effect.get -> Mercator.Platform.SettingEffect
+Mercator.Platform.DeclaredSetting.Id.get -> Mercator.Core.NamespacedId
+Mercator.Platform.DeclaredSetting.Kind.get -> Mercator.Platform.SettingKind
+Mercator.Platform.DeclaredSetting.Maximum.get -> long
+Mercator.Platform.DeclaredSetting.Minimum.get -> long
+Mercator.Platform.DeclaredSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Platform.DeclaredSetting.Value.get -> long
+Mercator.Platform.SettingKind
+Mercator.Platform.SettingKind.Choice = 1 -> Mercator.Platform.SettingKind
+Mercator.Platform.SettingKind.Whole = 0 -> Mercator.Platform.SettingKind
+Mercator.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Mercator.Platform.DeclaredSetting!>
+Mercator.Platform.PlayerSettings.Reset(Mercator.Core.NamespacedId id) -> Mercator.Platform.SettingEffect
+static Mercator.Platform.EngineSettings.WhereThereIsNoScreen(Mercator.Platform.PlayerSettings! settings) -> Mercator.Platform.EngineSettings!
+Mercator.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null, string? chosenGpuDriver = null) -> void
+Mercator.Platform.SystemSoundDevice
+Mercator.Platform.SystemSoundDevice.SystemSoundDevice(Mercator.Platform.App! app, Mercator.Core.JsonLinesLogger? log = null) -> void
+static Mercator.Platform.SystemSoundDevice.Backend.get -> string?
+Mercator.Platform.ModDevelopmentMode
+Mercator.Platform.ModDevelopmentMode.IsOn.get -> bool
+Mercator.Platform.ModDevelopmentMode.ModDevelopmentMode(Mercator.Platform.PlayerSettings! settings) -> void
+Mercator.Platform.ModDevelopmentMode.TurnOn() -> Mercator.Platform.SettingEffect
+const Mercator.Platform.ModDevelopmentMode.LaunchOption = "--mod-development" -> string!
+static Mercator.Platform.ModDevelopmentMode.SettingId.get -> Mercator.Core.NamespacedId
+static Mercator.Platform.App.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>
+Mercator.Platform.App.GpuStart.get -> Mercator.Platform.GpuStart?
+Mercator.Platform.GpuDriverAttempt
+Mercator.Platform.GpuDriverAttempt.Deconstruct(out string? Driver, out string? Failure) -> void
+Mercator.Platform.GpuDriverAttempt.Driver.get -> string?
+Mercator.Platform.GpuDriverAttempt.Driver.init -> void
+Mercator.Platform.GpuDriverAttempt.Equals(Mercator.Platform.GpuDriverAttempt other) -> bool
+Mercator.Platform.GpuDriverAttempt.Failure.get -> string?
+Mercator.Platform.GpuDriverAttempt.Failure.init -> void
+Mercator.Platform.GpuDriverAttempt.GpuDriverAttempt() -> void
+Mercator.Platform.GpuDriverAttempt.GpuDriverAttempt(string? Driver, string? Failure) -> void
+Mercator.Platform.GpuStart
+Mercator.Platform.GpuStart.AskedFor.get -> string?
+Mercator.Platform.GpuStart.FellBack.get -> bool
+Mercator.Platform.GpuStart.Tried.get -> System.Collections.Immutable.ImmutableArray<Mercator.Platform.GpuDriverAttempt>
+Mercator.Platform.GpuStart.Used.get -> string!
+override Mercator.Platform.GpuDriverAttempt.GetHashCode() -> int
+static Mercator.Platform.GpuDriverAttempt.operator !=(Mercator.Platform.GpuDriverAttempt left, Mercator.Platform.GpuDriverAttempt right) -> bool
+static Mercator.Platform.GpuDriverAttempt.operator ==(Mercator.Platform.GpuDriverAttempt left, Mercator.Platform.GpuDriverAttempt right) -> bool
+~override Mercator.Platform.GpuDriverAttempt.Equals(object obj) -> bool
+~override Mercator.Platform.GpuDriverAttempt.ToString() -> string
+Mercator.Platform.GpuDriverSetting
+Mercator.Platform.GpuDriverSetting.Chosen.get -> string?
+const Mercator.Platform.GpuDriverSetting.TheSystemsOwnPick = "automatic" -> string!
+static Mercator.Platform.GpuDriverSetting.Declare(Mercator.Platform.PlayerSettings! settings, System.Collections.Generic.IReadOnlyList<string!>! drivers) -> Mercator.Platform.GpuDriverSetting!
+static Mercator.Platform.GpuDriverSetting.Id.get -> Mercator.Core.NamespacedId

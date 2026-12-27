@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Host;
-using Economicon.Moments;
-using Economicon.Persistence;
-using Economicon.Render;
-using Economicon.Reports;
-using Economicon.Sim;
-using Economicon.UI;
-using Economicon.UI.Tests;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Host;
+using Mercator.Moments;
+using Mercator.Persistence;
+using Mercator.Render;
+using Mercator.Reports;
+using Mercator.Sim;
+using Mercator.UI;
+using Mercator.UI.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -105,11 +105,11 @@ internal sealed class GameOnTheModsFloor : IDisposable
                 {
                     Game = "the mod's floor 1.0.0",
                     Mods = [new VersionedId("testmod", "1.0.0")],
-                    Packs = [new VersionedId("economicon.moments", "1.0.0")],
+                    Packs = [new VersionedId("mercator.moments", "1.0.0")],
                 },
                 new MachineFacts { System = "a test machine" },
                 this.CopyTheWorld,
-                _log.CreateLogger("economicon.moments"));
+                _log.CreateLogger("mercator.moments"));
             this.Moment = new FloorMoment(this.Reporting, _log, WarmthWorthReporting);
 
             // The game's own interface step: the report surface reads the frame, and then the mod is asked

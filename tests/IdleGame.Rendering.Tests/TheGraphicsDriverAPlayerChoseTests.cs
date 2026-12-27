@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Host;
-using Economicon.Platform;
+using Mercator.Host;
+using Mercator.Platform;
 using IdleGame.Run;
 using NUnit.Framework;
 

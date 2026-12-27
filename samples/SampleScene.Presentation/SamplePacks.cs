@@ -14,7 +14,7 @@ namespace SampleScene.Presentation;
 public static class SamplePacks
 {
     /// <summary>What the engine's own audio pack calls itself, which holds the volume buses.</summary>
-    public const string EngineAudioPackId = "economicon.audio";
+    public const string EngineAudioPackId = "mercator.audio";
 
     /// <summary>What the pack holding the scene's sounds calls itself.</summary>
     public const string SoundPackId = "sample.sound";

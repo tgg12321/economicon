@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Persistence;
-using Economicon.Reports;
-using Economicon.Session;
-using Economicon.Sim;
+using Mercator.Persistence;
+using Mercator.Reports;
+using Mercator.Session;
+using Mercator.Sim;
 
 namespace SampleScene.Run;
 

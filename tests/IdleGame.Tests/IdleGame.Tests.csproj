@@ -6,8 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
-    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
-    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <ProjectReference Include="../../src/Mercator.Persistence/Mercator.Persistence.csproj" />
+    <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The fixture packs, copied beside the tests so a load reads the same bytes on every machine and from

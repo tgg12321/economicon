@@ -25,7 +25,7 @@ env:
   # take far longer than the ten minutes those two proofs are allowed (work/m1-acceptance/progress.md, T3).
   # Equality is what CI proves, not speed. Unset anywhere else, and the proofs then run the scenario's own
   # 100,000 entities.
-  ECONOMICON_CI_ENTITIES: 10000
+  MERCATOR_CI_ENTITIES: 10000
 # A pull request's older run is superseded by its newer one; cancelling it keeps the hosted queue short.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -70,7 +70,7 @@ jobs:
       # 15 minutes and a fixture build 3 minutes, while a program that really hangs still fails the job long
       # before GitHub's 6-hour limit (owner, 2026-12-12). Unset off CI, where every timeout stays as its test
       # names it.
-      ECONOMICON_CI_TIMEOUT_SCALE: 3
+      MERCATOR_CI_TIMEOUT_SCALE: 3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +89,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: >
-          dotnet test tests/Economicon.Cli.Tests -c Release --nologo
+          dotnet test tests/Mercator.Cli.Tests -c Release --nologo
           --filter "FullyQualifiedName~ServedRoundTripTests"
           --logger "console;verbosity=detailed"
       # Whether this system can render at all (work/m4-gpu-spike). It runs whatever the gate said: where the
@@ -99,17 +99,17 @@ jobs:
       - name: Render smoke (clear an offscreen target, draw a textured quad, read both back)
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"
+        run: dotnet run --project src/Mercator.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"
       - name: Host smoke (hidden window on the main thread)
-        run: dotnet run --project src/Economicon.RenderSmoke -c Release --no-build -- --host
+        run: dotnet run --project src/Mercator.RenderSmoke -c Release --no-build -- --host
       - name: Check scheduled host and mod pixels on the main thread
-        run: dotnet run --project tests/Economicon.Host.Tests -c Release
+        run: dotnet run --project tests/Mercator.Host.Tests -c Release
       # The pictures a served world draws - a registered view, a mod's own view, and the two requests a serve
       # refuses - on every machine the gate runs. They need a GPU device, which macOS makes only on a
       # program's main thread where no test runs, so the macOS gate leaves the project out and this entry
       # point runs the same cases instead, serving on that thread.
       - name: Check served pictures of a view and a mod's view on the main thread
-        run: dotnet run --project tests/Economicon.Cli.Rendering.Tests -c Release
+        run: dotnet run --project tests/Mercator.Cli.Rendering.Tests -c Release
       - name: Upload the render smoke report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -120,11 +120,11 @@ jobs:
       # log times it against the 60 s budget without an incremental build in the number.
       - name: Build econ for the trail
         shell: pwsh
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       - name: Write the hash trail
         shell: pwsh
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:TRAIL --out "$env:RUNNER_TEMP/trail-${{ matrix.trail }}.txt"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll hash-trail $env:TRAIL --out "$env:RUNNER_TEMP/trail-${{ matrix.trail }}.txt"
           Get-FileHash -LiteralPath "$env:RUNNER_TEMP/trail-${{ matrix.trail }}.txt" -Algorithm SHA256 | Format-List Hash, Path
       - name: Upload the hash trail
         uses: actions/upload-artifact@v7
@@ -145,8 +145,8 @@ jobs:
       - name: Write the content fingerprints
         shell: pwsh
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
-          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt" -CodeOut "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt" -CodeOut "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
           Get-Content -LiteralPath "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
           Get-Content -LiteralPath "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
       - name: Upload the content fingerprints
@@ -168,7 +168,7 @@ jobs:
       # on any of them. The script is the step: no pipe, so its exit code is the step's.
       - name: The shipped packs validate
         shell: pwsh
-        run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+        run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
       # The sample scene, drawn at the one recorded specification every reference picture is taken at
       # (.github/sample-capture.ps1), on the machines whose references are committed: `captures` is set on
       # those and on no others, so a machine joining or leaving that list is one line in ci-machines.ps1.
@@ -213,7 +213,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Captures "$env:RUNNER_TEMP/sample-captures"
       - name: Compare the modded capture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -221,7 +221,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
       # The same sample, at the same specification, behind a hidden window and driven over the control API by
       # the client that ships (.github/sample-control.ps1), on the same machines: a client pauses it, pictures
@@ -236,7 +236,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/sample-control.ps1
           -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/base"
       - name: Drive the modded sample scene over the control API
@@ -246,7 +246,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/sample-control.ps1
           -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
       # The sample screen's own program, served the same way and driven by the same client
@@ -263,7 +263,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/sample-screen-control.ps1
           -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Into "$env:RUNNER_TEMP/screen-control"
           -RunFolder "$env:RUNNER_TEMP/screen-control-runs/inputs"
       # A data mod's layout file saved over while that same sample runs, with the engine's development tools
@@ -279,7 +279,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/sample-reload.ps1
           -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Into "$env:RUNNER_TEMP/sample-reload"
           -RunFolder "$env:RUNNER_TEMP/sample-reload-runs/modded"
       # The milestone's one driven run of everything a game shows (.github/ui-acceptance.ps1): the sample
@@ -297,7 +297,7 @@ jobs:
           pwsh -NoProfile -File .github/ui-acceptance.ps1
           -Screen dotnet -ScreenAssembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
           -Scene dotnet -SceneAssembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Into "$env:RUNNER_TEMP/ui-acceptance"
           -RunFolder "$env:RUNNER_TEMP/ui-acceptance-runs"
       # Every reply, every tree and both streams of all three runs, in one artifact named for the system and
@@ -321,7 +321,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Build control -Captures "$env:RUNNER_TEMP/sample-control"
       - name: Compare the base controlled run's view picture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -329,7 +329,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
       - name: Compare the modded controlled run's window picture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -337,7 +337,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Build control -Captures "$env:RUNNER_TEMP/sample-control"
       - name: Compare the modded controlled run's view picture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -345,7 +345,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
       # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
       # capture's evidence downloads on its own. The names are the helper's, which are the system, the
@@ -456,7 +456,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case fullhd -Captures "$env:RUNNER_TEMP/screen-captures"
       - name: Compare the quad HD screen capture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -464,7 +464,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case quadhd -Captures "$env:RUNNER_TEMP/screen-captures"
       - name: Compare the ultra HD screen capture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -472,7 +472,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case ultrahd -Captures "$env:RUNNER_TEMP/screen-captures"
       - name: Compare the player-scaled screen capture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -480,7 +480,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case playerscaled -Captures "$env:RUNNER_TEMP/screen-captures"
       - name: Compare the modded screen capture with its reference
         if: ${{ matrix.captures && !cancelled() }}
@@ -488,7 +488,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case modded -Captures "$env:RUNNER_TEMP/screen-captures"
       # The picture, the report beside it, both streams and the comparison the case was held to, one
       # artifact per case so a failed capture's evidence downloads on its own. The names are the helper's,
@@ -551,7 +551,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/idle-control.ps1
           -Game dotnet -Assembly samples/IdleGame.Run/bin/Release/net10.0/IdleGame.Run.dll
-          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -EconAssembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Into "$env:RUNNER_TEMP/idle-control"
           -RunFolder "$env:RUNNER_TEMP/idle-control-runs"
           -Saves "$env:RUNNER_TEMP/idle-control-saves"
@@ -590,7 +590,7 @@ jobs:
     # As in the check job, for the reasons given there.
     env:
       VSTEST_CONNECTION_TIMEOUT: 300
-      ECONOMICON_CI_TIMEOUT_SCALE: 3
+      MERCATOR_CI_TIMEOUT_SCALE: 3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -615,7 +615,7 @@ jobs:
     # As in the check job, for the reasons given there.
     env:
       VSTEST_CONNECTION_TIMEOUT: 300
-      ECONOMICON_CI_TIMEOUT_SCALE: 3
+      MERCATOR_CI_TIMEOUT_SCALE: 3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -650,7 +650,7 @@ jobs:
       # needs nothing changed here.
       - name: Pack the SDK and the engine assemblies a mod compiles against
         shell: pwsh
-        run: dotnet pack Economicon.slnx -c Release --nologo --output "$env:RUNNER_TEMP/packages"
+        run: dotnet pack Mercator.slnx -c Release --nologo --output "$env:RUNNER_TEMP/packages"
       - name: Upload the packages
         uses: actions/upload-artifact@v7
         with:
@@ -688,14 +688,14 @@ jobs:
           path: ${{ runner.temp }}/packages
       - name: Build econ
         shell: pwsh
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       # The sources the mod's restore may use: the packages this run packed, and the public source for what
       # the engine's own packages depend on. The script is the step - no pipe, so its exit code is the step's.
       - name: Build the sample mod and play its scenario
         shell: pwsh
         run: >
           ./.github/sample-mod-trail.ps1
-          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Sources "$env:RUNNER_TEMP/packages,https://api.nuget.org/v3/index.json"
           -Folder "$env:RUNNER_TEMP/sample-mod" -Out "$env:RUNNER_TEMP/samplemod-${{ matrix.trail }}.txt"
       - name: Upload the sample mod's trail
@@ -744,7 +744,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case codemod -Captures "$env:RUNNER_TEMP/screen-captures"
       - name: Upload the capture of the mod's screen
         if: ${{ matrix.captures && !cancelled() }}
@@ -778,7 +778,7 @@ jobs:
           global-json-file: global.json
       - name: Build econ
         shell: pwsh
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       # Two worker threads and not the eight some of the files ask for: a hosted runner has four logical CPUs,
       # and a thread count never reaches a result, which the thread sweep proves on its own. Command mode and
       # not -File: -File cannot bind the two peer counts to one parameter.
@@ -786,10 +786,10 @@ jobs:
         shell: pwsh
         run: >
           ./.github/peered-scenarios.ps1
-          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2
+          -Econ src/Mercator.Cli/bin/Release/net10.0/econ.dll -Folder scenarios -Peers 2,4 -Threads 2
 
   # The only job that runs the M2 proofs at the scenario's own size: every other job runs the core-load proofs
-  # at the reduced ECONOMICON_CI_ENTITIES above (goal.md, "CI runs the full acceptance cases"). One runner
+  # at the reduced MERCATOR_CI_ENTITIES above (goal.md, "CI runs the full acceptance cases"). One runner
   # running the three cases in sequence and not a case per runner: together they are about 3 s of tests on the
   # owner's PC against a 42 s Release build, so a matrix would pay for the build three times to run seconds of
   # tests side by side (work/m2-tooling-acceptance/progress.md, T9).
@@ -802,7 +802,7 @@ jobs:
     env:
       # What the job is for: the reduced count the workflow sets for every job is undone here, so core-load
       # builds its 100,000 entities and the stores their million rows.
-      ECONOMICON_CI_ENTITIES: ''
+      MERCATOR_CI_ENTITIES: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -835,13 +835,13 @@ jobs:
         with:
           global-json-file: global.json
       - name: Build econ for the regular runtime
-        run: dotnet build src/Economicon.Cli -c Release
+        run: dotnet build src/Mercator.Cli -c Release
       - name: Publish econ with NativeAOT
-        run: dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/econ-aot"
+        run: dotnet publish src/Mercator.Cli -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/econ-aot"
       # No pipe after either command: the step must fail on the program's own exit code.
       - name: Run info --json on both
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll info --json > "$RUNNER_TEMP/jit.json"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll info --json > "$RUNNER_TEMP/jit.json"
           "$RUNNER_TEMP/econ-aot/econ" info --json > "$RUNNER_TEMP/aot.json"
           cat "$RUNNER_TEMP/aot.json"
       # Both simulation assemblies the native binary carries: the one the numbers and IDs live in, and the one
@@ -851,10 +851,10 @@ jobs:
       - name: The native binary reports the tiers
         run: |
           api='"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]'
-          grep -F "{\"name\":\"Economicon.Core\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
-          grep -F "{\"name\":\"Economicon.Sim\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
-          grep -F "{\"name\":\"Economicon.UI\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
-          grep -F "{\"name\":\"Economicon.DevTools\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Mercator.Core\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Mercator.Sim\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Mercator.UI\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Mercator.DevTools\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
       # The compressed sound format is decoded by an adopted pure-managed library, so the native binary must
@@ -864,13 +864,13 @@ jobs:
       - name: A pack whose sound is the compressed format
         run: |
           mkdir -p "$RUNNER_TEMP/ogg-pack/defs" "$RUNNER_TEMP/ogg-pack/audio/base"
-          cp tests/Economicon.Audio.Tests/sounds/chime.ogg "$RUNNER_TEMP/ogg-pack/audio/base/chime.ogg"
+          cp tests/Mercator.Audio.Tests/sounds/chime.ogg "$RUNNER_TEMP/ogg-pack/audio/base/chime.ogg"
           echo '{"id":"base","version":"1.0.0","gameVersions":"(,)"}' > "$RUNNER_TEMP/ogg-pack/pack.json"
           echo '[{"type":"engine:sound","id":"base:chime","file":"chime.ogg","volume":1,"pitch":1,"loops":false}]' > "$RUNNER_TEMP/ogg-pack/defs/audio.json"
       - name: The native binary decodes the compressed format
         run: |
-          "$RUNNER_TEMP/econ-aot/econ" content validate packs/economicon.audio "$RUNNER_TEMP/ogg-pack"
-          "$RUNNER_TEMP/econ-aot/econ" audio packs/economicon.audio "$RUNNER_TEMP/ogg-pack" --play base:chime --json > "$RUNNER_TEMP/ogg-aot.json"
+          "$RUNNER_TEMP/econ-aot/econ" content validate packs/mercator.audio "$RUNNER_TEMP/ogg-pack"
+          "$RUNNER_TEMP/econ-aot/econ" audio packs/mercator.audio "$RUNNER_TEMP/ogg-pack" --play base:chime --json > "$RUNNER_TEMP/ogg-aot.json"
           cat "$RUNNER_TEMP/ogg-aot.json"
           grep -F '"base:chime"' "$RUNNER_TEMP/ogg-aot.json"
       # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build
@@ -879,7 +879,7 @@ jobs:
       # the check jobs above; when the samples change, both change together.
       - name: Run rules samples --json on both
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll rules samples --json > "$RUNNER_TEMP/rules-jit.json"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll rules samples --json > "$RUNNER_TEMP/rules-jit.json"
           "$RUNNER_TEMP/econ-aot/econ" rules samples --json > "$RUNNER_TEMP/rules-aot.json"
           cat "$RUNNER_TEMP/rules-aot.json"
       - name: The native binary reaches the recorded rules fingerprint
@@ -891,7 +891,7 @@ jobs:
       # build gets a runs folder of its own, so each folder holds exactly one run and the paths need no id.
       - name: Run diag on both
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll diag --runs "$RUNNER_TEMP/diag-jit"
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll diag --runs "$RUNNER_TEMP/diag-jit"
           "$RUNNER_TEMP/econ-aot/econ" diag --runs "$RUNNER_TEMP/diag-aot"
           ls -l "$RUNNER_TEMP"/diag-jit/* "$RUNNER_TEMP"/diag-aot/*
       - name: The two log.jsonl files are byte-identical
@@ -907,7 +907,7 @@ jobs:
       # on the program's own exit code.
       - name: Run the core-load scenario on both
         run: |
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run scenarios/core-load.json --runs "$RUNNER_TEMP/core-load-jit" --threads 2 --json
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll run scenarios/core-load.json --runs "$RUNNER_TEMP/core-load-jit" --threads 2 --json
           "$RUNNER_TEMP/econ-aot/econ" run "$GITHUB_WORKSPACE/scenarios/core-load.json" --runs "$RUNNER_TEMP/core-load-aot" --threads 2 --json
       # The hash trail alone, and not the whole report: a report also carries the times the run measured,
       # which differ between any two runs. The trail is one flat array of a tick and a hash per entry, so
@@ -932,7 +932,7 @@ jobs:
       - name: Play the idle game's scenarios with both builds
         run: |
           for scenario in idle-mod idle-restart; do
-            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-jit" --threads 2 --json
+            dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll run "scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-jit" --threads 2 --json
             "$RUNNER_TEMP/econ-aot/econ" run "$GITHUB_WORKSPACE/scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-aot" --threads 2 --json
           done
       # The state hashes alone, and not the whole report, which also carries the times the run measured. The
@@ -967,7 +967,7 @@ jobs:
           for scenario in scenarios/*.json; do
             name=$(basename "$scenario" .json)
             packs=$(jq -r --arg dir "$(dirname "$scenario")" '(.packs // [])[] | "--pack \($dir)/\(.)"' "$scenario" | tr '\n' ' ')
-            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "$scenario" --runs "$RUNNER_TEMP/replays/$name" --threads 2 --json
+            dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll run "$scenario" --runs "$RUNNER_TEMP/replays/$name" --threads 2 --json
             replay=$(echo "$RUNNER_TEMP/replays/$name"/*/replay.erpl)
             test -f "$replay"
             "$RUNNER_TEMP/econ-aot/econ" replay "$replay" --threads 2 --json $packs
@@ -978,10 +978,10 @@ jobs:
       # nothing else. It still prints its numbers for whoever reads the log. No pipe after it, so the step
       # fails on the binary's own exit code.
       - name: Publish the diag-load benchmark with NativeAOT
-        run: dotnet publish benchmarks/Economicon.Benchmarks -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/bench-aot"
+        run: dotnet publish benchmarks/Mercator.Benchmarks -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/bench-aot"
       - name: Run the diag-load benchmark as a native binary
         run: |
-          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only
+          "$RUNNER_TEMP/bench-aot/Mercator.Benchmarks" --allocation-only
       # The byte format's generated writer and reader, in the native build. The same binary runs ticks of
       # serialize-load, each of which throws unless every record it reads back equals the one it wrote, and
       # prints the bytes of two fixed records: they must be the bytes of the golden file the regular build is
@@ -989,9 +989,9 @@ jobs:
       # (a record read back wrong, or a byte allocated on the tick's thread), and the shell stops there.
       - name: Run the byte format's generated code as a native binary
         run: |
-          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --serialize-load > "$RUNNER_TEMP/serialize-aot.txt"
+          "$RUNNER_TEMP/bench-aot/Mercator.Benchmarks" --serialize-load > "$RUNNER_TEMP/serialize-aot.txt"
           cat "$RUNNER_TEMP/serialize-aot.txt"
-          cmp "$RUNNER_TEMP/serialize-aot.txt" tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt
+          cmp "$RUNNER_TEMP/serialize-aot.txt" tests/Mercator.Benchmarks.Tests/SerializeLoad.Sample.verified.txt
       # The font reader in the native build (work/m4-text/goal.md, outcome 5): one program draws the same
       # letters of a real font under the regular runtime and as a native binary, printing every glyph's
       # numbers and the checksum of its coverage, and the two must be the same bytes. A rasterizer the
@@ -1000,11 +1000,11 @@ jobs:
       # output under the runtime identifier. No pipe after either command: the step must fail on the
       # program's own exit code, which a letter that drew nothing fails.
       - name: Build the benchmark host for the regular runtime
-        run: dotnet build benchmarks/Economicon.Benchmarks -c Release
+        run: dotnet build benchmarks/Mercator.Benchmarks -c Release
       - name: Draw a font's glyphs on both builds
         run: |
-          dotnet benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
-          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --font-load "$GITHUB_WORKSPACE/src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
+          dotnet benchmarks/Mercator.Benchmarks/bin/Release/net10.0/Mercator.Benchmarks.dll --font-load "$GITHUB_WORKSPACE/src/Mercator.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-jit.txt"
+          "$RUNNER_TEMP/bench-aot/Mercator.Benchmarks" --font-load "$GITHUB_WORKSPACE/src/Mercator.Cli/fonts/syncopate/Syncopate-Regular.ttf" > "$RUNNER_TEMP/font-aot.txt"
           cat "$RUNNER_TEMP/font-aot.txt"
       - name: The two glyph outputs are byte-identical
         run: cmp "$RUNNER_TEMP/font-jit.txt" "$RUNNER_TEMP/font-aot.txt"
@@ -1018,14 +1018,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
       - name: Run the render smoke program on the regular runtime
-        run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$RUNNER_TEMP/render-smoke-jit.json"
+        run: dotnet run --project src/Mercator.RenderSmoke -c Release -- --report "$RUNNER_TEMP/render-smoke-jit.json"
       - name: Publish the render smoke program with NativeAOT
         run: |
-          dotnet publish src/Economicon.RenderSmoke -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/render-smoke-aot"
+          dotnet publish src/Mercator.RenderSmoke -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/render-smoke-aot"
           ls -l "$RUNNER_TEMP/render-smoke-aot"
       - name: Run the render smoke program as a native binary
         run: |
-          "$RUNNER_TEMP/render-smoke-aot/Economicon.RenderSmoke" --report "$RUNNER_TEMP/render-smoke-aot.json"
+          "$RUNNER_TEMP/render-smoke-aot/Mercator.RenderSmoke" --report "$RUNNER_TEMP/render-smoke-aot.json"
           cat "$RUNNER_TEMP/render-smoke-aot.json"
       # The report carries the SHA-256 of the pixels each check read back, the clear's and the quad's; its
       # times differ run to run.
@@ -1078,7 +1078,7 @@ jobs:
       # fails the step, so an empty PNG can never be read as a picture taken.
       - name: Picture a hosted run with the native binary and the native client
         run: |
-          "$RUNNER_TEMP/render-smoke-aot/Economicon.RenderSmoke" --host --control "$RUNNER_TEMP/host-aot" \
+          "$RUNNER_TEMP/render-smoke-aot/Mercator.RenderSmoke" --host --control "$RUNNER_TEMP/host-aot" \
             > "$RUNNER_TEMP/host-aot.log" 2>&1 &
           host=$!
           for _ in $(seq 1 60); do
@@ -1195,14 +1195,14 @@ jobs:
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
       - name: Compare the native modded capture with its reference
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
       # And against what the regular runtime drew in this same run, picture and report: the fields a picture
       # cannot show - the backend, the pass order, what each pass drew, the tick shown - have to agree too,
@@ -1212,14 +1212,14 @@ jobs:
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-builds.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant base -Build aot -Captures "$RUNNER_TEMP/sample-captures"
       - name: The two builds drew and reported the same modded scene
         if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-builds.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Build aot -Captures "$RUNNER_TEMP/sample-captures"
       # One artifact per variant, holding both builds' pictures, both reports, what the runs printed and every
       # comparison result of that variant. The name carries the build, so these downloads sit beside the check
@@ -1284,7 +1284,7 @@ jobs:
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
       # And against what the regular runtime drew in this same run, picture and report: the fields a picture
       # cannot show - the backend, the screen and packs it opened, the widgets it laid out, the tick shown,
@@ -1295,7 +1295,7 @@ jobs:
         timeout-minutes: 5
         run: >
           pwsh -NoProfile -File .github/sample-screen-builds.ps1
-          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ dotnet -Assembly src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
       # One artifact holding both builds' pictures, both reports, what the runs printed and every comparison
       # result. The name carries the build, so this download sits beside the check job's capture of this same
@@ -1341,16 +1341,16 @@ jobs:
       # folder msbuild was started in.
       - name: Pack the game
         run: >
-          dotnet msbuild quality/Economicon.Pack.targets
-          -p:EconomiconPackProject="${{ github.workspace }}/samples/IdleGame.Run/IdleGame.Run.csproj"
-          -p:EconomiconPackSystem=${{ matrix.system }}
-          -p:EconomiconPackFolder="$env:RUNNER_TEMP/release"
-          -p:EconomiconPackSymbolsFolder="$env:RUNNER_TEMP/symbols"
+          dotnet msbuild quality/Mercator.Pack.targets
+          -p:MercatorPackProject="${{ github.workspace }}/samples/IdleGame.Run/IdleGame.Run.csproj"
+          -p:MercatorPackSystem=${{ matrix.system }}
+          -p:MercatorPackFolder="$env:RUNNER_TEMP/release"
+          -p:MercatorPackSymbolsFolder="$env:RUNNER_TEMP/symbols"
       # The client the driven play goes through, self-contained for the same reason the game is: the steps
       # below have no SDK on the path, and a framework-dependent econ could not start there at all.
       - name: Publish the control client
         run: >
-          dotnet publish src/Economicon.Cli -c Release -r ${{ matrix.system }} --self-contained
+          dotnet publish src/Mercator.Cli -c Release -r ${{ matrix.system }} --self-contained
           -o "$env:RUNNER_TEMP/release-econ"
       # What a player downloads and unpacks. The archive stays inside the job: the artifact upload zips the
       # folder itself, so the owner unpacks once (the decision record in work/m7-release-build/progress.md,
@@ -1553,12 +1553,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build econ for the run
         shell: pwsh
-        run: dotnet build src/Economicon.Cli -c Release --nologo
+        run: dotnet build src/Mercator.Cli -c Release --nologo
       - name: Run the idle game with both mods and write what it printed
         shell: pwsh
         run: >
           pwsh -NoProfile -File .github/idle-mods-trail.ps1
-          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Econ src/Mercator.Cli/bin/Release/net10.0/econ.dll
           -Work "$env:RUNNER_TEMP/idle-mods" -Out "$env:RUNNER_TEMP/idlemods-${{ matrix.trail }}.txt"
       - name: Upload what both mods printed
         uses: actions/upload-artifact@v7

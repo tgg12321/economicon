@@ -2,17 +2,17 @@
 
 using System.Text;
 using System.Text.Json;
-using Economicon.Content;
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.DevTools;
-using Economicon.DrivenHost;
-using Economicon.Host;
-using Economicon.Platform;
-using Economicon.Render;
-using Economicon.Sim;
-using Economicon.UI;
-using Economicon.UI.Tests;
+using Mercator.Content;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.DevTools;
+using Mercator.DrivenHost;
+using Mercator.Host;
+using Mercator.Platform;
+using Mercator.Render;
+using Mercator.Sim;
+using Mercator.UI;
+using Mercator.UI.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 

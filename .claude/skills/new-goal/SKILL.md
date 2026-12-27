@@ -11,7 +11,7 @@ anything. This is a conversation, not a document dump. You never write or approv
 confirms every section, and writing goal.md requires their approval (the guard hook asks them).
 
 The template and the concreteness checks are in `docs/agents/goal-template.md` (in the engine repo; from a game
-repo, `../economicon/docs/agents/goal-template.md`). Read it first.
+repo, `../mercator/docs/agents/goal-template.md`). Read it first.
 
 Starting idea from the owner (may be empty): $ARGUMENTS
 

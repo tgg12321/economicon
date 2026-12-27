@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Net;
-using Economicon.Session;
-using Economicon.Sim;
-using Economicon.Testing;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Net;
+using Mercator.Session;
+using Mercator.Sim;
+using Mercator.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -22,7 +22,7 @@ public class SavedGamesTests
 
     [SetUp]
     public void MakeAFolderOfItsOwn() =>
-        _folder = Path.Combine(Path.GetTempPath(), $"economicon-idle-saving-{Guid.NewGuid():N}");
+        _folder = Path.Combine(Path.GetTempPath(), $"mercator-idle-saving-{Guid.NewGuid():N}");
 
     [TearDown]
     public void RemoveWhatTheTestLeft()

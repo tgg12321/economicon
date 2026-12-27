@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>SampleScreen.Presentation</RootNamespace>
-    <!-- No EconomiconSimTier: this is the reader's side of the sample's screen, where the floating point a
+    <!-- No MercatorSimTier: this is the reader's side of the sample's screen, where the floating point a
          frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100).
          A game ships exactly this shape, so the architecture tests hold it to the engine's own rules. -->
     <!-- The references below are the whole of what this assembly compiles against: a project the engine
@@ -20,11 +20,11 @@
     <!-- The engine assemblies a game's interface code sees, and only their public API: Core's numbers and
          IDs, Sim's publications and world, the host's completed publication leases, the interface library
          the screen is laid out and written through, and the content lookup a pack's files are found by. -->
-    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
-    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
-    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
-    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Mercator.Core/Mercator.Core.csproj" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
+    <ProjectReference Include="../../src/Mercator.Host/Mercator.Host.csproj" />
+    <ProjectReference Include="../../src/Mercator.UI/Mercator.UI.csproj" />
+    <ProjectReference Include="../../src/Mercator.Content/Mercator.Content.csproj" />
     <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
          runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
@@ -33,8 +33,8 @@
     <!-- The engine's own navigation keys, which ship as an ordinary data pack: the screen is walked by the
          keyboard because the sample names this folder in its load order, and a mod or a player patches those
          keys like any other pack's. The whole folder comes over, as the mod's files below do. -->
-    <Content Include="../../packs/economicon.ui/**/*" CopyToOutputDirectory="PreserveNewest"
-             Link="samples/economicon.ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../packs/mercator.ui/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/mercator.ui/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The sample's data mod, which carries no code, so no project builds it and nothing else would put it
          beside the program. It ships from here, with the code that draws the screen, because everything that
          draws it needs it: the program and the tests over the modded screen alike. -->

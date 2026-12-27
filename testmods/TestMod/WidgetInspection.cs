@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Core.Jobs;
-using Economicon.Sim;
+using Mercator.Core;
+using Mercator.Core.Jobs;
+using Mercator.Sim;
 
 namespace TestMod;
 
@@ -13,7 +13,7 @@ namespace TestMod;
 /// and each bench's own <see cref="RandomSource"/>, keyed by the mod's own system ID. A bench is a chunk: it
 /// grades its widgets from its stream and counts the ones it rejects; the benches' counts are then stamped
 /// into one tally in bench order, which the system writes to the mod's store. It reaches all of it through
-/// the public API of Economicon.Core and Economicon.Sim alone, as a mod reaches them, and its tally is the
+/// the public API of Mercator.Core and Mercator.Sim alone, as a mod reaches them, and its tally is the
 /// same on any number of threads. <see cref="InspectionModule"/> is what puts it in a world.
 /// </summary>
 /// <remarks>

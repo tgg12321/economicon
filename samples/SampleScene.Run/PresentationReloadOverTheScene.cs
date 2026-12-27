@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using Economicon.Core;
-using Economicon.DevTools;
-using Economicon.HotReload;
-using Economicon.Render;
-using Economicon.Sim;
-using Economicon.UI;
+using Mercator.Core;
+using Mercator.DevTools;
+using Mercator.HotReload;
+using Mercator.Render;
+using Mercator.Sim;
+using Mercator.UI;
 
 namespace SampleScene.Run;
 
@@ -19,7 +19,7 @@ namespace SampleScene.Run;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The watcher is the game's because <c>Economicon.HotReload</c> reaches the simulation, which no
+/// The watcher is the game's because <c>Mercator.HotReload</c> reaches the simulation, which no
 /// presentation project of the engine may (progress.md, T2, the decision record). What the engine owns is
 /// everything hard: coalescing a save burst, reading the packs off the frame thread, resolving the look and
 /// putting it in use in one frame, and building the screen again with what its widgets were keeping.
