@@ -726,3 +726,96 @@ were recorded for, and is the same trap the note in `benchmarks/README.md` now w
 (2 passed in 6 s, host startup included) and the next whole check run was green; this branch changes nothing
 under `src/Economicon.DevTools` or its tests (`git diff origin/main...HEAD` over both is empty). A borderline
 pair that trips when the whole fast suite runs beside it, for the owner's list rather than for this goal.
+
+## 2026-12-26 - Adversary round 1
+
+**Verdict: FIX FIRST.** Three findings, all three real and all three reached by this goal's own use, so all
+three become tasks (T10, T11, T12). The check the adversary ran itself in a throwaway worktree of `86c84449`
+was `GREEN in 199.3s` with **no "Notes for review" entries at all**, and its slow-tier runs passed (31 of the
+quality project's child and job-object tests, 39 of the CLI project's). Nothing in the diff touches a process
+file, a golden file or a declared public API file.
+
+**Finding 1 (bug) - a refilling text scene measured in a child of its own draws nothing, and passes.**
+`presentation:text-load-refill` / `presentation-acceptance:text-load-refill` (`PresentationSuite.TextLoad.cs`,
+`TextLoadRefillScenario`) very often draws **0 glyphs** over its whole pass when it is the only scenario in its
+process, and the row still reports a median and passes. The scene does not wait for its atlas; it relied on
+`presentation:text-load` having filled the atlas earlier in the same process. Measured on this PC (Release
+`econ.exe`, scratch baselines), `presentation-acceptance --nightly` over three alternating rounds:
+
+| round | one process (old way) | a child each (new way) |
+|---|---|---|
+| 1 | 1,415,500 ns, 3,064,525 glyphs | 24,600 ns, **0 glyphs** |
+| 2 | 804,600 ns, 3,021,000 glyphs | 40,000 ns, **0 glyphs** |
+| 3 | 1,704,700 ns, 2,993,336 glyphs | 1,268,800 ns, 3,048,379 glyphs |
+
+Six runs of `--only presentation:text-load-refill` (the shape a child runs) drew nothing in four of six; the
+same pair measured in one process drew ~3,000,000 glyphs in 3 of 3. In `presentation-acceptance` that row is
+`JudgedAgainstItsBaseline`, and a 35-60x faster reading is far *under* the stored row, so it passes silently:
+the acceptance stops proving the thing it exists for ("a full refill and a font load cause no frame over
+13.9 ms"). The underlying defect is the scene's, and it reproduces on `main` through `--only`; what this goal
+changed is that **every** suite run now takes that path, which is squarely *Done when* item 2 ("it means the
+same"). Becomes T10.
+
+**Finding 2 (goal gap) - a suite handed in by code can no longer find its committed baseline rows.**
+`BenchCommand.Baselines.cs:87`, `BesideTheRestOf`, answers `ofTheSuite.Count > 1 && options.ChildLaunch is
+null`. A pass of two or more scenarios **handed in by code** has no child launch by design (it is measured in
+the process it was started in), so it is marked `..., beside the rest of its suite` and no longer finds the
+row stored under the plain identity. Confirmed by reading the code and by the adversary's probe
+(`Bench_TwoHandedInScenesWhoseRowsWereRecordedUnderTheirDeclaredShape_StillFindThoseRows`), which passes on
+`main` at `4717ec27` and fails on `86c84449` with "this machine's baselines hold it measured under
+direct3d12, 2560x1440, 2 frames in flight, which is not comparable with this run, measured under ...,
+beside the rest of its suite". Reached in this repo by the committed rows `testmod:pricing`,
+`testmod:sampling`, `testmod:workshop` and `presentation-acceptance:testmod-floor-frame`, and - whenever a
+caller hands in one drawn scene - by all eight committed `presentation-acceptance:*` engine rows, seven of
+which are `JudgedAgainstItsBaseline` and so **fail** that run. It also makes a mod's identity depend on how
+many scenarios one command line selected: the suite run records the marked row and `--only <scenario>` reads
+the unmarked one, so no mod can have a row readable both ways. That is *Done when* item 2 ("the baselines'
+comparison ... behave as before", "a mod's scenario handed in by code ... still runs") and it falsifies A3's
+premise that the shared-process runs are "the ones nothing is judged on": `TestModBenchTests` judges a mod's
+rows, and the acceptance judges its engine rows. Becomes T11.
+
+**Finding 3 (goal gap) - only one of five suites was read against its baselines.** *Done when* item 5 asks for
+"every scenario whose numbers no longer fit its baseline, slower or faster". Q4 lists the `engine` suite
+alone: 53 of the 88 committed rows. `presentation` (14 rows), `engine-render`, `idle` and
+`presentation-acceptance` (9 rows) were never read against their baselines in the new mode - the owner's-check
+`econ bench presentation` run reported "the baseline for this machine is missing" for every row because it
+was left on all 32 processors, so no presentation row was ever compared. The drawn suites are where the two
+ways differ most (finding 1), and the `presentation-acceptance` rows are the only ones whose baseline
+difference *fails* a run. Becomes T12.
+
+**Follow-ups from the round's notes** (true, but the goal's own use does not reach them; for the summary, not
+tasks):
+- Deleting `&& options.ChildLaunch is null` from `BesideTheRestOf` leaves all 2,361 fast `Economicon.Cli.Tests`
+  green - a surviving mutation. Its only effect is that `--record` would stop refusing early when every
+  selected scenario already has a baseline; the refusal does work today (exit 2, confirmed by CLI). T11 touches
+  this line, so it gets the test there.
+- T8's headline ("on a quiet PC the ordering effect this goal was built to remove is not there to remove") and
+  the new follow-up 38 line rest on four `engine` scenarios only; the drawn suites were never A/B'd, and
+  finding 1 shows they differ by 35-60x.
+- `ECONOMICON_BENCH_IN_ONE_PROCESS` switches the whole feature off for any run under a shell that exports it,
+  and is documented only in code comments and `benchmarks/README.md`.
+- An `econ.exe` copied to another name beside `econ.dll` is read as a `dotnet` by `EconLaunch.Of`, so its
+  children would be started as `<name> econ.dll bench ...` and fail. Nothing in the repo reaches it.
+- The acceptance now builds the heaviest world and a GPU device once per scene, 8 of each instead of one:
+  17 s to 45 s here on the nightly window.
+- `ChildProcess` does not set `StandardOutputEncoding`, so a child's report is decoded with
+  `Console.OutputEncoding`; it round-trips today only because both ends use the same code page.
+- Splitting "which scenes can be childed" per scene (`BenchSuites.BenchTheAcceptance`) rather than per suite
+  would be the rewrite that gives a caller-handed scene isolation for the engine's scenes beside it.
+
+**For the summary, when it is written:** nothing the owner reads yet says the speed suite now takes about a
+sixth longer, nor that follow-up 38 leaves "is that sixth worth keeping?" open. Both belong under *Before you
+merge*.
+
+**Risks the round recorded** (watch, no task):
+- Added-cost allowances as tight as 5 % now compare two cold processes: over five alternating rounds
+  `engine:watch-load` was over its allowance 1 of 5 the new way and 0 of 5 the old (new +21 us average, old
+  -93 us, allowance ~75 us), on a PC at ~31 %. Suggestive, not proof; T8 also recorded added-cost limits among
+  a quiet run's failures.
+- Each child carries a per-scenario time limit (`PassTimeLimit.OfAPassOf([scenario])`, 120 s + 3x its declared
+  ticks x budget) that a plain `econ bench` never had: ~141 s per scene for the nightly acceptance on a
+  software-rasterizing runner that must also build a full-size world and a WARP device per scene. No machine
+  of that kind was measured here.
+
+**Size.** The goal was planned with 8 tasks; T9 and now T10 to T12 make 12, which is exactly half again and
+not past the threshold. From here a new task needs a *Done when* item that is not met without it.

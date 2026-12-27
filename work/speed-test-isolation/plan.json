@@ -31,7 +31,9 @@
         "A run that selects exactly one scenario measures it in the process it was started in, so a child never starts a child of its own.",
         "A scenario handed in by code with no program of its own to start is measured in the process it was started in, and every existing bench test stays green without being weakened."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -43,7 +45,9 @@
         "A child measures one scene of `presentation-acceptance` without that suite's every-scene rule refusing it, while a run of the suite started with a short `--only` is still refused as it is today.",
         "What `econ bench --against` does about isolation is decided, recorded in progress.md and logged in questions.md as an assumption, including what it means against a base build older than this change; the existing comparison tests stay green."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -56,7 +60,9 @@
         "A pass measured in the process it was started in is stored and looked up under an identity of its own, so it is never read against, nor recorded over, a row measured in a child.",
         "No committed baseline row is rewritten by this task, and a row with no mark is what a pass measured in a child is read against."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -69,7 +75,9 @@
         "A scenario whose added-cost allowance names another reads the same difference across processes as within one.",
         "A scenario whose limit names a scenario that did not run in the pass reports no reading, as it does today."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -81,7 +89,9 @@
         "A child that does not come back is stopped at a time limit read off that one scenario, with everything it started, and is one failed scenario saying so (tested on Windows).",
         "A suite of three scenarios whose middle one dies reports three scenarios, two of them measured."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -93,7 +103,9 @@
         "A parent stopped part-way through a suite leaves no child of its own running, tested on Windows.",
         "Nothing econ did not start is ever stopped, shown by a test that leaves a process of its own running beside the run."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -128,6 +140,50 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Make a refilling text scene that drew nothing a failure, not a fast row",
+      "acceptance": [
+        "`presentation:text-load-refill` measured on its own, in the process it was started in, fails the pass when its frames drew no glyphs, with a fault naming what it drew; shown by a test that fails when the change is reverted.",
+        "The scene fills its atlas before its first measured frame rather than relying on `presentation:text-load` having run before it in the same process, so a run of it alone draws the glyphs it is meant to draw; shown by at least five consecutive `--only presentation:text-load-refill` runs on this PC that each report about three million glyphs, recorded in progress.md.",
+        "`presentation-acceptance` measured a scene per child reports `text-load-refill` drawing its glyphs and judged against its stored row, with the numbers before and after in progress.md.",
+        "`presentation:text-load` itself still reads as it did, and every existing presentation and acceptance test stays green without being weakened."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Keep a suite handed in by code reading the rows it recorded",
+      "acceptance": [
+        "A pass of two or more scenarios handed in by code (`Program.Run(args, ..., scenarios)` and the drawn-scene overload) finds and is judged against a row stored under the plain identity, as it was before this goal; shown by the adversary's probe, which passes on `main` at `4717ec27` and fails on `86c84449`, added as a test of this repo.",
+        "Only a pass that was *asked* to share a process (`ECONOMICON_BENCH_IN_ONE_PROCESS`) is stored and looked up under `beside the rest of its suite`; a pass the engine could never have isolated (scenarios handed in by code, a build with no assembly beside it) keeps the plain identity.",
+        "The committed `testmod:*` rows and the `presentation-acceptance:*` engine rows are found by a run that hands in a scene of its own, shown by a run of `econ bench testmod` and of the acceptance with one caller-handed scene, with their output in progress.md.",
+        "A mod's row no longer depends on how many scenarios one command line selected: the same row is read by the suite run and by `--only <scenario>`.",
+        "`--record`'s early refusal when every selected scenario already has a baseline keeps a test that fails when `BesideTheRestOf`'s condition is mutated, and questions.md A3 is amended to say what the mark now means.",
+        "Every existing bench test stays green without being weakened, and no committed baseline row is rewritten."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Read the four suites Q4 never read against their baselines",
+      "acceptance": [
+        "One quiet run each of `presentation`, `render`, `idle` and `presentation-acceptance`, child per scenario, on the 16-processor BelowNormal job the stored rows were recorded on, so every row is actually compared rather than reporting a missing baseline.",
+        "Every scenario of those four suites whose numbers no longer fit its stored row, slower or faster, is added to Q4 with both numbers; a suite or row that still could not be read says plainly in Q4 which and why.",
+        "No existing baseline is recorded again.",
+        "progress.md holds the runs' output and the machine they were measured on."
+      ],
+      "depends": [
+        "T10",
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": "Waits for the quiet window the orchestrator arranges on the owner's PC, as T8 did."
     }
   ]
 }
