@@ -36,7 +36,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _stagedNext;
     private readonly Batch _retry;
 
-    // The gate protects the input queue and startup/shutdown. The event remembers a returned block
+    // The gate protects the mesh queue and startup/shutdown. The event remembers a returned block
     // even if the worker hasn't begun waiting yet. On every wake the worker checks all blocks.
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
@@ -46,8 +46,18 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private bool _preferMesh;
 
     internal int MeshUploadedBytes { get; private set; }
+
+    // Textures handed over and not yet taken, newest first: a thread adding one links it on with a single
+    // compare-and-swap and the upload thread takes the whole list with one exchange, so no thread a frame
+    // can be put behind ever holds this (Linux's llist, include/linux/llist.h; T1's decision record).
+    private Texture? _handedOver;
+
+    // The upload thread's own queue, oldest first, and how many textures it still has to finish staging.
+    // Only the upload thread touches the queue; the count is what tells any other thread whether the
+    // handoff still has texture work in it.
     private Texture? _waitingHead;
     private Texture? _waitingTail;
+    private int _texturesWaiting;
     private int _stagedFirst;
     private int _stagedCount;
     private bool _stopping;
@@ -61,7 +71,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // Only explicit texture requests during a frame still need the input queue lock.
+    // Only a mesh handed over during a frame still needs the queue lock; the texture handoff takes none.
     private long _framesBlocked;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
@@ -148,20 +158,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
-    internal void Add(MeshVersion version)
+    internal void Add(MeshVersion version, bool duringFrame)
     {
-        lock (_gate)
-        {
-            _meshes.Enqueue(version);
-        }
-
-        _wake.Set();
-    }
-
-    /// <summary>Takes a texture whose pixels are to be carried to the GPU.</summary>
-    internal void Add(Texture texture, bool duringFrame = false)
-    {
-        texture.QueuedToUpload();
         if (duringFrame)
         {
             TakeTheGateForAFrame();
@@ -173,20 +171,39 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
         try
         {
-            if (_waitingTail is null)
-            {
-                _waitingHead = texture;
-            }
-            else
-            {
-                _waitingTail.NextWaitingToUpload = texture;
-            }
-
-            _waitingTail = texture;
+            _meshes.Enqueue(version);
         }
         finally
         {
             Monitor.Exit(_gate);
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Takes a texture whose pixels are to be carried to the GPU, without taking a lock: a frame hands a
+    /// texture over here and is never put behind the upload thread or behind another thread adding one.
+    /// </summary>
+    internal void Add(Texture texture)
+    {
+        texture.QueuedToUpload();
+        Interlocked.Increment(ref _texturesWaiting);
+
+        // The compare-and-swap fails only when another thread handed a texture over in between, and then
+        // links this one on in front of that one: the order textures are staged in is the order these
+        // swaps succeed in, which the upload thread restores when it takes the list.
+        var newest = Volatile.Read(ref _handedOver);
+        while (true)
+        {
+            texture.NextWaitingToUpload = newest;
+            var seen = Interlocked.CompareExchange(ref _handedOver, texture, newest);
+            if (ReferenceEquals(seen, newest))
+            {
+                break;
+            }
+
+            newest = seen;
         }
 
         _wake.Set();
@@ -203,7 +220,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (_waitingHead is not null || _meshes.Count > 0) && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (Volatile.Read(ref _texturesWaiting) > 0 || _meshes.Count > 0) && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)

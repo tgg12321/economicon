@@ -39,15 +39,15 @@ public sealed unsafe partial class Renderer
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <summary>
-    /// The times a frame waited for the texture handoff lock. Only the frame thread's own request to create or
-    /// write a texture during its frame takes that lock as a frame's. Copying staged rows, retiring them, and
-    /// another thread's request while a frame is open do not.
+    /// The times a frame waited for a lock of the texture handoff. Creating or writing a texture takes none at
+    /// all; only a mesh handed over by the frame thread during its frame still takes one as a frame's. Copying
+    /// staged rows, retiring them, and another thread's request while a frame is open do not.
     /// </summary>
     public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
 
     // Whether the caller is the thread running the open frame, so a wait for the handoff is a frame's own. A
-    // thread of the caller's own may create or write a texture while a frame is open: the scene that refills
-    // its glyph atlas does it on the thread it rasterizes on, and the wait that thread takes is not a frame's.
+    // thread of the caller's own may hand work over while a frame is open: the scene that refills its glyph
+    // atlas does it on the thread it rasterizes on, and the wait that thread takes is not a frame's.
     private bool TheFrameThreadIsAsking =>
         _commands is not null && _frameThread == Environment.CurrentManagedThreadId;
 
@@ -82,7 +82,7 @@ public sealed unsafe partial class Renderer
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
         var texture = new Texture(_app, width, height, pixels, this);
-        _uploads.Add(texture, duringFrame: this.TheFrameThreadIsAsking);
+        _uploads.Add(texture);
         return texture;
     }
 
@@ -155,6 +155,6 @@ public sealed unsafe partial class Renderer
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
         texture.Write(this, firstRow, rows, pixels);
-        _uploads.Add(texture, duringFrame: this.TheFrameThreadIsAsking);
+        _uploads.Add(texture);
     }
 }

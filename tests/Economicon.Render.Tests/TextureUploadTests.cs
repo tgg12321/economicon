@@ -134,37 +134,132 @@ public class TextureUploadTests
     private static int FramesForManyFrames =>
         ManyFramesSide / (SmallestUploadBytesPerFrame / (ManyFramesSide * OffscreenTarget.BytesPerPixel));
 
+    // Handing a texture over takes no lock at all, so the thread holding the worker's gate neither delays it
+    // nor leaves a wait to count (T1). Before T1 this call blocked until the gate was let go.
     [Test]
-    public void TextureRequest_DuringAFrame_CountsAnActualQueueWait()
+    public void TextureHandedOver_WhileTheWorkerGateIsHeld_IsTakenAtOnceAndCountsNoWait()
     {
         var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
         try
         {
             using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
             using var held = new ManualResetEventSlim();
+            using var handedOver = new ManualResetEventSlim();
             var worker = new Thread(() =>
             {
                 lock (uploads.WorkerGate)
                 {
                     held.Set();
-                    SpinWait.SpinUntil(() => uploads.TimesAFrameBlockedOnTheHandoff != 0, TimeSpan.FromSeconds(3));
+                    handedOver.Wait(TimeSpan.FromSeconds(60));
                 }
             });
             worker.Start();
             try
             {
                 Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
-                uploads.Add(texture, duringFrame: true);
-                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.EqualTo(1));
+                uploads.Add(texture);
+                handedOver.Set();
+
+                Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.Zero);
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                Assert.That(uploads.ThreadThatStagedTheLastTexture, Is.Not.Zero);
             }
             finally
             {
+                handedOver.Set();
                 worker.Join();
             }
         }
         finally
         {
             texture.Release();
+        }
+    }
+
+    // The upload thread waits while nothing is waiting for it, and a texture handed over in the moment it has
+    // found nothing and is about to wait is still staged: the event it waits on remembers the handoff
+    // (T1). A handoff that woke the thread only while it was already waiting would lose this one.
+    [Test]
+    public void TextureHandedOver_AsTheUploadThreadGoesToWait_IsStillStaged()
+    {
+        var first = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        var asItWaits = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            using var wentToWait = new ManualResetEventSlim();
+            uploads.BeforeTheUploadThreadWaits = () =>
+            {
+                if (!wentToWait.IsSet)
+                {
+                    uploads.Add(asItWaits);
+                    wentToWait.Set();
+                }
+            };
+            uploads.Add(first);
+
+            Assert.That(wentToWait.Wait(TimeSpan.FromSeconds(60)), Is.True,
+                "the upload thread never ran out of work to wait for.");
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3), chunks: 2), Is.True,
+                "the texture handed over as the upload thread went to wait was never staged.");
+        }
+        finally
+        {
+            first.Release();
+            asItWaits.Release();
+        }
+    }
+
+    // Textures reach the GPU in the order they were asked for, across the batches the upload thread takes
+    // them in: the handoff holds them newest first, and taking a batch has to put them back in order behind
+    // whatever the thread is already working through (T1).
+    [Test]
+    public unsafe void TexturesHandedOverInSeveralBatches_AreStagedInTheOrderTheyWereAskedFor()
+    {
+        var pixels = RowAndColumnNumbered();
+        var split = new Texture(_app, SplitWidth, SplitHeight, pixels);
+        var second = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, pixels);
+        var third = new Texture(_app, SplitWidth, RowsPerChunkOfTheSplitTexture, pixels);
+        try
+        {
+            // Every chunk here is exactly one frame's share, so a frame carries one of them and the order the
+            // textures become ready in is the order they were staged in. The first is still being staged
+            // chunk by chunk when the other two are handed over, so they have to go behind its remaining rows.
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            uploads.Add(split);
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+            uploads.Add(second);
+            uploads.Add(third);
+
+            for (var chunk = 0; chunk < ChunksForTheSplitTexture; chunk++)
+            {
+                Assert.That(second.IsReady || third.IsReady, Is.False);
+                Carry();
+            }
+
+            Assert.That(split.IsReady, Is.True);
+            Assert.That(second.IsReady || third.IsReady, Is.False);
+            Carry();
+            Assert.That(second.IsReady, Is.True);
+            Assert.That(third.IsReady, Is.False);
+            Carry();
+            Assert.That(third.IsReady, Is.True);
+
+            void Carry()
+            {
+                Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True);
+                var commands = GpuCommands.Acquire(_app);
+                Assert.That(uploads.UploadedBytesOf(commands, 0), Is.EqualTo(SmallestUploadBytesPerFrame));
+                var fence = GpuCommands.SubmitWithFence(commands, "texture rows in order");
+                GpuCommands.WaitForAndRelease(_app, fence, "texture rows in order");
+                uploads.FrameFinished(0);
+            }
+        }
+        finally
+        {
+            split.Release();
+            second.Release();
+            third.Release();
         }
     }
 

@@ -11,6 +11,10 @@ internal sealed unsafe partial class TextureUploads
 {
     internal Action? AfterMeshChunk { get; set; }
 
+    // Called when the upload thread has found nothing to do and is about to wait, so a test can hand a
+    // texture over at exactly that moment and show the wake is not lost.
+    internal Action? BeforeTheUploadThreadWaits { get; set; }
+
     // The upload thread: one texture's rows into one free block at a time, until the renderer is disposed.
     private void Stage()
     {
@@ -23,9 +27,9 @@ internal sealed unsafe partial class TextureUploads
 
         while (true)
         {
-            Texture? texture;
+            TakeWhatWasHandedOver();
+            var texture = _waitingHead;
             MeshVersion? mesh;
-            int block;
             lock (_gate)
             {
                 if (_stopping)
@@ -33,13 +37,15 @@ internal sealed unsafe partial class TextureUploads
                     return;
                 }
 
-                texture = _waitingHead;
                 mesh = (_preferMesh || texture is null) && _meshes.Count > 0 ? _meshes.Peek() : null;
-                block = FirstFreeBlock();
             }
 
+            var block = FirstFreeBlock();
             if ((texture is null && mesh is null) || block < 0)
             {
+                // Anything handed over from here on sets the event, and an event already set returns from
+                // the wait at once, so a texture that arrives in this moment is still staged.
+                BeforeTheUploadThreadWaits?.Invoke();
                 _wake.WaitOne();
                 continue;
             }
@@ -57,6 +63,41 @@ internal sealed unsafe partial class TextureUploads
 
             CountWhatThisThreadAllocated();
         }
+    }
+
+    // Moves every texture handed over since the last take onto the upload thread's own queue. The handed-over
+    // list holds the newest first, so walking it reverses it back into the order the textures were asked for,
+    // and the batch goes on the end of what the thread is already working through. A pointer walk over the
+    // links the textures carry themselves: nothing is allocated, here or on the thread that handed one over.
+    private void TakeWhatWasHandedOver()
+    {
+        var newest = Interlocked.Exchange(ref _handedOver, null);
+        if (newest is null)
+        {
+            return;
+        }
+
+        // The newest handed over is the last of the batch once it is reversed.
+        var last = newest;
+        Texture? oldestFirst = null;
+        while (newest is not null)
+        {
+            var older = newest.TakeTheNextWaitingToUpload();
+            newest.NextWaitingToUpload = oldestFirst;
+            oldestFirst = newest;
+            newest = older;
+        }
+
+        if (_waitingTail is null)
+        {
+            _waitingHead = oldestFirst;
+        }
+        else
+        {
+            _waitingTail.NextWaitingToUpload = oldestFirst;
+        }
+
+        _waitingTail = last;
     }
 
     // Read where no chunk is in flight on this thread, so an allocation test's two readings differ by what the
@@ -96,6 +137,8 @@ internal sealed unsafe partial class TextureUploads
                 {
                     _waitingTail = null;
                 }
+
+                Interlocked.Decrement(ref _texturesWaiting);
             }
 
             // Publish only after unlinking. The frame may finish the texture and start another

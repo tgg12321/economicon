@@ -17,7 +17,7 @@ internal sealed unsafe partial class TextureUploads
     /// <remarks>
     /// Never on the frame path: it blocks until the GPU has run the copy, and it stages the whole texture at
     /// once rather than in the per-frame share the upload thread spreads a texture over
-    /// (<see cref="Add(Texture, bool)"/>). For the renderer's own small pictures, at startup.
+    /// (<see cref="Add(Texture)"/>). For the renderer's own small pictures, at startup.
     /// </remarks>
     /// <exception cref="PlatformException">SDL could not stage or copy the pixels.</exception>
     internal void CarryAtOnce(Texture texture)
