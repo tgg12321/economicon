@@ -66,28 +66,30 @@ internal sealed class TableCellClipTests
     }
 
     [Test]
-    public void WriteDrawList_TheCellsOfEachColumn_AreDrawnUnderThatColumnsOwnClip()
+    public void WriteDrawList_AColumnWhoseValuesAllFit_IsDrawnUnderTheTablesOwnClip()
     {
         _table.WriteDrawList(_list, Tints);
 
         Assert.Multiple(() =>
         {
             Assert.That(ClipOfTheRun(0), Is.EqualTo(new LaidOutRect(0, 0, 80, ScreenHeight)), "the name column");
-            Assert.That(ClipOfTheRun(3), Is.EqualTo(new LaidOutRect(80, 0, 40, ScreenHeight)), "the stock column");
-            Assert.That(ClipOfTheRun(6), Is.EqualTo(new LaidOutRect(120, 0, 60, ScreenHeight)), "the price column");
+            Assert.That(ClipOfTheRun(3), Is.EqualTo(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight)), "the stock column");
+            Assert.That(ClipOfTheRun(6), Is.EqualTo(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight)), "the price column");
         });
     }
 
     /// <summary>
     /// A renderer starts a batch wherever the clip moves, so the runs are written column by column: a table
-    /// of any number of rows costs one clip change per column and not one per cell.
+    /// of any number of rows costs one clip change per column too narrow for what it holds, and not one per cell.
+    /// A column whose values fit changes nothing: a change for every column of every table drew the 2,000
+    /// widgets of <c>presentation:widgets-load</c> 17 % slower.
     /// </summary>
     [Test]
-    public void WriteDrawList_ATableOfThreeColumns_MovesTheClipOncePerColumnAndNotOncePerCell()
+    public void WriteDrawList_ATableWithOneColumnTooNarrow_MovesTheClipForThatColumnAlone()
     {
         _table.WriteDrawList(_list, Tints);
 
-        Assert.That(ClipChanges(), Is.EqualTo(3));
+        Assert.That(ClipChanges(), Is.EqualTo(2));
     }
 
     /// <summary>
