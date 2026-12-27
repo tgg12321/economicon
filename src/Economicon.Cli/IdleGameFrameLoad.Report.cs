@@ -168,7 +168,12 @@ internal sealed partial class IdleGameFrameLoad
         json.WriteNumber("frameWaits", _frameWaits);
         json.WriteNumber("firstShownTick", _firstShownTick);
         json.WriteNumber("lastShownTick", _lastShownTick);
-        json.WriteNumber("glyphThreadBytes", this.BytesTheGlyphThreadAllocated);
+
+        // Everything that thread has ever allocated, setup's whole atlas among it. What the pass is judged on
+        // is the difference between a reading before the window and one after it, which is zero on a pass
+        // whose glyphs were all rasterized before the first measured frame
+        // (ScenarioMeasurement.AllocatedOnOtherThreads).
+        json.WriteNumber("glyphThreadBytesSinceItStarted", this.BytesTheGlyphThreadAllocated);
         json.WriteNumber(
             "waitedForFramesInFlightMilliseconds",
             (_pass?.WaitedForFramesInFlight ?? TimeSpan.Zero).TotalMilliseconds);
