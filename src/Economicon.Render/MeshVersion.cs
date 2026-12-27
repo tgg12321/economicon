@@ -8,7 +8,7 @@ namespace Economicon.Render;
 
 // A private pair until every byte has retired. Only the staging worker advances the source
 // cursor. Only the renderer advances the completed byte count and exchanges drawable versions.
-internal sealed unsafe class MeshVersion : IDisposable
+internal sealed unsafe class MeshVersion : IDisposable, IWaitingToUpload<MeshVersion>
 {
     private readonly Mesh _owner;
     private MeshGeometry? _source;
@@ -37,6 +37,10 @@ internal sealed unsafe class MeshVersion : IDisposable
     }
 
     internal MeshVersion? NextToRelease { get; set; }
+
+    // The next version waiting for the upload thread, which queues them without allocating. Its own link, not
+    // NextToRelease: a version is released only once it has been staged, but the two must never share a field.
+    MeshVersion? IWaitingToUpload<MeshVersion>.NextWaitingToUpload { get; set; }
 
     internal bool Staged => _source is null;
 

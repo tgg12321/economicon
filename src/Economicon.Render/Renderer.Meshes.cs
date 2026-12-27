@@ -139,7 +139,7 @@ public sealed unsafe partial class Renderer
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 
-    internal void QueueMesh(MeshVersion version) => _uploads.Add(version, this.TheFrameThreadIsAsking);
+    internal void QueueMesh(MeshVersion version) => _uploads.Add(version);
 
     internal void MeshFailed(string reason) => MeshFailure(_logger, reason);
 

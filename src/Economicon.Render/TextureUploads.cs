@@ -36,28 +36,23 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _stagedNext;
     private readonly Batch _retry;
 
-    // The gate protects the mesh queue and startup/shutdown. The event remembers a returned block
+    // The gate protects the staged ring's pulses and startup/shutdown. The event remembers a returned block
     // even if the worker hasn't begun waiting yet. On every wake the worker checks all blocks.
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
     private readonly Thread? _thread;
 
-    private readonly Queue<MeshVersion> _meshes = new();
+    // The two kinds of work waiting for the upload thread. Handing either over takes no lock at all, so no
+    // thread a frame can be put behind ever stands in the way (T1 and T2's decision records).
+    private readonly UploadHandoff<Texture> _textures = new();
+    private readonly UploadHandoff<MeshVersion> _meshes = new();
+
+    // Which kind gets the next free block when both are waiting. The upload thread's own, read and written
+    // only there, so neither kind can take every block in a row.
     private bool _preferMesh;
 
     internal int MeshUploadedBytes { get; private set; }
 
-    // Textures handed over and not yet taken, newest first: a thread adding one links it on with a single
-    // compare-and-swap and the upload thread takes the whole list with one exchange, so no thread a frame
-    // can be put behind ever holds this (Linux's llist, include/linux/llist.h; T1's decision record).
-    private Texture? _handedOver;
-
-    // The upload thread's own queue, oldest first, and how many textures it still has to finish staging.
-    // Only the upload thread touches the queue; the count is what tells any other thread whether the
-    // handoff still has texture work in it.
-    private Texture? _waitingHead;
-    private Texture? _waitingTail;
-    private int _texturesWaiting;
     private int _stagedFirst;
     private int _stagedCount;
     private bool _stopping;
@@ -71,8 +66,10 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     private int _threadThatStaged;
     private string? _failure;
 
-    // Only a mesh handed over during a frame still needs the queue lock; the texture handoff takes none.
-    private long _framesBlocked;
+    // The times a frame found a lock of this handoff held and had to wait for the work under it. T1 took the
+    // lock off the texture handoff and T2 off the mesh handoff, so no frame path takes one at all and nothing
+    // can raise this; what replaces the check is T6's (work/frame-handoff/goal.md).
+    private readonly long _framesBlocked;
 
     /// <summary>Creates the staging blocks and starts the thread that fills them.</summary>
     /// <exception cref="PlatformException">SDL could not create a staging block.</exception>
@@ -142,8 +139,8 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// </summary>
     internal int ThreadThatStagedTheLastTexture => Volatile.Read(ref _threadThatStaged);
 
-    /// <summary>The times a frame found the handoff gate held and waited for the index work under it.</summary>
-    internal long TimesAFrameBlockedOnTheHandoff => Volatile.Read(ref _framesBlocked);
+    /// <summary>The times a frame found a lock of this handoff held and waited for the work under it.</summary>
+    internal long TimesAFrameBlockedOnTheHandoff => _framesBlocked;
 
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;
@@ -158,26 +155,13 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
-    internal void Add(MeshVersion version, bool duringFrame)
+    /// <summary>
+    /// Takes a changed mesh whose bytes are to be carried to the GPU, without taking a lock: the thread that
+    /// prepared it is never put behind the upload thread or behind another thread handing work over.
+    /// </summary>
+    internal void Add(MeshVersion version)
     {
-        if (duringFrame)
-        {
-            TakeTheGateForAFrame();
-        }
-        else
-        {
-            Monitor.Enter(_gate);
-        }
-
-        try
-        {
-            _meshes.Enqueue(version);
-        }
-        finally
-        {
-            Monitor.Exit(_gate);
-        }
-
+        _meshes.Add(version);
         _wake.Set();
     }
 
@@ -188,24 +172,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     internal void Add(Texture texture)
     {
         texture.QueuedToUpload();
-        Interlocked.Increment(ref _texturesWaiting);
-
-        // The compare-and-swap fails only when another thread handed a texture over in between, and then
-        // links this one on in front of that one: the order textures are staged in is the order these
-        // swaps succeed in, which the upload thread restores when it takes the list.
-        var newest = Volatile.Read(ref _handedOver);
-        while (true)
-        {
-            texture.NextWaitingToUpload = newest;
-            var seen = Interlocked.CompareExchange(ref _handedOver, texture, newest);
-            if (ReferenceEquals(seen, newest))
-            {
-                break;
-            }
-
-            newest = seen;
-        }
-
+        _textures.Add(texture);
         _wake.Set();
     }
 
@@ -220,7 +187,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (Volatile.Read(ref _texturesWaiting) > 0 || _meshes.Count > 0) && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (_textures.AnythingWaiting || _meshes.AnythingWaiting) && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)
@@ -370,16 +337,5 @@ internal sealed unsafe partial class TextureUploads : IDisposable
                 _blocks[block] = 0;
             }
         }
-    }
-
-    private void TakeTheGateForAFrame()
-    {
-        if (Monitor.TryEnter(_gate))
-        {
-            return;
-        }
-
-        Interlocked.Increment(ref _framesBlocked);
-        Monitor.Enter(_gate);
     }
 }

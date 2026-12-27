@@ -27,19 +27,20 @@ internal sealed unsafe partial class TextureUploads
 
         while (true)
         {
-            TakeWhatWasHandedOver();
-            var texture = _waitingHead;
-            MeshVersion? mesh;
+            _textures.Take();
+            _meshes.Take();
+
+            // All this thread still needs the gate for before it stages: whether it has been told to stop.
             lock (_gate)
             {
                 if (_stopping)
                 {
                     return;
                 }
-
-                mesh = (_preferMesh || texture is null) && _meshes.Count > 0 ? _meshes.Peek() : null;
             }
 
+            var texture = _textures.Next;
+            var mesh = _preferMesh || texture is null ? _meshes.Next : null;
             var block = FirstFreeBlock();
             if ((texture is null && mesh is null) || block < 0)
             {
@@ -65,41 +66,6 @@ internal sealed unsafe partial class TextureUploads
         }
     }
 
-    // Moves every texture handed over since the last take onto the upload thread's own queue. The handed-over
-    // list holds the newest first, so walking it reverses it back into the order the textures were asked for,
-    // and the batch goes on the end of what the thread is already working through. A pointer walk over the
-    // links the textures carry themselves: nothing is allocated, here or on the thread that handed one over.
-    private void TakeWhatWasHandedOver()
-    {
-        var newest = Interlocked.Exchange(ref _handedOver, null);
-        if (newest is null)
-        {
-            return;
-        }
-
-        // The newest handed over is the last of the batch once it is reversed.
-        var last = newest;
-        Texture? oldestFirst = null;
-        while (newest is not null)
-        {
-            var older = newest.TakeTheNextWaitingToUpload();
-            newest.NextWaitingToUpload = oldestFirst;
-            oldestFirst = newest;
-            newest = older;
-        }
-
-        if (_waitingTail is null)
-        {
-            _waitingHead = oldestFirst;
-        }
-        else
-        {
-            _waitingTail.NextWaitingToUpload = oldestFirst;
-        }
-
-        _waitingTail = last;
-    }
-
     // Read where no chunk is in flight on this thread, so an allocation test's two readings differ by what the
     // chunks between them allocated and by nothing else.
     private void CountWhatThisThreadAllocated() =>
@@ -121,26 +87,20 @@ internal sealed unsafe partial class TextureUploads
             : new Chunk(block, null, 0, 0, mesh, mesh.Stage(memory));
         SDL_UnmapGPUTransferBuffer(_app.Device, buffer);
 
+        // Alternate whole blocks when both handoffs are busy. Neither a full-width texture row nor a large
+        // mesh can exclude the other from the shared allowance.
+        _preferMesh = mesh is null;
+        if (mesh is { Staged: true })
+        {
+            _meshes.Finished(mesh);
+        }
+        else if (mesh is null && texture!.RowsLeftToStage == 0)
+        {
+            _textures.Finished(texture);
+        }
+
         lock (_gate)
         {
-            // Alternate whole blocks when both queues are busy. Neither a full-width texture row
-            // nor a large mesh can exclude the other from the shared allowance.
-            _preferMesh = mesh is null;
-            if (mesh is { Staged: true })
-            {
-                _meshes.Dequeue();
-            }
-            else if (mesh is null && texture!.RowsLeftToStage == 0)
-            {
-                _waitingHead = texture.TakeTheNextWaitingToUpload();
-                if (_waitingHead is null)
-                {
-                    _waitingTail = null;
-                }
-
-                Interlocked.Decrement(ref _texturesWaiting);
-            }
-
             // Publish only after unlinking. The frame may finish the texture and start another
             // write as soon as the last chunk is visible.
             _staged[_stagedNext] = chunk;

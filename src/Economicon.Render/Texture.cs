@@ -14,7 +14,7 @@ namespace Economicon.Render;
 /// report. Rows of it can be written again later (<see cref="IRenderer.WriteTexture"/>), which it keeps being
 /// drawn through. Dispose it once it is ready and carrying no write, and before its <see cref="App"/>.
 /// </summary>
-public sealed unsafe class Texture : IDisposable
+public sealed unsafe class Texture : IDisposable, IWaitingToUpload<Texture>
 {
     private readonly App _app;
     private Renderer? _owner;
@@ -163,7 +163,7 @@ public sealed unsafe class Texture : IDisposable
     internal int RowsLeftToStage => _rowsToCarry - _rowsStaged;
 
     /// <summary>The next texture waiting for the upload thread, which queues them without allocating.</summary>
-    internal Texture? NextWaitingToUpload { get; set; }
+    Texture? IWaitingToUpload<Texture>.NextWaitingToUpload { get; set; }
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_texture is null, this);
 
@@ -200,17 +200,6 @@ public sealed unsafe class Texture : IDisposable
         // Written last: the upload thread is handed the texture after this, and the count is what tells the
         // caller and Dispose that a write is in flight.
         Volatile.Write(ref _writesGiven, _writesGiven + 1);
-    }
-
-    /// <summary>
-    /// Takes the next texture off the upload thread's queue, leaving this one with no link to it, so a
-    /// texture that has been uploaded holds nothing else alive.
-    /// </summary>
-    internal Texture? TakeTheNextWaitingToUpload()
-    {
-        var next = NextWaitingToUpload;
-        NextWaitingToUpload = null;
-        return next;
     }
 
     /// <summary>
