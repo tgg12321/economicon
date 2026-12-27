@@ -540,3 +540,79 @@ recording a baseline is the owner's, so it stays missing.
   Both belong to whoever reproduces the run-28 failure.
 - The frame-load row has no baseline for this machine, so `econ bench presentation` can never report "passed"
   here until the owner records one on a quiet PC.
+
+## 2026-12-27 — Adversary round 1
+
+**Verdict: FIX FIRST.** One blocking finding, taken as T8; the rest are notes, follow-ups and risks, recorded
+below. The reviewer ran `scripts/check.ps1` in its own worktree at `18918625` and got RED twice, both times
+only on the 3 s fast-tier wall-clock limit in projects this goal does not touch
+(`Help_AdvertisesOneFormatForEveryWriterTheEngineHas`, `Click_OfTheStopButtonByItsId_...`, three `Plots_...`,
+`AFrameWithEveryToolOpen_...`), a different set each run while four agents share the PC. Nothing in
+`Economicon.Render`. The slow tiers it ran in Release passed whole: `Economicon.Cli.Rendering.Tests`
+`TestCategory=Slow` 39 of 39 (the goal's acceptance test among them), `Economicon.Render.Tests`
+`TestCategory=Slow` 24 of 24, and the whole Render suite 336 of 336 repeatedly. `check.ps1 -Full` on this
+commit in the goal's own worktree was `GREEN in 830.0s`, which is what CI runs.
+
+**The finding (blocking, now T8).** `TryStage`
+(`src/Economicon.Render/TextureUploads.Staging.cs:97-120`) unlinks a finished item outside `_gate`
+(`_textures.Finished(texture); CountTheTextureCarried();` or `_meshes.Finished(mesh)`) and publishes its chunk
+inside the `lock (_gate)` that follows. In the gap, the handoff already says nothing is left to stage while the
+last chunk is not yet visible, so `AnythingWaitingToStage` can be false with `_stagedCount` still 0 and
+`WaitUntilAChunkIsStaged` returns true having waited for a chunk no frame can carry. Before this goal the
+unlink and the publish were one critical section, so the window did not exist. About thirty call sites in four
+test projects decide "a chunk is ready" from that helper, including this goal's own T1 and T3 tests — a new
+chance failure in the suite whose chance failure the goal set out to remove. The reviewer proved it by widening
+the window with a 1 ms busy-wait between the unlink and the lock and nothing else: `Failed: 7, Passed: 329`,
+among them `ManyThreadsAskingWhileFramesRun_StageEverythingOnceInTheOrderEachThreadAsked` (T3's own),
+`TexturesHandedOverInSeveralBatches_AreStagedInTheOrderTheyWereAskedFor` (T1's own),
+`TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence`, two `WriteTexture_FrameAfterFrame_...` cases
+where `Texture.Dispose()` threw because the texture never finished, and two
+`Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage` cases where `UploadedBytes` was 0 right after
+the wait helper had returned true. Moving the unlink block inside the same lock, ahead of the publish, gives
+`Passed: 336, Failed: 0` with the 1 ms widening still in place. No frame path takes `_gate` (the table in T6
+above), so the fix costs a frame nothing. Accepted as stated: this is the goal's own mechanism and its own
+tests, so it is a *Done when* item, not a follow-up.
+
+**The one risk taken into T8 as well.** Disposal writes `_stopping` under the lock and then reads
+`_handingOver` in its spin, while a producer increments `_handingOver` with a full fence and then reads
+`_stopping`. That store-load pair needs a full fence on the disposal side too, or `_wake.Set()` can run after
+`_wake.Dispose()`. On x64 the monitor exit almost certainly supplies one and 20 rounds of 8 threads and 512
+hand-overs never hit it, but the engine targets ARM64 as well and the close is one interlocked read. It is
+Done-when item two's subject ("a renderer disposed with work still waiting ends cleanly"), so it goes in T8
+rather than a follow-up, with the entry saying plainly that no test can provoke it.
+
+**What the reviewer could not break.** 8 producers of 50,000 items each with a concurrent consumer: nothing
+lost, nothing taken twice, every producer's own order kept — and the same probe fails when `Add`'s
+compare-and-swap is replaced by a read-then-write, so it has teeth. Large-batch variant: exact. 20 rounds of 8
+threads and up to 512 textures with `Renderer.Dispose()` landing in the middle: no throw, every disposal
+returned, and the probe fails at round 0 with `ObjectDisposedException` when `TakeTheHandoff`'s stopping check
+is removed. Disposal with 8 mesh preparations in flight: returned every time, no faulted task, every mesh
+released. 12 rounds of 16 concurrent mesh replacements through the real renderer, 9 times over (an attempt to
+reproduce A4's run-28 teardown failure as a lost mesh version): every version reached the GPU, `IsPending`
+always cleared, `AnythingWaitingToStage` false at the end. 4 threads handing over 64 textures each while frames
+ran: all 256 ready and `TexturesCarriedOffTheFrameThread` exactly 256. Visibility checked from the CLI:
+`econ bench presentation --only presentation:frame-load --json` reported `texturesCarriedOffTheFrameThread`
+123 beside `artTexturesOnTheGpu` 100 of 100 and `allocatedOnTheTickThread` 0, median 3.66 ms, 99th percentile
+4.11 ms, maximum 6.56 ms, 0 hitches against the 6.9/6.9/13.9 ms budget; `econ bench engine-render --only
+engine-render:art-load --json` reported `textures-carried-off-the-frame-thread` 108 beside
+`textures-on-the-gpu` 100, median 2.03 ms, 0 hitches. The only failure in either is the missing baseline for
+this machine, which is the owner's to record. Every "Notes for review" line has its reason in progress.md under
+T1 or T6, and no process file, package, budget or baseline was touched.
+
+**Follow-ups the round added (not tasks).**
+- `TexturesCarriedOffTheFrameThread` counts every hand-over, not every distinct texture (a re-written texture
+  again, each atlas page), so the frame-load fault line compares 123 with 100 art textures and up to 23 art
+  textures could in principle be copied on the frame thread without the check firing. A per-art-texture
+  comparison would be tighter. Agreed, and outside this goal: the count still fails the two real ways A3 names.
+- `CarryAtOnce` (the renderer's own startup pictures) stages on the calling thread and is not counted at all,
+  so work routed through it escapes the new count. Agreed; nothing routes art through it today.
+- Two threads calling `WriteTexture` on the same texture would push one item twice and corrupt the queue: the
+  `IsReady`/`IsCarryingAWrite` guard is check-then-act. The locked queue had the same hazard and nothing in the
+  repo does it, so it is a boundary, not a defect — but it deserves a guard that throws rather than corrupts.
+- `Renderer._preparing` is still a lock a frame's own thread can wait on when it changes a mesh, uncounted and
+  untested (already written up in T6 and A3).
+- The guard against a lost-update `Add` is probabilistic: the mutation survived 1 run of the Render suite in 5
+  here, matching this goal's own "2 of 3" note. True of concurrency guards generally; nothing to do.
+- A4's run-28 teardown failure is still unexplained and the reviewer could not reproduce any lost mesh version.
+- The fast gate is red on this PC from unrelated fast-tier time limits under four agents' load. Not this
+  goal's, but it will hide real failures from the next goal's `check.ps1` if it persists on a quiet machine.

@@ -93,6 +93,19 @@
       "depends": ["T5", "T6"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Publish a staged chunk and unlink the item it finished as one step",
+      "acceptance": [
+        "A test fails on the code as it stands and passes after the fix: while the upload thread sits between unlinking a finished item (`_textures.Finished` / `_meshes.Finished` in `TryStage`) and publishing its chunk under `_gate`, the handoff reports nothing left to stage although the last chunk is not visible yet, so `AnythingWaitingToStage` is false with `_stagedCount` still 0 and `WaitUntilAChunkIsStaged` returns true having waited for a chunk no frame can carry.",
+        "The unlink and the publish happen as one step under `_gate`, the unlink still first (the existing comment's requirement: a frame may start another write as soon as the last chunk is visible), and no frame path takes `_gate` - the table in progress.md (T6) stays true.",
+        "The whole `tests/Economicon.Render.Tests` suite is green with a 1 ms busy-wait inserted between the unlink and the lock, the widening that makes it `Failed: 7, Passed: 329` on today's code (adversary round 1); progress.md records both numbers and that the widening was reverted.",
+        "Disposal's store of `_stopping` under the lock and its read of `_handingOver` in the spin get a full fence on the disposal side, with a one-line comment saying why (a producer increments `_handingOver` with a full fence and then reads `_stopping`; without one on the other side `_wake.Set()` can run after `_wake.Dispose()` on a weaker memory model than x64). The shutdown tests stay green; no test can provoke it, which the entry says."
+      ],
+      "depends": ["T7"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
