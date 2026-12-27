@@ -104,7 +104,7 @@
         "Disposal's store of `_stopping` under the lock and its read of `_handingOver` in the spin get a full fence on the disposal side, with a one-line comment saying why (a producer increments `_handingOver` with a full fence and then reads `_stopping`; without one on the other side `_wake.Set()` can run after `_wake.Dispose()` on a weaker memory model than x64). The shutdown tests stay green; no test can provoke it, which the entry says."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

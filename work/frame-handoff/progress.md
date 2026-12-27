@@ -616,3 +616,72 @@ T1 or T6, and no process file, package, budget or baseline was touched.
 - A4's run-28 teardown failure is still unexplained and the reviewer could not reproduce any lost mesh version.
 - The fast gate is red on this PC from unrelated fast-tier time limits under four agents' load. Not this
   goal's, but it will hide real failures from the next goal's `check.ps1` if it persists on a quiet machine.
+
+## 2026-12-27 — T8: publish a staged chunk and unlink the item it finished as one step
+
+**The fix.** `TryStage` (`src/Economicon.Render/TextureUploads.Staging.cs:97-122`) now unlinks the finished
+item inside the same `lock (_gate)` that publishes its chunk, the unlink still first so a frame may start
+another write as soon as the last chunk is visible. Before this, the unlink sat outside the gate and the gap
+between the two was a window in which `AnythingWaitingToStage` was already false while `_stagedCount` was
+still 0, so `WaitUntilAChunkIsStaged` returned true having waited for a chunk no frame could carry (adversary
+round 1). No frame path takes `_gate`: the table in T6 above is unchanged by this - `TryStage` was already
+one of the upload thread's own three places that take it - so the fix costs a frame nothing. The gate now
+also covers two pointer writes and one interlocked decrement (`UploadHandoff.Finished`), all on the upload
+thread, which takes no other lock inside it.
+
+**The test that proves it** (`tests/Economicon.Render.Tests/TextureUploadTests.cs:217`,
+`TextureFinished_WhileItsChunkCannotBePublished_IsStillWaitingToStage`). The test thread holds `WorkerGate`,
+which stops the chunk being published and nothing else: handing the texture over takes no lock and the rows
+are copied outside the gate, so the upload thread runs right up to the publish and blocks there. It waits for
+`ThreadThatStagedTheLastTexture` to show the rows were copied, then gives an unlink outside the gate 50 ms to
+show itself (fifty times the 1 ms window the reviewer needed) and asserts the handoff never said nothing was
+left to stage. Deterministic in the green direction: after the fix the unlink cannot happen at all while the
+gate is held. Red before the fix in 51 ms (`Expected: False, But was: True`), green after in 86 ms.
+
+**The 1 ms widening, as the acceptance asks.** A 1 ms busy-wait between the unlink and the lock, and nothing
+else, run over the whole `tests/Economicon.Render.Tests` suite in Debug on this PC:
+
+| Code | Result |
+|---|---|
+| the fix, widened | `Passed: 337, Failed: 0` |
+| the unlink back outside the gate, same widening | `Failed: 17, Passed: 320` |
+| the fix, no widening | `Passed: 337, Failed: 0` (9 s) |
+
+The reviewer's own widened run on the pre-fix code was `Failed: 7, Passed: 329`; this PC lost 17, among them
+`ManyThreadsAskingWhileFramesRun_StageEverythingOnceInTheOrderEachThreadAsked` (T3's),
+`TexturesHandedOverInSeveralBatches_AreStagedInTheOrderTheyWereAskedFor` (T1's), four
+`QueuedMesh_SurvivesMidFrameDrain` cases, both `Recovery_RetriesOnlyTheFailedFrameAndCountsAnUnavailableImage`
+cases and `TextureSubmissions_CancelAndRetry_KeepEachBlockUntilItsFence`. The widening was reverted with
+`git checkout --` both times; nothing of it is committed, and the suite's 337 includes the new test.
+
+**The disposal fence** (`src/Economicon.Render/TextureUploads.cs:304-312`). `Interlocked.MemoryBarrier()`
+between disposal's store of `_stopping` under the lock and its read of `_handingOver` in the spin, with the
+comment saying why: a thread handing work over does the mirror image (an interlocked increment of the count,
+then a read of the flag), and without a full fence on the disposal side a processor with a weaker memory model
+than x64 - the engine targets ARM64 - may let the read of the count run before the store of the flag is
+visible, so `_wake.Set()` could run after `_wake.Dispose()`. No test can provoke this: on x64 the monitor exit
+almost certainly supplies the fence already, and the reviewer's 20 rounds of 8 threads and 512 hand-overs
+never hit it. The shutdown tests stay green (`HandoffShutdownTests` 2 of 2, 771 ms).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` `GREEN in 119.5s` (29 of 40 test projects, build ok,
+fast tests ok, guard scan ok). Three runs before it were RED, every time only on
+`Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints` taking 3.3-3.4 s against the 3 s fast-tier limit - a test
+in `Economicon.DevTools.Tests`, a project this goal's diff does not touch, which takes 3 s on its own on a
+quiet PC. The green run is green because other programs crossed 10 % of the PC and the time limit went
+unjudged. That is the same pre-existing fragility adversary round 1 recorded as a risk, now reproduced on a
+quiet machine: it is not this goal's to fix (speeding that test up or moving it to the slow tier is a change in
+another goal's area, and moving it is the owner's call), and it is listed for him in the summary. This change
+added no new "Notes for review" lines; the five listed are T1's and T6's, each with its reason above.
+
+**What I looked at, not only the tests.** `dotnet run --project src/Economicon.Cli -c Release --no-build --
+bench presentation --only presentation:frame-load --json` on this PC (direct3d12, RTX 3090, Ryzen 9 9950X3D,
+2560x1440, 10,240 measured frames): `texturesCarriedOffTheFrameThread` **123** beside `artTexturesOnTheGpu`
+100 of 100, `artTexturesFailed` 0, `framesShortOfTheWholeScene` 0, `meshUpdateFinished` true, `atlasRefills` 1,
+`newMeshesDrawn` 16, `mostUploadBytesAFrame` 2,097,152 of 2,097,152 allowed, `allocatedOnTheTickThread` 0,
+`texturesPending` 0 and `meshesPending` 0 at the end. Median 3.51 ms, 99th percentile 3.73 ms, maximum
+5.41 ms, 0 hitches against the row's 6.9/6.9/13.9 ms budget - the same as T7's 3.56/3.77/6.84 ms, so holding
+the gate over the unlink costs the frames nothing measurable. The run's only failure is still the missing
+baseline for this machine, which is the owner's to record.
+
+**Follow-ups noticed (not tasks).** None new. The three the round left open stand: the per-art-texture
+comparison, `CarryAtOnce` going uncounted, and a guard that throws when two threads write the same texture.
