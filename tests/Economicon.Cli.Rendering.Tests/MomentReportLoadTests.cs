@@ -53,7 +53,10 @@ public sealed class MomentReportLoadTests
     // The parts of a press the scene reports, named as the report surface opens its zones for them
     // (Economicon.Moments.ReportZones): written out here, so a part the scene stopped reporting, or a zone the
     // press path renamed, is a change this test shows rather than one it follows.
-    private static readonly string[] ThePartsOfAPress = ["picture", "capture", "box", "layout", "copy"];
+    // The parts of a press that do not overlap: "capture" is left out because it is opened inside the picture
+    // zone (MomentReporting.WhatThePressItselfDoes, MomentReporting.Evidence), so a sum including both counts
+    // the capture twice and can exceed the frame it was taken in.
+    private static readonly string[] ThePartsOfAPressThatDoNotOverlap = ["picture", "box", "layout", "copy"];
 
     private MomentReportLoad _load = null!;
 
@@ -209,22 +212,26 @@ public sealed class MomentReportLoadTests
         Assert.That(_load.Counts()[$"thePressNanoseconds.{part}.plain"], Is.Positive);
 
     /// <summary>
-    /// The parts were taken from the one frame the press was read in: together they fit inside the span
-    /// between the press and the frame that saw the request, which is that frame and nothing else. A scene
-    /// that summed the zones of the frames after it - the box is laid out on every frame it stands - would
-    /// report more than that span, and a scene that read a later frame's zones would report parts of another
-    /// frame's work.
+    /// The parts were taken from the one frame the press was read in: the four that do not overlap fit
+    /// together inside the span between the press and the frame that saw the request, which is that frame and
+    /// nothing else, and the capture fits inside the picture it belongs to. A scene that summed the zones of
+    /// the frames after it - the box is laid out on every frame it stands - would report more than that span,
+    /// and a scene that read a later frame's zones would report parts of another frame's work.
     /// </summary>
     [Test]
     public void ThePress_OfTheFirstReport_WasMeasuredInsideTheOneFrameItWasReadIn()
     {
         var counts = _load.Counts();
-        var parts = ThePartsOfAPress.Sum(part => counts[$"thePressNanoseconds.{part}.plain"]);
+        var parts = ThePartsOfAPressThatDoNotOverlap.Sum(part => counts[$"thePressNanoseconds.{part}.plain"]);
         var theFrameItWasReadIn = When("the request") - When("the press");
 
         Assert.Multiple(() =>
         {
             Assert.That(parts, Is.LessThanOrEqualTo((long)theFrameItWasReadIn.TotalNanoseconds), "the parts");
+            Assert.That(
+                counts["thePressNanoseconds.capture.plain"],
+                Is.LessThanOrEqualTo(counts["thePressNanoseconds.picture.plain"]),
+                "the capture inside the picture it belongs to");
             Assert.That(counts["thePressFrame.plain"], Is.Positive, "the frame they were taken in");
         });
     }

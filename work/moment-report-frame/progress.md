@@ -279,3 +279,16 @@ of one build is not the clock a budget should be read on, which is the whole of 
 - The new property took `BenchmarkScenario.cs` to 401 lines, one over the guard's 400: `MeasuredAs` moved to
   `BenchmarkScenario.MeasuredAs.cs` beside it, as a partial, which is how the rest of the repo splits a type.
   Nothing of it changed; the guard's complaint was length alone.
+
+**A T1 test fixed, found by this session's check.**
+`ThePress_OfTheFirstReport_WasMeasuredInsideTheOneFrameItWasReadIn` summed all five parts of a press against
+the span of the frame they were taken in, but `report:capture` is opened inside `report:picture`
+(`MomentReporting.WhatThePressItselfDoes` opens the picture zone around `TheFrameTheWindowLastShowed`, which
+opens the capture zone in `MomentReporting.Evidence.cs:34`), so the sum counted the capture twice and only fit
+under the bound by luck. It broke the first time the capture's share grew: 41.020 ms of parts against a
+28.702 ms frame, while other programs used 77 % of this PC. T1's own progress entry says the nesting
+("`report:capture` is inside `report:picture`; the other four do not overlap") and the measured run above
+shows it again - a picture of 16.054 ms with a capture of 13.959 ms inside it. The test now sums the four
+parts that do not overlap and asserts the capture fits inside the picture, which is the nesting itself and a
+stronger check than the one it replaces: a press that stopped nesting the capture now fails, where before
+nothing noticed. No bound was loosened; the double-count was removed.
