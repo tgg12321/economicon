@@ -291,3 +291,69 @@ with their reason in T1's entry above.
 `ObjectDisposedException` after the renderer is disposed, the way `CreateMesh` and `Mesh.UpdateAsync` do; with
 this change the texture is now quietly dropped instead of throwing from inside the engine, which is better but
 still not what the mesh side does. Worth one guard each, outside this goal.
+
+## 2026-12-27 — T5: keep the frame and the upload thread free of allocation
+
+Nothing the handoff does allocates, on either side, and the numbers are the same as before the goal started.
+Two new tests in `tests/Economicon.Render.Tests/HandoffAllocationTests.cs` and one assertion added to an
+existing one:
+
+- `Add_RoundAfterRoundOfItemsTakenAndFinished_AllocatesNothing` — 20 rounds of 8 items handed over, taken as
+  one batch and finished with, over an item type of the test's own, so what is measured is the queue and not a
+  texture or a mesh: **0 bytes**, and every item comes back out in the order it went in.
+- `CreateTexture_DuringFrameAfterFrame_AllocatesOnlyTheTextureAndNothingOnTheUploadThread` — the same texture
+  measured twice, made inside a frame with a renderer to hand it to and made with none: **2,176 bytes both
+  ways** over 16 measured rounds (136 bytes a texture, the object itself), and **0 bytes** on the upload thread
+  while it stages all 20 of them.
+- `MeshUploadTests.SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes` already measured
+  the frame thread while a mesh, a texture and a write are all in flight; it now reads the upload thread's count
+  beside it (`Allocation.MeasureEveryThread`): **0 and 0**.
+
+Writing rows of a texture during frames was already covered on both threads by
+`TextureWriteTests.WriteTexture_FrameAfterFrame_AllocatesNothingOnEitherThread`, and frames while a texture is
+still uploading by `TextureUploadTests.Frames_WhileTheLargestTextureIsStillUploading_AllocateNothingOnEitherThread`.
+Both go through the same `TextureUploads.Add(Texture)` the hand-over uses, and neither file was touched by this
+goal, so they measure the new path with assertions written before it.
+
+**Both numbers, same machine (Ryzen 9 9950X3D, Windows, RTX 3090, 32 logical processors):** measured on `main`
+(commit c7650903) in a throwaway worktree with the same two measurements copied in, and on this branch.
+
+| Measurement | Before (main) | After (this branch) |
+|---|---|---|
+| Creating a texture in a frame, frame thread | 2,176 B (= the 2,176 B the textures themselves cost) | 2,176 B (= the same 2,176 B) |
+| Creating a texture in a frame, upload thread | 0 B | 0 B |
+| A mesh, a texture and a write in flight, frame thread | 0 B | 0 B |
+| A mesh, a texture and a write in flight, upload thread | 0 B | 0 B |
+
+The worktree was created with `git worktree add --detach`, measured, and removed with `git worktree remove`;
+nothing else on the PC was touched.
+
+**Evidence the tests have teeth (both mutations reverted):**
+- One small object allocated per hand-over in `UploadHandoff.Add`, which a queue of nodes would cost: red on
+  both, 3,072 B (128 items × 24) on the handoff test and 2,560 B against the expected 2,176 on the texture test.
+- `Take` reversing a batch through a `List<T>` instead of the pointer walk, the obvious alternative
+  implementation: red on both, 2,816 B on the handoff test and **1,408 B on the upload thread** of the texture
+  test, which is the "none on the upload thread" half of the goal item.
+
+**Why the texture test compares two measurements instead of asserting zero** (questions.md A2): creating a
+texture hands the caller a `Texture`, and changing a mesh starts a task to prepare it, so neither can cost
+nothing. The test measures the same texture made with a renderer to hand it to and made with none, and asserts
+the two are equal: any byte the handoff allocated shows as a difference, with no magic number to maintain.
+
+`pwsh -NoProfile -File scripts/check.ps1` gave `GREEN in 64.9s` (build, 9 of 40 test projects, guard scan).
+The fixture's two tests ran in 962 ms together, inside the fast tier. This task added no "Notes for review"
+line; the two the check lists are T1's removed tests, with their reason in T1's entry.
+
+**Looked at it:** `econ bench presentation --only presentation:frame-load --json`, built in Release, on this PC
+(direct3d12, RTX 3090, 2560x1440) reported `allocatedOnTheTickThread` **0** over 10,240 measured frames while
+100 art textures, an atlas refill and 16 new meshes went to the GPU through the handoff
+(`artTexturesOnTheGpu` 100 of 100, `artTexturesFailed` 0, `atlasRefills` 1, `newMeshesDrawn` 16,
+`meshUpdateFinished` true, `texturesPending` 0, `meshesPending` 0, `timesAFrameWaitedForALoad` 0): the real
+scenario allocates nothing on the thread running frames either. Its frame times are again not evidence
+(median 5.34 ms, 339 hitches, 99th percentile and maximum over budget, baseline for this machine still
+missing) because up to four agents share this PC; that is T7's subject.
+
+**Follow-ups noticed (not tasks):** the bench reports the loading and upload threads as one number
+(`bytesTheLoadingThreadsAllocated`, `src/Economicon.Host/GameHost.cs:300`), so the upload thread's own
+allocation cannot be read from a scenario, only from a test through `BytesTheUploadThreadAllocated`. Splitting
+them would make the upload thread visible to an agent running a scenario; outside this goal's scope.

@@ -67,7 +67,7 @@
         "The bytes the upload thread allocates over the same work are no higher than before the change; progress.md records both numbers and the machine."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
