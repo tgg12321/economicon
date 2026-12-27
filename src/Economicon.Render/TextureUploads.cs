@@ -142,6 +142,12 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <summary>The times a frame found a lock of this handoff held and waited for the work under it.</summary>
     internal long TimesAFrameBlockedOnTheHandoff => _framesBlocked;
 
+    /// <summary>
+    /// Whether either handoff still holds something the upload thread has not finished with. Readable from
+    /// any thread: the queues themselves are the upload thread's own.
+    /// </summary>
+    internal bool AnythingWaitingToStage => _textures.AnythingWaiting || _meshes.AnythingWaiting;
+
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;
 
@@ -187,7 +193,7 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         var started = Stopwatch.GetTimestamp();
         lock (_gate)
         {
-            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && (_textures.AnythingWaiting || _meshes.AnythingWaiting) && !_stopping)
+            while (_retry.Count == 0 && Volatile.Read(ref _stagedCount) < chunks && AnythingWaitingToStage && !_stopping)
             {
                 var left = timeout - Stopwatch.GetElapsedTime(started);
                 if (left <= TimeSpan.Zero)
