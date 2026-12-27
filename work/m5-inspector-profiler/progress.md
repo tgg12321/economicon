@@ -1504,3 +1504,9 @@ marker is written. After that change to one test the fast check ran here, and th
 them to the same `hitches`, and one slow frame on that machine had landed in the regular build only. Which frames went
 over their budget is how long they took, so the field joins the timings the comparison already leaves out, with a case
 of its own; every other field is still compared.
+
+## 2026-12-26 - T10 Measured on the quiet PC by tool-speed-scenes
+
+The scene, the machine, the command (`econ bench speed-scenes`) and every number are in
+`work/tool-speed-scenes/summary.md` ("The seven open measurements") and that goal's progress.md, T9. Every limit this
+task states held, and the first baseline is in `benchmarks/baselines.jsonl`.

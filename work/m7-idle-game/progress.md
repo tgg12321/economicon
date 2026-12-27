@@ -2107,3 +2107,9 @@ but identical SDL events through the same pump. The fast check's 3-second limit 
 runs (51% and 78% foreign load), so that one claim rests on CI.
 
 **No disagreements.** Every finding is a note or a follow-up and none blocks.
+
+## 2026-12-26 - T10 Measured on the quiet PC by tool-speed-scenes
+
+The scene, the machine, the command (`econ bench speed-scenes`) and every number are in
+`work/tool-speed-scenes/summary.md` ("The seven open measurements") and that goal's progress.md, T9. Every limit this
+task states held, and the first baseline is in `benchmarks/baselines.jsonl`.

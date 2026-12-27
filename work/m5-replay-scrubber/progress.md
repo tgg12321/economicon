@@ -1190,3 +1190,9 @@ count it waited to pass after the command was submitted, so a refusal that came 
 length is the machine's (7 on a hosted Windows machine). It is `AJump_LeavesEveryFrameGoingOnWithTheProgressItHasMade`:
 `FramePacedTradeModule` holds every tick of the jump until a whole frame has been run inside it. Reading
 `ReplayScrub.Tick` under the gate turns it red.
+
+## 2026-12-26 - T8 Measured on the quiet PC by tool-speed-scenes
+
+The scene, the machine, the command (`econ bench speed-scenes`) and every number are in
+`work/tool-speed-scenes/summary.md` ("The seven open measurements") and that goal's progress.md, T9. Every limit this
+task states held, and the first baseline is in `benchmarks/baselines.jsonl`.

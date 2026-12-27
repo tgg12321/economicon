@@ -165,8 +165,8 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
-      "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs"
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T11",

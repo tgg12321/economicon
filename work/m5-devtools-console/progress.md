@@ -1404,3 +1404,9 @@ one inside 13.9 ms passes: a step that waited for its tick holds back every clic
 ## 2026-12-25 - After the goal: the tests wait a minute, not two seconds
 A hosted Linux machine did not publish a tick within 2 seconds (run of d3b070be, inside a nested gate). Every wait of this test project for
 the run to answer now gives up after 60 seconds. A wait ends as soon as the event comes, so nothing is slower and nothing is weaker.
+
+## 2026-12-26 - T9 Measured on the quiet PC by tool-speed-scenes
+
+The scene, the machine, the command (`econ bench speed-scenes`) and every number are in
+`work/tool-speed-scenes/summary.md` ("The seven open measurements") and that goal's progress.md, T9. Every limit this
+task states held, and the first baseline is in `benchmarks/baselines.jsonl`.

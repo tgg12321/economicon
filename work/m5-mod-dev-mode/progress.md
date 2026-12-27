@@ -1055,3 +1055,9 @@ under another name, so only `Types` stays. The reload members of `ToolsScreen` a
   budget is a new line in the profiler panel (reproduced here with the budget at 0.05 ms). That is not a frame's own cost,
   and it would also be drawn into the picture, so a run that only takes a picture watches for none.
 - The list of committed layout packs did not know `SampleToolsModPack`.
+
+## 2026-12-26 - T8 Measured on the quiet PC by tool-speed-scenes
+
+The scene, the machine, the command (`econ bench speed-scenes`) and every number are in
+`work/tool-speed-scenes/summary.md` ("The seven open measurements") and that goal's progress.md, T9. Every limit this
+task states held, and the first baseline is in `benchmarks/baselines.jsonl`.
