@@ -1097,3 +1097,66 @@ percentile 87.2 us, longest frame 12.4642 ms of the engine's own time against th
 nothing made by the press itself, 2 of 2 reports published over 10,752 frames. Inside every limit of its own.
 The run still reports the baseline as missing, which is Q2's 32 logical processors against the 16 the baseline
 was recorded under, and not a reading that got worse.
+
+### Adversary round 1 (finish, 2026-12-27)
+
+**Verdict: SHIP.** No findings. The reviewer ran `scripts/check.ps1` green in its own worktree at d08a78f4
+(110.2 s, with the six notes for review this branch carries), the slow tests of
+`Economicon.Cli.Rendering.Tests` 51 of 51 and `Economicon.Host.Tests` 5 of 5 in Release, and the two suites
+that caught this goal's three late defects: `TestMod.Presentation.Tests` 68 of 68 and
+`SampleScene.Control.Tests` 39 of 39. It reverted each fix in turn and watched the named test fail: the whole
+preparation neutered (5 tests), the open-box gate removed (the note test), the warm-up picture's own slot set
+to 0 (3 tests, the picture among them), `ScreenLibrary.Close` put back (96 bytes x 32), the submission's span
+dropped from the waits, the scene's clock declaration forced false, the box's draw-list warm-up removed and
+the capture's preparation removed. It pressed on every one of the thirteen frames of the preparation and the
+box came up, kept the keyboard, kept the typed note and carried `picture.png` every time. Its two earlier
+runs of the quick round were red on the 3 s fast-test limit, each on a different untouched test that passes
+in about a second alone - Q2's machine condition, not this goal's code.
+
+**Its ten notes, none blocking.** Followed up where they are cheap, listed for the owner otherwise:
+
+- A press that builds its own box raises `_nothingMoreToPrepare` without raising the pieces count, so the
+  press-frame count alone would not fault a bench run that lost `NoteBox.PrepareOnePiece`; only the
+  hand-written `PiecesBeforeAPress` of 12 catches that. Follow-up: have `NoteBox.Build` count the pieces a
+  press had to make.
+- The preparation never runs again once it has finished, so a window made larger before the first press
+  leaves that press re-making the download buffer (6.1 ms at 1440p by T1's table, inside the 13.9 ms a frame
+  allows). T3's decision record does not mention the resize case. Follow-up.
+- Only the bench scene warms the box's drawing; `samples/SampleScene.Run` still makes the text drawer and
+  writes the list on the first frame the box is open, which T4 measured at 10.9 ms. A game or a mod must warm
+  it itself through the public `NoteBox.Tree`. Follow-up.
+- One preparation piece - the box's first layout - has been measured at 18.5 ms on a busy PC, over the frame's
+  13.9 ms. It lands in the scene's setup frames, and in a real game it would be an ordinary early frame. The
+  cost is recorded (T4) as goal.md asks; splitting that piece is a follow-up.
+- `MomentReporting` now raises `GameHost.PicturesHeldAtOnce` by one in its constructor, so a game that sets
+  that number after composing reports is silently ignored, and a run carries one more window-sized download
+  buffer (14.7 MB at 1440p) for its life. Follow-up.
+- A thirteenth piece means editing three hand-written counts and `PrepareOnePiece`'s last branch, which is
+  also the latch. Follow-up.
+- `theLongestPieceOfPreparationMicroseconds` still does not say which piece was longest. Follow-up, already
+  noted by T7.
+- The slow-marked tests (the whole `ReplayScrubLoadTests` fixture, six `PlotsTests`) each carry a reason here
+  and in questions.md A3 and A5; no assertion was weakened and all still run in the thorough round. The owner
+  should know they no longer run in the quick round.
+- `origin/main` already carries a cherry-pick of this branch's tools-drawer fix, byte for byte, and has moved
+  77 commits ahead. See the entry below.
+- The goal folder had no summary.md when the review ran; goal.md's and questions.md's owner layers read true
+  against the measurements.
+
+**Its three risks, recorded.** Taking the whole submission call out of a judged frame also takes the driver's
+own submission work out, bounded at about 20 us for this scene by the hidden run (A4 is where the owner can
+reverse it); the reviewer did not open a 2560x1440 window on the owner's desktop unasked, so the visible
+readings rest on T6's quiet run; and a reports folder that cannot be made at all now fails at the
+preparation's capture rather than refusing the press, which nothing in the repo reaches.
+
+### The branch does not merge into main by itself (finish, 2026-12-27)
+
+`origin/main` is 77 commits ahead of the merge base and one file conflicts: `benchmarks/baselines.jsonl`,
+where main re-recorded many scenes while this branch added the one line for `presentation:moment-report`,
+which main still has none for. The resolution is the union of the two - main's file with this line put back in
+its sorted place - and it was tried here: with it, `scripts/check.ps1` is **red for main's own reasons**, not
+this goal's. The guard stops on `work/frame-handoff/goal.md`, an owner-controlled file main added, which a
+goal branch may not carry (the same bar as Q1); and main's `RunTick_ThroughEverySortOfTheTable_DrawsNoCharacterForTheFirstTime`
+took 3.5 s against the quick round's 3 s limit. Neither is this session's to settle, so the merge was aborted
+and the branch is left green at d08a78f4. The pull request will show the one conflict; the owner merges main
+or hands the merge to a session of its own.
