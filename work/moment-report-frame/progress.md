@@ -794,3 +794,164 @@ recorded.
 - About 3.0 ms of the first press frame is the just-in-time compiler and cannot be prepared without running
   the press path itself. A game ships compiled ahead of time and pays none of it; a jitted run of this scene
   will always read a first press some milliseconds over a warmed one.
+
+## 2026-12-27, T6: the whole flow inside every limit on the quiet PC, and its first baseline
+
+The quiet PC was asked for and granted (`tmp/quiet-wanted` written, `tmp/quiet-granted` appeared, the want
+deleted when the measuring ended). Every reading below is a Release `econ.exe` in the agent job on processors
+16-31 of this PC (AMD Ryzen 9 9950X3D, x64, Windows), 10,240 measured frames of
+`econ bench presentation --only presentation:moment-report`, in a visible 2560x1440 direct3d12 window with
+2 frames in flight unless it says hidden.
+
+### What the scene reads now, against what it has to
+
+| | Median | 99th percentile | Slowest frame |
+|---|--------|-----------------|---------------|
+| **The engine's own frame, visible window** | **0.0494 ms** | **0.1155 ms** | **12.1295 ms** |
+| The window's pace in the same run, beside it | 6.9442 ms | 7.2437 ms | 13.8970 ms |
+| The same flow hidden | 0.0373 ms | 0.1005 ms | 12.7389 ms |
+| The limits, unmoved since the goal was written | 6.9 ms | 6.9 ms | 13.9 ms |
+
+Every frame of the flow, the first press included, is inside the 13.9 ms a frame allows and inside the 6.9 ms
+the median and the 99th allow, with `hitches` 0, `frameThreadBytesOfIdleFrames` 0, 11 one-time pieces made
+before the first press, 11 frames that prepared, `thePressMadeForTheFirstTime` 0 and 0, and 2 of 2 reports
+published with their pictures (`tmp/t6-quiet-read.json`, `tmp/t6-quiet-hidden.json`).
+
+The visible reading and the hidden reading now agree to a tenth of a millisecond on every number, which is
+what settles the clock: the engine does the same work whether or not a monitor is watching, so a clock that
+reads 6.9 ms in a window and 0.04 ms hidden was reading the monitor.
+
+### The first press, part by part, beside T1's reading of it
+
+The quiet run above, the first press on frame 1537 and the second on frame 1567. `report:capture` is inside
+`report:picture` and `frame:events`, `report:*` and `frame:text` are inside `frame:pump`; the rest do not
+overlap.
+
+| Part of the press frame | T1, before any of this work | Now, first press | Now, second press |
+|-------------------------|-----------------------------|------------------|-------------------|
+| `report:box` - the box's screen built and styled | **31.566 ms** | 0.431 ms | 0.629 ms |
+| `report:layout` - the box laid out | **10.159 ms** | 0.002 ms | 0.008 ms |
+| `report:picture` - the views read, the picture selected | 7.859 ms | 1.045 ms | 0.055 ms |
+| ... of which `report:capture` - the capture begun | 6.115 ms | 0.531 ms | 0.054 ms |
+| `report:copy` - the copy of the world queued | 0.485 ms | 0.424 ms | 0.005 ms |
+| `report:begin` - the request begun, its folder there | not read | 1.503 ms | 0.310 ms |
+| `report:asked` - the box's first pointer frame | not read | 0.685 ms | 0.001 ms |
+| `frame:events` - the platform's events pumped | not read | 0.573 ms | 0.003 ms |
+| `frame:text` - the window told text is being typed | not read | 0.750 ms | 0.600 ms |
+| `frame:pump` - the stage all of those are in | not read | **8.380 ms** | 1.618 ms |
+| `frame:views` - the open views drawn | not read | 3.290 ms | 0.025 ms |
+| `frame:submit` - the picture handed over | not read | 5.087 ms | 5.660 ms |
+| **The press frame's own time** | **54.915 ms** (the goal's quiet run) | **12.130 ms** | - |
+
+The five parts T1 measured came to 50.069 ms on the first press and now come to 2.433 ms: the box's screen
+73 times cheaper, its layout 5,000 times, the capture 11 times. `frame:submit` is large on both presses and is
+no part of the press's own cost: it is where the driver holds the frame for the display, which the clock now
+takes out (questions.md, A4). What is left of the first press over a warmed one is the just-in-time compiler,
+about 3 ms, which a game shipped compiled ahead of time never pays (T7).
+
+### Decision: where the display's pacing is taken out of a judged frame (T6, 2026-12-27)
+
+**The question.** T2 made the scene judge the engine's own frame by taking out the two waits the renderer
+reports - the wait for a frame in flight and the wait for the window's next image. On a quiet PC the scene
+still read a median of 6.9368 ms and a 99th of 6.9887 ms, almost exactly the window's 6.9442 ms pace, while
+the same flow hidden read 0.040 ms and 0.098 ms. A clock whose answer is the monitor's refresh rate is not
+measuring the engine.
+
+**What was in those frames.** On a frame whose GPU fence the renderer's watcher thread had already observed,
+`RetireThrough` blocks for nothing and reports a zero wait, and SDL's own wait for the next image returns at
+once as well; the display's pacing then lands inside
+`SDL_SubmitGPUCommandBufferAndAcquireFence`, which is where SDL's direct3d12 backend presents the picture.
+Measured two ways in this session:
+
+- The zones of frames captured with `--hitch-over 6000`: `frame:views`, which holds the wait for a frame in
+  flight, read 16.7 us while `frame:submit` read 6.278 ms of a 6.304 ms frame (`tmp/t6-diag1.json`).
+- `GameHost.CountLateFramesOver(6.9 ms)` armed on the scene (a temporary diagnostic, reverted): of 10,752
+  frames, 10,435 went over the budget on the wall clock, 9,705 of them explained by the two waits already
+  taken out, 729 only once the time the thread spent off a processor was taken out, and **1** by the engine's
+  own work - the first press. The frame thread was given 725 us of processor time a frame on average
+  (`tmp/t6-diag3.json`, `tmp/t6-diag4.json`).
+
+This is also why the reading moved between sessions without the engine changing: on a busy PC the watcher
+thread is late, the renderer's own wait absorbs the pacing and the row reads 0.7 ms; on a quiet one the
+watcher keeps up and the pacing lands where nothing subtracted it. T7's three quiet runs read 6.937 ms median
+and this session's busy runs of the same build read 0.68 to 0.76 ms.
+
+**Options:**
+- *Take the whole submission call out of the judged frame* (chosen). The renderer already timestamps that
+  call for its fence trace, so the span costs a frame nothing to report. It carries the driver's own
+  submission work out with it, which the hidden run bounds: a whole hidden frame is 0.037 ms median and the
+  slowest submissions of its captured frames were 0.060 to 0.154 ms (`tmp/t6-hidden1.json`), so what is
+  hidden from the 6.9 ms limit is of the order of 20 us - and a hidden pass, judged on its frames' completion
+  intervals, counts it in full and would still catch it growing.
+- *Take out only the part of that call the thread spent off a processor.* Exact, and it keeps the driver's
+  submission work inside the judged frame. It needs `QueryThreadCycleTime` and `GetThreadTimes` twice more on
+  every frame of every windowed scene, two kernel calls a frame, to correct about 20 us. Rejected as a cost
+  out of proportion to what it buys.
+- *Judge a windowed scene on the frame thread's processor time.* The engine already reads it once a frame
+  (`ThreadProcessorTime`) and `FrameNumbers.WhyItWasLate` already treats it as the engine's own work.
+  Rejected: it forgives every block, so a frame that waited on the simulation - which the engine must never
+  do (.claude/rules/performance.md) - would read as free.
+- *Make the pacing land in a measured place* by waiting on the swapchain at the top of the frame. SDL's GPU
+  API exposes no such wait in the bindings this engine uses, and `SDL_SetGPUAllowedFramesInFlight` is already
+  set to the pass's 2; the presentation queue, not the frame-in-flight fence, is what is full. No way to do it.
+
+**Sources and measurements.** The four runs named above, all taken in this session; `SDL_SetGPUAllowedFramesInFlight`
+as the renderer already uses it (`src/Economicon.Render/Renderer.cs:83`); the wait the renderer already
+measures and documents (`src/Economicon.Render/Renderer.Frames.cs:100`, `src/Economicon.Render/WindowTarget.cs:127`).
+
+**Chosen:** the whole submission call, reported as `FrameReport.SpentInsideTheSubmission` and taken out by
+`FrameEvidence.CpuFrameLessItsWaits` beside the two waits. It is the cheapest of the four, the only one with
+no per-frame cost, and the measurement that confirms it is the visible and hidden readings agreeing. Recorded
+for the owner as questions.md A4, the clock being his to reverse.
+
+### The first baseline
+
+Five `--record` runs on the quiet PC, each a process of its own, the fifth writing the median of the five
+(`BaselineRecording.RunsOfABaseline`):
+
+| Run | Median | 99th percentile | Slowest frame |
+|-----|--------|-----------------|---------------|
+| 1 | 0.0543 ms | 0.1157 ms | 11.9324 ms |
+| 2 | 0.0491 ms | 0.1031 ms | 12.4286 ms |
+| 3 | 0.0491 ms | 0.1010 ms | 11.8343 ms |
+| 4 | 0.0507 ms | 0.1048 ms | 11.8599 ms |
+| 5 | 0.0487 ms | 0.1025 ms | 11.9810 ms |
+| **Stored** | **0.0491 ms** | **0.1031 ms** | **11.9324 ms** |
+
+Stored under `presentation:moment-report on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical
+processors measured under direct3d12, 2560x1440, 2 frames in flight, a visible window, CPU frame to submit,
+less the waits for a frame in flight and for the next image to show and the span inside the submission` -
+one new line in `benchmarks/baselines.jsonl`, the first the scene has ever had. No stored line was replaced:
+the file held none for this scenario under any shape.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 103.6s` (build 4.1 s, fast tests 93.9 s,
+guard scan 5.6 s), the 3 s fast-test limit judged with other programs using 5 % of the PC.
+`scripts/check.ps1 -Full`: see the line below this entry. New tests:
+`SpentInsideTheSubmission_OfAnyFrame_IsSomeOfTheCpuTimeItTookToSubmit` (Render) and
+`Collect_FramesHeldInsideTheirSubmission_TimesTheEnginesOwnFrameWithThatSpanLeftOut` (Cli); the latter fails
+by reading 400 us of engine work for a 400 us frame that spent 300 inside its submission if the term is taken
+back out of the sum, and the former fails if a report charges the whole frame, or none of it, to its
+submission. `ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField` grew by the new field.
+
+**Looked at, not only tested.** The verification run after the baseline was stored:
+`econ bench presentation --json --only presentation:moment-report --visible-window`, exit code **0**, `passed`
+1, `failed` 0, the row's own line `the median of 49000 ns is -0.2 % against its baseline of 49100 ns` and
+`the 99th percentile of 105400 ns is +2.2 % against its baseline of 103100 ns` (`tmp/t6-verify.json`). That is
+the first run of this scene in the whole of `report-hotkey` and this goal to come back green.
+
+**Notes for review added by this task.** `src/Economicon.Render/PublicAPI.Unshipped.txt` changed: one line,
+`FrameReport.SpentInsideTheSubmission`, the number a judging run takes out of the frame.
+
+**Follow-ups noticed, not tasks.**
+- The hidden shape of `presentation:moment-report` still has no stored baseline, so a hidden run says nothing
+  about whether the scene got slower. It had none before this goal either, and no check reads it; five
+  `--record` runs without `--visible-window` take about ten seconds in total.
+- `GameHost`'s own clocks still do not know about the submission's span: `FrameNumbers.WhyItWasLate` and the
+  hitch capture subtract the two waits only, so the host puts a frame the driver held down to
+  `NoProcessorForTheThread` where the bench now calls it waiting for the screen. T2 noticed the same split
+  between `frameHitches` and `hitches`; one more term on `FrameNumbers` would close both.
+- On a quiet PC the renderer's fence watcher reaches the fence before the frame thread asks for it on nearly
+  every frame, so `WaitedForAFrameInFlight` reads zero there and nearly the whole pace arrives in the
+  submission. Nothing is wrong with it, but it means the two waits and the submission's span trade places
+  between a busy PC and a quiet one, and only their sum is stable.
+

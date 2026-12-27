@@ -78,6 +78,19 @@ Neither 6.9 ms nor 13.9 ms moved, and the row still fails both - the 99th by 60 
 it, so reverting is deleting a boolean. Any baseline recorded under the new clock would stop being read, since
 the clock is part of the identity a baseline is stored under.
 
+**The reading at the end of the goal (T6, 2026-12-27), on a quiet PC**, once the press's one-time work was
+prepared ahead of it and the clock also left out what the driver holds a frame for (A4):
+
+| | Median | 99th percentile | Slowest frame |
+|---|--------|-----------------|---------------|
+| Before any of this work, the window's pace | 13.8644 ms | 14.2359 ms | 60.6466 ms |
+| After, the engine's own frame | 0.0494 ms | 0.1155 ms | 12.1295 ms |
+| The window's pace in that same run, beside it | 6.9442 ms | 7.2437 ms | 13.8970 ms |
+| The limits, unmoved all along | 6.9 ms | 6.9 ms | 13.9 ms |
+
+The same flow drawn into a hidden window reads 0.0373 / 0.1005 / 12.7389 ms, which is the proof the clock is
+right: the engine does the same work whether or not anyone is watching, and the two readings now agree.
+
 ## A3 (T5, 2026-12-27): Owner review: two slow checks of other screens now run only before a merge
 **Question:** The quick round of checks was failing on two tests of other screens, neither of them touched by
 this work: both take about as long as the quick round allows a single test, one of them longer on a quiet PC.
@@ -97,3 +110,30 @@ second case the time is not the test's at all: it is the one-off setup the whole
 the test runner charges to whichever of them it happened to run first. No check was removed, weakened or
 switched off, and both still run before the branch can be merged.
 **To change it later:** one line on each of the two, and the quick round measures them again.
+
+## A4 (T6, 2026-12-27): Owner review: the screen's time now leaves out what the driver holds a frame for
+**Question:** On a quiet PC the report scene still read a median of 6.937 ms and a 99th of 6.989 ms against
+its 6.9 ms limits, while the same flow drawn hidden read 0.040 ms and 0.098 ms. The graphics driver blocks the
+frame for the display inside the one call that hands the picture over, and that call was counted as engine
+work. Should the clock take it out as it already takes out the two waits beside it?
+**Options:**
+- Take the whole of that call out of the judged frame. The span is already measured for the fence trace, so it
+  costs a frame nothing; what the call itself costs the CPU goes out with it, which on this scene is about
+  20 us of the 6.9 ms limit, and every hidden pass - the one the fast tests and the build machines run -
+  counts that cost in full and would still catch it growing.
+- Take out only the part of the call the thread spent off a processor. Exact, and it keeps the driver's own
+  work in the judged frame, but it needs the processor-time reading on every frame of every windowed scene
+  for a correction of about 20 us.
+- Judge a windowed scene on the frame thread's processor time instead. The engine already reads it once a
+  frame and uses it to tell a late frame's cause, but it forgives every block, so a frame that waited on the
+  simulation - which the engine must never do - would read as free.
+- Leave the clock alone and loosen the limit. The owner's to decide, and it would hide the hitch this goal
+  was written to remove.
+**Chosen:** the whole of the call. Measured: over 10,752 frames in a visible window, 10,435 frames went over
+6.9 ms of wall clock, 9,705 of them explained by the two waits already taken out, 729 only by the time the
+thread spent off a processor, and exactly one by the engine's own work - the first press. With the call taken
+out the visible window reads 0.0494 ms median and 0.1155 ms 99th against the hidden run's 0.0373 and 0.1005,
+which is the agreement a correct clock has to show. No limit moved.
+**To change it later:** one term in the sum the bench subtracts and one number on the renderer's frame report.
+The baseline recorded under this clock would stop being read, the clock being part of the identity a baseline
+is stored under, and would have to be recorded again.
