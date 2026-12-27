@@ -77,18 +77,26 @@ public class CommittedBaselinesTests
         });
     }
 
-    // The owner's records are of the acceptance scenes. These short scenes have none on any machine yet, and a
-    // run that found one here would be reading a number no measured pass stands behind.
+    // The short scenes share their names with the acceptance ones but for the suite, and measure a shorter pass
+    // of other work. Each has its first record since 2026-12-27, stored under the shape it was measured in, so
+    // neither is ever read as the other's.
     [TestCase(PresentationSuite.FrameLoadName)]
     [TestCase(PresentationSuite.HeaviestWorldName)]
-    public void TheCommittedBaselines_AScenePlannedForTheOwnersPc_HasNoEntryYet(string scenario)
+    public void TheCommittedBaselines_AShortSceneOfThePresentationSuite_NamesTheShapeItWasMeasuredUnder(string scenario)
     {
-        var scenarios = new List<string>();
+        var shapes = new List<string>();
         foreach (var entry in CommittedBaselines.Entries())
         {
-            scenarios.Add(entry.Scenario);
+            if (string.Equals(entry.Scenario, scenario, StringComparison.Ordinal))
+            {
+                shapes.Add(entry.MeasuredUnder ?? string.Empty);
+            }
         }
 
-        Assert.That(scenarios, Does.Not.Contain(scenario));
+        Assert.Multiple(() =>
+        {
+            Assert.That(shapes, Is.Not.Empty);
+            Assert.That(shapes, Has.None.Empty);
+        });
     }
 }

@@ -1004,3 +1004,34 @@ The thirteen "Notes for review" lines are the same set T2 to T7 recorded, each w
 commit added none. summary.md carries them, the two adversary rounds, the eight assumptions and the seven
 decision records, and the three items still open (the held timing run, the nightly runner baselines and the
 Mac leg).
+
+## 2026-12-27 - T8: the UI inventory measured on the owner's PC, and its first baselines
+
+`econ bench presentation-acceptance --json` (Release `econ.exe`) **exits 0** with every row passing and every row
+holding a baseline. AMD Ryzen 9 9950X3D, Windows 11, Direct3D 12 at 2560x1440, on processors 16-31, in a quiet
+window at about 03:05 with the other agents paused. The baselines were recorded over five runs each in quiet
+windows earlier the same night (`benchmarks/README.md`). `ui-frame-load` reads a 99th percentile of 0.238 ms
+against 6.9 ms, a longest frame of 0.748 ms against 13.9 ms and no hitch, over 10,240 measured frames. No row
+missed its budget and no budget was changed.
+
+Times are in milliseconds. The bytes are the whole pass on the tick's thread and in the process; a scene whose
+work allocates by design (loading textures or fonts, switching themes) is judged by its own rule.
+
+| scene | median | 99th | longest | hitches | bytes, tick thread | bytes, process |
+|---|---|---|---|---|---|---|
+| `heaviest-world` | 0.035 | 0.088 | 0.836 | 0 | 0 | 0 |
+| `sprites-load` | 2.012 | 2.840 | 3.142 | 0 | 0 | 0 |
+| `art-load` | 2.049 | 2.822 | 3.290 | 0 | 0 | 0 |
+| `mesh-load` | 0.986 | 1.248 | 1.287 | 0 | 0 | 0 |
+| `mesh-upload` | 0.952 | 1.213 | 1.256 | 0 | 0 | 0 |
+| `text-load` | 1.014 | 1.713 | 2.683 | 0 | 0 | 0 |
+| `text-load-refill` | 0.754 | 1.377 | 2.857 | 0 | 0 | 1472812232 |
+| `frame-load` | 3.532 | 4.372 | 6.352 | 0 | 0 | 431732496 |
+| `layout-load-frame` | 0.050 | 0.192 | 0.738 | 0 | 0 | 0 |
+| `drawn-table-load` | 0.137 | 0.372 | 0.946 | 0 | 0 | 0 |
+| `widgets-load` | 0.825 | 1.358 | 2.225 | 0 | 0 | 0 |
+| `typing-load` | 0.799 | 1.322 | 2.616 | 0 | 0 | 0 |
+| `theme-switch` | 0.141 | 0.380 | 1.979 | 0 | 55016 | 459456 |
+| `chart-load` | 0.739 | 1.213 | 2.376 | 0 | 0 | 0 |
+| `bind-load` | 0.116 | 0.276 | 0.770 | 0 | 0 | 0 |
+| `ui-frame-load` | 0.128 | 0.238 | 0.748 | 0 | 0 | 0 |
