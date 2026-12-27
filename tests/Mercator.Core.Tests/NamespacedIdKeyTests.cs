@@ -20,7 +20,7 @@ public class NamespacedIdKeyTests
     [TestCase("engine:rng-draws", 0xDF3A_0155_8352_338FUL)]
     [TestCase("engine:entity-ids", 0x71F1_194E_9028_E3AAUL)]
     [TestCase("engine:fixed-math", 0x3DD9_0CAA_B88E_0F92UL)]
-    [TestCase("mercator:diag-load", 0x3D19_4DC1_3CEB_4B9EUL)]
+    [TestCase("mercator:diag-load", 0xF503_21B3_D32D_74E5UL)]
     [TestCase("diag:system0.series0", 0x9B6B_20E2_2235_2C6DUL)]
     [TestCase("diag:system9.series9", 0xA018_4ECB_5AFF_982BUL)]
     [TestCase("testmod:pricing", 0x26B7_AD24_3457_50D5UL)]

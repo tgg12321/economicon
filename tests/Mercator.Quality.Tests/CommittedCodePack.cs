@@ -25,7 +25,7 @@ internal static class CommittedCodePack
     /// the same on every machine because the file is. A fixture rebuilt and committed again is a different
     /// file and fails here first, before three machines are compared over it.
     /// </summary>
-    public const ulong Hash = 0xB5AE85EE3F186417;
+    public const ulong Hash = 0x41E1907C22D8C24B;
 
     /// <summary>The hash as every message about a code fingerprint writes it.</summary>
     public static string HashAsPrinted { get; } = FormattableString.Invariant($"0x{Hash:X16}");

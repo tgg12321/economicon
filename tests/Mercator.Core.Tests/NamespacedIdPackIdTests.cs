@@ -26,7 +26,7 @@ public class NamespacedIdPackIdTests
         Assert.That(NamespacedId.ReasonItIsNotAPackId(""), Does.Contain("empty"));
     }
 
-    [TestCase("Mercator", "E")]
+    [TestCase("Mercator", "M")]
     [TestCase("trade game", " ")]
     [TestCase("trade/game", "/")]
     [TestCase("trade+game", "+")]

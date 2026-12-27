@@ -6,9 +6,9 @@ using NUnit.Framework;
 namespace Mercator.Quality.Tests;
 
 /// <summary>
-/// What the engine ships is declared in one file and nowhere else. The engine is renamed once the whole of it
-/// is named Mercator (work/m6-mod-sdk/goal.md), and a package id that is its project's name, with the version
-/// in a single place, makes that rename a rename of folders and nothing more.
+/// What the engine ships is declared in one file and nowhere else: a package id is its project's name, with the
+/// version in a single place, so renaming the engine is a rename of folders and nothing more, as it was when it
+/// became Mercator (work/m6-mod-sdk/goal.md, 2026-12-27).
 /// </summary>
 public partial class ShippedPackageSettingsTests
 {
