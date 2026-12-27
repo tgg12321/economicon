@@ -67,9 +67,7 @@ internal sealed partial class IdleGameFrameLoad : IDisposable
     private WorkshopsView _workshops = null!;
     private GameReadings _readings = null!;
     private GameScreens _screens = null!;
-    private ScreenLook _look = null!;
     private TextWorkThread? _glyphs;
-    private World _world = null!;
     private FramePass? _pass;
     private FrameReport _render = null!;
 
@@ -114,11 +112,12 @@ internal sealed partial class IdleGameFrameLoad : IDisposable
         // The screen is built out of the pack and the look is put on with it, both before the first frame and
         // on this thread: building a screen reads the loaded defs and never belongs on the thread that draws
         // (design section 4.2).
-        _screens = new GameScreens(_look, _readings);
+        var look = content.Look;
+        _screens = new GameScreens(look, _readings);
         _screens.Show(GameScreens.Workshops);
         _screens.Open(_host);
-        _look.Switching.Begin(
-            _look.Content.Switching(GameScreens.Dusk, _look.Texts.DefaultLanguage), UiScale.One);
+        look.Switching.Begin(
+            look.Content.Switching(GameScreens.Dusk, look.Texts.DefaultLanguage), UiScale.One);
 
         // The thread the glyphs are rasterized and carried to the GPU on, as the game's own program gives
         // them one: a frame asks for a pass and waits for none of it.
@@ -144,7 +143,6 @@ internal sealed partial class IdleGameFrameLoad : IDisposable
         _metrics.Dispose();
         _log.Dispose();
     }
-
 
     // Frames and glyph passes in turn until the yard's pictures are on the GPU, the screen is laid out in its
     // own look with every glyph its words asked for, and the session has published a tick. No frame waits for

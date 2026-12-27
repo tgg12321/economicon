@@ -121,8 +121,8 @@ internal sealed partial class IdleGameFrameLoad
                 + string.Join("; ", load.Errors.Select(error => error.Message)));
         }
 
-        _look = TheLookOfTheScreens(themes, texts, screens);
-        return new IdleGameContent(load.Database!, load.Rules, materials);
+        return new IdleGameContent(
+            load.Database!, load.Rules, materials, TheLookOfTheScreens(themes, texts, screens));
     }
 
     // The view model the game's layouts name, registered as the game's own program registers it: a widget
@@ -200,7 +200,7 @@ internal sealed partial class IdleGameFrameLoad
     // publication.
     private SessionPort PlayTheGame(JobScheduler jobs, IdleGameContent content)
     {
-        _world = new WorldBuilder([new IdleModule()])
+        var world = new WorldBuilder([new IdleModule()])
         {
             // The seed the game's tick scenarios are measured with, so a pass draws the same game from one
             // run to the next.
@@ -221,10 +221,10 @@ internal sealed partial class IdleGameFrameLoad
             StartingEntityCommands = Crowd.Workshops,
             TimedTickCapacity = TimedTicks,
         }.Build();
-        _workshops.Open(_host, _world);
-        _readings.Open(_host, _world);
-        var session = TheSessionOf(_world);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, _world.StateHashNow);
+        _workshops.Open(_host, world);
+        _readings.Open(_host, world);
+        var session = TheSessionOf(world);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     // The session the game is advanced through, over a loopback transport of one peer, as the game's own
@@ -248,7 +248,8 @@ internal sealed partial class IdleGameFrameLoad
         }.Build();
     }
 
-    // The defs, rules and materials one load of the game's packs gave, handed from the thread that read them
-    // to the thread that owns the world.
-    private sealed record IdleGameContent(DefDatabase Defs, CompiledRules Rules, PackMaterials Materials);
+    // What one load of the game's packs gave: the defs and rules the world is built from, the table a frame
+    // resolves the yard's material from, and everything the screens are read, styled, worded and drawn with.
+    private sealed record IdleGameContent(
+        DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ScreenLook Look);
 }

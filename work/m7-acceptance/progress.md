@@ -1318,3 +1318,142 @@ a pass that is not comparable says so before its numbers. Two things follow and 
   *"the baseline for this machine is missing"* on both idle rows and should not take it for a lost or wrong
   record. **Follow-up:** that message is the same one a genuinely unrecorded scenario gets; saying which part of
   the identity did not match - here the processor count - would tell the two apart. Not a *Done when* item.
+
+## 2026-12-27 - T10: the game's own frame, drawn at 1440p and measured against the budget
+
+`econ bench idle` has a third scenario, `idle:game-frame`: the idle game's real screens over the thousand
+workshops the epic calls a normal game, drawn at 2560x1440 on a hidden target and judged against design
+section 9's frame. The scene is `src/Economicon.Cli/IdleGameFrameLoad.cs` with its composition in
+`IdleGameFrameLoad.Setup.cs` and its report in `IdleGameFrameLoad.Report.cs`; the scenario is declared in
+`IdleGameSuite.GameFrame.cs`.
+
+### What the scene is
+
+The game as a player has it, composed rather than started, which is how `presentation:frame-load` draws the
+engine's own sample scene (`FrameLoad.Setup.cs` says the same of it: *the acceptance composes the sample
+rather than rebuilding it*). Every part of it is the game's own:
+
+- **Its packs, in a player's own load order**: the engine's navigation keys under everything, then
+  `samples/IdleGame/pack`, `IdleGameLook`, `IdleGameScreens`, `IdleGameKeys`, and last the generated crowd
+  pack that opens the game at 500 digsites, 300 pressworks and 200 toolworks - the same pack
+  `idle:catch-up` opens its world with, loaded exactly where a mod of a player's loads
+  (`IdleGameLoad.PackFolderOf`, extracted for this).
+- **Its world**: `IdleModule` alone, on the pool the host made for the simulation, with the defs and rules
+  that load gave.
+- **Its drawing side**: `WorkshopsView` for the yard and `GameScreens` for the screen over it, both out of
+  `samples/IdleGame.Presentation`, with the look, theme, wording and font read out of the packs as the game's
+  own program reads them. The screen shown is `idle.screens:workshops`, in the `idle.screens:dusk` theme.
+- **Its session**: a `PlaySession` over a one-peer loopback transport with the world's own command types, not
+  a bare world. *Chose the game's own session over `OnePlayerSession` (which `HeaviestWorldLoad` and
+  `FrameLoad` use): the frames are meant to be the frames a player gets, and a player's run records its
+  commands through a session; the cost falls on the simulation thread either way.*
+- **Its frame**: `GameHost.NextFrame` at the game's own queue depth of two, with the renderer sized for every
+  workshop a normal game stands plus `GameScreens.MostSprites`, as the game's program sizes it.
+
+The measurement is the engine's: the scenario's start answers with `FramePass.Tick`, so the times are the
+intervals between GPU completions, every completion is consumed once and in order, the bench verb arms the
+hitch capture over the scenario's own maximum by itself (`ScenarioMeasurement.PassOf` reads
+`runTick.Target as FramePass`), and `_host.Profiler = pass.Zones` puts every stage of the host's own frame
+inside the pass's frame zone, so a frame over 13.9 ms says which zones it was in. This is the route T9's
+decision record chose, and the reason it chose it: the one place in this repo that already measures a frame
+correctly.
+
+### Decision: which tick a frame of this game is said to have drawn (T10, 2026-12-27)
+
+**Options.** *The host's own common tick* (`HostFrameReport.PublicationTick`), which every engine drawn scene
+uses: it is null where the frame's views showed different ticks. *The yard's own view*
+(`WorkshopsView.ShownTick`), the view that draws the game itself.
+
+**Sources:** `src/Economicon.Host/HostFrameReport.cs:27-50` (*null where no view drew one or they showed
+different ticks*) and the first pass of this scene, which reported **152 of 10,240 measured frames with no
+published tick** on the host's reading. The engine's drawn scenes each open one view, so the two readings are
+the same thing for them; this game draws through five publications - the yard, the purse, the goods, the
+workshop kinds and the bought upgrades - and on the frame a tick lands on, some have taken it and some still
+hold the one before.
+
+**Chosen:** the yard's own view, with the frames whose views were spread over two ticks counted in the report
+as `framesWithViewsOnDifferentTicks` rather than faulted (12 of 10,240 in the quiet pass). A frame that drew
+the yard at tick 24 and the purse at tick 23 drew the game; calling it a frame that drew no game would have
+made a true statement about a real game into a fault, and the fault it would then report - *152 measured
+frames drew no published tick* - would have been wrong.
+
+### The numbers, on the owner's PC in a quiet window
+
+`pwsh -NoProfile -File scripts/check.ps1` was green before the window;
+`dotnet build src/Economicon.Cli/Economicon.Cli.csproj -c Release` built the binary that measured.
+
+**Command:** `econ bench idle --only idle:game-frame` (five of them with `--record`), from
+`src/Economicon.Cli/bin/Release/net10.0/econ.exe`.
+
+**Machine:** the owner's PC, AMD Ryzen 9 9950X3D, Windows x64, Release, in a quiet window the orchestrator
+granted at 2026-12-27T03:40:25Z and which was given back at 03:40:58Z. Every pass printed *16 logical
+processors, processors this run may use: 16-31 (mask 0xFFFF0000)*, which is the machine identity all 89
+committed rows are keyed to (T9's entry above). The frames drew on **direct3d12, NVIDIA GeForce RTX 3090,
+2560x1440, 2 frames in flight, frame completion intervals**.
+
+| Pass | Median | 99th percentile | Maximum | Hitches | Bytes |
+|------|--------|-----------------|---------|---------|-------|
+| 1 (`--record`) | 95.8 us | 160.1 us | 1.803 ms | 0 | 0 |
+| 2 (`--record`) | 95.1 us | 148.5 us | 1.778 ms | 0 | 0 |
+| 3 (`--record`) | 94.5 us | 114.1 us | 1.708 ms | 0 | 0 |
+| 4 (`--record`) | 94.8 us | 115.2 us | 2.232 ms | 0 | 0 |
+| 5 (`--record`) | 94.5 us | 104.3 us | 1.401 ms | 0 | 0 |
+| 6 (judged) | **95.1 us** | **119.3 us** | **1.732 ms** | **0** | **0** |
+
+The sixth pass, with no `--record`, is the proof: `ok idle:game-frame: median 95100 ns, 99th percentile
+119300 ns, maximum 1731900 ns, hitches 0, bytes 0`, *1 scenario: 1 passed, 0 failed*, **exit 0**.
+
+**Against the budget.** The 99th percentile of 119.3 us is **58 times** inside the 6.9 ms a frame has at 144
+frames a second; the worst of 10,240 frames, 1.73 ms, is **8 times** inside the 13.9 ms no frame may exceed.
+A pass taken *before* the window, with the other lanes building beside it on all 32 processors, read median
+166.0 us, 99th percentile 531.7 us and maximum 2.715 ms - still inside the budget on a busy machine, which is
+the condition `docs/agents/workflow.md` says a budget has to hold under.
+
+**Zero bytes a frame, proved by the pass's own count.** `bytes 0` over all 10,240 measured frames, counted on
+the thread that draws *and* on the thread that rasterizes glyphs: the scenario declares
+`AllocatedOnOtherThreads` as the glyph thread's count and leaves `MayAllocate` false, so a glyph rasterized
+inside the window would fail the row. The report carries `glyphThreadBytesSinceItStarted` (5,637,232 bytes),
+all of it setup's: the atlas is whole before the first measured frame, which is what
+`DrawUntilTheGameIsOnScreen` waits for.
+
+**What the frames really drew**, from the pass's own report: 1,000 workshops standing and 1,000 drawn, as
+1,000 mesh instances and 1,000 sprites of the scene pass, with 179 sprites and 171 glyphs of the screen over
+them in 13 widgets; 25 setup frames, 512 warm-up, 10,240 measured and 10,240 completions consumed; 0 frames
+short of the yard, 0 with no published tick of the game, 0 that waited on the GPU for their own submission,
+0 publication waits; ticks 5 to 45 drawn across the window, so the game went on playing while they drew.
+
+**The first baseline, recorded.** One line added to `benchmarks/baselines.jsonl` and nothing already there
+touched (`git diff --stat`: *1 file changed, 1 insertion*), because `BenchCommand.Reported` stores a row only
+where the baseline is missing. The row is
+`{"scenario":"idle:game-frame",...,"logicalProcessors":16,"measuredUnder":"direct3d12, 2560x1440, 2 frames in
+flight, frame completion intervals","medianNanoseconds":94800,"percentile99Nanoseconds":115200,"maximumNanoseconds":1778000}`
+- the medians of the five passes' medians, 99th percentiles and maximums. **Reason for the baselines file
+change:** this task's acceptance asks for the scenario's first baseline, recorded from five quiet passes;
+nothing stored was re-recorded and no budget was loosened.
+
+### The seam a mod or another game reaches it by
+
+`TheDrawnScene_EveryEngineTypeItIsComposedFrom_IsPublicApiAModWouldReach` holds every type the scene is
+composed from - its constructor parameters and its fields - to public API, and names
+`IdleGame.Presentation` among the assemblies it reaches: the game's screens and yard come in through the
+same public types a mod's screens are built on, and nothing of the engine's internals is touched. The
+scenario itself is a plain `BenchmarkScenario`, which is how `TestMod.Presentation.FloorBenchmark` hands a
+mod's drawn scene to `econ bench` and how a game in a repository of its own hands in its own
+(`Program.Run` with scenarios of the caller's).
+
+### Watched it fail
+
+The pass test was red before the tick decision above (*152 measured frames drew no published tick of the
+game*), and the two declaration tests were red before the scenario existed at all. The guard scan was red on
+the scene's first shape - *IdleGameFrameLoad.cs : 515 lines (limit 400)* - which is why the composition sits
+in a file of its own.
+
+### Follow-ups noticed
+
+- The screen's kinds table shows `9007199254740991` as the next workshop's cost for a capped kind, because
+  the bench crowd pack sets `mostOwned` to the standing count and a kind that can take no more reads that
+  sentinel. No shipped pack of the game caps a kind, so the game's own use does not reach it; it is a
+  follow-up, not a task.
+- A pass of the whole `idle` suite now needs a GPU for its last row. Every machine that runs `econ bench
+  idle` here has one, and `--only` reaches either of the other two without a device, but a hosted runner
+  asked for the whole suite would fail on `idle:game-frame` rather than skipping it.
