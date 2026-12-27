@@ -18,7 +18,7 @@ namespace Economicon.Cli;
 /// (<see cref="BenchCommand.Run"/>). The suite keeps what the latest pass made, as the engine's does, so what
 /// really ran can be read after the pass. Public so the tests can run it.
 /// </summary>
-public sealed class IdleGameSuite : IDisposable
+public sealed partial class IdleGameSuite : IDisposable
 {
     /// <summary>The suite's name: the pack part of the scenario below. <c>econ bench idle</c> runs it.</summary>
     public const string Name = "idle";
@@ -132,13 +132,22 @@ public sealed class IdleGameSuite : IDisposable
     private WorkerBytes? _awayWorkers;
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
-    public BenchmarkScenario[] Scenarios() => [GameLoadScenario(), CatchUpScenario()];
+    /// <remarks>
+    /// The two that turn the simulation first and the drawn one last: a pass of the whole suite leaves the
+    /// window and the GPU device of <see cref="GameFrameName"/> open for the shortest time, and a machine with
+    /// no device of its own still measures the two above it before it fails on that one.
+    /// </remarks>
+    public BenchmarkScenario[] Scenarios() => [GameLoadScenario(), CatchUpScenario(), GameFrameScenario()];
 
     /// <summary>Closes the worlds of the latest pass, their logs' threads and meters, and the pool.</summary>
     public void Dispose()
     {
         _game?.Dispose();
         _away?.Dispose();
+
+        // The drawn scene before the pool: it owns a window and a GPU device, which one process may have
+        // open once (GameHost).
+        _frame?.Dispose();
         _jobs.Dispose();
     }
 

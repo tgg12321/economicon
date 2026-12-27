@@ -59,8 +59,7 @@ internal sealed class IdleGameLoad : IDisposable
         IdleGameCrowd crowd)
     {
         Crowd = crowd;
-        var (folder, _) = BenchPackFixture.Written(
-            Path.Combine(Path.GetTempPath(), FolderPrefix, crowd.PackId), FolderPrefix, Files(crowd));
+        var folder = PackFolderOf(crowd);
         IModule[] modules = [new IdleModule()];
         using var packs = PackSet.Open([IdlePack.Folder, folder]);
         var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
@@ -148,6 +147,19 @@ internal sealed class IdleGameLoad : IDisposable
 
             return total;
         }
+    }
+
+    /// <summary>
+    /// Writes the pack that opens the game at <paramref name="crowd"/> where it is not already on the disk,
+    /// and answers with the folder it is in. Public to this binary because the game's drawn scene loads the
+    /// same pack over the game's own packs, exactly where a mod of a player's would load
+    /// (<see cref="IdleGameFrameLoad"/>).
+    /// </summary>
+    public static string PackFolderOf(IdleGameCrowd crowd)
+    {
+        var (folder, _) = BenchPackFixture.Written(
+            Path.Combine(Path.GetTempPath(), FolderPrefix, crowd.PackId), FolderPrefix, Files(crowd));
+        return folder;
     }
 
     /// <summary>Advances the game one tick: the work a measured tick of the scenario is.</summary>

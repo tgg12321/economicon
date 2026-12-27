@@ -176,5 +176,12 @@
          which is where the scenario loads its content from. econ is not one of the headless projects the
          presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <!-- The idle game's own drawing side, which the idle suite's game-frame scenario draws the real game
+         with: its yard view, its screens and the look and wording they are read out of. The scenario
+         composes the game rather than starting its program, exactly as the frame-load scene above composes
+         the sample scene (src/Economicon.Cli/IdleGameFrameLoad.cs). The reference brings the game's look,
+         screens and keys packs and the font its theme names beside econ too, which is where the scenario
+         loads its content from. -->
+    <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
   </ItemGroup>
 </Project>

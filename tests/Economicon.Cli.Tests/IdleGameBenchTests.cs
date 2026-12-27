@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Reflection;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -21,7 +22,7 @@ public class IdleGameBenchTests
     {
         using var idle = new IdleGameSuite();
 
-        var scenario = idle.Scenarios().First();
+        var scenario = idle.Scenarios()[0];
 
         Assert.Multiple(() =>
         {
@@ -40,7 +41,7 @@ public class IdleGameBenchTests
     {
         using var idle = new IdleGameSuite();
 
-        var scenario = idle.Scenarios().Last();
+        var scenario = idle.Scenarios()[1];
 
         Assert.Multiple(() =>
         {
@@ -149,5 +150,84 @@ public class IdleGameBenchTests
             Assert.That(exitCode, Is.Zero, output.ToString());
         });
     }
-}
 
+    /// <summary>
+    /// The game's own drawn scene: the real screens of a normal game of a thousand workshops, drawn at the
+    /// size design section 9 states its frame budget at and judged against that budget. Nothing runs here -
+    /// no window, no GPU device, no world - which is what lets this test stand beside the two above in the
+    /// fast tier; the pass that draws is IdleGameFrameScenarioTests.
+    /// </summary>
+    [Test]
+    public void Scenarios_TheIdleGamesSuite_DrawTheRealScreensOfANormalGameAt1440p()
+    {
+        using var idle = new IdleGameSuite();
+
+        var scenario = idle.Scenarios()[2];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Name, Is.EqualTo("idle:game-frame"));
+
+            // The frame the budget is a promise about: 2560x1440 over the thousand workshops the epic calls
+            // a normal game (work/m7-sample-game/goal.md, *Performance*).
+            Assert.That(IdleGameFrameLoad.Width, Is.EqualTo(2560));
+            Assert.That(IdleGameFrameLoad.Height, Is.EqualTo(1440));
+            Assert.That(IdleGameCrowd.ANormalGame.Workshops, Is.EqualTo(1_000));
+
+            // The 10,000 measured frames the epic asks of every drawn scene, rounded up to a whole power of
+            // two, after the warm-up the engine's own drawn scenes take.
+            Assert.That(scenario.WarmUpTicks, Is.EqualTo(512));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+
+            // Design section 9's frame: 144 frames a second is 6.9 ms, and no frame may take over twice it.
+            Assert.That(scenario.Budget.Percentile99, Is.EqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.EqualTo(TimeSpan.FromMilliseconds(13.9)));
+
+            // A frame of a game allocates nothing in steady state, with no allowance.
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+
+            // The backend, the size and the queue depth decide what a frame costs and none of them is in the
+            // name, so the baseline is stored under the shape the frames really ran at.
+            Assert.That((object?)scenario.MeasuredUnder, Is.Not.Null);
+            Assert.That((object?)scenario.Faults, Is.Not.Null);
+        });
+    }
+
+    /// <summary>
+    /// The seam a mod's screens and a game in a repository of its own reach this scenario by: the scene is
+    /// composed out of the engine's public host, renderer, content and interface API and the game's own two
+    /// sides, and out of no internal of the engine's. The game's screens come from its presentation assembly
+    /// through its public types alone, which is the same surface a mod's screens are built on, so a game
+    /// elsewhere declares a scene of its own exactly this way and hands it to <c>econ bench</c>
+    /// (Program.Run with scenarios of the caller's).
+    /// </summary>
+    [Test]
+    public void TheDrawnScene_EveryEngineTypeItIsComposedFrom_IsPublicApiAModWouldReach()
+    {
+        var engineTypes = typeof(IdleGameFrameLoad)
+            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+            .SelectMany(constructor => constructor.GetParameters().Select(parameter => parameter.ParameterType))
+            .Concat(typeof(IdleGameFrameLoad)
+                .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                .Select(field => field.FieldType))
+            .Select(type => Nullable.GetUnderlyingType(type) ?? type)
+            .Where(type => type.Assembly != typeof(IdleGameFrameLoad).Assembly)
+            .Distinct()
+            .ToList();
+
+        Assert.That(engineTypes, Is.Not.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                engineTypes.Where(type => !type.IsPublic && !type.IsNestedPublic),
+                Is.Empty,
+                "the drawn scene reaches a type a mod could not");
+
+            // The game's own screens and yard, from the assembly a game in its own repository would write.
+            Assert.That(
+                engineTypes.Select(type => type.Assembly.GetName().Name),
+                Has.Member("IdleGame.Presentation"));
+        });
+    }
+}
