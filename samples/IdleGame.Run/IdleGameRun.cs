@@ -625,6 +625,10 @@ internal sealed class IdleGameRun : IDisposable
         var progress = catchingUp.Progress;
         _readings.SecondsCaughtUp = progress.TicksDone / TimeAway.TicksPerSecond;
         _readings.SecondsAway = progress.TicksMissed / TimeAway.TicksPerSecond;
+
+        // Which is what takes the line and its stop button off the screen the moment there is nothing left to
+        // carry on: the layout shows them only while this reads true.
+        _readings.CatchingUp = catchingUp.Running;
     }
 
     // Draws frames until the glyph atlas is carrying nothing to the GPU, which is what lets its pages be
@@ -652,9 +656,10 @@ internal sealed class IdleGameRun : IDisposable
     // that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
     internal static GameReadings TheReadings(DefDatabase defs) =>
         new(PublicationHandover<long>.MinimumBufferCount,
-            defs.AllOf<GoodDef>().Length,
-            defs.AllOf<WorkshopKindDef>().Length,
-            [.. defs.AllOf<UpgradeDef>().Select(upgrade => upgrade.Def.Cost)]);
+            [.. defs.AllOf<GoodDef>().Select(good => good.Def.Label)],
+            [.. defs.AllOf<WorkshopKindDef>().Select(kind => kind.Def.Label)],
+            [.. defs.AllOf<UpgradeDef>()
+                .Select(upgrade => new ShownUpgrade(upgrade.Def.Label, upgrade.Def.Cost))]);
 
     // What a press on a bound button or a bound key asks the game for, wired once the simulation has
     // started: that is where the host's map of actions to commands is made, so from here a click and a key
@@ -680,7 +685,7 @@ internal sealed class IdleGameRun : IDisposable
     private static (PlayerChoices Choices, SettingsFile File) ThePlayersChoices(
         JsonLinesLog log, IdleGameArguments arguments)
     {
-        var choices = new PlayerChoices(new PlayerSettings());
+        var choices = new PlayerChoices(new PlayerSettings(), GameHost.GpuDrivers);
         var folder = ThePlayerFolder(arguments);
         return (choices, new SettingsFile(folder, choices.Settings, log.CreateLogger("idle:settings")));
     }
@@ -720,7 +725,8 @@ internal sealed class IdleGameRun : IDisposable
             visible: arguments.Window,
             focusable: arguments.Window,
             art: new PackArt(packs.Lookup).Open,
-            playerSettings: choices.Settings);
+            playerSettings: choices.Settings,
+            chosenGpuDriver: choices.GpuDriver);
     }
 
     // The size this run's window opens at: the one the line named, or the one the player's settings hold.

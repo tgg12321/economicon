@@ -15,6 +15,8 @@ internal sealed partial class ThemeSwitchLoad
     // has for the same characters. One row of cells a frame, so the check costs each frame the same few
     // lookups: the view scrolls a row a frame, so every row on the screen at a switch comes to the top. The
     // line is read in the frame a look is first drawn in, because reading its characters builds a string.
+    // A table writes its runs column by column and every cell of this scene has text, so the topmost row's
+    // cell in a column is that column's first run.
     private void CountAFrameInAnotherFace(bool restyled)
     {
         var runs = _load.DrawList.GlyphRuns;
@@ -22,7 +24,8 @@ internal sealed partial class ThemeSwitchLoad
         var cells = _table.Cells;
         for (var column = 0; column < TableLoad.Columns; column++)
         {
-            sameFace &= IsDrawnBy(runs[column], _table.TextOf(cells[column]));
+            sameFace &= IsDrawnBy(
+                runs[column * _table.RowsLaidOut], _table.TextOf(cells[column]));
         }
 
         _framesInAnotherFace += sameFace ? 0 : 1;

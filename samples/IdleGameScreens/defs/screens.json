@@ -1,15 +1,17 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
-// The five screens of the idle game, each as one screen entry and one entry per widget naming the widget
+// The four screens of the idle game, each as one screen entry and one entry per widget naming the widget
 // that holds it. Nothing here is built in code: the program opens a screen by its ID and the widgets, their
 // bindings, the commands their buttons give and the screens those buttons open all come from this file.
 //
 // Every widget a player uses carries the ID it is written under here, which is what a click by ID names and
 // what a mod patches it by.
 //
-// Every screen ends with buttons that open the others, three to a row and the fourth under them, so a player
-// moves between the workshops, the market, the upgrades, the settings and the yard itself without a command
-// line. A button's 'opens' names the screen it goes to, so a pack that adds a screen adds a button to it the
-// same way.
+// Every screen ends with a row of buttons that open the others, so a player moves between the workshops, the
+// market, the upgrades and the settings without a command line. A button's 'opens' names the screen it goes
+// to, so a pack that adds a screen adds a button to it the same way, and a pack loaded after this one is what
+// puts a fifth screen in the game and the button that opens it. This pack declares four screens and no button
+// to anywhere else, so a game loaded with nothing after it shows a player four and never a way to a screen
+// that is not there.
 [
   // What all four screens read, said in data so the engine's own tool checks their bindings with no game
   // behind it. The game registers the same view model in its own code, and that registration is what the
@@ -18,18 +20,20 @@
     "type": "engine:view", "id": "idle.screens:game",
     "shows": [
       { "name": "Purse", "holds": "whole" },
-      { "name": "Goods", "holds": "rows", "columns": { "count": 2 } },
-      { "name": "Kinds", "holds": "rows", "columns": { "count": 2 } },
-      { "name": "Upgrades", "holds": "rows", "columns": { "count": 2 } },
+      { "name": "Goods", "holds": "rows", "columns": { "count": 3 } },
+      { "name": "Kinds", "holds": "rows", "columns": { "count": 3 } },
+      { "name": "Upgrades", "holds": "rows", "columns": { "count": 3 } },
       { "name": "ShownPrice", "holds": "fixedPoint" },
       { "name": "SecondsCaughtUp", "holds": "whole" },
       { "name": "SecondsAway", "holds": "whole" },
+      { "name": "CatchingUp", "holds": "truth" },
       { "name": "WindowSizeInForce", "holds": "text" },
       { "name": "WindowModeInForce", "holds": "text" },
-      { "name": "InterfaceScaleInForce", "holds": "text" },
+      { "name": "InterfaceScaleInForce", "holds": "whole" },
       { "name": "ActionInForce", "holds": "text" },
       { "name": "KeyInForce", "holds": "text" },
-      { "name": "WhenTheChangeActs", "holds": "text" }
+      { "name": "WhenTheChangeActs", "holds": "text" },
+      { "name": "AChangeWasMade", "holds": "truth" }
     ],
     "gives": [
       "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame",
@@ -51,17 +55,19 @@
     "says": "idle.screens:purse", "height": { "pixels": 28 } },
   // How far the game has got carrying on the time it was away, and the button that stops it. They sit on the
   // screen the game opens on, which is the screen a player who loads a save is looking at while those ticks
-  // run; a new game was away no time at all and reads nil of nil seconds.
+  // run, and 'shownWhile' keeps both off the screen whenever there is nothing to carry on: a new game was
+  // away no time at all and shows neither, and a game picked up from a save shows both until it has caught up.
   { "type": "engine:widget", "id": "idle.screens:carrying-on",
     "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:carrying-on", "height": { "pixels": 28 } },
+    "says": "idle.screens:carrying-on", "shownWhile": "CatchingUp", "height": { "pixels": 28 } },
   { "type": "engine:widget", "id": "idle.screens:stop-carrying-on",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:stop-carrying-on", "command": "StopCatchingUp", "height": { "pixels": 32 } },
+    "says": "idle.screens:stop-carrying-on", "command": "StopCatchingUp", "shownWhile": "CatchingUp",
+    "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:kinds",
     "screen": "idle.screens:workshops", "kind": "engine:table", "holder": "idle.screens:workshops-panel",
     "binding": "Kinds", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "Standing", "width": 190 }, { "header": "Next costs", "width": 190 } ] },
+    "columns": [ { "header": "Workshop", "width": 150 }, { "header": "Standing", "width": 110 }, { "header": "Next costs", "width": 120 } ] },
   { "type": "engine:widget", "id": "idle.screens:buy-workshop",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
     "says": "idle.screens:buy-workshop", "command": "BuyWorkshop", "height": { "pixels": 32 } },
@@ -74,19 +80,15 @@
   { "type": "engine:widget", "id": "idle.screens:workshops-to-market",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
     "says": "idle.screens:market-heading", "opens": "idle.screens:market",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:workshops-to-upgrades",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:workshops-to-settings",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
     "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:workshops-to-yard",
-    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
 
   // The market screen: the stock and the price of every good, the price of the one the screen shows over
   // time, and the two orders a player gives a market.
@@ -106,7 +108,7 @@
   { "type": "engine:widget", "id": "idle.screens:goods",
     "screen": "idle.screens:market", "kind": "engine:table", "holder": "idle.screens:market-panel",
     "binding": "Goods", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "In stock", "width": 190 }, { "header": "A unit sells for", "width": 190 } ] },
+    "columns": [ { "header": "Good", "width": 150 }, { "header": "In stock", "width": 110 }, { "header": "Sells for", "width": 120, "places": { "shown": 2 } } ] },
   // The colour is left out, so the line is drawn in the accent of whatever theme is in use.
   { "type": "engine:widget", "id": "idle.screens:price-chart",
     "screen": "idle.screens:market", "kind": "engine:line-chart", "holder": "idle.screens:market-panel",
@@ -124,19 +126,15 @@
   { "type": "engine:widget", "id": "idle.screens:market-to-workshops",
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
     "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:market-to-upgrades",
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:market-to-settings",
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
     "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:market-to-yard",
-    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-panel",
-    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
 
   // The upgrades screen: what each upgrade costs, whether it is bought, and starting the run over.
   { "type": "engine:screen", "id": "idle.screens:upgrades", "view": "idle.screens:game" },
@@ -149,10 +147,14 @@
   { "type": "engine:widget", "id": "idle.screens:upgrades-purse",
     "screen": "idle.screens:upgrades", "kind": "engine:text", "holder": "idle.screens:upgrades-panel",
     "says": "idle.screens:purse", "height": { "pixels": 28 } },
+  // The name column takes every unit the panel has left over: a cell wider than its column is cut at the
+  // column's edge, and at 150 'bigger batches' was. 174 with the other two columns unchanged fills the 404
+  // units inside the panel's margin, so the longest upgrade name this game or a mod gives it has the most
+  // room the panel can spare.
   { "type": "engine:widget", "id": "idle.screens:upgrades-table",
     "screen": "idle.screens:upgrades", "kind": "engine:table", "holder": "idle.screens:upgrades-panel",
     "binding": "Upgrades", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "Costs", "width": 190 }, { "header": "Bought", "width": 190 } ] },
+    "columns": [ { "header": "Upgrade", "width": 174 }, { "header": "Costs", "width": 110 }, { "header": "Bought", "width": 120 } ] },
   { "type": "engine:widget", "id": "idle.screens:buy-upgrade",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
     "says": "idle.screens:buy-upgrade", "command": "BuyUpgrade", "height": { "pixels": 32 } },
@@ -165,45 +167,15 @@
   { "type": "engine:widget", "id": "idle.screens:upgrades-to-workshops",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
     "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:upgrades-to-market",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
     "says": "idle.screens:market-heading", "opens": "idle.screens:market",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:upgrades-to-settings",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
     "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:upgrades-to-yard",
-    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
-    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-
-  // The yard itself: no panel over it, so the workshops the renderer draws are all a player sees, with the
-  // buttons that lead back to the other screens.
-  { "type": "engine:screen", "id": "idle.screens:yard", "view": "idle.screens:game" },
-  { "type": "engine:widget", "id": "idle.screens:yard-buttons",
-    "screen": "idle.screens:yard", "kind": "engine:column",
-    "width": { "pixels": 420 }, "height": { "pixels": 72 } },
-  { "type": "engine:widget", "id": "idle.screens:yard-ways",
-    "screen": "idle.screens:yard", "kind": "engine:row", "holder": "idle.screens:yard-buttons",
-    "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:yard-to-workshops",
-    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
-    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:yard-to-market",
-    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
-    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:yard-to-settings",
-    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
-    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:yard-to-upgrades",
-    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-buttons",
-    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
 
   // The settings screen: how large the interface is, the size and mode the window opens in, and the key one
   // of the game's own actions answers to. Which actions a player may move is the packs' to say, so the screen
@@ -255,11 +227,11 @@
   { "type": "engine:widget", "id": "idle.screens:next-action",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
     "says": "idle.screens:next-action", "command": "ShowTheNextAction",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 142 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:next-key",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
     "says": "idle.screens:next-key", "command": "UseTheNextKey",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 120 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:put-the-key-back",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
     "says": "idle.screens:put-the-key-back", "command": "PutTheKeyBack",
@@ -269,7 +241,8 @@
   // start. Empty until something has been changed.
   { "type": "engine:widget", "id": "idle.screens:when-the-change-acts",
     "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
-    "says": "idle.screens:when-the-change-acts", "height": { "pixels": 28 } },
+    "says": "idle.screens:when-the-change-acts", "shownWhile": "AChangeWasMade",
+    "height": { "pixels": 28 } },
 
   { "type": "engine:widget", "id": "idle.screens:settings-ways",
     "screen": "idle.screens:settings", "kind": "engine:row", "holder": "idle.screens:settings-panel",
@@ -277,13 +250,13 @@
   { "type": "engine:widget", "id": "idle.screens:settings-to-workshops",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
     "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:settings-to-market",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
     "says": "idle.screens:market-heading", "opens": "idle.screens:market",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:settings-to-upgrades",
     "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
-    "width": { "pixels": 124 }, "height": { "pixels": 32 } }
+    "width": { "pixels": 129 }, "height": { "pixels": 32 } }
 ]

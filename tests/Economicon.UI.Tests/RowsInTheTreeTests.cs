@@ -26,6 +26,11 @@ internal sealed class RowsInTheTreeTests
 
     private static readonly long[] Prices = [30, 50, 10, 70, 20, 90, 40, 80, 60];
 
+    /// <summary>A name of 21 characters, which at two units a character is wider than a 40-unit column.</summary>
+    private static readonly string[] ANameTooWideAndAShortOne = ["a very long good name", "ale"];
+
+    private static readonly long[] TwoPrices = [30, 50];
+
     private WidgetTree _tree = null!;
     private ScreenCopy _copy = null!;
 
@@ -171,6 +176,42 @@ internal sealed class RowsInTheTreeTests
             Assert.That(_copy.RowsHeldOf(widget), Is.Zero);
             Assert.That(_copy.RowTotalOf(widget), Is.EqualTo(SourceRows));
             Assert.That(_copy.NextRowOf(widget), Is.Null);
+        });
+    }
+
+    /// <summary>
+    /// How wide a cell's text came out is the one thing about a table a reader of the screen cannot work out
+    /// for itself: it would have to lay the text out in the font the screen is drawn in to know whether the
+    /// column holds it, as it would for a button's label (<see cref="ButtonType"/>).
+    /// </summary>
+    [Test]
+    public void Take_ATableWhoseCellIsWiderThanItsColumn_SaysThatCellDoesNotHoldItsWholeText()
+    {
+        var widget = AddATableOfANameTooWide();
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_copy.RowsAreTheOnesDrawn(widget), Is.True);
+            Assert.That(_copy.CellHoldsItsWholeText(widget, 0, 0), Is.False, "the long name");
+            Assert.That(_copy.CellHoldsItsWholeText(widget, 0, 1), Is.True, "its price");
+            Assert.That(_copy.CellHoldsItsWholeText(widget, 1, 0), Is.True, "the short name");
+        });
+    }
+
+    [Test]
+    public void Take_APageOfRowsPastTheVisibleOnes_SaysNothingOfWhetherTheirCellsFit()
+    {
+        var widget = AddATable(RowHeight * 4, Headers);
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame, fromRow: 6);
+
+        // Those rows were never laid out, so nothing measured their text against a column.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_copy.RowsAreTheOnesDrawn(widget), Is.False);
+            Assert.Throws<InvalidOperationException>(() => _copy.CellHoldsItsWholeText(widget, 0, 0));
         });
     }
 
@@ -324,6 +365,21 @@ internal sealed class RowsInTheTreeTests
             new WidgetLayout { Height = height },
             new TableWidget(
                 new WrittenRows([Names, Prices]), ColumnWidths, RowHeight, Face, PixelSize, headers),
+            id: "goods");
+
+    // Two rows, the first of them named by more characters than its column is wide.
+    private int AddATableOfANameTooWide() =>
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Height = RowHeight * 3 },
+            new TableWidget(
+                new WrittenRows([ANameTooWideAndAShortOne, TwoPrices]),
+                ColumnWidths,
+                RowHeight,
+                Face,
+                PixelSize,
+                Headers),
             id: "goods");
 
     // A table with room for every one of a source longer than a copy's default row limit, whose rows carry

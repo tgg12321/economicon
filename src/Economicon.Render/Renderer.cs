@@ -42,9 +42,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // texel by the tint, so the rectangle shows the tint and nothing else.
     private readonly Texture _rectangles;
 
-    /// <summary>The texel the renderer fills rectangles from, for a test that waits until it has reached the GPU.</summary>
-    internal Texture RectangleTexel => _rectangles;
-
     private readonly PassCameras _cameras = new();
 
     private readonly FrameReport _report;
@@ -96,7 +93,11 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
         }
 
-        _rectangles = CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        // The one texel every filled rectangle is drawn from, carried to the GPU here rather than over the
+        // frames after this: a sprite whose texture has not arrived is skipped, so a texel carried over
+        // frames leaves the first pictures a window shows without their filled shapes (progress.md, T6).
+        _rectangles = new Texture(app, 1, 1, new byte[] { 255, 255, 255, 255 }, this);
+        _uploads.CarryAtOnce(_rectangles);
         _slots = new Slot[settings.FramesInFlight];
         _finished = new nint[settings.FramesInFlight];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };

@@ -30,6 +30,8 @@ public sealed partial class BoundValues<TView>
     private int _textCount;
     private ShownTruth[] _truths = [];
     private int _truthCount;
+    private ShownWidget[] _showings = [];
+    private int _showingCount;
     private GivenCommand[] _commands = [];
     private int _commandCount;
 
@@ -69,6 +71,26 @@ public sealed partial class BoundValues<TView>
         _truths[_truthCount++] = new ShownTruth(widget, truth, index, _view.VersionOf(index));
         widget.BoundTo = name;
         widget.Checked = truth(index);
+    }
+
+    /// <summary>
+    /// Has the screen show <paramref name="widget"/> only while the truth property called
+    /// <paramref name="name"/> is true, starting with what it holds now: a widget that reading hides takes no
+    /// space in the container it sits in, is not drawn, and takes neither a click nor the keyboard
+    /// (<see cref="WidgetTree.IsShown"/>). Any kind may be shown this way, a container included, so a line and
+    /// the button beside it are hidden together by hiding the container that holds them. The widget is held as
+    /// a handle, so whatever took its index after a rebuild is not shown or hidden in its place.
+    /// </summary>
+    /// <exception cref="ArgumentException">The view model has no truth property of that name.</exception>
+    public void ShowsWhile(WidgetTree tree, int widget, string name, BoundTruth truth)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(truth);
+        var index = PropertyOf(name, BoundKind.Truth, "a widget on the screen while a reading says so");
+        Room(ref _showings, _showingCount);
+        _showings[_showingCount++] =
+            new ShownWidget(tree, tree.HandleOf(widget), truth, index, _view.VersionOf(index));
+        tree.ShowOrHide(widget, truth(index));
     }
 
     /// <summary>
@@ -151,6 +173,7 @@ public sealed partial class BoundValues<TView>
     public int Refresh(long tick) =>
         RefreshedTexts()
         + RefreshedTruths()
+        + RefreshedShowings()
         + RefilledTexts()
         + AppendedPoints(tick)
         + ShownBarCharts();
@@ -189,6 +212,34 @@ public sealed partial class BoundValues<TView>
 
             bound.Version = version;
             bound.Widget.Checked = bound.Read(bound.Index);
+            written++;
+        }
+
+        return written;
+    }
+
+    private int RefreshedShowings()
+    {
+        var written = 0;
+        for (var shown = 0; shown < _showingCount; shown++)
+        {
+            ref var bound = ref _showings[shown];
+            var version = _view.VersionOf(bound.Index);
+            if (version == bound.Version)
+            {
+                continue;
+            }
+
+            bound.Version = version;
+
+            // A handle is one tree's, and a rebuild gives the index to another widget: a reading that moved
+            // while the widget it showed is gone shows and hides nothing.
+            var widget = bound.Tree.WidgetOf(bound.Widget);
+            if (widget != WidgetTree.NoWidget)
+            {
+                bound.Tree.ShowOrHide(widget, bound.Read(bound.Index));
+            }
+
             written++;
         }
 
@@ -264,6 +315,16 @@ public sealed partial class BoundValues<TView>
     private struct ShownTruth(CheckboxWidget widget, BoundTruth read, int index, int version)
     {
         internal readonly CheckboxWidget Widget = widget;
+        internal readonly BoundTruth Read = read;
+        internal readonly int Index = index;
+        internal int Version = version;
+    }
+
+    private struct ShownWidget(
+        WidgetTree tree, WidgetHandle widget, BoundTruth read, int index, int version)
+    {
+        internal readonly WidgetTree Tree = tree;
+        internal readonly WidgetHandle Widget = widget;
         internal readonly BoundTruth Read = read;
         internal readonly int Index = index;
         internal int Version = version;

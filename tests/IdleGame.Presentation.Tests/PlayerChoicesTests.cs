@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Platform;
 using NUnit.Framework;
 
@@ -12,6 +13,11 @@ namespace IdleGame.Presentation.Tests;
 /// </summary>
 internal sealed class PlayerChoicesTests
 {
+    // Two names standing in for the graphics drivers a machine offers, which the game is handed rather than
+    // reading for itself (work/gpu-driver-choice/questions.md, A4): names no SDL build has, so a declaration
+    // that read the drivers of the machine the test runs on could not pass.
+    private static readonly ImmutableArray<string> DriversAMachineOffers = ["a-driver", "another-driver"];
+
     private PlayerSettings _registry = null!;
     private PlayerChoices _choices = null!;
 
@@ -19,11 +25,11 @@ internal sealed class PlayerChoicesTests
     public void DeclareTheGamesChoices()
     {
         _registry = new PlayerSettings();
-        _choices = new PlayerChoices(_registry);
+        _choices = new PlayerChoices(_registry, DriversAMachineOffers);
     }
 
     [Test]
-    public void PlayerChoices_OverAFreshRegistry_DeclareTheWindowSizeTheModeAndTheScaleAndNoDisplay() =>
+    public void PlayerChoices_OverAFreshRegistry_DeclareTheWindowSizeTheModeTheScaleAndTheDriverAndNoDisplay() =>
         Assert.That(
             _registry.List().Select(static setting => setting.Id.ToString()),
             Is.EquivalentTo(new[]
@@ -31,6 +37,7 @@ internal sealed class PlayerChoicesTests
                 EngineSettings.InterfaceScaleId.ToString(),
                 EngineSettings.WindowModeId.ToString(),
                 PlayerChoices.WindowSizeId.ToString(),
+                GpuDriverSetting.Id.ToString(),
             }),
             "the display is left undeclared: this game draws into no window of a player's choosing");
 
@@ -98,6 +105,30 @@ internal sealed class PlayerChoicesTests
             _choices.Engine.InterfaceScalePercent, Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
     }
 
+    // A player who chose no driver leaves the pick to the system, which is what the engine's own setting
+    // calls its default and what the host is handed as no driver at all.
+    [Test]
+    public void GpuDriver_OfAFreshRegistry_IsNoDriverAtAll() => Assert.That(_choices.GpuDriver, Is.Null);
+
+    // The one the player chose reaches the host by name, out of the registry a second run read the file
+    // into: this is the step between the saved file and the device, and nothing else takes it.
+    [Test]
+    public void GpuDriver_AfterASecondRegistryReadsWhatTheFirstChose_IsTheDriverTheFirstLeft()
+    {
+        var chosen = DriversAMachineOffers[^1];
+        _registry.SetChoice(GpuDriverSetting.Id, chosen);
+
+        var later = new PlayerSettings();
+        var afterwards = new PlayerChoices(later, DriversAMachineOffers);
+        later.SetChoice(GpuDriverSetting.Id, _choices.GpuDriver!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_choices.GpuDriver, Is.EqualTo(chosen));
+            Assert.That(afterwards.GpuDriver, Is.EqualTo(chosen));
+        });
+    }
+
     // The window size a run opens at is the player's, and a line that named one wins over it: the setting
     // only says what to open at when nothing was asked for.
     [Test]
@@ -107,7 +138,7 @@ internal sealed class PlayerChoicesTests
         var chosen = _choices.WindowSizeInForce;
 
         var later = new PlayerSettings();
-        var afterwards = new PlayerChoices(later);
+        var afterwards = new PlayerChoices(later, DriversAMachineOffers);
         later.SetChoice(PlayerChoices.WindowSizeId, chosen);
 
         Assert.That(afterwards.WindowSize, Is.EqualTo(_choices.WindowSize));

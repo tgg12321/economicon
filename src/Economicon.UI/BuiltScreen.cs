@@ -18,6 +18,11 @@ public sealed class BuiltScreen
     // The widgets of a kind with state, in the order they were added, which is the order they are bound in.
     private readonly List<(PackWidget Widget, int At)> _toBind;
 
+    // The widgets whose layout file put them on the screen only while a reading says so, kept apart from the
+    // list above because every kind reads that field, a container included, and a container has no kind
+    // object to bind through.
+    private readonly List<(string Reading, int At)> _shownWhile = [];
+
     // What the widgets of the screen this one is built again over were keeping, or nothing for a screen being
     // opened rather than built again.
     private readonly KeptWidgets? _kept;
@@ -86,6 +91,7 @@ public sealed class BuiltScreen
             type.Bind(Tree, at, binding);
         }
 
+        ShowEachWidgetWhileItsOwnReadingSaysSo(bindings);
         TellEachWidgetWhatItIsAbout();
         Tree.NowShowing(Screen);
 
@@ -108,6 +114,27 @@ public sealed class BuiltScreen
         if (_types.TypeOf(widget.Kind) is not null)
         {
             _toBind.Add((widget, at));
+        }
+
+        if (widget.Written.ShownWhile is { } reading)
+        {
+            _shownWhile.Add((reading, at));
+        }
+    }
+
+    // Each widget the file put on the screen only while a reading says so is bound to that reading and takes
+    // what it holds now, so the first frame shows the screen as the view model stood at the bind. The load
+    // already proved the reading is a truth of the screen's own view model.
+    private void ShowEachWidgetWhileItsOwnReadingSaysSo(ScreenBindings? bindings)
+    {
+        foreach (var (reading, at) in _shownWhile)
+        {
+            (bindings
+                ?? throw new InvalidOperationException(
+                    $"This screen was built with no bindings, and one of its widgets is on the screen while "
+                    + $"reading '{reading}' says so. A screen whose layout names a reading is written "
+                    + "against a view model, and is built with that view model's bindings."))
+                .ShowsWhile(Tree, at, reading);
         }
     }
 

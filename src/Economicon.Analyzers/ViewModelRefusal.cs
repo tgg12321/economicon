@@ -67,9 +67,10 @@ internal sealed record ViewModelRefusal
     private static readonly DiagnosticDescriptor RowField = Describe(
         RowFieldId,
         "A [Bound] list's row holds a field no table column can show",
-        "Row '{0}' holds '{1}' of type '{2}', which no table column can show: a row's field is a long or a "
-        + "Fixed64, one column each in the order they are declared. A row is copied as plain bytes, so it "
-        + "holds no text; convert anything else where the rows are filled.");
+        "Row '{0}' holds '{1}' of type '{2}', which no table column can show: a row's field is a long, a "
+        + "Fixed64 or a CellWords, one column each in the order they are declared. A row is copied as plain "
+        + "bytes, so a column of text says its characters as 'public CellWords Name;' and the rows are filled "
+        + "with CellWords.Of(name); convert anything else where the rows are filled.");
 
     private static readonly DiagnosticDescriptor NameTwice = Describe(
         NameTwiceId,
@@ -96,9 +97,9 @@ internal sealed record ViewModelRefusal
         RowColumnsId,
         "A [Bound] list's row gives the lookup no column it can read",
         "View model '{0}' binds the list '{1}' over row '{2}', which gives the lookup no column it can read: "
-        + "a column is a field of the row, of type long or Fixed64, one column each in the order they are "
-        + "declared. A property is not a column, because the build reads a row's columns by field; declare "
-        + "each of them as 'public long Name;'.");
+        + "a column is a field of the row, of type long, Fixed64 or CellWords, one column each in the order "
+        + "they are declared. A property is not a column, because the build reads a row's columns by field; "
+        + "declare each of them as 'public long Name;'.");
 
     private static readonly DiagnosticDescriptor UnreachableRowField = Describe(
         UnreachableRowFieldId,

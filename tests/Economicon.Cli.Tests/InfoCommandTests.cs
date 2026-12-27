@@ -179,6 +179,10 @@ public class InfoCommandTests
 
     [TestCase("info", "--jsno")]
     [TestCase("info", "--json", "extra")]
+    // --driver names the graphics driver --gpu asks for first, so on its own it asks for nothing: it would
+    // otherwise be taken for a line that reports a driver and quietly describe the build instead.
+    [TestCase("info", "--driver", "vulkan")]
+    [TestCase("info", "--gpu", "--driver")]
     public void Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt(params string[] args)
     {
         using var output = new StringWriter();

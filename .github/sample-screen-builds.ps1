@@ -14,7 +14,8 @@
 #   (work/m4-sample-ci/progress.md, T2);
 #
 #   the reports the two runs printed, field by field, except where two runs of the same screen are allowed to
-#   differ: how long a frame took (anything in milliseconds), where on the machine the files were
+#   differ: how long a frame took (anything in milliseconds, and which view took longest), how much of the art
+#   had loaded when the window's first picture was shown (docs/formats/late-frames.md), where on the machine the files were
 #   (contentRoot, capture), how many frames the run drew before the picture was taken, and what the frame the
 #   picture came out of laid out again. Everything else is compared - the screen, the packs, the widgets, the
 #   scale, the tick shown, what the frame drew and what its text drawing did - so a field the sample gains
@@ -77,6 +78,8 @@ $transient = @(
     'widgetsLaidOut'
     'glyphRunsRebuilt'
     'rowsLaidOut'
+    'slowestView'
+    'firstPicture'
 )
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }

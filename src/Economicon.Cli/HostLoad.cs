@@ -38,7 +38,8 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     // the 2,176 frames took over a minute once (28 ms each, run 51309299046), so this only ends a hang.
     private static readonly TimeSpan HeldTickGivesUpAfter = TimeSpan.FromMinutes(5);
 
-    // The frames Start() spends carrying the renderer's rectangle texel to the GPU, so the trace covers the whole pass.
+    // The frames Start() spends filling the renderer's frame queue before the pass, so the trace covers the
+    // whole pass (FillTheFrameQueue).
     private const int Startup = 64;
     private const int Workers = 2;
     private const int Width = 2560;
@@ -100,6 +101,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             HostStart.Until(() => _entered.IsSet);
         }
 
+        FillTheFrameQueue();
         _tick = _host.Tick;
         _pass = new FramePass(Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);
 
@@ -114,8 +116,13 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     // later (FrameEvidence).
     private FrameEvidence Evidence() => FrameEvidence.Of(_render, _host.Report.PublicationTick);
 
-    // The frames the texel takes to reach the GPU are the Startup the trace keeps room for
-    // (HostStart.CarryTheRectangleTexelToTheGpu).
+    // The renderer retires a submission only once a newer frame needs its slot, so a pass whose queue is
+    // still empty has submitted frames and finished none, and its report reads as a pass that took SDL and
+    // drew nothing at all. The frames that fill the queue run here, beside the waits the scene already spends
+    // on its session's setup and before any frame the pass counts, so no frame of the pass waits on a
+    // completion of its own (progress.md, T8).
+    private void FillTheFrameQueue() => HostStart.Until(() => _host.NextFrame(default).CompletedFrame > 0);
+
     private void OpenTheHost()
     {
         _host = new GameHost(
@@ -130,7 +137,6 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         InputFrameBindings.LoadInto(_host.Bindings);
-        HostStart.CarryTheRectangleTexelToTheGpu(_host, Width, Height);
     }
 
     private void Frame()
