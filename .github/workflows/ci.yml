@@ -850,9 +850,11 @@ jobs:
       # "Listed by econ"). The step fails on the first grep that finds nothing.
       - name: The native binary reports the tiers
         run: |
-          grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
-          grep -F '{"name":"Economicon.Sim","tier":"L"}' "$RUNNER_TEMP/aot.json"
-          grep -F '{"name":"Economicon.UI","tier":null,"presentation":true}' "$RUNNER_TEMP/aot.json"
+          api='"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]'
+          grep -F "{\"name\":\"Economicon.Core\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.Sim\",\"tier\":\"L\",$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.UI\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
+          grep -F "{\"name\":\"Economicon.DevTools\",\"tier\":null,\"presentation\":true,$api}" "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
       # The compressed sound format is decoded by an adopted pure-managed library, so the native binary must

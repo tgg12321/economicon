@@ -155,6 +155,10 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The development tools, named by econ info beside the interface (work/m5-game-ui-tools/goal.md,
+         *Done when*, "Visibility"). econ draws none of them and reaches them through a value type alone, so
+         no verb of it loads a tool: HeadlessRunLoadsNoPresentationTests holds a headless run to that. -->
+    <ProjectReference Include="../Economicon.DevTools/Economicon.DevTools.csproj" />
     <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
          that reads every sound file and builds the bus tree: a def type reaches a load through a module of
          the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so

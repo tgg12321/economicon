@@ -53,7 +53,7 @@ public class EconProcessTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"Economicon.Audio","tier":null,"presentation":true},{"name":"econ","tier":null}],
+            "assemblies":[{"name":"Economicon.Core","tier":"L","publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.Sim","tier":"L","publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.Platform","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.UI","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.DevTools","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.Host","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"Economicon.Audio","tier":null,"presentation":true,"publicApi":["PublicAPI.Shipped.txt","PublicAPI.Unshipped.txt"]},{"name":"econ","tier":null}],
             """;
         // The two facts about the machine are read off the line the process printed and not off this one: a
         // process started here is not always given the processors this one has (inside the agent job the test
