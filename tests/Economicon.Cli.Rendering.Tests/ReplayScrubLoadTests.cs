@@ -171,12 +171,20 @@ public sealed class ReplayScrubLoadTests
 
     /// <summary>
     /// The scene found nothing wrong with its own pass: the playback never failed or stopped, the jump
-    /// reached its tick, the frames were the jump's and the glyphs reached the GPU.
+    /// reached its tick, the frames were the jump's and the glyphs reached the GPU. Not the one fault that
+    /// compares the playback's tick median with the recorded run's: both are measured off a wall clock in
+    /// this one process, so under the whole suite on a busy PC the playback ticks beside work the recording
+    /// did not have beside it, and the comparison is as much about the machine as about the scene. The tenth
+    /// the goal allows is judged by the measured row on a quiet PC and by
+    /// <see cref="ReplayScrubTickMedianTests"/> here.
     /// </summary>
     [Test]
-    public void Pass_OfTheScene_HadNoFaultOfItsOwn()
+    public void Pass_OfTheScene_HadNoFaultOfItsOwnBesidesTheTickMedians()
     {
-        Assert.That(_load.Faults(), Is.Empty);
+        Assert.That(
+            _load.Faults().Where(
+                fault => !fault.StartsWith("the playback's tick median", StringComparison.Ordinal)),
+            Is.Empty);
     }
 
     /// <summary>

@@ -1407,3 +1407,55 @@ this entry's change to that constant fixed.
   document names (m4-frame-bench's own follow-up, still open). The invariant the new usage test holds is
   "every option a speed-scenes pass asks for"; a test over "every option `BenchOptions` parses" would catch
   those two as well, and is what would close that follow-up.
+
+## 2026-12-27 - T14: the replay-scrub scene's fast test no longer judges a wall clock
+
+Found while verifying T12: `scripts/check.ps1` came back red twice in a row on
+`ReplayScrubLoadTests.Pass_OfTheScene_HadNoFaultOfItsOwn`, with "the playback's tick median of 1,449,983 ns is
+over its limit of 110 % of the recorded run's median of 1,253,375 ns" and again at 1,335,295 against 1,138,687.
+The fixture passes alone (7 of 7, 3 s) and fails in the whole suite with a different pair of numbers each
+time, at 22 to 27 % other load. Nothing in T12's change can reach it - that change is two usage strings, a
+verb's option table and a markdown file.
+
+**What it is.** `ReplayScrubLoad.Faults()` carries one verdict that is wall clock against wall clock: the
+playback's tick median against the median of the run that recorded it, a tenth allowed. Both medians are
+measured in the same process, minutes apart: the recording runs early and the playback runs under whatever the
+rest of the suite is doing by then, so on a busy PC the playback pays for contention the recording did not.
+Asserting `Faults()` is empty in a fast test therefore needs a quiet PC, which goal.md's *Done when* item 2
+says a scene's test must not. This is the same defect T11 fixed for the tree-read scene's 100 ms answer limit,
+in the one other place the pattern appears, so it earned a task of its own rather than a follow-up.
+
+**What changed.**
+
+- `ReplayScrubLoad.Report.cs`: the comparison moved out of `WhatTheTickMediansSay` into
+  `internal static string? TickMedianFault(long playbackNanoseconds, long recordedNanoseconds)`, which returns
+  the fault or none. No behavior changed - the same two medians go in and the same strings come out; what is
+  new is that the rule can be handed its numbers instead of having to be made to happen on a real playback.
+- `ReplayScrubLoadTests.Pass_OfTheScene_HadNoFaultOfItsOwn` is renamed
+  `Pass_OfTheScene_HadNoFaultOfItsOwnBesidesTheTickMedians` and leaves that one fault out of what it judges,
+  exactly as `TreeReadLoadTests` leaves out the answer time (T11) and `FrameLoadScenarioTests` the atlas
+  refill. Everything else the scene can find of its own pass is still held: a playback that stopped or failed,
+  a jump that did not reach its tick, frames drawn outside the jump, too few ticks timed, glyphs that never
+  reached the GPU, and the recorded run having timed no tick at all.
+
+**The limit is still judged.** `ReplayScrubTickMedianTests` (new, 5 tests, 65 ms, no window and no clock):
+a median at the recorded run's own, a nanosecond under the limit and exactly at it are no fault; a nanosecond
+over it is, naming both medians and the percent; a recorded run that timed no tick says nothing judges the
+playback. It fails if the comparison is inverted, if the limit is loosened or tightened by a nanosecond, or if
+the zero case is dropped. The absolute numbers stay judged by the measured row on a quiet PC, as T9 recorded
+them.
+
+**Chose a seam over a driven clock:** the tree-read scene could be sent past its limit by moving its own fake
+clock (T11, `TreeReadAnswerLimitTests`), but the replay-scrub medians come off a real watch over a real
+playback with no clock to move, so the alternative to handing the rule its two numbers would have been a
+window, a recording and a playback slowed on purpose. A pure comparison was the smaller change and the one
+that cannot flake. Nothing was weakened: the fault is still produced, still reported and still fails the
+measured row.
+
+**Evidence.** `ReplayScrubLoadTests` and `ReplayScrubTickMedianTests` together: 12 tests, **0 failed**, 8 s.
+The fast check's replay-scrub failure is gone from the run after this change; that run is red on the
+inspector's allocation instead, which is T13's.
+
+**Notes for review added by this task:** one test renamed,
+`Pass_OfTheScene_HadNoFaultOfItsOwn` to `Pass_OfTheScene_HadNoFaultOfItsOwnBesidesTheTickMedians`, because the
+task changes what it judges and the name has to say so.

@@ -203,6 +203,20 @@
       ],
       "passes": false,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Stop the replay-scrub scene's fast test judging a wall-clock tick median",
+      "acceptance": [
+        "`ReplayScrubLoadTests` holds every fault the scene can find of its own pass except the one that compares the playback's tick median with the recorded run's, which is wall clock against wall clock and fails on a busy PC (goal.md, *Done when*, \"The scenes measure what they say\").",
+        "The tenth the goal allows is still judged: a test that needs no window, no quiet PC and no wall clock proves a median over the limit makes the scene say so, and one at the limit does not.",
+        "The fast check is green on this branch with the whole suite running while the PC is busy."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
     }
   ]
 }

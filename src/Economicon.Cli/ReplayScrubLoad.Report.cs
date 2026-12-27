@@ -207,26 +207,29 @@ internal sealed partial class ReplayScrubLoad
         }
     }
 
-    // The tenth the goal allows: the playback's tick median against the median of the run that recorded it,
-    // taken in whole nanoseconds times a whole percent, as the bench's own median limit is
-    // (ScenarioJudgement.ReadItsMedianLimit).
     private void WhatTheTickMediansSay(List<string> faults)
     {
-        var playback = _playbackTicks.AtPercent(50);
-        var recorded = _recordedTicks.AtPercent(50);
-        if (recorded == 0)
+        if (TickMedianFault(_playbackTicks.AtPercent(50), _recordedTicks.AtPercent(50)) is { } fault)
         {
-            faults.Add("the run that recorded the replay timed no tick, so nothing says whether the playback's "
-                + "median is within its tenth");
-            return;
-        }
-
-        if (playback * Percent > recorded * ATenthOverTheRecordedRun)
-        {
-            faults.Add(FormattableString.Invariant(
-                $"the playback's tick median of {playback} ns is over its limit of {ATenthOverTheRecordedRun} % of the recorded run's median of {recorded} ns"));
+            faults.Add(fault);
         }
     }
+
+    /// <summary>
+    /// What the two tick medians of a pass say, or nothing where the playback kept inside the tenth the goal
+    /// allows: its median against the median of the run that recorded it, taken in whole nanoseconds times a
+    /// whole percent, as the bench's own median limit is (<c>ScenarioJudgement.ReadItsMedianLimit</c>). Both
+    /// medians are measured off a wall clock, so the rule is held to its two numbers here and the numbers are
+    /// judged by the measured row on a quiet PC (<c>ReplayScrubTickMedianTests</c>).
+    /// </summary>
+    internal static string? TickMedianFault(long playbackNanoseconds, long recordedNanoseconds) =>
+        recordedNanoseconds == 0
+            ? "the run that recorded the replay timed no tick, so nothing says whether the playback's "
+                + "median is within its tenth"
+            : playbackNanoseconds * Percent > recordedNanoseconds * ATenthOverTheRecordedRun
+                ? FormattableString.Invariant(
+                    $"the playback's tick median of {playbackNanoseconds} ns is over its limit of {ATenthOverTheRecordedRun} % of the recorded run's median of {recordedNanoseconds} ns")
+                : null;
 
     // The jump stood and the watch stopped timing: read once, by whichever reader of the pass comes first.
     // The host is held, so no tick of the playback runs after this and the times are the jump's alone. The
