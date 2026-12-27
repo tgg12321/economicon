@@ -86,12 +86,20 @@ internal sealed class RepoCopy : IDisposable
     /// Runs the copy's own gate, fast tier, the way a developer runs it in the worktree: on the solution the
     /// gate finds, or on the copy's file of the one the gate running these tests was told to check.
     /// </summary>
-    public Task<CommandResult> CheckAsync() =>
+    /// <param name="solution">
+    /// The solution to check, as a path from the copy's root, for a test that needs the gate's answer over a
+    /// part of the repo alone. The one the gate running these tests was told to check still comes first: it
+    /// leaves out what this machine cannot build.
+    /// </param>
+    public Task<CommandResult> CheckAsync(string? solution = null) =>
         Command.RunAsync(
             Root,
             CheckTimeout,
             "pwsh",
-            GateSolution.CheckArguments(Root, Environment.GetEnvironmentVariable(GateSolution.Variable)));
+            GateSolution.CheckArguments(Root, ToldToCheck ?? solution));
+
+    private static string? ToldToCheck =>
+        Environment.GetEnvironmentVariable(GateSolution.Variable) is { Length: > 0 } told ? told : null;
 
     public void Replace(string file, string text, string replacement)
     {
