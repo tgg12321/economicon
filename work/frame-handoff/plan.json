@@ -44,7 +44,7 @@
         "The test holds on a busy machine without timing assumptions: it waits on the handoff's own state, never on a sleep."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

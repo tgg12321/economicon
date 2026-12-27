@@ -173,3 +173,55 @@ line.
 **Follow-ups noticed (not tasks):** the `lock (_gate)` at the top of `Stage` now guards only the `_stopping`
 read and could be a volatile read, which would touch shutdown and so belongs with T4. Items left in either
 handoff at `Dispose` are still not drained (T4's subject, carried over from T1).
+
+## 2026-12-27 — T3: prove nothing is lost or staged twice while many threads ask at once
+
+Four threads now hand textures, mesh changes and written rows over at once while frames run, and the test
+(`tests/Economicon.Render.Tests/ManyThreadHandoffTests.cs`,
+`ManyThreadsAskingWhileFramesRun_StageEverythingOnceInTheOrderEachThreadAsked`) accounts for every one of
+them. Each thread creates two textures and changes two meshes in one batch, then writes rows of both textures
+in a second; the asks of a thread are strictly sequential, so the order the handoff must keep is the order
+that thread made them in, within each kind.
+
+The test is built so the frame a thing reaches the GPU in *is* the order it was staged in: every texture is
+64 by 64, exactly one staging block of pixels, and every mesh has 512 vertices, exactly one block, leaving its
+three indices a block of their own. A frame's share is that same block, and a chunk of indices can never be
+followed in the ring by another one (staging indices hands the next block to a texture, or to the next mesh's
+vertices), so a frame here carries exactly one chunk and no two asks can share a frame. The assertions are
+then: every ask came in, each thread's texture frames and mesh frames are ascending and distinct, the frames
+carried exactly the 426,104 bytes the threads asked for, and `AnythingWaitingToStage` is false at the end.
+
+**Holding the upload thread is what gives the order check teeth.** The first version let the threads ask
+freely while frames ran, and it passed even with the batch reversal in `UploadHandoff.Take` deleted: a
+thread's two asks of one kind were almost never in the same batch, so reversing a batch changed nothing it
+could see. The test now holds the upload thread inside `AfterMeshChunk` with a mesh of its own (the idiom T2's
+tests use), lets the four threads hand everything over while frames keep running, and only then lets it go, so
+all sixteen items are taken with one exchange. Each round is one batch, by construction rather than by luck.
+
+**Evidence (mutations, each reverted):**
+- `Take` without the reversal (batch left newest-first): red, "the textures of thread 0 did not reach the GPU
+  in the order it asked for them" and the same for its meshes, for all four threads.
+- `Add` as a plain read-then-write instead of the compare-and-swap: red in 2 of 3 runs (a lost update needs a
+  real interleaving) with asks that never came and a handoff that still held work; green in the third.
+- `Take` reading `_handedOver` instead of exchanging it to null (the same batch taken twice): the staging
+  thread died in `MeshVersion.Stage` on a version it had already finished, which aborts the run.
+
+`pwsh -NoProfile -File scripts/check.ps1` gave `GREEN in 49.1s`. The new test ran five times in a row at 441
+to 462 ms on this PC with other programs using 57% of it, so it stays well inside the fast tier. The two
+"Notes for review" lines are T1's removed tests, already given their reason above; this task added none.
+
+**One line of production code:** `TextureUploads.AnythingWaitingToStage` says whether either handoff still
+holds something unfinished, which is what the test reads at the end and what T4 needs for a clean shutdown.
+`WaitUntilAChunkIsStaged` now reads it rather than repeating the two `AnythingWaiting` reads. Chose exposing
+the pair as one property over making the test reach each handoff: the queues are the upload thread's own and
+the count is the only thing another thread may read.
+
+**Looked at it:** `econ bench presentation --only presentation:frame-load --json` on this PC (Ryzen 9 9950X3D,
+RTX 3090, direct3d12, 2560x1440) reported `artTexturesOnTheGpu` 100 of 100 with `artTexturesFailed` 0,
+`texturesLoaded` 101, `texturesPending` 0, `newMeshesDrawn` 16, `meshUpdateFinished` true, `meshesPending` 0
+and `timesAFrameWaitedForALoad` 0: nothing handed over went missing on the real scenario either. Its frame
+times are not evidence this run (median 5.95 ms, 493 hitches, against 3.81 ms and none for T2) because the
+machine was busy; nothing on the frame path changed here, and the soak under a busy PC is T7's.
+
+**Follow-ups noticed (not tasks):** none new. T4 still has the items left in either handoff at `Dispose`, and
+the `lock (_gate)` at the top of `Stage` that now guards only the `_stopping` read.

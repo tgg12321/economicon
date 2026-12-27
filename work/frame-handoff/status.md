@@ -1,3 +1,3 @@
-**Now:** Shapes now reach the card without the frame ever waiting; 2 of 7 steps done
+**Now:** Checked that nothing is lost or sent twice when many threads ask at once; 3 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-27T05:31:20Z
+**Updated:** 2026-12-27T05:59:00Z
