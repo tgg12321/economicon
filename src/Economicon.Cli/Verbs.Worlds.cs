@@ -56,8 +56,11 @@ internal static partial class Verbs
             (options, host) => host.Machine is { } machine
                 // Scenarios handed in by code until the mod loader exists (VerbHost.BenchScenarios): no econ
                 // declares them, so no child could be asked for one and every one of them is measured here.
+                // Nothing asked for that, so such a pass keeps the plain identity its rows are stored under
+                // (BenchCommand.BesideTheRestOf).
                 ? BenchCommand.Run(
-                    options, host.Output, host.Error, host.Time, machine, host.BenchScenarios, childLaunch: null)
+                    options, host.Output, host.Error, host.Time, machine, host.BenchScenarios,
+                    childLaunch: null, askedForOneProcess: false)
                 : BenchSuites.Bench(
                     options,
                     host.Output,

@@ -33,11 +33,9 @@ internal sealed class BenchMeasuredInTests
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
         baselines.Record(
-            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
 
         var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], TwoScenarios);
         var asText = TestBench.Run(["bench", "test", "--baselines", path], TwoScenarios);

@@ -59,15 +59,12 @@ internal sealed class BenchOnlyTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        // A run that selects one scenario measures it in a process of its own and looks its baseline up under
-        // the plain identity; a run that selects two measures them in one process here, because a scenario
-        // handed in by code has no child to be measured in, and looks them up under that pass's own shape
-        // (TestBench.BesideTheRestOfItsSuite).
-        var measuredUnder = several ? TestBench.BesideTheRestOfItsSuite : null;
+        // One row per scenario, stored under the plain identity, and both runs read it: how many scenarios
+        // one command line selected is not part of a mod's identity, so the row a suite run reads is the row
+        // --only reads (BenchCommand.BesideTheRestOf, T11).
         foreach (var name in new[] { "test:one", "test:two", "test:skipped" })
         {
-            baselines.Record(
-                TestBench.Machine, name, new ScenarioBaseline(50_000, 50_000, 50_000), measuredUnder);
+            baselines.Record(TestBench.Machine, name, new ScenarioBaseline(50_000, 50_000, 50_000));
         }
 
         string[] format = json ? ["--json"] : [];

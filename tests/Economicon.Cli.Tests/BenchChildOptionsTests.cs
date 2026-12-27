@@ -49,7 +49,8 @@ internal sealed class BenchChildOptionsTests
                 TestBench.FiftyMicrosecondTicks(clock, "test:one"),
                 TestBench.FiftyMicrosecondTicks(clock, "test:two"),
             ],
-            NoChildCanStart);
+            NoChildCanStart,
+            askedForOneProcess: false);
 
         var said = output.ToString();
         var asked = $"bench test --json --for-a-suite-run --baselines {path}";
@@ -81,7 +82,8 @@ internal sealed class BenchChildOptionsTests
                 TestBench.FiftyMicrosecondTicks(clock, "test:one"),
                 TestBench.FiftyMicrosecondTicks(clock, "test:two"),
             ],
-            NoChildCanStart);
+            NoChildCanStart,
+            askedForOneProcess: false);
 
         Assert.That(
             output.ToString(),

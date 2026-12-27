@@ -254,8 +254,7 @@ public class BenchParallelScenarioTests
         var path = folder.FilePath(FileName);
         BaselineFile.ReadFrom(path)
             .Record(
-                TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000),
-                TestBench.BesideTheRestOfItsSuite);
+                TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000));
         object? kept = null;
         var onTheLoadingThreads = 0L;
 
@@ -298,11 +297,9 @@ public class BenchParallelScenarioTests
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000));
         baselines.Record(
-            TestBench.Machine, EightThreads, new ScenarioBaseline(20_000, 20_000, 20_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, EightThreads, new ScenarioBaseline(20_000, 20_000, 20_000));
         return path;
     }
 

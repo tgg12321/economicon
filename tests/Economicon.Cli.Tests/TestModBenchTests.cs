@@ -193,7 +193,7 @@ public class TestModBenchTests
 
         // A baseline of the other scenario of the mod's suite, and none of the workshop's: a lookup that
         // read the machine alone would find this one.
-        BaselineFile.ReadFrom(path).Record(TestBench.Machine, Other, OthersBaseline, TestBench.BesideTheRestOfItsSuite);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, Other, OthersBaseline);
 
         using var mod = new WorkshopBenchmark();
 
@@ -220,8 +220,8 @@ public class TestModBenchTests
         var baselines = BaselineFile.ReadFrom(path);
         var halfTheMedian = TickNanoseconds / 2;
         baselines.Record(
-            TestBench.Machine, Workshop, new ScenarioBaseline(halfTheMedian, TickNanoseconds, TickNanoseconds), TestBench.BesideTheRestOfItsSuite);
-        baselines.Record(TestBench.Machine, Other, OthersBaseline, TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, Workshop, new ScenarioBaseline(halfTheMedian, TickNanoseconds, TickNanoseconds));
+        baselines.Record(TestBench.Machine, Other, OthersBaseline);
 
         using var mod = new WorkshopBenchmark();
 
@@ -378,13 +378,11 @@ public class TestModBenchTests
         baselines.Record(
             TestBench.Machine,
             Workshop,
-            new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds),
-            TestBench.BesideTheRestOfItsSuite);
+            new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds));
         baselines.Record(
             TestBench.Machine,
             Pricing,
-            new ScenarioBaseline(PricingTickNanoseconds, PricingTickNanoseconds, PricingTickNanoseconds),
-            TestBench.BesideTheRestOfItsSuite);
+            new ScenarioBaseline(PricingTickNanoseconds, PricingTickNanoseconds, PricingTickNanoseconds));
         var pricing = new PricingBenchmark();
         using var workshop = new WorkshopBenchmark();
 

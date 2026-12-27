@@ -25,7 +25,9 @@ internal static class BenchSuites
         // verb itself reports as the usage error it is.
         if (options is not [var suite, ..] || suite.StartsWith('-'))
         {
-            return BenchCommand.Run(options, output, error, time, host, scenarios: default, childLaunch: null);
+            return BenchCommand.Run(
+                options, output, error, time, host, scenarios: default, childLaunch: null,
+                askedForOneProcess: false);
         }
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
@@ -64,21 +66,28 @@ internal static class BenchSuites
 
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
         // was built could only name its own.
-        return BenchCommand.UnknownSuite(
-            error,
-            suite,
-            $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
-            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
+        return BenchCommand.UnknownSuite(error, suite, EverySuiteOfTheEngine);
     }
+
+    // Every suite econ itself brings, in the order they are looked for above.
+    private static string EverySuiteOfTheEngine =>
+        $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
+        + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}";
 
     // A suite econ itself brings, declared in this build: a child of this build knows each of its scenarios
     // by name, so a pass over several of them measures each in a child of its own (ScenarioPass). None when
     // there is no assembly beside this build to start a child from, which is an ahead-of-time or single-file
     // published econ (EconLaunch).
+    //
+    // A parent that asked for the whole suite in one process is the one run that shares a process because it
+    // was told to, which is also what its rows are stored and looked up under (BenchInOneProcess,
+    // BenchCommand.BesideTheRestOf).
     private static int BenchTheBuildsOwn(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
         ReadOnlySpan<BenchmarkScenario> scenarios) =>
-        BenchCommand.Run(options, output, error, time, host, scenarios, EconLaunch.OfThisBuild());
+        BenchCommand.Run(
+            options, output, error, time, host, scenarios, EconLaunch.OfThisBuild(),
+            BenchInOneProcess.Asked());
 
     // The host rows' queue depth and fence trace are read here, because a scenario is declared before the
     // verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will refuse
@@ -130,6 +139,7 @@ internal static class BenchSuites
         // acceptance run that holds one measures every scene in the process it was started in.
         return drawnScenesFromTheCaller.Count == 0
             ? BenchTheBuildsOwn(options, output, error, time, host, scenarios)
-            : BenchCommand.Run(options, output, error, time, host, scenarios, childLaunch: null);
+            : BenchCommand.Run(
+                options, output, error, time, host, scenarios, childLaunch: null, askedForOneProcess: false);
     }
 }

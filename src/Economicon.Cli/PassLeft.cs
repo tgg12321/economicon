@@ -17,7 +17,7 @@ internal static class PassLeft
     // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     public static ScenarioReport Of(
         BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time,
-        Machine machine, string? measuredUnder, bool besideTheRestOfItsSuite) =>
+        Machine machine, string? measuredUnder, bool sharedItsProcessWithTheRest) =>
         ScenarioReport.Of(
             judgement,
             recorded,
@@ -43,7 +43,7 @@ internal static class PassLeft
             // Said of the scenario rather than once for the run, so a row read out of the report on its own
             // still says what its numbers carry (goal.md, *Visibility*). A child's row is kept as the child
             // wrote it, and a child measures one scenario, so a suite run's rows say it of themselves.
-            MeasuredIn = besideTheRestOfItsSuite
+            MeasuredIn = sharedItsProcessWithTheRest
                 ? ScenarioReport.WithTheRestOfItsSuite
                 : ScenarioReport.AProcessOfItsOwn,
             ParallelWork = scenario.ParallelWork,

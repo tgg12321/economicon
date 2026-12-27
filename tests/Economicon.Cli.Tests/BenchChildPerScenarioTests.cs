@@ -52,7 +52,8 @@ internal sealed class BenchChildPerScenarioTests
                 TestBench.FiftyMicrosecondTicks(clock, "test:one"),
                 TestBench.FiftyMicrosecondTicks(clock, "test:two"),
             ],
-            NoChildCanStart);
+            NoChildCanStart,
+            askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(0), error.ToString());
         var report = JsonSerializer.Deserialize(output.ToString(), EconJsonContext.Default.BenchReport);
@@ -74,11 +75,9 @@ internal sealed class BenchChildPerScenarioTests
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
         baselines.Record(
-            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, "test:two", new ScenarioBaseline(50_000, 50_000, 50_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -93,7 +92,8 @@ internal sealed class BenchChildPerScenarioTests
                 TestBench.FiftyMicrosecondTicks(clock, "test:one"),
                 TestBench.FiftyMicrosecondTicks(clock, "test:two"),
             ],
-            childLaunch: null);
+            childLaunch: null,
+            askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(0), error.ToString());
         var report = JsonSerializer.Deserialize(output.ToString(), EconJsonContext.Default.BenchReport);

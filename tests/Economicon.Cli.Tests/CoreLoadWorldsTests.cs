@@ -155,14 +155,11 @@ public class CoreLoadWorldsTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, WithNoDiagnostics, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, WithCaptureOff, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();

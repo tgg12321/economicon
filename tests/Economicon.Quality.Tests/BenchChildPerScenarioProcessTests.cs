@@ -110,7 +110,8 @@ public class BenchChildPerScenarioProcessTests
             TimeProvider.System,
             static () => new BenchmarkHost(AMachine, "0-3 (mask 0xF)", UnoptimisedAssembly: null),
             [.. ThreeScenarios.Select(MeasuredNowhere)],
-            TheBuild);
+            TheBuild,
+            askedForOneProcess: false);
 
         return (exitCode, output.ToString(), error.ToString(), baselines);
     }
@@ -146,7 +147,8 @@ public class BenchChildPerScenarioProcessTests
             TimeProvider.System,
             static () => new BenchmarkHost(AMachine, "0-3 (mask 0xF)", UnoptimisedAssembly: null),
             [.. names.Select(MeasuredNowhere)],
-            new EconLaunch("dotnet", [AnOptimisedEcon()]));
+            new EconLaunch("dotnet", [AnOptimisedEcon()]),
+            askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(1), error.ToString());
         var report = JsonSerializer.Deserialize(output.ToString(), EconJsonContext.Default.BenchReport)!;
@@ -194,7 +196,8 @@ public class BenchChildPerScenarioProcessTests
                 MeasuredNowhere(JobsLoadOnOneThread),
                 LimitedToAShareOf(JobsLoadOnEightThreads, JobsLoadOnOneThread),
             ],
-            new EconLaunch("dotnet", [AnOptimisedEcon()]));
+            new EconLaunch("dotnet", [AnOptimisedEcon()]),
+            askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(1), error.ToString());
         var report = JsonSerializer.Deserialize(output.ToString(), EconJsonContext.Default.BenchReport)!;

@@ -153,10 +153,9 @@ public class PeersLoadScenarioTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, FourWorldsAlone, new ScenarioBaseline(0, 0, 0),
-            TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, FourWorldsAlone, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, FourPeers, new ScenarioBaseline(0, 0, 0), TestBench.BesideTheRestOfItsSuite);
+            TestBench.Machine, FourPeers, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();

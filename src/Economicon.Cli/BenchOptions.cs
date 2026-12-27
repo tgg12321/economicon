@@ -66,6 +66,16 @@ internal readonly record struct BenchOptions(
     internal EconLaunch? ChildLaunch { get; init; }
 
     /// <summary>
+    /// Whether a parent asked this run to measure the whole suite in the process it was started in, however
+    /// many scenarios the suite holds (<see cref="BenchInOneProcess"/>). It is the one thing that stores and
+    /// looks a pass's rows up under <c>beside the rest of its suite</c>: a run that shares one process
+    /// because the engine could never have isolated its scenarios - handed in by code, or a build with no
+    /// assembly beside it - was asked for nothing and keeps the plain identity its rows were recorded under
+    /// (work/speed-test-isolation/progress.md, T11).
+    /// </summary>
+    internal bool AskedForOneProcess { get; init; }
+
+    /// <summary>
     /// Whether this run measures one scenario on behalf of a run of the whole suite, which has already
     /// checked whatever that suite requires of a complete pass (<c>--for-a-suite-run</c>). Only a suite that
     /// requires more of a pass than the scenarios it was asked for reads it: <c>presentation-acceptance</c>

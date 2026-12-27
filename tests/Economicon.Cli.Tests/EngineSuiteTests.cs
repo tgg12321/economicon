@@ -634,8 +634,7 @@ public class EngineSuiteTests
         foreach (var scenario in engine.Scenarios())
         {
             baselines.Record(
-                TestBench.Machine, scenario.Name, new ScenarioBaseline(0, 0, 0),
-                BenchCommand.BesideTheRestOfItsSuite);
+                TestBench.Machine, scenario.Name, new ScenarioBaseline(0, 0, 0));
         }
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
@@ -990,11 +989,9 @@ public class EngineSuiteTests
 
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2561,11 +2558,9 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2658,11 +2653,9 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CoreLoadServed, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoadServed, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2749,14 +2742,11 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoadRunReport, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoadReplay, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2926,14 +2916,11 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -3160,11 +3147,9 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CommandLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -3289,11 +3274,9 @@ public class EngineSuiteTests
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(
-            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(
-            TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0),
-            BenchCommand.BesideTheRestOfItsSuite);
+            TestBench.Machine, CoreLoadInSession, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();

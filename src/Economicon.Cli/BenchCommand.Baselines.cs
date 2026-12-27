@@ -81,11 +81,20 @@ internal static partial class BenchCommand
         return string.Join(", ", stored);
     }
 
-    // Whether a scenario of this run shares its process with the rest of its suite, which is what its
-    // baseline is stored and looked up under: a run of one scenario, and a run whose scenarios are each
-    // measured in a child, measure the scenario alone (T4).
-    private static bool BesideTheRestOf(BenchOptions options, List<BenchmarkScenario> ofTheSuite) =>
+    // Whether a scenario of this run shared its process with the rest of its suite, which is what the report
+    // says of it: a run of one scenario, and a run whose scenarios are each measured in a child, measure the
+    // scenario alone (T4).
+    private static bool SharedItsProcessWithTheRestOf(
+        BenchOptions options, List<BenchmarkScenario> ofTheSuite) =>
         ofTheSuite.Count > 1 && options.ChildLaunch is null;
+
+    // Whether this run's rows are stored and looked up under the shared-process identity, which only a run
+    // that was asked to share one process is (BenchInOneProcess). A run that shares one because the engine
+    // could never have isolated its scenarios - handed in by code, which no child of any build knows the
+    // names of, or a build with no assembly beside it to start a child from - is the run every row of this
+    // machine's history was recorded by, so it keeps the plain identity and goes on finding them (T11).
+    private static bool BesideTheRestOf(BenchOptions options, List<BenchmarkScenario> ofTheSuite) =>
+        ofTheSuite.Count > 1 && options.AskedForOneProcess;
 
     // Whether this machine has nowhere yet to record this scenario, which is both what makes a recording run
     // worth starting and what a child of one is asked to record.

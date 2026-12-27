@@ -25,11 +25,12 @@ internal static class TestBench
         Maximum: TimeSpan.FromMicroseconds(2_000));
 
     /// <summary>
-    /// What a pass of more than one scenario measured in the process it was started in says it was measured
-    /// under, which is the identity such a pass's baseline is stored and looked up under
-    /// (<see cref="BenchCommand.BesideTheRestOfItsSuite"/>). The tests of this verb hand their scenarios in by
-    /// code, and no child of any build knows those names, so every suite of more than one scenario here is
-    /// such a pass and records its rows under this shape.
+    /// The identity a pass that was <em>asked</em> to measure a whole suite in one process stores and looks
+    /// its rows up under (<see cref="BenchCommand.BesideTheRestOfItsSuite"/>). The tests of this verb hand
+    /// their scenarios in by code, which no child of any build knows the names of, so they share a process
+    /// because nothing could have isolated them and not because anything asked: their rows keep the plain
+    /// identity, and this shape is reached only by a run told to share one
+    /// (<c>BenchHandedInSuiteBaselineTests</c>).
     /// </summary>
     public const string BesideTheRestOfItsSuite = BenchCommand.BesideTheRestOfItsSuite;
 

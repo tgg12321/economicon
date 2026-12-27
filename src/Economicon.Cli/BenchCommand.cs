@@ -23,7 +23,7 @@ internal static partial class BenchCommand
     // is a mistyped option and not a suite nothing belongs to.
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
-        ReadOnlySpan<BenchmarkScenario> scenarios, EconLaunch? childLaunch)
+        ReadOnlySpan<BenchmarkScenario> scenarios, EconLaunch? childLaunch, bool askedForOneProcess)
     {
         if (options is not [var suite, .. var afterTheSuite] || suite.StartsWith('-'))
         {
@@ -35,7 +35,7 @@ internal static partial class BenchCommand
             return Usage(error, options);
         }
 
-        var asked = read with { ChildLaunch = childLaunch };
+        var asked = read with { ChildLaunch = childLaunch, AskedForOneProcess = askedForOneProcess };
 
         // --against judges this build against another build of the code in builds of its own and reads no
         // stored baseline at all (questions.md, A2), so an option about a stored baseline or about what a
@@ -181,6 +181,7 @@ internal static partial class BenchCommand
         ReportWhereItRan(text, options, host);
 
         var inAChildOfItsOwn = HowAChildOfThisRunIsStarted(options, ofTheSuite);
+        var sharedItsProcess = SharedItsProcessWithTheRestOf(options, ofTheSuite);
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
         var measured = WhatThePassHasMeasuredAlready(options, ofTheSuite.Count);
 
@@ -206,13 +207,12 @@ internal static partial class BenchCommand
 
             // The shape is read after the pass, where every other thing a scenario says about its pass is
             // read: a scene knows the backend it drew on only once its device exists (T8).
-            var besideTheRest = BesideTheRestOf(options, ofTheSuite);
-            var measuredUnder = ShapeOf(scenario, measurement, besideTheRest);
+            var measuredUnder = ShapeOf(scenario, measurement, BesideTheRestOf(options, ofTheSuite));
             var judgement = JudgementOf(
                 scenario, measurement, baselines, host.Machine, measuredUnder, measured, options.Nightly);
             if (Reported(
-                    scenario, judgement, measuredUnder, besideTheRest, options, recording, host, time, text,
-                    error)
+                    scenario, judgement, measuredUnder, sharedItsProcess, options, recording, host, time,
+                    text, error)
                 is not { } reported)
             {
                 return ExitCode.EngineError;
@@ -230,8 +230,8 @@ internal static partial class BenchCommand
     // only something that happened since can bring that about.
     private static ScenarioReport? Reported(
         BenchmarkScenario scenario, ScenarioJudgement judgement, string? measuredUnder,
-        bool besideTheRestOfItsSuite, BenchOptions options, BaselineRecording? recording, BenchmarkHost host,
-        TimeProvider time, TextWriter text, TextWriter error)
+        bool sharedItsProcessWithTheRest, BenchOptions options, BaselineRecording? recording,
+        BenchmarkHost host, TimeProvider time, TextWriter text, TextWriter error)
     {
         RecordedRun? recorded = null;
         try
@@ -247,7 +247,7 @@ internal static partial class BenchCommand
             var picture = options.Pictures is { } folder ? PictureFiles.SavedBy(scenario, folder) : null;
             return PassLeft.Of(
                 scenario, judgement, recorded, time, host.Machine, measuredUnder,
-                besideTheRestOfItsSuite) with
+                sharedItsProcessWithTheRest) with
             { Picture = picture };
         }
         catch (InvalidOperationException cannotWrite)
@@ -255,7 +255,8 @@ internal static partial class BenchCommand
             // What the scenario measured is printed before the error all the same: it cost the whole pass and
             // nothing is left of it otherwise.
             PassLeft.Of(
-                    scenario, judgement, recorded, time, host.Machine, measuredUnder, besideTheRestOfItsSuite)
+                    scenario, judgement, recorded, time, host.Machine, measuredUnder,
+                    sharedItsProcessWithTheRest)
                 .WriteTo(text, recorded is not null);
             AnEngineError(error, cannotWrite.Message);
             return null;

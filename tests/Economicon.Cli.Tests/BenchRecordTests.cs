@@ -162,8 +162,8 @@ public class BenchRecordTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", FiftyMicroseconds, TestBench.BesideTheRestOfItsSuite);
-        baselines.Record(AnotherMachine, "test:two", FiftyMicroseconds, TestBench.BesideTheRestOfItsSuite);
+        baselines.Record(TestBench.Machine, "test:one", FiftyMicroseconds);
+        baselines.Record(AnotherMachine, "test:two", FiftyMicroseconds);
         var asStored = File.ReadAllBytes(path);
         var clock = new FakeClock(default);
         using var output = new StringWriter();
@@ -191,8 +191,8 @@ public class BenchRecordTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, "test:one", FiftyMicroseconds, TestBench.BesideTheRestOfItsSuite);
-        baselines.Record(TestBench.Machine, "test:two", FiftyMicroseconds, TestBench.BesideTheRestOfItsSuite);
+        baselines.Record(TestBench.Machine, "test:one", FiftyMicroseconds);
+        baselines.Record(TestBench.Machine, "test:two", FiftyMicroseconds);
         var asStored = File.ReadAllBytes(path);
         var clock = new FakeClock(default);
         using var output = new StringWriter();
@@ -255,7 +255,7 @@ public class BenchRecordTests
         var twoRunsOfTestTwo = new ScenarioBaseline(20_000, 20_000, 20_000);
         WriteRuns(
             folder,
-            TestBench.BesideTheRestOfItsSuite,
+            measuredUnder: null,
             (TestBench.Machine, "test:one", FiftyMicroseconds),
             (TestBench.Machine, "test:two", twoRunsOfTestTwo),
             (TestBench.Machine, "test:one", FiftyMicroseconds),
@@ -282,15 +282,58 @@ public class BenchRecordTests
         // Only test:one's baseline is stored, and test:two keeps its own three runs, test:one's five gone.
         var baselines = BaselineFile.ReadFrom(path);
         Assert.That(
-            baselines.Of(TestBench.Machine, "test:one", TestBench.BesideTheRestOfItsSuite),
+            baselines.Of(TestBench.Machine, "test:one"),
             Is.EqualTo(FiftyMicroseconds));
-        Assert.That(baselines.Of(TestBench.Machine, "test:two", TestBench.BesideTheRestOfItsSuite), Is.Null);
+        Assert.That(baselines.Of(TestBench.Machine, "test:two"), Is.Null);
         Assert.That(RunsIn(folder), Is.EqualTo(new[]
         {
             (TestBench.Machine, "test:two", twoRunsOfTestTwo),
             (TestBench.Machine, "test:two", twoRunsOfTestTwo),
             (TestBench.Machine, "test:two", NumbersApart),
         }));
+    }
+
+    // The other side of the same identity: a pass that was asked to measure the whole suite in one process is
+    // the one pass whose rows are stored and looked up under that shape, so the runs already stored under it
+    // are the runs it counts and the baseline it writes is stored under it too (T11).
+    [Test]
+    public void Record_ASuiteAskedToShareOneProcess_CountsTheRunsStoredBesideTheRestOfItsSuite()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        WriteRuns(
+            folder, TestBench.BesideTheRestOfItsSuite,
+            Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = BenchCommand.Run(
+            ["test", "--record", "--baselines", path],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            [
+                TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+                TestBench.FiftyMicrosecondTicks(clock, "test:two"),
+            ],
+            childLaunch: null,
+            askedForOneProcess: true);
+
+        var baselines = BaselineFile.ReadFrom(path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed), error.ToString());
+            Assert.That(
+                output.ToString(), Does.Contain("recorded the baseline of test:one from 5 runs"));
+            Assert.That(
+                baselines.Of(TestBench.Machine, "test:one", TestBench.BesideTheRestOfItsSuite),
+                Is.EqualTo(FiftyMicroseconds));
+
+            // Nothing of it under the plain identity, which is the one the committed rows are stored under.
+            Assert.That(baselines.Of(TestBench.Machine, "test:one"), Is.Null);
+        });
     }
 
     [Test]
@@ -375,9 +418,9 @@ public class BenchRecordTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:two", FiftyMicroseconds, TestBench.BesideTheRestOfItsSuite);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:two", FiftyMicroseconds);
         WriteRuns(
-            folder, TestBench.BesideTheRestOfItsSuite,
+            folder, measuredUnder: null,
             Enumerable.Repeat((TestBench.Machine, "test:one", FiftyMicroseconds), 4).ToArray());
         var clock = new FakeClock(default);
         using var output = new StringWriter();
@@ -416,9 +459,9 @@ public class BenchRecordTests
     // line, and a line per run, so one machine and scenario may hold several.
     /// <summary>
     /// Writes the runs already stored towards a baseline. <paramref name="measuredUnder"/> is the shape the
-    /// pass that will read them is measured under: none where the run measures one scenario, which is
-    /// measured in a process of its own, and <see cref="TestBench.BesideTheRestOfItsSuite"/> where it
-    /// measures several of them in the process it was started in (T4).
+    /// pass that will read them is measured under: none for every pass these tests run, whose scenarios are
+    /// handed in by code and so keep the plain identity, and
+    /// <see cref="TestBench.BesideTheRestOfItsSuite"/> for a pass that was asked to share one process (T11).
     /// </summary>
     private static void WriteRuns(
         BaselinesFolder folder, string? measuredUnder,
