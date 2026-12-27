@@ -69,8 +69,19 @@
     "text": "idle.screens:at-the-next-start", "language": "en", "value": "when the game next starts" },
 
   // What the settings screen reads where it shows the key an action answers to. A wording is looked up by the
-  // action's own ID, so these word the engine's interface pack's own actions and a mod that binds a key to an
-  // action of its own words it the same way, in its own file. An action nothing words is read as its ID.
+  // action's own ID, so these word the game's own orders and the engine's interface pack's own actions, and a mod
+  // that binds a key to an action of its own words it the same way, in its own file. An action nothing words is
+  // read as its ID.
+  { "type": "engine:ui-text", "id": "idle.screens:action-sell.en",
+    "text": "idle:sell", "language": "en", "value": "Sell a unit" },
+  { "type": "engine:ui-text", "id": "idle.screens:action-switch-auto-sell.en",
+    "text": "idle:switch-auto-sell", "language": "en", "value": "Switch selling on its own" },
+  { "type": "engine:ui-text", "id": "idle.screens:action-buy-workshop.en",
+    "text": "idle:buy-workshop", "language": "en", "value": "Build a workshop" },
+  { "type": "engine:ui-text", "id": "idle.screens:action-buy-upgrade.en",
+    "text": "idle:buy-upgrade", "language": "en", "value": "Buy the upgrade" },
+  { "type": "engine:ui-text", "id": "idle.screens:action-restart.en",
+    "text": "idle:restart", "language": "en", "value": "Start over" },
   { "type": "engine:ui-text", "id": "idle.screens:action-focus-the-next.en",
     "text": "mercator.ui:focus-the-next", "language": "en", "value": "Move on to the next thing" },
   { "type": "engine:ui-text", "id": "idle.screens:action-focus-the-previous.en",

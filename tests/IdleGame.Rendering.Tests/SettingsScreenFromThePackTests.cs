@@ -333,22 +333,30 @@ public class SettingsScreenFromThePackTests
     /// The line about the keys reads the wording the packs give the action, not the ID the engine's own pack
     /// knows it by: before this task it said "mercator.ui:activate answers to Return", which is the
     /// engine's own name for a thing and nothing a player can read
-    /// (work/idle-game-polish/goal.md, <i>The settings read plainly</i>).
+    /// (work/idle-game-polish/goal.md, <i>The settings read plainly</i>). Every action a player can step to is
+    /// read, and not the first alone: the game's own five went unworded behind the engine's until the engine's new
+    /// name put them first (2026-12-27).
     /// </summary>
     [Test]
-    public void Run_OnTheSettingsScreen_ReadsTheActionsWordingAndNotItsId()
+    public void Run_OnTheSettingsScreen_ReadsEveryActionsWordingAndNotItsId()
     {
         using var game = AGameOnTheSettingsScreen();
+        var read = new HashSet<string>(StringComparer.Ordinal);
 
-        var said = TheTextOf(game, "idle.screens:key");
-
-        Assert.Multiple(() =>
+        while (read.Add(game.Readings.ActionInForce))
         {
-            Assert.That(game.Readings.ActionInForce, Is.Not.Empty, "the packs bound no action to a key");
-            Assert.That(said, Does.Not.Contain(game.Readings.ActionInForce), "the screen reads the action's ID");
-            Assert.That(said, Does.Not.Contain(":"), "the screen reads an ID of a pack's");
-            Assert.That(said, Does.Contain(game.Readings.KeyInForce));
-        });
+            var said = TheTextOf(game, "idle.screens:key");
+            Assert.Multiple(() =>
+            {
+                Assert.That(game.Readings.ActionInForce, Is.Not.Empty, "the packs bound no action to a key");
+                Assert.That(said, Does.Not.Contain(":"), "the screen reads an ID of a pack's");
+                Assert.That(said, Does.Contain(game.Readings.KeyInForce));
+            });
+            game.Screens.Click("idle.screens:next-action", game.Frames);
+            game.Frame();
+        }
+
+        Assert.That(read, Is.SupersetOf(["idle:sell", "mercator.ui:activate"]), "the game's actions and the engine's");
     }
 
     /// <summary>

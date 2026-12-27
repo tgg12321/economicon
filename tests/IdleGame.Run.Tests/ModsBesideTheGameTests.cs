@@ -19,7 +19,7 @@ public class ModsBesideTheGameTests
     /// (<see cref="PackOrder"/>).
     /// </summary>
     private static readonly string[] TheGamesOwnPacks =
-        ["mercator.ui", "idle", "idle.keys", "idle.look", "idle.screens"];
+        ["idle", "idle.keys", "idle.look", "idle.screens", "mercator.ui"];
 
     /// <summary>
     /// The two mods of the four installed in
