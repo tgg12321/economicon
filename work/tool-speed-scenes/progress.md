@@ -1459,3 +1459,61 @@ inspector's allocation instead, which is T13's.
 **Notes for review added by this task:** one test renamed,
 `Pass_OfTheScene_HadNoFaultOfItsOwn` to `Pass_OfTheScene_HadNoFaultOfItsOwnBesidesTheTickMedians`, because the
 task changes what it judges and the name has to say so.
+
+## 2026-12-27 - T13: the inspector frame allocated a page turn's query parse on an unrelated frame
+
+**What allocated** (acceptance item 1). The inspector reads its query off the query *text* every time it asks
+the run: `StateQueries.Ask(string, int)` calls `StateQuery.ReasonItIsNotAQuery`, which splits the text and so
+allocates - 128 bytes for this scene's store query, 120 for the tools' own fixture. That is a cost of a
+developer turning a page, and on a quiet PC it falls on the frame the page was clicked on, which the scene's
+measurement leaves out. It does not stay there. The tools carry one state query at a time, so a click that
+lands while one of the thirty-two plots is being answered waits, and the query reaches the run on whichever
+later frame the channel first comes free on (`Inspector.AskWhatWasClicked`). On a busy PC that is many frames
+after the click - a frame of the scene that neither asked for a page nor was answered one, which is exactly
+the frame the test holds to zero bytes.
+
+**How it was found.** Reproduced by running the fixture in Release with twenty-eight threads of this PC
+spinning: it fails 1 to 2 runs in 8. A temporary per-frame probe inside the measurement named the frame -
+`frame 16: cost 128 B, asked 10 shown 9` - one frame with a page in flight, between the click on frame 8 and
+the answer on frame 17, the only allocating frame of the run. The probe was deleted; what it found is the test
+below.
+
+**What changed** (acceptance item 2: the fix is at the source, not a narrowed measurement).
+`Inspector` now reads the query when the click is taken rather than when the channel comes free: `Wants` keeps
+the parsed `StateQuery` and the reason the text is none beside the text it was asked with, and `AskedFor` asks
+with the parsed query through the overload that allocates nothing. That is how a plot already carries the
+query it was added with (`MetricPlots.Add`), so the two tools now do the same thing. The parse happens on the
+frame of the click, which is a frame a game may spend; every frame after it costs nothing.
+
+An earlier attempt narrowed the scene's measurement instead, leaving out every frame with a page in flight.
+It was reverted: on a busy PC a page is in flight on *every* frame of the measured window, so the test measured
+0 frames and failed its own "at least 8 frames" guard. A measurement that disappears under load is worse than
+the one it replaced. The scene's test and its predicate are unchanged by this task.
+
+**Tests.** `ClicksWhileThePlotsPollTests.AClickTheBusyChannelMadeWait_OnTheFrameItReachesTheRun_AllocatesNothing`
+(new): a page turned once with the channel held busy to warm the path, then a second turn whose click lands
+with a plot's query in flight; the run is let answer, and the frame that reads that answer and sends the
+waiting click is measured on the frame thread. It is 0 bytes with the fix and **120 bytes without it** - it
+fails deterministically, with no load and no clock, when the parse moves back to the asking. That is the test
+that fails when the allocation comes back.
+
+**Evidence.**
+
+- `DevToolsInspectorLoadTests` in Release with twenty-eight threads of this PC spinning: **12 runs of 12
+  passed**. The same loop before the fix failed 2 of 8 and 1 of 3, and the captured failure was
+  `RunTick_OnAFrameThatNeitherAsksForAPageNorIsAnsweredOne_AllocatesNothingOnTheFrameThread`.
+- `Economicon.DevTools.Tests` whole suite: 164 tests, **0 failed**, 2 m 46 s.
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 265.9s** (`[ok] build 117.1s`, `[ok] tests (fast)
+  141.1s`, `[ok] guard scan 7.6s`), with 53 % of this PC going to other programs.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` (acceptance item 3): **GREEN in 1,740.2s**
+  (`[ok] build 102.7s`, `[ok] tests (all) 1,627.5s`, `[ok] guard scan 10.1s`). The two failures the earlier
+  full checks carried - this one and the replay scene's tick median (T14) - are both gone, and the sample
+  screen's texture message did not come back.
+
+**Notes for review added by this task:** none. The two declared-API notes are T1's and T6's, unchanged.
+
+**Follow-ups noticed.**
+
+- `Inspector.AskTheWorldItNowHoldsAgain` asks the page again after a playback move and so reads the query off
+  its text once more. That is a scrubber jump and not a frame, so it is left as it is; if a scene ever measures
+  frames across a jump, it is the same fix.
