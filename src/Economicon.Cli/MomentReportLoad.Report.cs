@@ -69,6 +69,15 @@ internal sealed partial class MomentReportLoad
                 (long)_requestToEvidenceReady[report].TotalMicroseconds;
             counts[$"submitToCompleteMicroseconds.{which}"] = (long)_submitToComplete[report].TotalMicroseconds;
             counts[$"theScreenshotTookMicroseconds.{which}"] = (long)_theScreenshotTook[report].TotalMicroseconds;
+
+            // In nanoseconds, because a part of a press is tens of microseconds once it has been prepared
+            // and a count of microseconds would read zero for it.
+            counts[$"thePressFrame.{which}"] = _thePressFrame[report];
+            var parts = this.ThePressTookNanoseconds(report);
+            for (var part = 0; part < parts.Length; part++)
+            {
+                counts[$"thePressNanoseconds.{ThePartNamed(TheZonesOfAPress[part])}.{which}"] = parts[part];
+            }
         }
 
         return counts;
@@ -157,10 +166,26 @@ internal sealed partial class MomentReportLoad
                 "requestToEvidenceReadyMilliseconds", _requestToEvidenceReady[report].TotalMilliseconds);
             writer.WriteNumber("submitToCompleteMilliseconds", _submitToComplete[report].TotalMilliseconds);
             writer.WriteNumber("theScreenshotTookMilliseconds", _theScreenshotTook[report].TotalMilliseconds);
+            WriteThePress(writer, report);
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
+    }
+
+    // What the press of one report spent its frame on, part by part: the frame it was read in and what each
+    // part of it took, which is where an agent reads why a press frame was slow (.claude/rules/visibility.md).
+    private void WriteThePress(Utf8JsonWriter writer, int report)
+    {
+        writer.WriteStartObject("thePress");
+        writer.WriteNumber("frame", _thePressFrame[report]);
+        var parts = this.ThePressTookNanoseconds(report);
+        for (var part = 0; part < parts.Length; part++)
+        {
+            writer.WriteNumber($"{ThePartNamed(TheZonesOfAPress[part])}Nanoseconds", parts[part]);
+        }
+
+        writer.WriteEndObject();
     }
 
     private void WriteTheStages(Utf8JsonWriter writer)

@@ -311,13 +311,7 @@ public sealed partial class MomentReporting
         Collecting = request;
         Refused = null;
 
-        // The picture is selected before the box is opened, so what the window last showed is what the file
-        // gets and the box the player is about to type in is in no frame of it (goal.md, "Capture the
-        // selected current window picture before the note interface obscures it").
-        request.PictureSelected(TheFrameTheWindowLastShowed(request));
-        _box.AskForANote();
-        LayOutTheBoxIfItIsUp();
-        AskTheSimulationForACopy(request);
+        WhatThePressItselfDoes(request);
         TheReport = new HowTheReportIsGoing(
             request.Report.Id, request.Report.Folder, Ended: null, Stage: null, TimeSpan.Zero, Why: null);
         _log.Write(
@@ -325,6 +319,32 @@ public sealed partial class MomentReporting
             "a moment report is being collected: {Report} in {Folder}",
             request.Report.Id,
             request.Report.Folder);
+    }
+
+    // The work one press does, which is the only frame of a report that does any at all: each part of it
+    // opens a zone of its own, so a frame that was slow says which part of the press it spent the time on
+    // rather than reporting the press whole (ReportZones).
+    //
+    // The picture is selected before the box is opened, so what the window last showed is what the file gets
+    // and the box the player is about to type in is in no frame of it (goal.md, "Capture the selected current
+    // window picture before the note interface obscures it").
+    private void WhatThePressItselfDoes(MomentBeingCollected request)
+    {
+        using (OpenThePictureZone())
+        {
+            request.PictureSelected(TheFrameTheWindowLastShowed(request));
+        }
+
+        using (OpenTheBoxZone())
+        {
+            _box.AskForANote();
+        }
+
+        LayOutTheBoxIfItIsUp();
+        using (OpenTheCopyZone())
+        {
+            AskTheSimulationForACopy(request);
+        }
     }
 
     // A press that got no report, with the reason. The box says it, so a player who pressed the key and saw

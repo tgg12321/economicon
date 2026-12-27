@@ -80,6 +80,11 @@ internal sealed partial class MomentReportLoad
         _work = new TextWorkThread(this.GlyphsToTheGpu);
         DrawUntilTheSceneIsReady(first);
 
+        // The parts of a press are read off the frame's own zones, so the scene draws with a profiler
+        // whether or not a bench row gave it one. A pass replaces this with its own, which is where a hitch
+        // capture keeps the zones of a slow frame too (FrameTick).
+        _host.Profiler = new Profiler(time, FrameHitches.ZonesAFrame);
+
         // Read once the scene stands and before the first warm-up frame, so what the pass reports as still
         // held afterwards is measured against a run that had drawn its scene and collected no report.
         _memoryHeldBeforeTheFlow = GC.GetTotalMemory(forceFullCollection: true);

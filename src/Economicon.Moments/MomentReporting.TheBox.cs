@@ -20,11 +20,14 @@ public sealed partial class MomentReporting
     // for.
     private void LayOutTheBoxIfItIsUp()
     {
-        if (_box.IsOpen)
+        if (!_box.IsOpen)
         {
-            var (width, height) = _host.Size;
-            _box.LayOut(width, height);
+            return;
         }
+
+        using var layout = OpenTheLayoutZone();
+        var (width, height) = _host.Size;
+        _box.LayOut(width, height);
     }
 
     // One key of the frame: the press the report is bound to, and, while a note is being typed, the

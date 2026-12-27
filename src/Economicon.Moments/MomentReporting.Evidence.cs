@@ -27,6 +27,11 @@ public sealed partial class MomentReporting
         }
 
         var views = TheViewsThatFrameDrew();
+
+        // The capture begins here and is a part of the press of its own: the first one of a run makes the
+        // thread that writes the files and the buffer a whole window of pixels is downloaded into
+        // (GameHost.TryCaptureFrame, CaptureSlot.Download).
+        using var capture = OpenTheCaptureZone();
         return _host.TryCaptureFrame(request.Report.Picture, WhatBecameOfThePicture(request), out var frame)
             ? new PictureOfTheMoment(frame, _host.Report.PublicationTick, views, NotWritten: null)
             : new PictureOfTheMoment(Frame: frame, ShownTick: null, Views: [], NoCaptureWasFree);

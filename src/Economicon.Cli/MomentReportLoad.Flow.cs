@@ -176,6 +176,7 @@ internal sealed partial class MomentReportLoad
         _askedAt = Stopwatch.GetTimestamp();
         _stepBeganAt = _askedAt;
         _theSaveWasWritten = false;
+        RecordWhatThePressSpendsItsFrameOn();
         _host.Injection.PressKey(_reportKey);
         Reached("the press");
         _step = StepOfTheFlow.LetTheKeyGo;

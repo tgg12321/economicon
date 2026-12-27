@@ -284,6 +284,7 @@ internal sealed partial class MomentReportLoad : IDisposable
         _render = _host.NextFrame(Background);
         _frame++;
         CountThisFrame(now);
+        TakeThePartsOfThePressFrame();
     }
 
     // Read straight after the frame the pass has just drawn, while the host's and the renderer's reports still

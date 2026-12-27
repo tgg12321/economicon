@@ -50,6 +50,11 @@ public sealed class MomentReportLoadTests
     // thousand: enough that the byte count is a number about something, few enough for the fast tier.
     private const int FramesBeforeTheFirstPress = 8;
 
+    // The parts of a press the scene reports, named as the report surface opens its zones for them
+    // (Economicon.Moments.ReportZones): written out here, so a part the scene stopped reporting, or a zone the
+    // press path renamed, is a change this test shows rather than one it follows.
+    private static readonly string[] ThePartsOfAPress = ["picture", "capture", "box", "layout", "copy"];
+
     private MomentReportLoad _load = null!;
 
     [OneTimeSetUp]
@@ -190,6 +195,41 @@ public sealed class MomentReportLoadTests
         });
 
     /// <summary>
+    /// The press frame recorded what each part of the press cost: the views read and the picture selected,
+    /// the capture begun, the box built, the box laid out and the copy of the world queued. A press path that
+    /// opened no zone for a part, or a scene that stopped reporting one, would report nothing for it, and an
+    /// agent reading the row could not say which part of a press was the slow one.
+    /// </summary>
+    [TestCase("picture")]
+    [TestCase("capture")]
+    [TestCase("box")]
+    [TestCase("layout")]
+    [TestCase("copy")]
+    public void ThePress_OfTheFirstReport_RecordsWhatThatPartOfItTook(string part) =>
+        Assert.That(_load.Counts()[$"thePressNanoseconds.{part}.plain"], Is.Positive);
+
+    /// <summary>
+    /// The parts were taken from the one frame the press was read in: together they fit inside the span
+    /// between the press and the frame that saw the request, which is that frame and nothing else. A scene
+    /// that summed the zones of the frames after it - the box is laid out on every frame it stands - would
+    /// report more than that span, and a scene that read a later frame's zones would report parts of another
+    /// frame's work.
+    /// </summary>
+    [Test]
+    public void ThePress_OfTheFirstReport_WasMeasuredInsideTheOneFrameItWasReadIn()
+    {
+        var counts = _load.Counts();
+        var parts = ThePartsOfAPress.Sum(part => counts[$"thePressNanoseconds.{part}.plain"]);
+        var theFrameItWasReadIn = When("the request") - When("the press");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(parts, Is.LessThanOrEqualTo((long)theFrameItWasReadIn.TotalNanoseconds), "the parts");
+            Assert.That(counts["thePressFrame.plain"], Is.Positive, "the frame they were taken in");
+        });
+    }
+
+    /// <summary>
     /// The pass reports the background's own cost beside the frame times: the bytes the save wrote off the
     /// frame, the bytes the copy took on the simulation thread, and the memory still held once the last file
     /// of the last report is closed. A scene that reported none of them would leave the goal's own numbers
@@ -209,4 +249,10 @@ public sealed class MomentReportLoadTests
             Assert.That(counts["gridCells"], Is.EqualTo(GridSide * GridSide), "the grid the save copied");
         });
     }
+
+    // When a stage of the first report happened, measured from its press, which is how the flow records it.
+    private TimeSpan When(string stage) =>
+        _load.Stages
+            .Single(step => step.Report == 0 && string.Equals(step.What, stage, StringComparison.Ordinal))
+            .After;
 }
