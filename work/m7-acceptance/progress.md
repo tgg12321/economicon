@@ -951,3 +951,142 @@ reasoned about above.
   5. Record first baselines only, from five `--record` runs, for rows inside all their limits. Nothing already stored is
      re-recorded and no limit is loosened; a miss is recorded as a miss with its suspected cause.
 - Once T9 is measured, refresh the rows of acceptance.md that waited on it.
+
+## 2026-12-27 - T8: the record refreshed, the game repo's gate green against this branch, the follow-ups gathered
+
+`work/m7-acceptance/acceptance.md` is rewritten against the finished work. Two of the seven epic rows closed
+in this task's reading of them (the subsystem table, T2; the soak's size, T4 and T5), two stay open with the
+reason and what they wait on (the merge itself, T8; the section 9 targets, T9), and the three T1 answered are
+re-checked and still hold. The file gained two sections it did not have: this goal's own two *Done when* items
+that are not epic rows (the four peers and the useful failure), and **what a game author still lacks** - six
+lines a reader who does not read code can judge.
+
+### What changed in each row
+
+- **Row 3, the subsystem table (was `open:T2`).** Now `file:samples/IdleGame/README.md` with four of
+  `IdleGamePartsTests`' nine methods, the engine's own map page beside it. The tooth T1 found missing - nothing
+  held a row to the game actually *referencing* the part it names - is
+  `EveryPartTheTableSaysTheGameUses_IsReachedByTheProjectOfTheFileItNames`.
+- **Row 4, the soak's size (was `open:T5`).** Now `file:samples/IdleGame.Soak`, `job:soak` and three tests,
+  with the green nightly run 52019144445 (all four shards, 32,000,000 ticks under every invariant) and the
+  planted-break run 52018930854 (all four red within a minute, each naming seed, bot, rule and tick). The row
+  says plainly that T9 plays the same million ticks on the owner's PC, which is *this goal's* held item and not
+  the epic's, so nothing here is claimed twice.
+- **Row 1, the merge (stays `open:T8`).** Refreshed to the newest green `check` on `main`: run 52027886798
+  (`96d8ba99`, 2026-12-26), all 28 jobs green, among them `check` on Windows x64, Linux x64 and Linux ARM64,
+  `native-aot` and `compare-trails`. The item itself cannot close before this goal's own pull request does.
+- **Row 5, the section 9 targets (stays `open:T9`).** The reason changed: the owner's 2026-12-22 pause is
+  lifted and a quiet window is open, so the row now waits on T9 taking the measurements rather than on the
+  owner. It carries T7's proposed catch-up budget and points at `A3`.
+- **Rows 2, 6 and 7** keep T1's results, each with what this goal added to them: `release` green again in the
+  newest run, T3's four-peer case in the mods fixture, and `samples/IdleGame.Soak` declaring its own public API
+  like every other program here.
+
+**Watched it fail.** The record's teeth were proved on one of this task's own new names:
+`NightlySoakJobTests.NightlyWorkflow_SoaksEverySeedOfTheNightlyOnceBetweenItsShards` written with an `X` on the
+end reddens `Record_NamesOnlyTestMethodsATestProjectDeclares` - "the record names
+NightlySoakJobTests.NightlyWorkflow_SoaksEverySeedOfTheNightlyOnceBetweenItsShardsX, which no test project
+declares". So the new rows are read by the same check the old ones were, including the names in the test
+project T4 added. Put back, 8 of 8 green in 191 ms.
+
+### `tradegame-game`'s gate, against this branch, unchanged
+
+That repo on `main` at `ea0ed96`, `git status --porcelain` empty before the run. With the environment variable
+`EngineRoot` set to this worktree's path **with its trailing slash** and the working directory in that repo,
+its own `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             9.5s
+[ok  ] tests (all)       6.8s
+[ok  ] guard scan        0.2s
+GREEN in 16.5s
+```
+
+exit 0. Afterwards `git status --porcelain` in that repo printed nothing and its head was still `ea0ed96`: **no
+file there changed and no commit was made there.** That it really built *this* branch's engine: the game's
+`src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5 `DA984BC7F9B86DD9BB0FAD5C53CA005B`,
+169,984 bytes), where the main checkout's copy is a different file (`36D5BB2949EC4EBF0968CAC3AB173209`,
+168,960 bytes).
+
+**And the reachability argument beside it**, which the acceptance offers as the alternative. That repo reaches
+the engine through exactly two seams: `ProjectReference` to `$(EngineRoot)src/Economicon.Core/Economicon.Core.csproj`
+(`src/Game/Game.csproj:11`, its test project referencing only the game) and the imports of
+`$(EngineRoot)quality/Economicon.props` and `quality/Packages.props`
+(`Directory.Build.props:7`, `Directory.Packages.props:5`). Against `origin/main`, this branch changes nothing
+in either: `git diff --stat origin/main...HEAD -- src/ quality/ global.json Directory.Build.*` is four files,
+all of them `src/Economicon.Cli` (`Economicon.Cli.csproj`, `IdleGameCrowd.cs`, `IdleGameLoad.cs`,
+`IdleGameSuite.cs`), and the CLI is not on either seam. So the green gate above is a confirmation of something
+the diff already settles, not the only thing holding the item up.
+
+### Every follow-up this goal found, for the summary
+
+Thirteen, none of them a *Done when* item and none earning a task (workflow doc, *Keep the goal the size it was
+approved at*). In the order they were noticed:
+
+1. **T1** - `compare-trails` went red in scheduled run 51961034370 because the hosted queue cancelled the Mac's
+   `sample-mod` job and the comparison waited for a trail that never arrived. A queue cancellation is not a
+   failure; the comparing job could name the machine whose trail is missing instead of failing on a digest
+   mismatch.
+2. **T1** - `AcceptanceRecordTests` still holds its own `TheFullCheckRuns` and `OnlyTheFullCheckRuns`, which the
+   M7 record has no column for. T8 gave the record no gate column, so they stay where they are.
+3. **T2** - `samples/IdleGame/README.md` is linked from nowhere: the guide's map page and the repository readme
+   both describe the engine, not the sample. A link from `docs/guide/parts-of-the-engine.md` would give a reader
+   the other side of the same ground; the readme already links the page.
+4. **T3** - both random bots draw from their own world's seed and tick, which is the same on every peer, so peers
+   1 and 3 send identical commands. A bot keyed by its player slot as well would have the four peers sending
+   four different streams; nothing in the goal asks for it.
+5. **T3** - no `econ` verb drives a bot, so the four-peer run with bots exists only as a test.
+6. **T4** - the greedy bot plays the same course on every seed: 43,468 restarts and a peak stock of 217,331 on
+   every seed measured at a million ticks, only the peak coins differing through the market's price drift. A bot
+   that drew from its seed as well would spread that.
+7. **T4** - no `econ` verb drives the soak either: a game's long run is the game's own program, as T4 decided. If
+   a later goal wants the engine to soak any game, the seam is a bot the CLI can name.
+8. **T5** - the hosted runner warns that `actions/checkout@v4` and `actions/setup-dotnet@v4` are forced onto
+   Node 24 because Node 20 is deprecated. Nothing fails today; bumping both to `@v5` is a one-line change.
+9. **T6** - a red random-bot seed that breaks at the end of a million ticks hands back about 38 MB, 56 per cent
+   of what a reader will read a replay at. A later goal that lengthened the soak past about two million ticks
+   would have to thin the trail again or snapshot nearer the break.
+10. **T6** - `econ replay` says the rule and the tick in words and the module and source only in `--json`.
+11. **T7** - `CatchUp_OfEightHoursAwayInANormalGame_GivesTheSameHashAsPlayingThoseTicksLive` plays 1,152,000
+    ticks with every rule checked every tick, the longest test in `IdleGame.Tests`. If the slow tier ever needs
+    to come down, turning the rule checks off for that one world would cut most of it.
+12. **T7** - a slice's budget is in milliseconds and a tick's in microseconds, so the two scenarios of
+    `econ bench idle` cannot be read against each other without dividing by 200. A later goal could report a
+    scenario's unit beside its times.
+13. **T8, new here** - the nightly on `main` has two red jobs that predate this goal and that this goal does not
+    touch: `bench` fails on one of 53 scenarios (`engine:autosave-load`, median 5.9 to 6.0 ms against a 4.0 ms
+    budget) on the hosted 4-processor EPYC runner, and `presentation` fails
+    `presentation-acceptance:heaviest-world` and `:sprites-load` on Windows and Linux because the hosted
+    machines draw in software (run 51970097027, `80c637e2`, 2026-12-26). Neither is a `check` job, so neither
+    touches epic row 1, and both are judged on the owner's PC, not a runner. The summary carries them so the
+    owner is not surprised by a red nightly on `main`.
+
+### Evidence
+
+**Looked at it, not only the tests.** Read the rewritten record end to end as a reader would, and each row's
+claims against the task that made them: the nineteen rows and eight subsystems of `samples/IdleGame/README.md`,
+the four shard rows of the green nightly, and the two open rows' reasons. `econ` itself answered the two verbs
+the record names: `econ content` and `econ bench` are both verbs this econ has, which
+`Record_NamesOnlyVerbsThisEconHas` runs the built binary to confirm.
+
+**Tests.** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~M7AcceptanceRecordTests"` -
+8 passed, 202 ms. The eight hold a row for every epic item in order, every proof of a known kind, every test
+method declared somewhere in `tests/`, every verb this econ has, every path in the repository, every job in a
+workflow, every open row waiting on a task this goal has, and every row saying either what running it gave or
+why it is open and never both.
+
+**Gate:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 100.0s` (build 67.4s, fast tests 22.4s, guard
+scan 10.1s), with the fast-test time limit not judged because other programs used 87 per cent of this PC.
+
+**CI:** this branch has no runs of its own; a push to a branch without a pull request starts nothing
+(`gh run list --branch goal/m7-acceptance` is empty). The newest run on `main` is green, as row 1 records.
+
+### Notes for review
+
+This task added no new line to the check's "Notes for review": the seven it lists are T5's, each already
+reasoned about in T5's entry. No settings, CI, golden or public-API file was touched here.
+
+### Follow-ups noticed
+
+None new beyond number 13 above, which is itself the follow-up this task found.
