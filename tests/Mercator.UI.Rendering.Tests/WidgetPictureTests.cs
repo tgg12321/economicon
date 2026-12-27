@@ -387,13 +387,14 @@ public class WidgetPictureTests
 
     /// <summary>
     /// Draws the screen until its glyphs are on the GPU, writes the picture twice and answers the bytes,
-    /// having checked that the two writes made the same file.
+    /// having checked that the two writes made the same file. The second goes beside the tests' own output: a
+    /// scanner still reading the first when it was written over failed the test (2026-12-27).
     /// </summary>
     private byte[] DrawAndWrite(string name, string goal = "m5-widgets")
     {
         DrawUntilTheGlyphsAreDrawn();
-        var first = File.ReadAllBytes(SaveThePicture(name, goal));
-        var again = File.ReadAllBytes(SaveThePicture(name, goal));
+        var first = File.ReadAllBytes(SaveThePicture(name, Path.Combine(Worktree.Root, "work", goal, "pictures")));
+        var again = File.ReadAllBytes(SaveThePicture(name, Path.Combine(AppContext.BaseDirectory, "again")));
         Assert.That(again, Is.EqualTo(first), FormattableString.Invariant($"{name} written twice"));
         return first;
     }
@@ -405,12 +406,11 @@ public class WidgetPictureTests
     }
 
     /// <summary>
-    /// Writes the picture where the owner can open it, beside the goal's own files, and answers the path so
-    /// the test reports it and the summary can link it.
+    /// Writes the picture into a folder and answers the path. The first of each goes beside the goal's own files,
+    /// where the owner can open it and the summary can link it.
     /// </summary>
-    private string SaveThePicture(string name, string goal)
+    private string SaveThePicture(string name, string folder)
     {
-        var folder = Path.Combine(Worktree.Root, "work", goal, "pictures");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormattableString.Invariant($"{name}.png"));
         using var writes = new PictureWrites();
