@@ -626,3 +626,171 @@ does not judge the time limit then.
   cross on a loaded PC.
 - `NoteBox.Theme` and `NoteBox.ViewModel` are read the same way as `Screen` was, in `Build` and `BuildAhead`.
   Neither is on a measured frame today, so neither was changed.
+
+## 2026-12-27, T7: what the press frame spent outside the press, and the rest of it prepared
+
+**What changed.** Two things: the press frame is now read part by part *whole*, not only for the parts the
+press itself reports, and the one-time work the two gaps held is prepared over the frames before the press,
+the way the picture and the box already were.
+
+*Read whole.* The frame's three stages and four new zones are what the scene now reads off the press frame -
+`frame:pump`, `frame:views`, `frame:submit` around it, and inside the pump `frame:events` (the platform's own
+events pumped), `report:begin` (the request begun: the report's folder made on disk), `report:asked` (the
+pointer reported over the box and what it asked for) and `frame:text` (the window told that text is being
+typed, which is where Windows loads what an input method needs). The two host names live in
+`Economicon.Host.FrameZones` and the two report names in `Economicon.Moments.ReportZones`, both compiled out
+with the host's own under `ECONOMICON_ZONES`. The scene reports every one of them as
+`thePressNanoseconds.<part>.<plain|held>` and in the per-report `thePress` object, so `econ bench presentation
+--json` accounts for a press frame to the microsecond without a window being watched.
+
+*Prepared.* Five more pieces, a piece a frame, counted in `OneTimePiecesMade` beside the capture's and the
+box's (eleven in all):
+
+| The piece | Where it is made | What it took off the press |
+|---|---|---|
+| A report's folder begun and removed again | `MomentRequests.PrepareTheWayAReportBegins` | 3.5 ms |
+| One picture taken and let go, the views read with it | `MomentReporting.TakeOnePictureAhead` | 2.3 ms |
+| The box's pointer path walked | `NoteBox.WalkThePointerPathAhead` | 2.4 ms |
+| The box's focus path walked | `NoteBox.GiveTheFieldTheKeyboardAhead` | 1.8 ms |
+| The window told text is being typed | `GameHost.PrepareTheSystemsTextInput` | 2.9 ms |
+
+Each is latched where the press got there first, so a press that beats the preparation leaves nothing to
+prepare after it. The scene's setup loop now also draws until no picture is being written, so the picture
+taken ahead is never still being written when a measured press lands.
+
+### The press frame, part by part, before and after
+
+Both runs: Release `econ.exe` in the agent job on this PC (AMD Ryzen 9 9950X3D, x64, Windows), a visible
+2560x1440 window, direct3d12, 2 frames in flight, 10,752 frames, `tmp/quiet-wanted` written and no
+`tmp/quiet-granted` answered (no orchestrator this session); other programs used about 5 % of the PC.
+`tmp/t7-stages.json` before, `tmp/t7-quiet3.json` after.
+
+| Part of the press frame | Before (frame 1537) | After (frame 1537) | Warmed (second press) |
+|---|---|---|---|
+| `frame:events` | 0.570 ms | 0.566 ms | 0.002 ms |
+| `report:begin` | **5.130 ms** | 1.459 ms | 0.299 ms |
+| `report:picture` | 3.460 ms | 1.048 ms | 0.054 ms |
+| ... of which `report:capture` | 1.932 ms | 0.534 ms | 0.053 ms |
+| `report:box` | **2.206 ms** | 0.419 ms | 0.605 ms |
+| `report:layout` | 0.003 ms | 0.002 ms | 0.008 ms |
+| `report:copy` | 0.434 ms | 0.420 ms | 0.005 ms |
+| `report:asked` | **3.080 ms** | 0.719 ms | 0.001 ms |
+| `frame:text` | **3.966 ms** | 0.648 ms | 0.823 ms |
+| `frame:pump` (the stage all of those are in) | **21.836 ms** | 8.280 ms | 1.805 ms |
+| `frame:views` (the box's first drawing in it) | 3.946 ms | 3.328 ms | 0.024 ms |
+| `frame:submit` | 1.477 ms | 0.210 ms | 5.237 ms |
+| **The press frame's own time** | **26.906 ms** | **12.019 ms** | - |
+
+The 13.9 ms a frame allows is met: 12.019 ms against 26.906 ms before, with nothing made in the press frame
+(`thePressMadeForTheFirstTime.plain` 0, `.held` 0), 11 pieces made before it, 11 frames that prepared, and
+`hitches` 0 over the whole pass. The row's remaining failures are the median (6.937 ms against 6.9 ms), the
+99th (6.989 ms against 6.9 ms) and the missing baseline, all of which are T6's.
+
+### The two gaps, named by what was in them
+
+T4 left the press frame at 26.571 ms with two gaps inside its pump holding 15.4 ms of it. Named:
+
+- **Before the picture zone opens, 8.13 ms.** `frame:events` 0.554 ms (the platform's events pumped),
+  `report:begin` 5.000 ms (the request begun) and 2.575 ms of the key being read and the press path being
+  entered. `report:begin` itself was 3.825 ms making the report's folder on disk, 0.242 ms building the
+  request, 0.192 ms queueing its first stage (temporary timing inside `MomentRequests.TryBegin`, reverted).
+- **After the copy zone closes, 7.01 ms.** `report:asked` 3.080 ms (the box's first pointer frame),
+  `frame:text` 3.966 ms (the window told text is being typed, where the input method is loaded), and
+  0.289 ms of the copy being read, whatever ended being taken and every key being claimed.
+
+Outside the pump, `frame:views` held the box's first drawing (3.946 ms) and `frame:submit` 1.477 ms, neither of
+them a gap and both inside the frame's own budget; T4 accounted for the box's drawing already.
+
+**What a first press still costs, and why it cannot go lower here.** 12.019 ms, of which about 3.0 ms is not in
+any zone at all: the just-in-time compiler. A method is compiled when it is first called, and that time is
+spent at the call site, outside everything the callee's own zones measure - `WhatThePressItselfDoes` read
+6.137 ms against 4.645 ms of zones inside it, and the key step 9.805 ms against 6.137 ms, each difference being
+a method being compiled (temporary timing in `MomentReporting`, reverted). The build a game ships is compiled
+ahead of time (`aheadOfTime: false` in this run) and pays none of it. The rest is the box's first drawing
+(3.3 ms, T4's), beginning a capture and reading the views (1.0 ms) and the folder's own disk (1.5 ms).
+
+### Decision: how the gaps' one-time work is prepared (T7, 2026-12-27)
+
+**Options:**
+- *Walk each path ahead on throwaway work, a piece a frame* (chosen). The same mechanism T3 and T4 used for
+  the capture and the box, extended: a folder begun and removed, a picture taken and let go, a pointer frame
+  over no widget, a focus given and taken back, the window told and untold. Measured: the press frame fell
+  from 26.906 ms to 12.019 ms, and every path is walked by the code that walks it for real, so nothing can be
+  warmed in a way the press does not use.
+- *Make the folder ahead and nothing else.* Tried and measured: `report:begin` stayed at 4.892 ms against
+  5.130 ms, because the cost is making a folder **that is not there** (3.825 ms the first time, 0.350 ms after)
+  and making the reports folder it already has does not touch that. Rejected on the measurement.
+- *Spread the press over two frames* (the picture on the press, the box on the frame after). Would halve the
+  frame, but T7 asks that the report-flow, note box and note-over-the-game tests pass unchanged, and the box
+  being up on the press frame is what they assert. Rejected.
+- *Ask for a report and give it up before the press.* Would warm every path at once, the compiler's work
+  included, but it writes a report folder, a log line and a copy of the world the player never asked for, and
+  it takes the box built ahead, which would leave the real press building its own (32 ms). Rejected.
+
+**Sources and measurement.** The zones of the runs above, `MomentRequests.TryBegin`'s own documentation for
+what a folder costs, and three temporary timings taken in this session and reverted: inside `TryBegin`
+(folder 3.825 ms / 0.462 ms, the request 0.242 ms, the queue 0.192 ms), around the binding lookup (0.303 ms)
+and around each step of `WhatTheReportTook` and `WhatThePressItselfDoes` (the compiler's share above).
+
+**Chosen:** walk each path ahead. It is what the goal asks for in its own words - work that happens once is
+prepared before the press - it is cheap to reverse a piece at a time, and each piece is counted, so a press
+that ever makes one again fails a test by what the frame did rather than by a clock.
+
+### Decisions and notes
+
+- Chose four new zones over the seven this session measured with: `frame:interface`, `frame:orders`,
+  `frame:start`, `frame:bindings`, `report:keys`, `report:tail` and `report:taken` each read under 0.2 ms on
+  the press frame and named nothing, so they went; the four kept each name a millisecond or more of it.
+- Chose a probe folder begun through `TryMakeTheFolder` and removed over one made by hand: the press's own
+  path is the one that has to be walked, and a hand-made folder measured nothing (above). A folder that will
+  not go is litter a later start counts and leaves alone, exactly as a half-written report is.
+- Chose to leave the warm-up picture holding the run's one capture slot for the few frames it is written in,
+  rather than add a slot. A press in those frames - the fourth of a run to about the ninth, before the box is
+  even built - would collect its report without a picture, which is what a second press inside the first one's
+  write already does. A player cannot press that early: those frames are the ones a game stands its scene up
+  in. Written down in the code beside the piece.
+- Chose to leave `frame:events` (0.57 ms on the press frame against 0.002 ms warm) unprepared: it is the
+  platform's own event pump, which every frame already calls, and what it does on the press frame is deliver
+  the press.
+- `src/Economicon.Reports/MomentRequests.cs` went over the 400-line limit when the preparation went into it,
+  so the preparation is its own partial file, `MomentRequests.Prepared.cs`.
+- Note for review, `src/Economicon.Host/PublicAPI.Unshipped.txt` and
+  `src/Economicon.Reports/PublicAPI.Unshipped.txt` changed: `GameHost.PrepareTheSystemsTextInput`,
+  `GameHost.PiecesOfTheSystemsTextInputMade`, `MomentRequests.PrepareTheWayAReportBegins`,
+  `MomentRequests.PiecesOfTheWayAReportBeginsMade`, `MomentRequests.TheFilePreparedPictureGoesIn` and
+  `MomentRequests.RemoveThePreparedPicture` - the five new pieces and the file the prepared picture goes in.
+- Note for review, five tests whose expected numbers changed: `PiecesBeforeAPress` went from 6 to 11 in
+  `ReportPreparedAheadTests` and `MomentReportLoadTests`, because this task adds five pieces to what a press
+  no longer makes, and four zone-name lists grew (`ZonesCompiledOutTests`, `GameHostTests.Zones`,
+  `GameHostTests.Hitches`, `GameHostTests.ViewTimes`, `MomentReportLoadTests`) because the frame now closes
+  two more zones and the press path two more. No assertion was weakened: each still fails when the piece or
+  the zone it names is taken out, and one was renamed
+  (`PrepareOnePiece_WalkingTheBoxsPointerAndFocusPaths_LeavesTheBoxAsItFoundIt`) when the focus piece joined
+  the pointer piece it covers.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 160.9s` (build 66.5 s, fast tests 88.8 s, guard scan 5.6 s),
+the 3 s fast-test limit judged with other programs using 5 % of the PC. New tests:
+`PrepareTheWayAReportBegins_BeforeAnyReportIsAskedFor_MakesTheFolderTheyGoInOnce` and
+`PrepareTheWayAReportBegins_AfterAReportWasBegun_HasNothingLeftToMake` (Reports),
+`PrepareTheSystemsTextInput_BeforeAnyTextIsTyped_MakesItsOnePieceOnce` (Host),
+`PrepareOnePiece_WalkingTheBoxsPointerAndFocusPaths_LeavesTheBoxAsItFoundIt` (Moments), and the part-by-part
+case list of `ThePress_OfTheFirstReport_RecordsWhatThatPartOfItTook` grew from five parts to eleven.
+
+**Looked at, not only tested.** `econ bench presentation --json --only presentation:moment-report
+--visible-window`, Release, in the agent job (`tmp/t7-quiet3.json`): 10,752 frames in a visible 2560x1440
+window. `oneTimePiecesBeforeTheFirstPress` 11, `framesThatPrepared` 11, `thePressMadeForTheFirstTime` 0 and 0,
+`theBoxsDrawingWasWarmedBeforeTheFirstPress` 1, `frameThreadBytesOfIdleFrames` **0**,
+`frameThreadBytesOfPreparingFrames` 0, `hitches` 0, maximum frame 12.019 ms, and 2 of 2 reports published with
+their pictures. The longest piece of the preparation read 11.869 ms, inside the 13.9 ms a frame allows; the
+longest preparing frame 54.7 ms, which is a frame the scene stands its content's GPU resources up in, as T4
+recorded.
+
+**Follow-ups noticed, not tasks.**
+- A warmed press still spends 0.30 ms making its report's folder on the frame thread, which is file work on
+  the frame path. Moving it to the report's own thread means `TryBegin` answering before the folder exists,
+  which reaches through `MomentReport` and every stage that writes into it.
+- `report:box` reads 0.419 ms on the first press and 0.605 ms on the second: showing a box built ahead is
+  cheaper than showing one a press built, which is T4's preparation paying off twice.
+- About 3.0 ms of the first press frame is the just-in-time compiler and cannot be prepared without running
+  the press path itself. A game ships compiled ahead of time and pays none of it; a jitted run of this scene
+  will always read a first press some milliseconds over a warmed one.

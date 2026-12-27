@@ -6,9 +6,9 @@ namespace Economicon.Moments;
 
 /// <summary>
 /// The box a press would otherwise build in the one frame it is read in, built over the frames before it
-/// instead: its widgets made out of the pack's defs, bound to what they show, restyled in its theme and laid
-/// out once. A press then only puts what is already there on view and gives the field the keyboard
-/// (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// instead: its widgets made out of the pack's defs, bound to what they show, restyled in its theme, laid
+/// out once, and its pointer and focus paths walked. A press then only puts what is already there on view
+/// and gives the field the keyboard (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
 /// A piece a frame, and counted rather than timed: what a frame had to make reads the same on a quiet PC and
@@ -75,8 +75,11 @@ public sealed partial class NoteBox
             case 3:
                 LayItOutAhead(width, height);
                 break;
-            default:
+            case 4:
                 WalkThePointerPathAhead();
+                break;
+            default:
+                GiveTheFieldTheKeyboardAhead();
                 break;
         }
 
@@ -102,16 +105,26 @@ public sealed partial class NoteBox
         _theBoxBuiltAheadIsStillThere = true;
     }
 
-    // The last piece: one pointer frame over the box that is not on view yet, which is the first walk of the
+    // One pointer frame over the box that is not on view yet, which is the first walk of the
     // tree's own pointer path - the hit test over every widget laid out, and the hover each one is told
     // about. The first press used to walk it in its own frame, where the box it had just opened is reported
     // a pointer (MomentReporting.WhatTheReportTook).
     //
     // Reported where no widget is and with no button down, so the box is left as it was found: nothing
     // hovered, nothing held and the pointer still the game's.
-    private void WalkThePointerPathAhead()
-    {
+    private void WalkThePointerPathAhead() =>
         _ = Tree.ReportPointer(new PointerFrame(NoPixelOfTheWindow, NoPixelOfTheWindow));
+
+    // The last piece: the field given the keyboard and the keyboard taken off it again, which is the first
+    // walk of the tree's own focus path. A press gives the field the keyboard as it puts the box on view
+    // (AskForANote), and the first press of a run used to walk that path in its own frame.
+    //
+    // The keyboard is left on nothing, as it was found: a tree holding a focus while no box is over the game
+    // would be a field the player cannot see waiting for his letters.
+    private void GiveTheFieldTheKeyboardAhead()
+    {
+        _ = Tree.Focus(Field);
+        Tree.FocusNothing();
         _nothingMoreToPrepare = true;
     }
 

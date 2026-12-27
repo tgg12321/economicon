@@ -1,3 +1,3 @@
-**Now:** The report screen no longer leaks a scrap of memory as it closes; 5 of 7 steps done
+**Now:** The first press now fits the frame it has; recording its first baseline is what is left
 **Health:** on-track
-**Updated:** 2026-12-27T14:30:00Z
+**Updated:** 2026-12-27T15:58:00Z

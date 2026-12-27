@@ -22,9 +22,9 @@ public class ReportPreparedAheadTests
     private const int FramesBeforeThePress = 16;
 
     // The folder the reports go in, the capture's thread, its download buffer and one picture taken and let
-    // go, the box built, bound, restyled, laid out and its pointer path walked, and the window told text is
+    // go, the box built, bound, restyled, laid out and its pointer and focus paths walked, and the window told text is
     // being typed: what a press used to make in the one frame it was read in.
-    private const int PiecesBeforeAPress = 10;
+    private const int PiecesBeforeAPress = 11;
 
     private string _reports = string.Empty;
 
@@ -154,14 +154,14 @@ public class ReportPreparedAheadTests
     }
 
     /// <summary>
-    /// The pointer path over the box is walked before the press too, and walking it leaves the box as it
-    /// found it: nothing is on view, no control is under the pointer and the pointer is still the game's. A
-    /// preparation that reported a pointer over one of the controls would show the player a box that came up
-    /// with a button already lit, and one that took the pointer would hold it before there was a box to hold
-    /// it for.
+    /// The pointer and focus paths over the box are walked before the press too, and walking them leaves the
+    /// box as they found it: nothing is on view, no control is under the pointer, the keyboard is on nothing
+    /// and both are still the game's. A preparation that reported a pointer over one of the controls would
+    /// show the player a box that came up with a button already lit; one that left the field holding the
+    /// keyboard would take the letters a player typed at his game into a box he cannot see.
     /// </summary>
     [Test]
-    public void PrepareOnePiece_WalkingTheBoxsPointerPath_LeavesTheBoxAsItFoundIt()
+    public void PrepareOnePiece_WalkingTheBoxsPointerAndFocusPaths_LeavesTheBoxAsItFoundIt()
     {
         using var game = new GameThatReportsAMoment(_reports);
 
@@ -179,6 +179,11 @@ public class ReportPreparedAheadTests
                 game.Box.Tree.IsHovered(game.Box.Tree.WidgetOf(NoteBox.Cancel)),
                 Is.False,
                 "and neither is cancel");
+            Assert.That(
+                game.Box.Tree.Focused,
+                Is.EqualTo(WidgetTree.NoWidget),
+                "the keyboard is on nothing: no field a player cannot see is waiting for his letters");
+            Assert.That(game.Box.Tree.KeyboardIsTaken, Is.False, "and the keyboard is still the game's");
         });
     }
 

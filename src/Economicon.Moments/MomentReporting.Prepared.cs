@@ -100,13 +100,21 @@ public sealed partial class MomentReporting
         return _box.PrepareOnePiece(width, height) || _host.PrepareTheSystemsTextInput();
     }
 
-    // One picture of the frame the window last showed, taken and let go: the first capture of a run costs the
-    // frame it is begun in milliseconds the ones after it do not, and the press used to be where that fell.
+    // The picture of the frame the window last showed, taken whole and let go: the views the frame drew read
+    // and the capture begun, each of which costs the frame it is first done in milliseconds the ones after it
+    // do not, and the press used to be where that fell.
     // The file goes as soon as the capture's own thread has written it, so nothing but the frames before a
     // press ever sees it (MomentRequests.RemoveThePreparedPicture).
     //
     // Nothing is taken before a frame has been shown, there being no picture to take; the frames that follow
     // take it, and the box's own pieces come after this one and hold the preparation open until it is taken.
+    //
+    // It holds a capture slot while its own thread writes it, which for a run keeping one slot
+    // (MomentReportLimits.PicturesHeldAtOnce) is every slot there is. A press landing in those few frames -
+    // the fourth of the run to about the ninth, before the box has even been built - would be told no capture
+    // was free and collect its report without a picture, as a second press inside the first one's write
+    // already is. A player cannot press that early: those frames are the ones the game stands its scene up
+    // in, and the preparation is done before it draws anything a player could answer.
     private bool TakeOnePictureAhead()
     {
         if (_onePictureWasTakenAhead || !_host.AFrameHasBeenShown)
@@ -115,6 +123,11 @@ public sealed partial class MomentReporting
         }
 
         _onePictureWasTakenAhead = true;
+
+        // The views the frame drew, read and thrown away: the press reads them into an array of its own
+        // beside the capture, and reading the first one of a run costs the frame it is read in about as much
+        // as beginning the capture does (progress.md, T7).
+        _ = TheViewsThatFrameDrew();
         _ = _host.TryCaptureFrame(
             _requests.TheFilePreparedPictureGoesIn, _ => _requests.RemoveThePreparedPicture(), out _);
         return true;
