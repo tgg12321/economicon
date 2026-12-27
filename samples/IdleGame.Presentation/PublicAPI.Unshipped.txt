@@ -148,7 +148,8 @@ IdleGame.Presentation.PlayerChoices
 IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Economicon.Platform.SettingEffect
 IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Economicon.Platform.SettingEffect
 IdleGame.Presentation.PlayerChoices.Engine.get -> Economicon.Platform.EngineSettings!
-IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings) -> void
+IdleGame.Presentation.PlayerChoices.GpuDriver.get -> string?
+IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings, System.Collections.Immutable.ImmutableArray<string!> gpuDrivers) -> void
 IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Economicon.Platform.SettingEffect?
 IdleGame.Presentation.PlayerChoices.Settings.get -> Economicon.Platform.PlayerSettings!
 IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
