@@ -13,6 +13,25 @@ namespace IdleGame;
 /// </summary>
 public sealed class CatchUp
 {
+    /// <summary>
+    /// How many ticks of this game a second of wall-clock time is. Twenty, which is the rate the host
+    /// schedules a simulation at when nothing else is asked for and so the rate this game plays at. It lives
+    /// here, with the mechanism that runs the ticks a game missed, because the arithmetic that turns an
+    /// absence into ticks (<c>IdleGame.Run.TimeAway</c>) and the benchmark that measures catching one up
+    /// (<c>econ bench idle</c>) must count at the same rate or they are not measuring the same absence.
+    /// </summary>
+    public const int TicksPerSecond = 20;
+
+    /// <summary>
+    /// How many ticks a slice holds when the game catches itself up: two hundred, which at the measured cost
+    /// of a tick of the large save (about 135 microseconds, work/m7-idle-rules/progress.md) is about 27
+    /// milliseconds - long enough that the simulation's thread is never left waiting between slices however
+    /// fast the frames come, and short enough that a stop lands within a few frames. The host asks for its
+    /// slices this many ticks at a time (<c>IdleGame.Run.CatchingUp</c>) and the benchmark measures a slice
+    /// of this many, so a game that changed the number changes both.
+    /// </summary>
+    public const int TicksPerSlice = 200;
+
     private readonly World _world;
     private readonly long _ticksMissed;
     private readonly int _ticksPerSlice;

@@ -116,8 +116,8 @@ public class CarryingOnFromASaveTests
         Assert.Multiple(() =>
         {
             Assert.That(away.AwaySeconds, Is.GreaterThan(3000), "the clock still says how long it really was");
-            Assert.That(away.TicksMissed, Is.EqualTo(5 * TimeAway.TicksPerSecond));
-            Assert.That(away.TicksRun, Is.EqualTo(5 * TimeAway.TicksPerSecond));
+            Assert.That(away.TicksMissed, Is.EqualTo(5 * CatchUp.TicksPerSecond));
+            Assert.That(away.TicksRun, Is.EqualTo(5 * CatchUp.TicksPerSecond));
             Assert.That(away.TicksLeft, Is.Zero);
         });
     }
@@ -165,7 +165,7 @@ public class CarryingOnFromASaveTests
             Assert.That(away.TicksRun, Is.GreaterThan(0).And.LessThan(away.TicksMissed));
             Assert.That(away.TicksLeft, Is.EqualTo(away.TicksMissed - away.TicksRun));
             Assert.That(
-                away.TicksRun % CatchingUp.TicksPerSlice,
+                away.TicksRun % CatchUp.TicksPerSlice,
                 Is.Zero,
                 "a stop leaves whole slices of whole ticks run, never part of one");
             Assert.That(game.Tick, Is.GreaterThanOrEqualTo(savedTick + away.TicksRun));
@@ -330,7 +330,7 @@ public class CarryingOnFromASaveTests
             Assert.That(away.TicksRun, Is.GreaterThan(0).And.LessThan(away.TicksMissed));
             Assert.That(away.TicksLeft, Is.EqualTo(away.TicksMissed - away.TicksRun));
             Assert.That(
-                away.TicksRun % CatchingUp.TicksPerSlice,
+                away.TicksRun % CatchUp.TicksPerSlice,
                 Is.Zero,
                 "a stop leaves whole slices of whole ticks run, never part of one");
         });
@@ -445,7 +445,7 @@ public class CarryingOnFromASaveTests
                 "the pack's wording did not reach the screen");
             Assert.That(
                 SecondsCarriedOnShown(game),
-                Is.EqualTo(report.Away.TicksRun / TimeAway.TicksPerSecond),
+                Is.EqualTo(report.Away.TicksRun / CatchUp.TicksPerSecond),
                 "the screen and the report disagree about how far the catch-up has got");
             Assert.That(report.Away.TicksLeft, Is.GreaterThan(0), "the report says nothing is left to run");
         });

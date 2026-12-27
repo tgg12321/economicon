@@ -12,6 +12,9 @@ namespace IdleGame.Tests;
 [TestFixture]
 internal sealed class IdleCatchUpTests
 {
+    // Eight hours at the rate this game plays at: the absence the epic budgets catching up at.
+    private const int EightHoursOfTicks = 8 * 60 * 60 * CatchUp.TicksPerSecond;
+
     [Test]
     public void RunOneSlice_UntilNothingIsLeft_RunsNoMoreTicksThanWereMissed()
     {
@@ -89,6 +92,24 @@ internal sealed class IdleCatchUpTests
         Assert.That(away.World.FinalStateHash(), Is.EqualTo(live.World.FinalStateHash()));
     }
 
+    // 576,000 ticks of a normal game, twice over: the absence itself, which is far past the fast tier.
+    [Test]
+    [Category("Slow")]
+    public void CatchUp_OfEightHoursAwayInANormalGame_GivesTheSameHashAsPlayingThoseTicksLive()
+    {
+        using var live = ANormalGame();
+        live.Advance(EightHoursOfTicks);
+
+        using var away = ANormalGame();
+        CatchUpOf(away, EightHoursOfTicks, CatchUp.TicksPerSlice);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(away.World.Tick, Is.EqualTo(EightHoursOfTicks));
+            Assert.That(away.World.FinalStateHash(), Is.EqualTo(live.World.FinalStateHash()));
+        });
+    }
+
     [Test]
     public void CatchUp_WhateverOneSliceHolds_GivesTheSameHash()
     {
@@ -130,6 +151,11 @@ internal sealed class IdleCatchUpTests
     }
 
     private static IdleWorld AGame() => new(IdleWorld.Content());
+
+    // The size the benchmark measures a catch-up at: the thousand workshops the epic calls a normal game
+    // (work/m7-sample-game/goal.md, *Performance*).
+    private static IdleWorld ANormalGame() =>
+        new(IdleWorld.Content(IdleWorld.Pack("many")), mostLiveEntityIds: 1_024);
 
     private static void CatchUpOf(IdleWorld game, long ticksMissed, int ticksPerSlice)
     {

@@ -5,10 +5,11 @@ using NUnit.Framework;
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// The idle game's own benchmark suite, <c>econ bench idle</c>: one scenario, a tick of the whole game over
-/// the hundred thousand workshops the goal measures a tick at (work/m7-idle-rules/goal.md, *Performance*). A
-/// suite of its own, as the rendering one is, because a game's scenarios are not the engine's: a pass of
-/// <c>engine</c> must not spend minutes on a game's world.
+/// The idle game's own benchmark suite, <c>econ bench idle</c>: a tick of the whole game over the hundred
+/// thousand workshops the goal measures a tick at (work/m7-idle-rules/goal.md, *Performance*), and eight
+/// hours of time away caught up in a normal game through the game's own bounded slices. A suite of its own,
+/// as the rendering one is, because a game's scenarios are not the engine's: a pass of <c>engine</c> must not
+/// spend minutes on a game's world.
 /// </summary>
 // Apart from the fixtures that run in parallel: the byte count of a measured tick is exact only where no
 // other thread runs beside it (work/m1-measurement/progress.md, T2).
@@ -20,7 +21,7 @@ public class IdleGameBenchTests
     {
         using var idle = new IdleGameSuite();
 
-        var scenario = idle.Scenarios().Single();
+        var scenario = idle.Scenarios().First();
 
         Assert.Multiple(() =>
         {
@@ -29,6 +30,31 @@ public class IdleGameBenchTests
             Assert.That(scenario.MeasuredTicks, Is.EqualTo(1_001));
 
             // A tick of a simulation allocates nothing, and this one is held to that with no allowance.
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Scenarios_TheIdleGamesSuite_HoldEightHoursOfTimeAwayInTheGamesOwnSlices()
+    {
+        using var idle = new IdleGameSuite();
+
+        var scenario = idle.Scenarios().Last();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Name, Is.EqualTo("idle:catch-up"));
+
+            // Eight hours at twenty ticks a second is 576,000 ticks, which the game's own slice of 200 cuts
+            // into 2,880: one warm-up slice and the rest measured, so a pass catches up the whole absence
+            // and not one tick more.
+            Assert.That(IdleGameSuite.TicksAway, Is.EqualTo(576_000));
+            Assert.That(IdleGameSuite.SlicesAway, Is.EqualTo(2_880));
+            Assert.That(scenario.WarmUpTicks, Is.EqualTo(1));
+            Assert.That(scenario.MeasuredTicks, Is.EqualTo(2_879));
+
+            // A catch-up runs the ticks of a simulation, so it allocates nothing, with no allowance.
             Assert.That(scenario.MayAllocate, Is.False);
             Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
         });
@@ -52,7 +78,7 @@ public class IdleGameBenchTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", IdleGameSuite.Name, "--baselines", path],
+            ["bench", IdleGameSuite.Name, "--only", IdleGameSuite.GameLoadName, "--baselines", path],
             output,
             error,
             new StandingClock(),
@@ -80,4 +106,48 @@ public class IdleGameBenchTests
             Assert.That(exitCode, Is.Zero, output.ToString());
         });
     }
+
+    // 576,000 ticks of a normal game, which is the absence itself: far past the fast tier in a Debug build.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheCatchUpScenario_RunsEveryTickTheGameMissed_InTheGamesOwnSlicesWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        // A standing clock again, so nothing here is judged on the speed of the machine the tests run on: the
+        // budget this scenario proposes is judged by a timing run on the owner's PC (progress.md, T7).
+        using var idle = new IdleGameSuite();
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, IdleGameSuite.CatchUpName, new ScenarioBaseline(0, 0, 0));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", IdleGameSuite.Name, "--only", IdleGameSuite.CatchUpName, "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            idle.Scenarios());
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.Multiple(() =>
+        {
+            // Zero bytes over every slice, which is the promise a catch-up is held to as any other tick of
+            // the simulation is.
+            Assert.That(
+                output.ToString(),
+                Does.Contain(
+                    $"ok      {IdleGameSuite.CatchUpName}: median 0 ns, 99th percentile 0 ns, "
+                    + "maximum 0 ns, hitches 0, bytes 0"));
+
+            // The whole absence, run a slice at a time and no tick more: what the scenario is named for.
+            Assert.That(output.ToString(), Does.Contain("counted ticksMissed 576000"));
+            Assert.That(output.ToString(), Does.Contain("counted ticksRun 576000"));
+            Assert.That(output.ToString(), Does.Contain("counted slicesRun 2880"));
+            Assert.That(exitCode, Is.Zero, output.ToString());
+        });
+    }
 }
+
