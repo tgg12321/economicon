@@ -111,12 +111,16 @@ public class MeshUploadTests
         using var texture = renderer.CreateTexture(64, 64, new byte[budget]);
         var total = 0;
         var peak = 0;
-        var allocated = Allocation.Measure(2, 7, _ =>
-        {
-            var bytes = Pump();
-            peak = Math.Max(peak, bytes);
-            total += bytes;
-        });
+        var allocated = Allocation.MeasureEveryThread(
+            2,
+            7,
+            _ =>
+            {
+                var bytes = Pump();
+                peak = Math.Max(peak, bytes);
+                total += bytes;
+            },
+            () => renderer.BytesTheUploadThreadAllocated);
         renderer.WaitForSubmittedFrames();
         var madeProgress = texture.IsReady && !atlas.IsCarryingAWrite && mesh.IsPending;
         for (var i = 0; i < 22; i++)
@@ -131,7 +135,11 @@ public class MeshUploadTests
         Assert.That(mesh.IsReady && next.IsReady, Is.True);
         Assert.That(peak, Is.LessThanOrEqualTo(budget));
         Assert.That(total, Is.EqualTo((count * 32) + 12 + 96 + 12 + budget + 64));
-        Assert.That(allocated, Is.Zero);
+        Assert.That(allocated.OnTheCallingThread, Is.Zero, "the frame thread");
+
+        // The upload thread takes a mesh and a texture out of the handoff and stages their chunks over these
+        // frames, and takes no lock and allocates nothing doing it (work/frame-handoff/goal.md, T5).
+        Assert.That(allocated.OnOtherThreads, Is.Zero, "the upload thread");
 
         int Pump()
         {
