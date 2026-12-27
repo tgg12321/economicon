@@ -99,8 +99,19 @@ public sealed partial class PresentationSuite
             // a refill the frames draw through is exactly where a byte would hide.
             MayAllocate = true,
             TickThreadMustAllocateNothing = true,
+
+            // The one promise about this pass that no rule above it can check: a frame that drew nothing is
+            // far faster than one that drew the scene, so an empty pass reads as a fast one and sails under
+            // every budget and every stored row. The scene fills its atlas before its first frame now, and
+            // this says so when it did not (work/speed-test-isolation/progress.md, T10).
+            Faults = TheRefillRunsFaults,
             WritePictures = WriteTheAtlasPages,
         };
+
+    private IReadOnlyList<string> TheRefillRunsFaults() =>
+        TextLoadGlyphsDrawn > 0
+            ? []
+            : [$"The refilling text scene drew no glyphs: {ProducedByTheTextScene()}."];
 
     // The pictures of the latest pass's atlas, which is the only atlas this suite has: a scenario is asked
     // for them after its own pass and before the next one starts (BenchCommand).

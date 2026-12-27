@@ -19,6 +19,14 @@
     <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
          own are (performance rule). -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The engine's in-game development tools, whose screen the mod's own panel is declared on: the one
+         run that proves the mod's pieces together opens them over the same game the mod's screen is in
+         (ModsPiecesInOneRunTests). Referencing them brings their own pack beside the test binary, which is
+         where a game's load order finds it. -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- econ itself, which measures the mod's drawn scene: the same run hands its scenario to
+         'bench' in-process, the way the mod's own bench program hands it in. -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <!-- The save a moment report carries is an ordinary save: this game's program writes it on the copy of
          its world and a test reads it back into a world of the same modules, through the engine's own
          persistence path and nothing else (work/report-hotkey/goal.md, "The feature works through mods"). -->
@@ -57,6 +65,14 @@
          than written twice, as Economicon.UI.Tests shares it. -->
     <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
     <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
+    <!-- The UI control methods themselves, compiled in as every program that serves a screen compiles them
+         (src/DrivenHost/DrivenTicks.cs says why a source project cannot reference a test one): the mod's own
+         screen and its panel in the tools are driven here through the very wiring a game's program hands its
+         own screens to. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
     <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
     <!-- The sound fixtures the audio tests own, linked rather than copied as the interface's helpers above

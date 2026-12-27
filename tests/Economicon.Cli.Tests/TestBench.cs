@@ -24,6 +24,16 @@ internal static class TestBench
         Percentile99: TimeSpan.FromMicroseconds(400),
         Maximum: TimeSpan.FromMicroseconds(2_000));
 
+    /// <summary>
+    /// The identity a pass that was <em>asked</em> to measure a whole suite in one process stores and looks
+    /// its rows up under (<see cref="BenchCommand.BesideTheRestOfItsSuite"/>). The tests of this verb hand
+    /// their scenarios in by code, which no child of any build knows the names of, so they share a process
+    /// because nothing could have isolated them and not because anything asked: their rows keep the plain
+    /// identity, and this shape is reached only by a run told to share one
+    /// (<c>BenchHandedInSuiteBaselineTests</c>).
+    /// </summary>
+    public const string BesideTheRestOfItsSuite = BenchCommand.BesideTheRestOfItsSuite;
+
     /// <summary>The machine these tests measure on, and store and look up their baselines under.</summary>
     public static readonly Machine Machine = new("Fake CPU 1 GHz", "x64", "linux", 4);
 

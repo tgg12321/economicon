@@ -86,8 +86,10 @@ public class EngineSuiteWatchLoadTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath("baselines.jsonl");
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, WatchLoadNoWatch, new ScenarioBaseline(0, 0, 0));
-        baselines.Record(TestBench.Machine, WatchLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, WatchLoadNoWatch, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(
+            TestBench.Machine, WatchLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();

@@ -65,7 +65,7 @@ public sealed partial class PresentationSuite
             BeforeEachTick = _ => load!.WaitForAPublication(),
             Produced = () => load?.Produced ?? "no pass",
             LastTickJson = () => load?.Report() ?? "null",
-            Faults = () => load!.Faults(),
+            Faults = () => load?.Faults() ?? [],
             MeasuredUnder = () => load!.MeasuredUnder,
         };
     }
@@ -89,7 +89,7 @@ public sealed partial class PresentationSuite
         {
             BeforeEachTick = _ => load!.TakeThePublication(),
             Produced = () => load?.Produced ?? "no pass",
-            Faults = () => load!.Faults(),
+            Faults = () => load?.Faults() ?? [],
             AddedCostLimit = watched ? AtMostHalfAMillisecondOverTheUnwatchedTick : null,
         };
     }

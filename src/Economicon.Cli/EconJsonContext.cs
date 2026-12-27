@@ -39,4 +39,5 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(SettingListing))]
 [JsonSerializable(typeof(SettingAnswer))]
 [JsonSerializable(typeof(GameWritten))]
+[JsonSerializable(typeof(GpuStartReport))]
 internal sealed partial class EconJsonContext : JsonSerializerContext;

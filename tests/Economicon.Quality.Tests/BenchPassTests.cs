@@ -68,6 +68,31 @@ public class BenchPassTests
         });
     }
 
+    /// <summary>
+    /// Every pass is asked to measure the whole suite in the process it is started in. A comparison is a
+    /// ratio between two builds, and the base build may be of a commit from before a suite's scenarios were
+    /// measured in children of their own: a pass of this build per scenario against a pass of that one in
+    /// one process would carry the difference between the two ways into every ratio. It is asked for in the
+    /// environment and not on the command line, so a build that never reads it is asked nothing it would
+    /// refuse (questions.md, A2).
+    /// </summary>
+    [Test]
+    public void Measure_APass_IsAskedToMeasureTheWholeSuiteInOneProcess()
+    {
+        var suite = _econ.Script("ok engine:diag-load=57600");
+
+        new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+
+        Assert.Multiple(() =>
+        {
+            // The name the fixture reads, pinned to the one the engine sets: the fixture is another program
+            // and cannot share the constant.
+            Assert.That(BenchInOneProcess.Variable, Is.EqualTo("ECONOMICON_BENCH_IN_ONE_PROCESS"));
+            Assert.That(_econ.InOneProcessAskedOf(suite), Is.EqualTo("1"));
+            Assert.That(_econ.ArgumentsOf(suite), Has.No.Member("--for-a-suite-run"));
+        });
+    }
+
     // Every number of the report is answered with, not the median alone: the median is what a pair is made
     // of, and the rest is what the zero-byte rule and the scenario's own time budgets are read against
     // (ScenarioComparison). The fixture's 99th percentile and maximum are twice and three times its median

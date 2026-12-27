@@ -32,7 +32,7 @@ public class PresentationSuiteTests
                 PresentationSuite.ThemeSwitchName,
                 PresentationSuite.BindLoadTickNoViewName, PresentationSuite.BindLoadTickName, PresentationSuite.BindLoadName,
                 PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName,
-                PresentationSuite.TreeReadName,
+                PresentationSuite.UiFrameLoadName, PresentationSuite.TreeReadName,
                 PresentationSuite.DevToolsConsoleClosedName, PresentationSuite.DevToolsConsoleName,
                 PresentationSuite.DevToolsInspectorName,
                 PresentationSuite.ModDevModeOffName, PresentationSuite.ModDevModeName,
@@ -135,6 +135,20 @@ public class PresentationSuiteTests
                 refill.WarmUpTicks + refill.MeasuredTicks,
                 Is.GreaterThan(PresentationSuite.TextLoadRefillSecondFontFrame));
         });
+    }
+
+    // A refilling pass whose font was never read draws not one glyph, and a frame that draws nothing reads
+    // 35 to 60 times faster than one that draws the scene - far under the stored row, so the acceptance
+    // passed while proving nothing (progress.md, adversary round 1, finding 1). The scenario says so itself,
+    // because no rule above it can tell a fast frame from an empty one.
+    [Test]
+    public void TextLoadRefill_WhoseFramesDrewNoGlyphs_FailsThePassSayingWhatItDrew()
+    {
+        using var presentation = new PresentationSuite();
+
+        var refill = ScenarioNamed(presentation, PresentationSuite.TextLoadRefillName);
+
+        Assert.That(refill.Faults!.Invoke(), Has.One.Contains("drew no glyphs"));
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ Economicon.Platform.App.DriverDiagnostics.get -> bool
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
 const Economicon.Platform.App.DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS" -> string!
+Economicon.Platform.GpuStart.AskedForByTheEnvironment.get -> bool
 Economicon.Platform.PlatformException
 Economicon.Platform.SettingsFile
 Economicon.Platform.SettingsFile.Dispose() -> void
@@ -542,7 +543,7 @@ Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
 Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
 Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect
 static Economicon.Platform.EngineSettings.WhereThereIsNoScreen(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.EngineSettings!
-Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null) -> void
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null, string? chosenGpuDriver = null) -> void
 Economicon.Platform.SystemSoundDevice
 Economicon.Platform.SystemSoundDevice.SystemSoundDevice(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 static Economicon.Platform.SystemSoundDevice.Backend.get -> string?
@@ -552,3 +553,29 @@ Economicon.Platform.ModDevelopmentMode.ModDevelopmentMode(Economicon.Platform.Pl
 Economicon.Platform.ModDevelopmentMode.TurnOn() -> Economicon.Platform.SettingEffect
 const Economicon.Platform.ModDevelopmentMode.LaunchOption = "--mod-development" -> string!
 static Economicon.Platform.ModDevelopmentMode.SettingId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.App.GpuDrivers.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Platform.App.GpuStart.get -> Economicon.Platform.GpuStart?
+Economicon.Platform.GpuDriverAttempt
+Economicon.Platform.GpuDriverAttempt.Deconstruct(out string? Driver, out string? Failure) -> void
+Economicon.Platform.GpuDriverAttempt.Driver.get -> string?
+Economicon.Platform.GpuDriverAttempt.Driver.init -> void
+Economicon.Platform.GpuDriverAttempt.Equals(Economicon.Platform.GpuDriverAttempt other) -> bool
+Economicon.Platform.GpuDriverAttempt.Failure.get -> string?
+Economicon.Platform.GpuDriverAttempt.Failure.init -> void
+Economicon.Platform.GpuDriverAttempt.GpuDriverAttempt() -> void
+Economicon.Platform.GpuDriverAttempt.GpuDriverAttempt(string? Driver, string? Failure) -> void
+Economicon.Platform.GpuStart
+Economicon.Platform.GpuStart.AskedFor.get -> string?
+Economicon.Platform.GpuStart.FellBack.get -> bool
+Economicon.Platform.GpuStart.Tried.get -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.GpuDriverAttempt>
+Economicon.Platform.GpuStart.Used.get -> string!
+override Economicon.Platform.GpuDriverAttempt.GetHashCode() -> int
+static Economicon.Platform.GpuDriverAttempt.operator !=(Economicon.Platform.GpuDriverAttempt left, Economicon.Platform.GpuDriverAttempt right) -> bool
+static Economicon.Platform.GpuDriverAttempt.operator ==(Economicon.Platform.GpuDriverAttempt left, Economicon.Platform.GpuDriverAttempt right) -> bool
+~override Economicon.Platform.GpuDriverAttempt.Equals(object obj) -> bool
+~override Economicon.Platform.GpuDriverAttempt.ToString() -> string
+Economicon.Platform.GpuDriverSetting
+Economicon.Platform.GpuDriverSetting.Chosen.get -> string?
+const Economicon.Platform.GpuDriverSetting.TheSystemsOwnPick = "automatic" -> string!
+static Economicon.Platform.GpuDriverSetting.Declare(Economicon.Platform.PlayerSettings! settings, System.Collections.Generic.IReadOnlyList<string!>! drivers) -> Economicon.Platform.GpuDriverSetting!
+static Economicon.Platform.GpuDriverSetting.Id.get -> Economicon.Core.NamespacedId
