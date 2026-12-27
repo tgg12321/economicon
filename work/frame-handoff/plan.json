@@ -19,7 +19,7 @@
         "The upload thread still sleeps while nothing is waiting, and a texture added just as it goes to sleep is still staged (no missed wake), proven by a test rather than a delay."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
