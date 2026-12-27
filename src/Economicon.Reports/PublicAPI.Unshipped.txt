@@ -1,6 +1,8 @@
 #nullable enable
 Economicon.Reports.MomentRequests.PiecesOfTheWayAReportBeginsMade.get -> int
 Economicon.Reports.MomentRequests.PrepareTheWayAReportBegins() -> bool
+Economicon.Reports.MomentRequests.RemoveThePreparedPicture() -> void
+Economicon.Reports.MomentRequests.TheFilePreparedPictureGoesIn.get -> string!
 Economicon.Reports.RunFacts
 Economicon.Reports.RunFacts.<Clone>$() -> Economicon.Reports.RunFacts!
 Economicon.Reports.RunFacts.ContentFingerprint.get -> string?

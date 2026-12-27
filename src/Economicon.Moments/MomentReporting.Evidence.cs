@@ -30,7 +30,9 @@ public sealed partial class MomentReporting
 
         // The capture begins here and is a part of the press of its own: the first one of a run makes the
         // thread that writes the files and the buffer a whole window of pixels is downloaded into
-        // (GameHost.TryCaptureFrame, CaptureSlot.Download).
+        // (GameHost.TryCaptureFrame, CaptureSlot.Download). A press that came before the preparation took
+        // its own first picture here, so there is none left to take ahead of it (TakeOnePictureAhead).
+        _onePictureWasTakenAhead = true;
         using var capture = OpenTheCaptureZone();
         return _host.TryCaptureFrame(request.Report.Picture, WhatBecameOfThePicture(request), out var frame)
             ? new PictureOfTheMoment(frame, _host.Report.PublicationTick, views, NotWritten: null)

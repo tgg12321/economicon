@@ -367,7 +367,10 @@ public class MomentRequestsTests
             Assert.That(again, Is.False, "and the second had nothing left to make");
             Assert.That(requests.PiecesOfTheWayAReportBeginsMade, Is.EqualTo(1), "pieces made");
             Assert.That(Directory.Exists(folderNoRunHasMadeYet), Is.True, "the folder the reports go in");
-            Assert.That(Directory.GetDirectories(folderNoRunHasMadeYet), Is.Empty, "and no report in it");
+            Assert.That(
+                Directory.GetFileSystemEntries(folderNoRunHasMadeYet),
+                Is.Empty,
+                "and nothing left in it: the folder the way was walked on went with the walk");
         });
     }
 

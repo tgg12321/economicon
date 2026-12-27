@@ -7,8 +7,8 @@ namespace Economicon.Moments;
 /// <summary>
 /// What a press would otherwise make in the one frame it is read in, made over the frames before it instead:
 /// the folder the reports go in, the thread a picture is written on, the buffer a whole window of pixels
-/// comes back through, the note box built, bound, restyled in its theme, laid out and its pointer path
-/// walked, and the window told that text is being typed. The first press of a run used to make all of it
+/// comes back through, one picture taken and let go, the note box built, bound, restyled in its theme, laid
+/// out and its pointer path walked, and the window told that text is being typed. The first press of a run used to make all of it
 /// where the player was watching (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </summary>
 /// <remarks>
@@ -23,10 +23,16 @@ public sealed partial class MomentReporting
     // so "nothing left to make" is never a busy slot hiding work (GameHost.PrepareOnePieceOfACapture).
     private bool _thePressIsPreparedFor;
 
+    // Whether a picture has been taken and let go before any press. Latched, because the picture a press
+    // takes is one of these too: a press that came before this piece took its own and left nothing to
+    // prepare (TheFrameTheWindowLastShowed).
+    private bool _onePictureWasTakenAhead;
+
     /// <summary>
     /// How many pieces of the work a report needs only once have had to be made: the folder the reports go
-    /// in, the thread a picture is written on, the buffer its pixels come back through, the note box built,
-    /// bound, restyled, laid out and its pointer path walked, and the window told that text is being typed.
+    /// in, the thread a picture is written on, the buffer its pixels come back through, one picture taken and
+    /// let go, the note box built, bound, restyled, laid out and its pointer path walked, and the window told
+    /// that text is being typed.
     /// A frame that raises this did one-time work, and a press frame that raises it did it where the
     /// player is watching, which is the hitch <see cref="WhatTheReportTook"/> prepares against over the
     /// frames before a press (.claude/rules/performance.md, .claude/rules/visibility.md).
@@ -34,6 +40,7 @@ public sealed partial class MomentReporting
     public int OneTimePiecesMade =>
         _requests.PiecesOfTheWayAReportBeginsMade
         + _host.PiecesOfACaptureMade
+        + (_onePictureWasTakenAhead ? 1 : 0)
         + _box.PiecesOfTheBoxMade
         + _host.PiecesOfTheSystemsTextInputMade;
 
@@ -82,12 +89,34 @@ public sealed partial class MomentReporting
     // box opened and the window told that text is being typed (WhatThePressItselfDoes, GameHost.NextFrame).
     private bool MakeOnePieceOfWhatAPressNeeds()
     {
-        if (_requests.PrepareTheWayAReportBegins() || _host.PrepareOnePieceOfACapture())
+        if (_requests.PrepareTheWayAReportBegins()
+            || _host.PrepareOnePieceOfACapture()
+            || TakeOnePictureAhead())
         {
             return true;
         }
 
         var (width, height) = _host.Size;
         return _box.PrepareOnePiece(width, height) || _host.PrepareTheSystemsTextInput();
+    }
+
+    // One picture of the frame the window last showed, taken and let go: the first capture of a run costs the
+    // frame it is begun in milliseconds the ones after it do not, and the press used to be where that fell.
+    // The file goes as soon as the capture's own thread has written it, so nothing but the frames before a
+    // press ever sees it (MomentRequests.RemoveThePreparedPicture).
+    //
+    // Nothing is taken before a frame has been shown, there being no picture to take; the frames that follow
+    // take it, and the box's own pieces come after this one and hold the preparation open until it is taken.
+    private bool TakeOnePictureAhead()
+    {
+        if (_onePictureWasTakenAhead || !_host.AFrameHasBeenShown)
+        {
+            return false;
+        }
+
+        _onePictureWasTakenAhead = true;
+        _ = _host.TryCaptureFrame(
+            _requests.TheFilePreparedPictureGoesIn, _ => _requests.RemoveThePreparedPicture(), out _);
+        return true;
     }
 }

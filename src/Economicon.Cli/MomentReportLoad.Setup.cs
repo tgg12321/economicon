@@ -307,6 +307,15 @@ internal sealed partial class MomentReportLoad
             missing.Add("the one-time work the report's first press needs was still being prepared");
         }
 
+        // The preparation takes one picture and lets it go, and that picture is written on the capture's own
+        // thread over the frames that follow. A press that landed while it was still being written would
+        // share the capture with it, and the flow would be timing two pictures where it means to time one
+        // (MomentReporting.TakeOnePictureAhead).
+        if (_host.PicturesBeingWritten > 0)
+        {
+            missing.Add("the picture taken before the first press was still being written");
+        }
+
         if (_host.Report.PublicationTick is null)
         {
             missing.Add("the sample's session had published no tick");

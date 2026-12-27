@@ -21,10 +21,10 @@ public class ReportPreparedAheadTests
     // the count the press is judged by is about the press and not about frames it ran out of.
     private const int FramesBeforeThePress = 16;
 
-    // The folder the reports go in, the capture's thread and its download buffer, the box built, bound,
-    // restyled, laid out and its pointer path walked, and the window told text is being typed: what a press
-    // used to make in the one frame it was read in.
-    private const int PiecesBeforeAPress = 9;
+    // The folder the reports go in, the capture's thread, its download buffer and one picture taken and let
+    // go, the box built, bound, restyled, laid out and its pointer path walked, and the window told text is
+    // being typed: what a press used to make in the one frame it was read in.
+    private const int PiecesBeforeAPress = 10;
 
     private string _reports = string.Empty;
 
