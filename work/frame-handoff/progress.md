@@ -663,8 +663,9 @@ visible, so `_wake.Set()` could run after `_wake.Dispose()`. No test can provoke
 almost certainly supplies the fence already, and the reviewer's 20 rounds of 8 threads and 512 hand-overs
 never hit it. The shutdown tests stay green (`HandoffShutdownTests` 2 of 2, 771 ms).
 
-**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` `GREEN in 119.5s` (29 of 40 test projects, build ok,
-fast tests ok, guard scan ok). Three runs before it were RED, every time only on
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` `GREEN in 119.5s` and, after the goal files were
+written, `GREEN in 110.5s` (29 of 40 test projects, build ok, fast tests ok, guard scan ok). Four other runs
+of it today were RED, every time only on
 `Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints` taking 3.3-3.4 s against the 3 s fast-tier limit - a test
 in `Economicon.DevTools.Tests`, a project this goal's diff does not touch, which takes 3 s on its own on a
 quiet PC. The green run is green because other programs crossed 10 % of the PC and the time limit went
