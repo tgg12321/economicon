@@ -819,3 +819,83 @@ merge*.
 
 **Size.** The goal was planned with 8 tasks; T9 and now T10 to T12 make 12, which is exactly half again and
 not past the threshold. From here a new task needs a *Done when* item that is not met without it.
+
+## 2026-12-27 - T10 The refilling text scene draws before it is timed
+
+`presentation:text-load-refill` measured on its own drew **0 glyphs over its whole pass** and still reported a
+median that passed (adversary round 1, finding 1). The scene never filled its own atlas: it relied on
+`presentation:text-load` having read the font earlier in the same process, and a frame never waits for the
+glyph work (design section 4.2), so a pass started on its own finished before its first font read did. An
+empty frame is far cheaper than one that draws the scene, so the row sailed under its budget and under its
+stored row - and `presentation-acceptance:text-load-refill`, the one row whose baseline difference *fails* a
+run, passed while proving nothing.
+
+**What changed.** `TextLoad.FillTheAtlas` now runs for both shapes of the scene, not only the cached one
+(`TextLoad.cs`): frames and glyph passes in turn until the atlas holds what the run's page can hold and its
+pages are on the GPU - every glyph of the scene for the cached run, one glyph for the refilling run, whose
+128-pixel page cannot hold the scene by design. Those frames are drawn and thrown away, as the cached run's
+always were, and the scenario's 60 warm-up frames absorb them, so no measured frame pays for the fill and
+`FramesRun` still counts only the frames a pass ran. Beside it the refilling scenario now states a `Faults`
+of its own (`PresentationSuite.TextLoad.cs`): a pass that drew no glyphs fails, naming what it drew. That is
+the safety net - no rule above the scenario can tell a fast frame from an empty one.
+
+Chose one glyph on the GPU as what the refilling atlas must hold first, over waiting for a fuller page: its
+page holds about 50 distinct glyphs of the roughly 100 the screen asks for, so there is no "full" state to
+wait for, and what the empty passes were missing was the first font read and the first page's round trip, both
+of which that condition proves. Cheap to change later: one constant.
+
+**Five runs of the scene alone** (Release `econ.exe`, `--only presentation:text-load-refill`, scratch
+baselines, this PC):
+
+| run | median | glyphs over 1,061 frames | fonts |
+|---|---|---|---|
+| 1 | 800.8 us | 3,091,224 | 2 |
+| 2 | 799.3 us | 3,090,426 | 2 |
+| 3 | 800.9 us | 3,090,540 | 2 |
+| 4 | 802.2 us | 3,090,426 | 2 |
+| 5 | 791.0 us | 3,090,540 | 2 |
+
+Five of five draw about three million glyphs, where six runs of the old shape drew nothing in four
+(adversary round 1). Each run reported `measured in a process of its own`.
+
+**The acceptance, before and after.** The whole `presentation-acceptance` suite, a scene per child, Release
+`econ.exe` on processors 16-31 in a nested job, read against the committed rows
+(`benchmarks/baselines.jsonl`): before is this branch at `b715f35d` built in a throwaway worktree, after is
+the fix.
+
+| | glyphs over 10,300 frames | median | 99th | maximum | hitches | verdict |
+|---|---|---|---|---|---|---|
+| before | **0** | 785.6 us (+8.7 % of its row) | 1.35 ms (-32.9 %) | 11.99 ms | 0 | **ok** |
+| after | **3,240,525** | 875.3 us (+21.1 % of its row) | 2.14 ms (+6.2 %) | 12.16 ms | 0 | fails on the median |
+
+The row is judged against its stored row either way - it is found, compared and reported - but before the fix
+it was 10,300 frames of an empty picture being timed. After it, the scene draws, keeps its maximum under the
+13.9 ms the epic promises and hitches not once, and its median reads 21 % over the row recorded for it. That
+21 % is a real difference to read, not a budget to loosen: the row was recorded in one process with the
+cached scene before it, and the whole question of which stored rows still fit is T12's, which waits for a
+quiet PC. **No baseline was re-recorded and no budget moved.**
+
+`presentation:text-load` reads as it did: 206,000,000 glyphs over 10,300 frames (exactly 20,000 a frame) in
+both runs, median -0.3 % of its row before and +5.5 % after, both inside the tenth the suite allows.
+
+**What the rest of that pair does not show.** The after run was taken on a far busier PC than the before run
+(the gate measured other programs at 67 % of this PC in the same hour; `sprites-load` read 184 hitches after
+against 38 before, `art-load` 180). Every other row's difference between the two runs is that noise, not this
+change, which touches only `TextLoad` and the refilling scenario: before, 5 of 8 rows passed; after, 0 of 8,
+all on 99th percentiles, maximums and hitches. T12 is where those rows get read on a quiet machine.
+
+Evidence: fast check `GREEN in 265.8s`, no "Notes for review" entries. New tests:
+`TextLoadRefill_WhoseFramesDrewNoGlyphs_FailsThePassSayingWhatItDrew`
+(`tests/Economicon.Cli.Tests/PresentationSuiteTests.cs`, fails without the `Faults`) and
+`RunTick_TheFirstFrameOfARunStartedOnItsOwn_AlreadyDrawsFromItsAtlas`
+(`tests/Economicon.Cli.Rendering.Tests/TextLoadRefillTests.cs`, 0 glyphs before the fix, over 0 after). All
+18 `TextLoad*` rendering tests and all 13 `PresentationSuiteTests` pass. Looked at the work through
+`econ bench` itself, not only the tests: the five runs above and both acceptance runs, reading
+`produced ... glyphs`, `measured in a process of its own` and each row's line against its baseline.
+
+**Follow-ups noticed** (not tasks):
+- `econ bench` prints a baseline difference that fails a row twice - once in the failure list and once in the
+  list against the baseline (both acceptance runs above, every failing row). Cosmetic, pre-existing.
+- `econ bench presentation-acceptance --only <scene>` is refused outright ("A pass that measures fewer of
+  them is not an acceptance"), so there is no way to read one acceptance row without paying for all eight.
+  Correct for an acceptance; it does make a single-row measurement a ten-minute run.

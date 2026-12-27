@@ -151,7 +151,7 @@
         "`presentation:text-load` itself still reads as it did, and every existing presentation and acceptance test stays green without being weakened."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
