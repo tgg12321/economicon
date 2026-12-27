@@ -171,6 +171,33 @@ public class InterfaceSceneScenarioTests
         });
     }
 
+    /// <summary>
+    /// The suite's own release of a tree-read pass: the scene after it in the same process is measurable. The
+    /// pass runs with an agent of its own on a thread of its own, and a release that waited out its patience
+    /// for an answer that agent was never going to write would throw with SDL still held, taking the other six
+    /// scenes of <c>econ bench presentation</c> down with it (TreeReadLoadReleaseTests).
+    /// </summary>
+    [Test]
+    public void TreeRead_FollowedByAnotherInterfaceScene_LeavesTheSceneAfterItMeasurable()
+    {
+        using var suite = new PresentationSuite();
+        _ = ScenarioMeasurement.Of(
+            suite.TreeReadScenarioOf(
+                time => TreeReadLoad.AtSize(
+                    time, Widgets, Width, Height, TreeReadLoad.ReadEveryFrame, inputEveryAsks: 7),
+                WarmUpFrames,
+                MeasuredFrames),
+            TimeProvider.System);
+
+        var frame = MeasuredReportOf(suite.WidgetsLoadScenarioOf(
+            () => WidgetsLoad.AtSize(Widgets, Width, Height, tooltipEveryFrames: 4), WarmUpFrames, MeasuredFrames));
+
+        Assert.That(
+            frame.GetProperty("frame").GetInt32(),
+            Is.EqualTo(WarmUpFrames + MeasuredFrames - 1),
+            "the frames the scene after it measured");
+    }
+
     // The layout row times the layout and draw list on the host clock and the frame row the drawn frame on its
     // completions: the same scene on the wrong clock would hold a budget about another number.
     [TestCase(true, ScenarioMeasurement.TheHostClock)]

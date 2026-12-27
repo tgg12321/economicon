@@ -138,9 +138,16 @@ public sealed partial class TreeReadLoad : IDisposable
         }
         catch
         {
-            ReleaseTheAgent();
-            _reads.Dispose();
-            _scene.Dispose();
+            try
+            {
+                ReleaseTheAgent();
+            }
+            finally
+            {
+                _reads.Dispose();
+                _scene.Dispose();
+            }
+
             throw;
         }
     }
@@ -248,6 +255,9 @@ public sealed partial class TreeReadLoad : IDisposable
         _framesRun++;
     }
 
+    /// <inheritdoc cref="ScreenReads.AnAskIsWaitingForAFrame"/>
+    internal bool AnAskIsWaitingForAFrame => _reads.AnAskIsWaitingForAFrame;
+
     /// <inheritdoc cref="UiScene.MeasuredUnder"/>
     internal string MeasuredUnder => _scene.MeasuredUnder;
 
@@ -257,10 +267,19 @@ public sealed partial class TreeReadLoad : IDisposable
     /// <summary>Stops the agent, releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose()
     {
-        ReleaseTheAgent();
-        _answer.Dispose();
-        _reads.Dispose();
-        _scene.Dispose();
+        // The scene goes even when the agent could not be let go. SDL is process-wide and only one App may
+        // exist at a time, so an App left behind by a release that threw would stop every drawn scene after
+        // it in the process from starting at all (Economicon.Platform.App).
+        try
+        {
+            ReleaseTheAgent();
+        }
+        finally
+        {
+            _answer.Dispose();
+            _reads.Dispose();
+            _scene.Dispose();
+        }
     }
 
     // Whether the ask the agent is about to be let go for is an input rather than a read, which only the
@@ -302,15 +321,49 @@ public sealed partial class TreeReadLoad : IDisposable
         return ids;
     }
 
-    // Lets the agent go, serving whatever it is still waiting for first: an ask left in flight would wait out
-    // ScreenReads' whole patience for a frame that is never coming.
+    // Lets the agent go: it is stopped, woken in case it is parked on an ask a frame lodged, and then served
+    // frames until its thread has ended.
     private void ReleaseTheAgent()
     {
         Volatile.Write(ref _stopping, true);
-        ServeUntilTheAgentIsIdle();
+
+        // Woken before the frames are served, not after: an agent still parked on the ask in flight gives no
+        // answer back once it is stopped, so a release that served frames for that answer first would be
+        // waiting for one nobody is going to write (TreeReadLoad.Agent.cs, ReadTheTreeOverAndOver).
         _mayAsk.Release();
-        _agent?.Join();
-        _mayAsk.Dispose();
+        try
+        {
+            ServeUntilTheAgentHasStopped();
+        }
+        finally
+        {
+            _mayAsk.Dispose();
+        }
+    }
+
+    // Frames of serving alone until the agent's thread has ended, which is the one condition that holds
+    // whatever the agent was doing when it was stopped: an agent part way through an answer needs frames to
+    // finish it, and an agent that was only waiting to be let go needs none.
+    private void ServeUntilTheAgentHasStopped()
+    {
+        if (_agent is null)
+        {
+            return;
+        }
+
+        var began = _time.GetTimestamp();
+        while (!_agent.Join(TimeSpan.Zero))
+        {
+            _reads.ServeTheFrame(_tree, _frame);
+            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
+            {
+                throw new TimeoutException(
+                    FormattableString.Invariant(
+                        $"The agent was still reading the tree after {GiveUpOnTheAgent} of frames, with {_reads.AnswersWritten} answers in."));
+            }
+
+            Thread.Yield();
+        }
     }
 
     // Frames of serving alone, with nothing drawn, until the answer in flight is written: a frame's serve is
