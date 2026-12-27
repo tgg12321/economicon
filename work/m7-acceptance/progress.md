@@ -1296,3 +1296,25 @@ comment now names `idle:catch-up` as the last of them. That is the documented gr
 `TheCommittedBaselines_TheAcceptanceScenes_EachNameTheShapeTheyWereMeasuredUnder` are untouched and still hold
 every row, including the new one, under its own identity. The gate found this, not a reading of the diff:
 `check.ps1` was red on it before the constant moved. 6 of 6 green in 41 ms after.
+
+**The mask a judged pass has to run under, found after the window closed.** A pass run after the window,
+with the other lanes back, printed *32 logical processors, mask 0xFFFFFFFF* and
+*"the baseline for this machine is missing, so nothing says whether it got slower"* - not a slowdown but a
+**different machine identity**, because `logicalProcessors` is part of the identity a baseline is stored and
+found under (`BaselineFile.Of`). Inside the window every pass printed *16 logical processors, mask
+0xFFFF0000*. `scripts/agent-job.ps1 -Show` explains it: the job agents run in is configured for *processors
+16-31 (mask 0xFFFF0000)*, the cores away from the 3D V-Cache the owner's games sit on (`:12,123-126`), and that
+affinity limit was being applied to the processes inside the window and is not being applied now - the 116
+members read `affinity 0xFFFFFFFF` at the time of writing.
+
+So: **the new row, like all 81 rows already in the file, is keyed to `logicalProcessors: 16`, and a pass meant
+to be judged against it must run under the same mask.** `econ bench` prints the mask on its first two lines, so
+a pass that is not comparable says so before its numbers. Two things follow and are worth having written down:
+
+- The measurement is the **conservative** one. Sixteen of the machine's thirty-two logical processors, at
+  `BelowNormal` priority, is a harder condition than a player's game gets, and the budget was met there with
+  4.2x headroom on the median. A pass on the whole machine can only do better on a quiet PC.
+- A later session, or the adversary, running `econ bench idle` outside that mask will read
+  *"the baseline for this machine is missing"* on both idle rows and should not take it for a lost or wrong
+  record. **Follow-up:** that message is the same one a genuinely unrecorded scenario gets; saying which part of
+  the identity did not match - here the processor count - would tell the two apart. Not a *Done when* item.
