@@ -200,4 +200,28 @@ public class FramePassTests
             Assert.That(times[0], Is.EqualTo(TimeSpan.FromMicroseconds(100).Ticks));
         });
     }
+
+    [Test]
+    public void Collect_FramesHeldInsideTheirSubmission_TimesTheEnginesOwnFrameWithThatSpanLeftOut()
+    {
+        // In a visible window the display's pacing blocks inside the submission on every frame the renderer's
+        // own wait for a slot did not absorb first: the frame reads no wait at all and the whole refresh as
+        // engine work. A frame of 400 us that spent 300 of them inside its submission did 100 us of the
+        // engine's own work (work/moment-report-frame/progress.md, T6).
+        var clock = new FakeClock(default);
+        var frames = new FakeFrames { SpentInsideTheSubmission = TimeSpan.FromMicroseconds(300) };
+        var pass = frames.Pass(clock, beforeTheFrame: () => clock.Advance(400 - 1));
+        var times = new long[1];
+        pass.TimeTheCpuFrame(new long[1]);
+
+        pass.Tick(0);
+        pass.Collect(times, times.Length, final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pass.Slowest.CpuFrameTime, Is.EqualTo(TimeSpan.FromMicroseconds(400)));
+            Assert.That(pass.Slowest.CpuFrameLessItsWaits, Is.EqualTo(TimeSpan.FromMicroseconds(100)));
+            Assert.That(times[0], Is.EqualTo(TimeSpan.FromMicroseconds(100).Ticks));
+        });
+    }
 }

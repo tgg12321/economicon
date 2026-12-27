@@ -54,15 +54,25 @@ internal readonly record struct FrameEvidence(
     public TimeSpan WaitedForTheWindowsNextImage { get; init; }
 
     /// <summary>
-    /// The CPU frame with both of its waits taken out of it: what the frame itself cost the CPU, whatever the
-    /// driver underneath took to finish the frame before it and whatever the display took to hand it an
-    /// image. Never below zero, because the spans come from separate clocks and each wait is a part of the
-    /// frame, not a span measured beside it.
+    /// How much of <see cref="CpuFrameTime"/> went inside the frame's own submission, where SDL shows a
+    /// window's picture (<see cref="Render.FrameReport.SpentInsideTheSubmission"/>). A window's pacing blocks
+    /// there on every frame that found its slot free, so a pass that judges the CPU frame takes it out as it
+    /// does the two waits (<see cref="CpuFrameLessItsWaits"/>).
+    /// </summary>
+    public TimeSpan SpentInsideTheSubmission { get; init; }
+
+    /// <summary>
+    /// The CPU frame with everything it spent on the display taken out of it: what the frame itself cost the
+    /// CPU, whatever the driver underneath took to finish the frame before it, whatever the display took to
+    /// hand it an image, and whatever its submission held it for, which is where a window's pacing blocks
+    /// when the two waits found nothing to wait on. Never below zero, because the spans come from separate
+    /// clocks and each is a part of the frame, not a span measured beside it.
     /// </summary>
     public TimeSpan CpuFrameLessItsWaits =>
         CpuFrameTime > this.ItsWaits ? CpuFrameTime - this.ItsWaits : TimeSpan.Zero;
 
-    private TimeSpan ItsWaits => WaitedForAFrameInFlight + WaitedForTheWindowsNextImage;
+    private TimeSpan ItsWaits =>
+        WaitedForAFrameInFlight + WaitedForTheWindowsNextImage + SpentInsideTheSubmission;
 
     /// <summary>
     /// The frame the renderer's report holds, as the scene that drew it submitted it: every number a frame
@@ -87,6 +97,7 @@ internal readonly record struct FrameEvidence(
         {
             WaitedForAFrameInFlight = report.WaitedForAFrameInFlight,
             WaitedForTheWindowsNextImage = report.WaitedForTheWindowsNextImage,
+            SpentInsideTheSubmission = report.SpentInsideTheSubmission,
         };
     }
 }

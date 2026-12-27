@@ -252,9 +252,10 @@ public sealed unsafe partial class Renderer
 
         _sprites.Reset();
 
-        var cpuTimeToSubmit = Submit(commands, submit);
+        var (cpuTimeToSubmit, spentInsideTheSubmission) = Submit(commands, submit);
         _report.Fill(
             cpuTimeToSubmit,
+            spentInsideTheSubmission,
             _waited,
             waitedForTheWindow,
             target.Width,
@@ -343,7 +344,11 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
+    // The whole span from the start of the frame to the submission's end, and the submission's own span
+    // inside it: SDL shows a window's picture in that one call, so the display's pacing blocks there
+    // whenever the wait for a slot in BeginFrame found one free (FrameReport.SpentInsideTheSubmission).
+    private (TimeSpan ToSubmit, TimeSpan InsideTheSubmission) Submit(
+        SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {
         var index = Index(_submitted);
         var recorded = Stopwatch.GetTimestamp();
@@ -390,6 +395,6 @@ public sealed unsafe partial class Renderer
         Retire(finished);
         _report.Submission(_submitted, unfinished);
         _report.Completion(_retired, _latestTime, _observation);
-        return Stopwatch.GetElapsedTime(_started, submitted);
+        return (Stopwatch.GetElapsedTime(_started, submitted), Stopwatch.GetElapsedTime(recorded, submitted));
     }
 }

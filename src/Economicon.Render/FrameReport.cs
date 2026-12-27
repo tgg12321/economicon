@@ -59,6 +59,17 @@ public sealed class FrameReport
     /// </summary>
     public TimeSpan WaitedForTheWindowsNextImage { get; private set; }
 
+    /// <summary>
+    /// How much of <see cref="CpuTimeToSubmit"/> went inside the one call that hands the command buffer to
+    /// the driver, which on a window is where SDL shows the picture. A run that judges the CPU frame takes
+    /// this out of it as it does the two waits above: a window's pacing blocks in this call on every frame
+    /// whose slot <see cref="WaitedForAFrameInFlight"/> found already free, and a display's refresh must not
+    /// read as engine work wherever the driver chose to put it. What the call itself costs the CPU is in the
+    /// span as well, and a pass judged on its frames' completion intervals - every offscreen pass - counts
+    /// that cost in full (work/moment-report-frame/progress.md, T6).
+    /// </summary>
+    public TimeSpan SpentInsideTheSubmission { get; private set; }
+
     internal void Submission(long frame, int unfinished)
     {
         SubmittedFrame = frame;
@@ -173,6 +184,8 @@ public sealed class FrameReport
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
+            json.WriteNumber(
+                "spentInsideTheSubmissionMilliseconds", SpentInsideTheSubmission.TotalMilliseconds);
             json.WriteNumber("waitedForAFrameInFlightMilliseconds", WaitedForAFrameInFlight.TotalMilliseconds);
             json.WriteNumber(
                 "waitedForTheWindowsNextImageMilliseconds", WaitedForTheWindowsNextImage.TotalMilliseconds);
@@ -204,6 +217,7 @@ public sealed class FrameReport
     /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
     internal void Fill(
         TimeSpan cpuTimeToSubmit,
+        TimeSpan spentInsideTheSubmission,
         TimeSpan waitedForAFrameInFlight,
         TimeSpan waitedForTheWindowsNextImage,
         int targetWidth,
@@ -216,6 +230,7 @@ public sealed class FrameReport
         ReadOnlySpan<PassReport> passes)
     {
         CpuTimeToSubmit = cpuTimeToSubmit;
+        SpentInsideTheSubmission = spentInsideTheSubmission;
         WaitedForAFrameInFlight = waitedForAFrameInFlight;
         WaitedForTheWindowsNextImage = waitedForTheWindowsNextImage;
         TargetWidth = targetWidth;

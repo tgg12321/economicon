@@ -25,6 +25,10 @@ internal sealed class FakeFrames
 
     internal TimeSpan WaitedForTheWindowsNextImage { get; init; }
 
+    // The span the frame spent inside its submission, which a visible window's pacing lands in whenever the
+    // renderer's own wait for a slot did not absorb it (FrameEvidence.CpuFrameLessItsWaits).
+    internal TimeSpan SpentInsideTheSubmission { get; init; }
+
     internal FramePass Pass(TimeProvider time, Action? beforeTheFrame = null) =>
         new(
             () =>
@@ -43,6 +47,7 @@ internal sealed class FakeFrames
             {
                 WaitedForAFrameInFlight = this.WaitedForAFrameInFlight,
                 WaitedForTheWindowsNextImage = this.WaitedForTheWindowsNextImage,
+                SpentInsideTheSubmission = this.SpentInsideTheSubmission,
             },
             () => Completed,
             frame =>

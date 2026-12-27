@@ -604,6 +604,30 @@ public class FrameReportTests
     }
 
     [Test]
+    public void SpentInsideTheSubmission_OfAnyFrame_IsSomeOfTheCpuTimeItTookToSubmit()
+    {
+        // A run that judges the engine's own frame takes this span out of the CPU frame, because a window's
+        // pacing blocks inside the submission. It must therefore be a part of the frame and never the whole
+        // of it: a report that charged the frame's drawing to its submission would hide that drawing from
+        // every judged time (work/moment-report-frame/progress.md, T6).
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+
+        renderer.BeginFrame(target, White, clears: 1);
+        var report = renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SpentInsideTheSubmission, Is.GreaterThan(TimeSpan.Zero));
+            Assert.That(report.SpentInsideTheSubmission, Is.LessThanOrEqualTo(report.CpuTimeToSubmit));
+        });
+    }
+
+    [Test]
     [Category("Slow")]
     public void WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_IsTheWaitTheCpuTimeToSubmitLeavesOut()
     {
@@ -665,6 +689,9 @@ public class FrameReportTests
             Assert.That(
                 root.GetProperty("waitedForTheWindowsNextImageMilliseconds").GetDouble(),
                 Is.EqualTo(report.WaitedForTheWindowsNextImage.TotalMilliseconds).Within(1e-9));
+            Assert.That(
+                root.GetProperty("spentInsideTheSubmissionMilliseconds").GetDouble(),
+                Is.EqualTo(report.SpentInsideTheSubmission.TotalMilliseconds).Within(1e-9));
             var observation = root.GetProperty("fenceObservation");
             Assert.That(observation.GetProperty("frames").GetInt64(), Is.EqualTo(report.Observation.Frames));
             Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(),

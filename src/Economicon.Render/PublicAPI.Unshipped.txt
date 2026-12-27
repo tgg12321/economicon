@@ -24,6 +24,7 @@ Economicon.Render.FrameReport.CpuTimeToSubmit.get -> System.TimeSpan
 Economicon.Render.FrameReport.DrawCalls.get -> int
 Economicon.Render.FrameReport.FrameTime.get -> System.TimeSpan
 Economicon.Render.FrameReport.Passes.get -> System.ReadOnlySpan<Economicon.Render.PassReport>
+Economicon.Render.FrameReport.SpentInsideTheSubmission.get -> System.TimeSpan
 Economicon.Render.FrameReport.SpritesDrawn.get -> int
 Economicon.Render.FrameReport.SpritesSkipped.get -> int
 Economicon.Render.FrameReport.TargetHeight.get -> int

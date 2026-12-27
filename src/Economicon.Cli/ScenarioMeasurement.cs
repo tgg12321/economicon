@@ -54,7 +54,8 @@ public sealed record ScenarioMeasurement(
     // No apostrophe in it: the identity goes through the JSON report, where one is escaped, and a reader
     // matching the clock by eye or by text would not find it.
     public const string TheCpuFrameLessItsWaits =
-        "CPU frame to submit, less the waits for a frame in flight and for the next image to show";
+        "CPU frame to submit, less the waits for a frame in flight and for the next image to show and the "
+        + "span inside the submission";
 
     /// <summary>
     /// What the intervals between the pass's own frames' completions came to, beside the CPU times it was
