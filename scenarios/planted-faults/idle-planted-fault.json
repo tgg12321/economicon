@@ -1,0 +1,21 @@
+{
+  "formatVersion": 3,
+  "name": "idle:planted-fault",
+  "modules": [{ "id": "idle:game", "version": "1.0.0" }],
+  "packs": ["../../samples/IdleGame/pack"],
+  "seed": 7,
+  "ticks": 120,
+  "slots": 1,
+  "settings": {
+    "checkpointInterval": 10,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 64,
+    "pageSize": 20,
+    "maximumEntities": 512,
+    "workerThreads": 2
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0100000001" },
+    { "slot": 0, "afterTick": 60, "type": "idle:plant-a-fault", "payload": "01000000" }
+  ]
+}

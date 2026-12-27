@@ -24,6 +24,9 @@
          in scenarios/ is also played as peers and replayed by the NativeAOT build, which a world of decimal
          numbers cannot be (scenarios/single-machine/README.md). -->
     <Content Include="../../scenarios/single-machine/*.json" Link="scenarios/single-machine/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the planted faults, in a folder of their own for the same reason: a run of one is meant to fail,
+         which both of those sweeps of scenarios/ itself would redden (scenarios/planted-faults/README.md). -->
+    <Content Include="../../scenarios/planted-faults/*.json" Link="scenarios/planted-faults/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every other sample pack ships the same way, under the path it has in the repository, so the
          relative paths a scenario names reach it in a checkout and beside the binaries alike. A sample pack
          that brings no def types has no project of its own to arrive through, and this line names none of
