@@ -734,3 +734,7 @@ worktree's `git status` before and after the run, and this session appended the 
 progress.md while the run was in flight (`M work/frame-handoff/progress.md` in "after", absent from "before").
 Build ok, guard scan ok, every other test green, nothing in `Economicon.Render`. Re-run with every goal file
 committed and the worktree left alone for the whole run.
+
+The re-run, with the worktree left alone for its whole 16 minutes: `GREEN in 953.5s` (build 74.9 s, all tests
+873.3 s, guard scan 5.2 s, the same five "Notes for review" lines). That is the gate CI runs on the pull
+request.

@@ -122,4 +122,6 @@ None. A1 to A4 are all answered assumptions; nothing is waiting on the owner.
 
 - `pwsh -NoProfile -File scripts/check.ps1` on the reviewed head: `GREEN in 5.3s` (nothing changed since the
   last green run; guard scan ok). The adversary's own run in its worktree: `GREEN in 193.9s`.
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: PENDING
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` in the goal's worktree: `GREEN in 953.5s` (build 74.9 s,
+  all tests 873.3 s, guard scan 5.2 s). Run locally at finish because the goal changed what the graphics card
+  draws; CI runs the same gate on the pull request.
