@@ -19,7 +19,9 @@ namespace Economicon.Cli;
 /// lays the text out, draws it and waits for the GPU. Reading a font and rasterizing glyphs run on
 /// <see cref="TextWorkThread"/>, which a frame wakes and never waits for (design section 4.2).
 /// <see cref="Refilling"/> is the same scene over an atlas page too small to hold its glyphs, so the page is
-/// thrown out and filled again while frames draw, and its second font arrives part way through the run.
+/// thrown out and filled again while frames draw, and its second font arrives part way through the run; it
+/// fills what that page holds before its first frame too, so the frame a pass measures first draws from an
+/// atlas and not from an empty one.
 /// </remarks>
 public sealed partial class TextLoad : IDisposable
 {
@@ -48,6 +50,13 @@ public sealed partial class TextLoad : IDisposable
     // Frames the setup may take to fill the atlas.
     private const int MostFramesFillingTheAtlas = 64;
 
+    // What the refilling run's atlas has to hold before its first frame: one glyph, on the GPU. Its page is
+    // too small for the scene by design, so there is no fuller state to wait for; what matters is that the
+    // font has been read and a page has made the round trip, because a frame never waits and a run whose
+    // first font read outlasted its whole pass drew not one glyph and still reported a median
+    // (work/speed-test-isolation/progress.md, T10).
+    private const int GlyphsTheRefillingAtlasMustHoldFirst = 1;
+
     private static readonly Rgba ClearColour = new(16, 24, 40, 255);
 
     private readonly TextScreen _screen;
@@ -66,7 +75,7 @@ public sealed partial class TextLoad : IDisposable
     private TextFrameReport _lastText;
     private int _frame;
     private int _fontsRead;
-    private bool _cached;
+    private bool _atlasFilled;
 
     private TextLoad(int width, int height, bool refilling, int secondFontAtFrame)
     {
@@ -91,7 +100,8 @@ public sealed partial class TextLoad : IDisposable
 
     /// <summary>
     /// The same scene over an atlas page too small to hold its glyphs, so the page is thrown out and filled
-    /// again while the frames draw, and whose second font is read at frame
+    /// again while the frames draw, filled with as much as that page holds before the first frame, and whose
+    /// second font is read at frame
     /// <paramref name="secondFontAtFrame"/>. The caller names that frame because the font load has to land
     /// in a frame its own run measures, and only the caller knows which frames those are.
     /// </summary>
@@ -149,7 +159,7 @@ public sealed partial class TextLoad : IDisposable
 
     /// <summary>
     /// Writes every row's count again, lays the whole screen out, draws it and waits for the GPU to finish
-    /// the frame. The first tick of the cached scene also fills the atlas, which the scenario's warm-up
+    /// the frame. The first tick also fills the atlas with what its page holds, which the scenario's warm-up
     /// frames absorb; every tick after it allocates nothing.
     /// </summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
@@ -158,7 +168,7 @@ public sealed partial class TextLoad : IDisposable
     /// </exception>
     public void RunTick()
     {
-        if (!_refilling && !_cached)
+        if (!_atlasFilled)
         {
             FillTheAtlas();
         }
@@ -220,17 +230,18 @@ public sealed partial class TextLoad : IDisposable
         }
     }
 
-    // Frames and passes in turn until the atlas holds every glyph the scene draws and its pages are on the
-    // GPU, so the first measured frame is one whose glyphs are all cached. The frames here are drawn and
-    // thrown away; the scenario's warm-up absorbs them.
+    // Frames and passes in turn until the atlas holds what the run's page can hold of the scene and its pages
+    // are on the GPU: every glyph of the scene for the cached run, one glyph for the refilling run, whose page
+    // cannot hold the scene. The frames here are drawn and thrown away; the scenario's warm-up absorbs them.
     private void FillTheAtlas()
     {
+        var wanted = _refilling ? GlyphsTheRefillingAtlasMustHoldFirst : Glyphs;
         for (var attempt = 0; attempt < MostFramesFillingTheAtlas; attempt++)
         {
             DrawOneFrame(frame: 0);
-            if (_lastText.GlyphsDrawn == Glyphs && _lastText.PagesWaitingForTheGpu == 0)
+            if (_lastText.GlyphsDrawn >= wanted && _lastText.PagesWaitingForTheGpu == 0)
             {
-                _cached = true;
+                _atlasFilled = true;
                 return;
             }
 
@@ -245,7 +256,7 @@ public sealed partial class TextLoad : IDisposable
 
         throw new InvalidOperationException(
             FormattableString.Invariant(
-                $"The text scene's glyphs never all reached its atlas: {_lastText.GlyphsDrawn} of {Glyphs} drawn after {MostFramesFillingTheAtlas} frames."));
+                $"The text scene's glyphs never reached its atlas: {_lastText.GlyphsDrawn} of the {wanted} it waited for drawn after {MostFramesFillingTheAtlas} frames."));
     }
 
     private void DrawOneFrame(int frame)
