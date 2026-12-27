@@ -20,7 +20,7 @@
         "progress.md records a quiet visible-window reading of the first press part by part, taken before anything of the flow is changed, naming which parts the 54.9 ms is in and what the second press costs for each of them."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
