@@ -1233,3 +1233,66 @@ The engine's own rows show a hidden window renders for real at that size - `Host
 measurement does not need a window on the owner's screen. The instrument is the next commit of this task:
 `samples/IdleGame.Run` keeps its own frame times and arms the hitch capture, so the game measures its own
 frame the way a game shipping on this engine would. Then one more quiet window takes the numbers.
+
+### Decision: where the idle game's frame at 2560x1440 is measured from (T9, 2026-12-26)
+
+**Options.**
+- *Add the frame times to `samples/IdleGame.Run`.* The game's own program already opens the real game with its
+  real screens at any `--size` and writes a report, so this looked like the small change: keep the frame times
+  in an array and arm `GameHost.CaptureHitchesOver` as `samples/SampleScene.Run/WatchedFrames.cs:33-40` does.
+  But a frame's own time is the interval between **GPU completions** (`FrameReport.FrameTime`, `:67-75`), which
+  lags the submitted frame by the frames-in-flight depth, so a correct collector has to consume each completion
+  exactly once and in order and fault when a newer submission has taken a slot. That is what
+  `src/Economicon.Cli/FramePass.cs` already is - 191 lines of exactly that reasoning, with the retirement
+  window sized from SDL's own limit (`:22-28`) - and it is `internal` to the CLI. Doing it again in the sample
+  would be a second copy of the engine's hardest per-frame bookkeeping, in the place least likely to be kept
+  right; making it public engine API to share it is a bigger decision than this measurement.
+- *Add a drawn scenario to the `idle` suite in `econ bench`.* Every other drawn budget in this repo is judged
+  there: `presentation-acceptance` draws at 2560x1440 against this very budget
+  (`PresentationSuite.HeaviestWorld.cs:17-22`), `HostLoad` shows a hidden `new GameHost(log, settings, 2560, 1440)`
+  renders for real with no window on screen (`HostLoad.cs:44-45,118-122`), and the baseline file already carries
+  `measuredUnder` strings of the shape *"direct3d12, 2560x1440, 2 frames in flight, 10240 measured frames,
+  frame completion intervals"*. A scenario there reuses `FramePass`, `FrameEvidence`, the budget judging, the
+  hitch capture, the zero-byte retry and the baseline machinery, and the CLI already references
+  `samples/IdleGame` and `samples/SampleScene.Presentation`, so referencing `samples/IdleGame.Presentation`
+  is the same seam again.
+
+**Sources:** the files above, all read in this session. No outside source: the question is which of two places
+in this repo already holds the mechanism, and the repo is the evidence.
+
+**Chosen:** the drawn scenario in the `idle` suite. It is the one place that already measures a frame
+correctly, it puts the game's frame beside the engine's in one report and one baseline file, and a game in a
+repo of its own declares its suite the same way `IdleGameSuite` does, so the seam a mod or another game reaches
+is the seam the sample uses.
+
+**Why it is a task and not this one's last commit.** Taking that route is roughly `HostLoad`'s shape - a host
+at 1440p, the game's module and screens opened as views, a `FramePass` over the measured frames, a report and a
+budget - which is hundreds of lines with its own tests, not a measurement. The workflow doc's
+*Keep the goal the size it was approved at* makes it a new task: the epic's *Done when* row for the section 9
+targets is not met without it. So **T10** is appended, T9 is marked as waiting on it, and the owner reads the
+trade-off as `A4`. The goal has now grown by one task against the nine it was planned with, well under half,
+so the ordinary rule still applies.
+
+### T9's state at the end of this session
+
+Three of four acceptance items are met and recorded above: the 1,000,000-tick soak over all 16 seeds with the
+command, the minutes and the per-seed numbers; the large save's tick budget at 0 bytes; and the catch-up
+measured against the budget T7 proposed, met with 4.2x headroom on the median, with the budget left as it is.
+The first baseline of the one new scenario is recorded and committed. The fourth item's other half, the frame
+at 2560x1440, is T10's, and T9 is marked `blocked_by` that rather than passing on an item it has not measured.
+
+**Follow-up noticed.** `econ bench --record` says *"recorded run n of 5 of the baseline of <scenario>"* and
+reports the row as `FAILED` while it gathers them, because a missing baseline is a failure. A row that is only
+gathering its baseline reads as a broken budget to anyone who did not pass `--record` themselves; naming that
+state something other than `FAILED` would be a one-line change. Not a *Done when* item and not reached by this
+goal's own use.
+
+**One test constant moved with the new baseline.** `CommittedBaselinesTests.RecordedWithNoShape` counts the
+committed baselines that name no `measuredUnder` shape, and its own comment says the count *"only grows with
+such a scene's first record"*: a scenario that draws nothing names no shape. `idle:catch-up` draws nothing, as
+`idle:game-load` and all 54 `engine:` rows do not, so recording it moved the count from 71 to 72 and the
+comment now names `idle:catch-up` as the last of them. That is the documented growth, not a loosened test:
+`TheCommittedBaselines_EveryEntry_IsFoundUnderItsOwnNameMachineAndShape` and
+`TheCommittedBaselines_TheAcceptanceScenes_EachNameTheShapeTheyWereMeasuredUnder` are untouched and still hold
+every row, including the new one, under its own identity. The gate found this, not a reading of the diff:
+`check.ps1` was red on it before the constant moved. 6 of 6 green in 41 ms after.

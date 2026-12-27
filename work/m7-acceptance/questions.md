@@ -55,3 +55,22 @@ promise that matters here.
 **What it would cost to change.** One line of three numbers. Nothing is recorded against them yet: the timing
 on your quiet PC and the first record of it are in the task that waits for you, so a tighter limit costs
 nothing but a re-run.
+
+## A4 (T9, 2026-12-26): Owner review: the game measures its own picture, so one more step was added
+
+**The question.** The million steps and both speed limits were measured on your PC today. The third limit -
+that a normal game draws smoothly on a 1440p screen - could not be measured, because nothing in the engine
+measures the sample game's picture. Build that, or report the limit as never measured?
+
+**The options.** Report it as not measured and let you decide later: it costs nothing now, but the engine
+would be called ready while the one promise a player actually sees had never been checked. Or build the
+measuring step: the engine already measures its own test scene at that size against the same limit, so the
+game needs the same kind of step pointed at its real screens over a normal town. It is a day's work, not an
+afternoon, which is why it is a step of its own rather than part of today's.
+
+**The choice.** Build it. One more step was added to this piece of work; today's three measurements are
+recorded and this one waits for it. The step also leaves a game built in its own folder able to measure its
+own picture the same way, which is how everything else here works.
+
+**What it would cost to change.** Nothing already measured is affected. Dropping the step would leave the
+smoothness limit unmeasured and that sentence in the readiness list.

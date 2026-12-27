@@ -151,6 +151,21 @@
         "T7"
       ],
       "passes": false,
+      "blocked_by": "waits on T10: the frame at 2560x1440 has no instrument in this repo yet, so its other three acceptance items are measured and recorded and this one is not"
+    },
+    {
+      "id": "T10",
+      "title": "Draw a normal game at 2560x1440 and measure its frame against the frame budget",
+      "acceptance": [
+        "`econ bench idle` gains a drawn scenario that opens the sample game's real screens over a normal crowd of 1,000 workshops at 2560x1440 and reports the median, 99th percentile and maximum frame time with hitches and bytes, judged against a 99th percentile of 6.9 ms and no frame over 13.9 ms (design section 9).",
+        "The scenario allocates 0 bytes a frame in steady state, proved by the pass's own byte count, and arms the hitch capture so a frame over the budget says which zones it was in.",
+        "A mod's screens and a game in a repo of its own reach the scenario the same way the sample does: it uses only the public module and host API, with a test that names the seam.",
+        "The budget is met on the owner's quiet PC in Release with the command and the numbers in progress.md, and the scenario's first baseline is recorded from five quiet passes (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md); nothing already stored is re-recorded."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
       "blocked_by": null
     }
   ]

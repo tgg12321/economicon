@@ -14,9 +14,9 @@ namespace Economicon.Cli.Tests;
 public class CommittedBaselinesTests
 {
     // The entries recorded before a run's shape was part of a baseline's identity, and the engine scenes
-    // recorded since, which draw nothing and so name no shape: presentation:bind-load-tick-no-view is the last of
+    // recorded since, which draw nothing and so name no shape: idle:catch-up is the last of
     // them. History is never written over or removed, so the count only grows with such a scene's first record.
-    private const int RecordedWithNoShape = 71;
+    private const int RecordedWithNoShape = 72;
 
     [Test]
     public void TheCommittedBaselines_EveryEntry_IsFoundUnderItsOwnNameMachineAndShape()
