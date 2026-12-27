@@ -182,8 +182,8 @@
         "T10",
         "T11"
       ],
-      "passes": false,
-      "blocked_by": "Waits for the quiet window the orchestrator arranges on the owner's PC, as T8 did."
+      "passes": true,
+      "blocked_by": null
     }
   ]
 }

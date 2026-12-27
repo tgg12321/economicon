@@ -987,3 +987,48 @@ thing T11 is about - the rows are found, compared and reported instead of refuse
 - In that one-process acceptance, `text-load-refill` reported 912 MB and `frame-load` 432 MB allocated over
   their passes and neither failed the run on it. Pre-existing and not read by this task; worth a look when the
   acceptance is next measured.
+
+## 2026-12-26 - T12: the four suites Q4 had not read (measured by the orchestrator)
+
+Machine: AMD Ryzen 9 9950X3D, Windows x64, .NET 10.0.16; the agent job of `scripts/agent-job.ps1` (processors 16-31, mask
+0xFFFF0000, BelowNormal), the other lanes frozen and the PC 7 % busy at the start. Release `econ.exe`, one suite after
+another, 20:48 to 20:54: `econ bench engine-render --json` (exit 0), `econ bench idle --json` (exit 0),
+`econ bench presentation --json` (exit 1) and `econ bench presentation-acceptance --json` (exit 0). `presentation` exits 1
+only because `presentation:heaviest-world` and `presentation:frame-load` have no baseline on this machine; no limit was
+missed. `--record` was not used and `benchmarks/baselines.jsonl` is unchanged. Every row:
+
+| scenario | stored median | this run | share | stored 99th | this run | share | result |
+|---|---|---|---|---|---|---|---|
+| `engine-render:sprites-load` | 3,745.8 us | 2,095.0 us | 0.56 | 4,887.6 us | 2,180.4 us | 0.45 | passed |
+| `engine-render:art-load` | 4,541.3 us | 2,262.4 us | 0.50 | 6,065.1 us | 2,657.9 us | 0.44 | passed |
+| `idle:game-load` | 123.3 us | 121.9 us | 0.99 | 156.1 us | 154.8 us | 0.99 | passed |
+| `presentation:input-frame` | 4.4 us | 2.8 us | 0.64 | 7.8 us | 4.4 us | 0.56 | passed |
+| `presentation:mesh-load` | 981.0 us | 986.8 us | 1.01 | 2,351.0 us | 1,131.3 us | 0.48 | passed |
+| `presentation:mesh-upload` | 946.2 us | 942.5 us | 1.00 | 2,076.0 us | 978.2 us | 0.47 | passed |
+| `presentation:text-load` | 1,455.2 us | 1,031.5 us | 0.71 | 2,929.9 us | 1,073.5 us | 0.37 | passed |
+| `presentation:text-load-refill` | 1,788.9 us | 780.7 us | 0.44 | 2,814.5 us | 997.5 us | 0.35 | passed |
+| `presentation:host-10` | 61.3 us | 25.8 us | 0.42 | 387.9 us | 68.5 us | 0.18 | passed |
+| `presentation:host-20` | 60.9 us | 27.0 us | 0.44 | 353.8 us | 97.0 us | 0.27 | passed |
+| `presentation:host-40` | 61.3 us | 26.9 us | 0.44 | 355.2 us | 97.7 us | 0.28 | passed |
+| `presentation:host-paused` | 61.3 us | 26.0 us | 0.42 | 359.0 us | 97.6 us | 0.27 | passed |
+| `presentation:heaviest-world` | none | 34.2 us | | none | 77.1 us | | **failed** |
+| `presentation:frame-load` | none | 3,739.0 us | | none | 3,938.2 us | | **failed** |
+| `presentation:layout-load` | 21.8 us | 23.8 us | 1.09 | 41.3 us | 30.9 us | 0.75 | passed |
+| `presentation:layout-load-frame` | 50.4 us | 49.0 us | 0.97 | 189.2 us | 191.7 us | 1.01 | passed |
+| `presentation:drawn-table-load` | 174.1 us | 137.5 us | 0.79 | 277.6 us | 235.1 us | 0.85 | passed |
+| `presentation:theme-switch` | 187.3 us | 185.8 us | 0.99 | 382.2 us | 268.9 us | 0.70 | passed |
+| `presentation:bind-load-tick-no-view` | 20.4 us | 20.8 us | 1.02 | 22.2 us | 22.2 us | 1.00 | passed |
+| `presentation:bind-load-tick` | 48.5 us | 47.6 us | 0.98 | 53.9 us | 51.2 us | 0.95 | passed |
+| `presentation:bind-load` | 113.9 us | 108.5 us | 0.95 | 298.0 us | 285.3 us | 0.96 | passed |
+| `presentation:widgets-load` | 788.0 us | 911.1 us | 1.16 | 843.1 us | 978.7 us | 1.16 | passed |
+| `presentation:typing-load` | 943.8 us | 889.2 us | 0.94 | 1,010.9 us | 922.0 us | 0.91 | passed |
+| `presentation:chart-load` | 802.0 us | 837.3 us | 1.04 | 842.7 us | 903.0 us | 1.07 | passed |
+| `presentation-acceptance:heaviest-world` | 46.1 us | 34.1 us | 0.74 | 317.8 us | 77.6 us | 0.24 | passed |
+| `presentation-acceptance:sprites-load` | 3,040.4 us | 2,159.0 us | 0.71 | 4,595.0 us | 3,020.2 us | 0.66 | passed |
+| `presentation-acceptance:art-load` | 3,139.4 us | 2,187.2 us | 0.70 | 4,823.0 us | 3,024.3 us | 0.63 | passed |
+| `presentation-acceptance:mesh-load` | 1,003.2 us | 993.4 us | 0.99 | 2,652.2 us | 999.7 us | 0.38 | passed |
+| `presentation-acceptance:mesh-upload` | 968.6 us | 958.5 us | 0.99 | 2,981.3 us | 978.1 us | 0.33 | passed |
+| `presentation-acceptance:text-load` | 1,068.5 us | 1,022.9 us | 0.96 | 2,459.2 us | 1,707.2 us | 0.69 | passed |
+| `presentation-acceptance:text-load-refill` | 722.7 us | 773.2 us | 1.07 | 2,013.5 us | 1,295.6 us | 0.64 | passed |
+| `presentation-acceptance:frame-load` | 4,312.9 us | 3,665.4 us | 0.85 | 5,273.0 us | 4,522.6 us | 0.86 | passed |
+

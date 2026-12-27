@@ -181,5 +181,40 @@ their budgets, and `benchmarks/README.md` already records schedule-load as a pos
 - Record again only `engine:schedule-load` and `engine:screen-open-under-load`: cheapest, but the set keeps
   mixing engines.
 
+**The four suites the first list left out (T12, measured by the orchestrator on 2026-12-26):** `engine-render`, `idle`,
+`presentation` and `presentation-acceptance`, one quiet run each, a child per scenario. 30 rows were compared with their
+stored row: 15 medians are more than a tenth away, 14 of them faster and one slower, `presentation:widgets-load` (911.1 us
+against 788.0 us, 16 %, far inside its budget). Every row below has a median or a 99th percentile more than a tenth away.
+
+| scenario | stored median | this run | share | stored 99th | this run | share | result |
+|---|---|---|---|---|---|---|---|
+| `engine-render:sprites-load` | 3,745.8 us | 2,095.0 us | 0.56 | 4,887.6 us | 2,180.4 us | 0.45 | passed |
+| `engine-render:art-load` | 4,541.3 us | 2,262.4 us | 0.50 | 6,065.1 us | 2,657.9 us | 0.44 | passed |
+| `presentation:input-frame` | 4.4 us | 2.8 us | 0.64 | 7.8 us | 4.4 us | 0.56 | passed |
+| `presentation:mesh-load` | 981.0 us | 986.8 us | 1.01 | 2,351.0 us | 1,131.3 us | 0.48 | passed |
+| `presentation:mesh-upload` | 946.2 us | 942.5 us | 1.00 | 2,076.0 us | 978.2 us | 0.47 | passed |
+| `presentation:text-load` | 1,455.2 us | 1,031.5 us | 0.71 | 2,929.9 us | 1,073.5 us | 0.37 | passed |
+| `presentation:text-load-refill` | 1,788.9 us | 780.7 us | 0.44 | 2,814.5 us | 997.5 us | 0.35 | passed |
+| `presentation:host-10` | 61.3 us | 25.8 us | 0.42 | 387.9 us | 68.5 us | 0.18 | passed |
+| `presentation:host-20` | 60.9 us | 27.0 us | 0.44 | 353.8 us | 97.0 us | 0.27 | passed |
+| `presentation:host-40` | 61.3 us | 26.9 us | 0.44 | 355.2 us | 97.7 us | 0.28 | passed |
+| `presentation:host-paused` | 61.3 us | 26.0 us | 0.42 | 359.0 us | 97.6 us | 0.27 | passed |
+| `presentation:layout-load` | 21.8 us | 23.8 us | 1.09 | 41.3 us | 30.9 us | 0.75 | passed |
+| `presentation:drawn-table-load` | 174.1 us | 137.5 us | 0.79 | 277.6 us | 235.1 us | 0.85 | passed |
+| `presentation:theme-switch` | 187.3 us | 185.8 us | 0.99 | 382.2 us | 268.9 us | 0.70 | passed |
+| `presentation:widgets-load` | 788.0 us | 911.1 us | 1.16 | 843.1 us | 978.7 us | 1.16 | passed |
+| `presentation-acceptance:heaviest-world` | 46.1 us | 34.1 us | 0.74 | 317.8 us | 77.6 us | 0.24 | passed |
+| `presentation-acceptance:sprites-load` | 3,040.4 us | 2,159.0 us | 0.71 | 4,595.0 us | 3,020.2 us | 0.66 | passed |
+| `presentation-acceptance:art-load` | 3,139.4 us | 2,187.2 us | 0.70 | 4,823.0 us | 3,024.3 us | 0.63 | passed |
+| `presentation-acceptance:mesh-load` | 1,003.2 us | 993.4 us | 0.99 | 2,652.2 us | 999.7 us | 0.38 | passed |
+| `presentation-acceptance:mesh-upload` | 968.6 us | 958.5 us | 0.99 | 2,981.3 us | 978.1 us | 0.33 | passed |
+| `presentation-acceptance:text-load` | 1,068.5 us | 1,022.9 us | 0.96 | 2,459.2 us | 1,707.2 us | 0.69 | passed |
+| `presentation-acceptance:text-load-refill` | 722.7 us | 773.2 us | 1.07 | 2,013.5 us | 1,295.6 us | 0.64 | passed |
+| `presentation-acceptance:frame-load` | 4,312.9 us | 3,665.4 us | 0.85 | 5,273.0 us | 4,522.6 us | 0.86 | passed |
+
+Not read: `presentation:heaviest-world` and `presentation:frame-load` have no row stored on this machine, so there is
+nothing to compare. The rows a mod's own suite recorded (`testmod:*` and `presentation-acceptance:testmod-floor-frame`)
+are measured by a caller that hands the scenario in by code, and no `econ bench <suite>` run measures them.
+
 **Answer:** Measure them all again on the owner's quiet PC once this is merged (owner, 2026-12-26). It is done after
 the merge, as a change of its own, not in this goal.
