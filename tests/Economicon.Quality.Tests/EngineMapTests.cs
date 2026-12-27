@@ -47,7 +47,7 @@ public class EngineMapTests
     [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void EveryCommandTheMapNames_IsAVerbThisEconHas()
     {
-        var verbs = VerbsOfThisEcon();
+        var verbs = AcceptanceProofs.VerbsOfThisEcon();
 
         Assert.That(
             EngineMap.Parts().SelectMany(static part => CommandsNamedIn(part.WhatShowsIt))
@@ -84,16 +84,4 @@ public class EngineMapTests
             .Skip(whatShowsIt.StartsWith("econ ", StringComparison.Ordinal) ? 0 : 1)
             .Select(static named => named.Split(' ', 2)[0].Trim('`', ',', '.', ')'))
             .Distinct(StringComparer.Ordinal);
-
-    // What econ's own help says it can do: the one list the binary dispatches on (Economicon.Cli.Verbs).
-    [RequiresUnreferencedCode("Runs the econ built beside these tests.")]
-    private static string[] VerbsOfThisEcon()
-    {
-        var econ = new EconOfItsOwn();
-        var help = new StringWriter();
-        Assert.That(econ.Run(["help"], help, TextWriter.Null), Is.Zero, help.ToString());
-
-        var line = help.ToString().Split('\n').Single(static said => said.StartsWith("Verbs: ", StringComparison.Ordinal));
-        return [.. line["Verbs: ".Length..].TrimEnd('\r', '.', ' ').Split(", ")];
-    }
 }

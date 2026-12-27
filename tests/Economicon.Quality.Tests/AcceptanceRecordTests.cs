@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
 using NUnit.Framework;
 using static Economicon.Quality.Tests.AcceptanceProofs;
 
@@ -184,7 +185,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_PointsEveryRowAtATaskOfThisGoal()
     {
-        var tasks = PlannedTasks("m3-acceptance");
+        var tasks = PlannedTasks(ThisGoal);
 
         Assert.Multiple(() =>
         {
@@ -257,7 +258,7 @@ public class AcceptanceRecordTests
     [Test]
     public void Record_TellsTheOwnerTheVerdictOverEveryRequirementTheEpicAsksFor()
     {
-        var requirements = DoneWhen().Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
+        var requirements = DoneWhen(Epic).Count(line => line.StartsWith("- [ ] ", StringComparison.Ordinal));
         var verdict = VerdictForTheOwner();
 
         Assert.Multiple(() =>
@@ -434,9 +435,10 @@ public class AcceptanceRecordTests
     }
 
     [Test]
+    [RequiresUnreferencedCode("Runs the econ built beside these tests to read the verbs it has.")]
     public void Record_ReadsEveryChildsSurfaceThroughAJsonCommandTheBinaryHas()
     {
-        var verbs = BinaryVerbs();
+        var verbs = VerbsOfThisEcon();
 
         Assert.Multiple(() =>
         {
@@ -540,7 +542,7 @@ public class AcceptanceRecordTests
         List<string> keys = [];
         var item = 0;
         var childrenOfTheItem = 0;
-        foreach (var line in DoneWhen())
+        foreach (var line in DoneWhen(Epic))
         {
             if (line.StartsWith("- [ ] ", StringComparison.Ordinal))
             {
@@ -576,11 +578,6 @@ public class AcceptanceRecordTests
             keys.Add(Invariant($"{item}"));
         }
     }
-
-    private static IEnumerable<string> DoneWhen() => Epic
-        .SkipWhile(line => !line.Equals("## Done when", StringComparison.Ordinal))
-        .Skip(1)
-        .TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
 
     /// <summary>The child goal folders a bullet names in backticks, such as <c>m3-fingerprint</c>.</summary>
     private static IEnumerable<string> Children(string bullet) => Backticked(bullet)

@@ -78,7 +78,7 @@ here exits `1` with every scene reporting it. `--record` five times is what sett
 | `idle:frame-upgrades` | `m7-idle-game` T10: the same on the upgrades screen |
 | `idle:frame-settings` | `m7-idle-game` T10: the same on the settings screen |
 | `idle:frame-saving` | `m7-idle-game` T10: the game's frame while an autosave of its own timer is written during play |
-| `idle:catch-up` | `m7-idle-game` T10: a game put down for eight hours carried on, measured and reported against no limit |
+| `idle:frame-catch-up` | `m7-idle-game` T10: the frames of a game put down for eight hours while it is carried on, reported against no limit; `idle:catch-up` is the row that judges the wait |
 
 The scenes of the presentation epic's own drawn inventory are not here: `econ bench presentation-acceptance`
 already measures those, over a window and beside a load of its own.

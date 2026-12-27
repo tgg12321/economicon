@@ -284,7 +284,7 @@ public class SpeedScenesTests
         "idle:frame-upgrades",
         "idle:frame-settings",
         "idle:frame-saving",
-        "idle:catch-up",
+        "idle:frame-catch-up",
     ];
 
     // Every scenario the two suites declare, which is what the inventory's names are held to. Nothing of a

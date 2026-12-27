@@ -12,26 +12,20 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The world behind <c>idle:game-load</c>: the idle game's own pack with a pack of this load's own over it
-/// that opens the game at a hundred thousand workshops, the size the goal measures a tick at
-/// (work/m7-idle-rules/goal.md, *Performance*). Built and founded in the scenario's start, which is not
+/// The world behind the idle game's bench scenarios: the game's own pack with a pack of this load's own over
+/// it that opens the game at the crowd it is handed, which is one of the two sizes the game's budgets are
+/// promises about (<see cref="IdleGameCrowd"/>). Built and founded in the scenario's start, which is not
 /// timed, so every measured tick is a tick of the standing game.
 /// </summary>
 internal sealed class IdleGameLoad : IDisposable
 {
-    /// <summary>How many workshops of each kind the load's pack opens the game with, and the sum of them.</summary>
-    public const int Digsites = 50_000;
-    public const int Pressworks = 30_000;
-    public const int Toolworks = 20_000;
-    public const int Workshops = Digsites + Pressworks + Toolworks;
-
     // The chunk size every scenario of the engine's that splits its work is measured at
     // (CoreLoadModule.ScenarioChunkSize), so the idle game's tick is read beside them.
     public const int ChunkSize = CoreLoadModule.ScenarioChunkSize;
 
-    // The pack this load writes, and the folder it keeps it in under the machine's temporary folder: the
-    // prefix every folder it may write or remove starts with (BenchPackFixture).
-    private const string PackId = "idlegamebench";
+    // The folder this load keeps its generated pack in, under the machine's temporary folder: the prefix
+    // every folder it may write or remove starts with (BenchPackFixture). Each crowd gets a folder of its
+    // own under it, named for its pack.
     private const string FolderPrefix = "economicon-bench-idle-game";
 
     // Any version of the game, as every generated bench pack's manifest says.
@@ -49,12 +43,23 @@ internal sealed class IdleGameLoad : IDisposable
     /// Writes the load's pack where it is not already on the disk, loads the game's content with it, builds
     /// the world and founds its workshops.
     /// </summary>
+    /// <param name="time">The host's clock, the only one a scenario may read.</param>
+    /// <param name="jobs">The pool the game's tick hands its chunks to.</param>
+    /// <param name="threadCount">How many threads of that pool a tick splits its workshops over.</param>
+    /// <param name="zoneCapacity">How many profiler zones the world's ring holds before it wraps.</param>
+    /// <param name="timedTickCapacity">How many ticks of the systems' times the world keeps, at least one.</param>
+    /// <param name="crowd">How many workshops of each kind the load's pack opens the game with.</param>
     /// <exception cref="InvalidOperationException">The packs did not load, so there is no world to tick.</exception>
     public IdleGameLoad(
-        TimeProvider time, JobScheduler jobs, int threadCount, int zoneCapacity, int measuredTicks)
+        TimeProvider time,
+        JobScheduler jobs,
+        int threadCount,
+        int zoneCapacity,
+        int timedTickCapacity,
+        IdleGameCrowd crowd)
     {
-        var (folder, _) = BenchPackFixture.Written(
-            Path.Combine(Path.GetTempPath(), FolderPrefix), FolderPrefix, Files());
+        Crowd = crowd;
+        var folder = PackFolderOf(crowd);
         IModule[] modules = [new IdleModule()];
         using var packs = PackSet.Open([IdlePack.Folder, folder]);
         var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
@@ -83,12 +88,12 @@ internal sealed class IdleGameLoad : IDisposable
             Rules = content.Rules,
             ChunkSize = ChunkSize,
 
-            // Workshops are the only entities the game spawns, so the world holds exactly the hundred
-            // thousand of them, and the founding tick spawns all of them at once.
-            MaximumLiveEntityIds = Workshops,
-            StartingEntityRows = Workshops,
-            StartingEntityCommands = Workshops,
-            TimedTickCapacity = measuredTicks,
+            // Workshops are the only entities the game spawns, so the world holds exactly the crowd's own,
+            // and the founding tick spawns all of them at once.
+            MaximumLiveEntityIds = crowd.Workshops,
+            StartingEntityRows = crowd.Workshops,
+            StartingEntityCommands = crowd.Workshops,
+            TimedTickCapacity = timedTickCapacity,
 
             // A pass measures the tick players get: neither the store-access check nor the every-tick
             // hashing a development run has (EngineSuite).
@@ -103,6 +108,9 @@ internal sealed class IdleGameLoad : IDisposable
 
     /// <summary>The game's world, whose ticks the pass measures.</summary>
     public World World { get; }
+
+    /// <summary>The crowd this load opened the game at.</summary>
+    public IdleGameCrowd Crowd { get; }
 
     /// <summary>How many workshops stand in the world, summed over every kind the content holds.</summary>
     public long Standing
@@ -141,6 +149,19 @@ internal sealed class IdleGameLoad : IDisposable
         }
     }
 
+    /// <summary>
+    /// Writes the pack that opens the game at <paramref name="crowd"/> where it is not already on the disk,
+    /// and answers with the folder it is in. Public to this binary because the game's drawn scene loads the
+    /// same pack over the game's own packs, exactly where a mod of a player's would load
+    /// (<see cref="IdleGameFrameLoad"/>).
+    /// </summary>
+    public static string PackFolderOf(IdleGameCrowd crowd)
+    {
+        var (folder, _) = BenchPackFixture.Written(
+            Path.Combine(Path.GetTempPath(), FolderPrefix, crowd.PackId), FolderPrefix, Files(crowd));
+        return folder;
+    }
+
     /// <summary>Advances the game one tick: the work a measured tick of the scenario is.</summary>
     public void RunTick() => World.Advance();
 
@@ -154,37 +175,37 @@ internal sealed class IdleGameLoad : IDisposable
     // The pack's files: a manifest and the one def file, written by hand rather than serialized, as every
     // other generated bench pack's are, so the bytes are fixed and the def file reads as the file a modder
     // writes.
-    private static ImmutableArray<(string Path, byte[] Bytes)> Files() =>
+    private static ImmutableArray<(string Path, byte[] Bytes)> Files(IdleGameCrowd crowd) =>
     [
         (PackManifest.FileName, Utf8.GetBytes(
-            $"{{\n  \"id\": \"{PackId}\",\n  \"version\": \"1.0.0\",\n"
+            $"{{\n  \"id\": \"{crowd.PackId}\",\n  \"version\": \"1.0.0\",\n"
                 + $"  \"gameVersions\": \"{EveryGameVersion}\",\n  \"dependencies\": [\"idle\"]\n}}\n")),
-        (Path.Combine("defs", "crowd.json"), Utf8.GetBytes(Crowd())),
+        (Path.Combine("defs", "crowd.json"), Utf8.GetBytes(CrowdFile(crowd))),
     ];
 
     // The one def file: each workshop kind of the base pack patched to open the game at its share of the
-    // hundred thousand, and capped there, so nothing can be bought on top of them and every tick of a pass
-    // works the same crowd. The shares are the game's own chain - more digsites than pressworks, more
-    // pressworks than toolworks - and the very numbers the slow allocation test measures a tick at
-    // (tests/IdleGame.Tests/packs/crowd).
-    private static string Crowd() =>
+    // crowd, and capped there, so nothing can be bought on top of them and every tick of a pass works the
+    // same crowd. The shares are the game's own chain - more digsites than pressworks, more pressworks than
+    // toolworks - and the very numbers the game's own tests measure those sizes at
+    // (tests/IdleGame.Tests/packs/crowd and packs/many).
+    private static string CrowdFile(IdleGameCrowd crowd) =>
         FormattableString.Invariant(
             $$"""
             [
               {
                 "type": "idle:workshop-kind",
                 "id": "idle:digsite",
-                "patch": { "startingCount": {{Digsites}}, "mostOwned": {{Digsites}} }
+                "patch": { "startingCount": {{crowd.Digsites}}, "mostOwned": {{crowd.Digsites}} }
               },
               {
                 "type": "idle:workshop-kind",
                 "id": "idle:pressworks",
-                "patch": { "startingCount": {{Pressworks}}, "mostOwned": {{Pressworks}} }
+                "patch": { "startingCount": {{crowd.Pressworks}}, "mostOwned": {{crowd.Pressworks}} }
               },
               {
                 "type": "idle:workshop-kind",
                 "id": "idle:toolworks",
-                "patch": { "startingCount": {{Toolworks}}, "mostOwned": {{Toolworks}} }
+                "patch": { "startingCount": {{crowd.Toolworks}}, "mostOwned": {{crowd.Toolworks}} }
               }
             ]
 

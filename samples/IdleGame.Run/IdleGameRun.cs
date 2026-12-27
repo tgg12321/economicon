@@ -623,8 +623,8 @@ internal sealed class IdleGameRun : IDisposable
         }
 
         var progress = catchingUp.Progress;
-        _readings.SecondsCaughtUp = progress.TicksDone / TimeAway.TicksPerSecond;
-        _readings.SecondsAway = progress.TicksMissed / TimeAway.TicksPerSecond;
+        _readings.SecondsCaughtUp = progress.TicksDone / CatchUp.TicksPerSecond;
+        _readings.SecondsAway = progress.TicksMissed / CatchUp.TicksPerSecond;
 
         // Which is what takes the line and its stop button off the screen the moment there is nothing left to
         // carry on: the layout shows them only while this reads true.
@@ -1123,7 +1123,7 @@ internal sealed class IdleGameRun : IDisposable
 
         // The rate this game plays at, named here rather than left to whatever the host schedules by
         // default: TimeAway counts the missed ticks at this rate, so the two must be the same number.
-        host.QueueSpeed(TimeAway.TicksPerSecond);
+        host.QueueSpeed(CatchUp.TicksPerSecond);
 
         // After the simulation has started and before the first frame: the catch-up pauses the schedule, so
         // the only ticks that run are the ones the game really missed. A game that was away no time at all,

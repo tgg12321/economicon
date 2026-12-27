@@ -22,13 +22,6 @@ namespace IdleGame.Run;
 internal readonly record struct TimeAway(TimeSpan Away, long TicksMissed)
 {
     /// <summary>
-    /// How many ticks of this game a second of wall-clock time is. Twenty, which is the rate the host
-    /// schedules a simulation at when nothing else is asked for
-    /// (<see cref="Economicon.Host.GameHost.QueueSpeed"/>) and so the rate this game plays at.
-    /// </summary>
-    public const int TicksPerSecond = 20;
-
-    /// <summary>
     /// The longest absence a game carries on for when the line names no other: an hour. The cap is what a
     /// player waits at load, because the missed ticks are really run and a tick of this game at its normal
     /// size costs about 135 microseconds (work/m7-idle-rules/progress.md, the timing run), so an hour is
@@ -67,6 +60,6 @@ internal readonly record struct TimeAway(TimeSpan Away, long TicksMissed)
 
         // Whole ticks, counted in the clock's own units rather than through seconds as a fraction: part of a
         // tick is not a tick, and this side of the game may hold no floating point that reaches the world.
-        return new TimeAway(away, counted.Ticks * TicksPerSecond / TimeSpan.TicksPerSecond);
+        return new TimeAway(away, counted.Ticks * CatchUp.TicksPerSecond / TimeSpan.TicksPerSecond);
     }
 }

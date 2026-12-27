@@ -24,14 +24,6 @@ namespace IdleGame.Run;
 /// </remarks>
 internal sealed class CatchingUp
 {
-    /// <summary>
-    /// How many ticks the simulation is asked for at a time. Two hundred, which at the measured cost of a
-    /// tick of this game at its normal size (about 135 microseconds, work/m7-idle-rules/progress.md) is
-    /// about 27 milliseconds: long enough that the simulation's thread is never left waiting between slices
-    /// however fast the frames come, and short enough that a stop lands within a few frames.
-    /// </summary>
-    public const int TicksPerSlice = 200;
-
     /// <summary>The schedule the host runs on while a catch-up is going: none of its own.</summary>
     private const int PausedSchedule = 0;
 
@@ -108,7 +100,7 @@ internal sealed class CatchingUp
 
         // The last slice is shortened to what is left: a catch-up never runs a tick more than was missed.
         var left = _ticksMissed - _ticksRun;
-        _sliceAsked = left < TicksPerSlice ? left : TicksPerSlice;
+        _sliceAsked = left < CatchUp.TicksPerSlice ? left : CatchUp.TicksPerSlice;
         _host.QueueStep(_sliceAsked);
     }
 
@@ -131,7 +123,7 @@ internal sealed class CatchingUp
             return;
         }
 
-        _host.QueueSpeed(TimeAway.TicksPerSecond);
+        _host.QueueSpeed(CatchUp.TicksPerSecond);
         _schedulePaused = false;
     }
 }
