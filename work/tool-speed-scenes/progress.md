@@ -1517,3 +1517,63 @@ that fails when the allocation comes back.
 - `Inspector.AskTheWorldItNowHoldsAgain` asks the page again after a playback move and so reads the query off
   its text once more. That is a scrubber jump and not a frame, so it is left as it is; if a scene ever measures
   frames across a jump, it is the same fix.
+
+## 2026-12-27, finish: Adversary round 2
+
+**Verdict: SHIP**, over `goal/tool-speed-scenes` at e4e88e85. A confirming round only: it read round 1's three
+findings and the five tasks that answered them (T10, T11, T12 for the findings; T13 and T14 for two of the
+risks round 1 listed), reverted each fix in its own worktree and showed the named test fail, then restored it.
+**No findings.** Its own `scripts/check.ps1` in a clean detached worktree: **GREEN in 204.4s**
+(`[ok] build 79.1s`, `[ok] tests (fast) 118.8s`, `[ok] guard scan 6.4s`), with the same two declared-API notes
+and nothing new. It did not re-run the full check: no slow test is touched by the five fixes, and the only
+commit after T13's green `-Full` run is documentation.
+
+### The five fixes, each confirmed by a revert
+
+1. **T10, the tree-read release** - CONFIRMED. With the pre-fix release restored,
+   `TreeRead|InterfaceSceneScenarioTests` in Release read **14 failed, 12 passed**, every failure
+   `OneTimeSetUp: SDL is already running in this process` - round 1's exact symptom, on the first run with no
+   load, because the give-up test reaches the leak deterministically. Restored: 26 of 26 pass.
+2. **T13, the inspector's query parse** - CONFIRMED. With `Inspector.cs` at `98ee2d2d^`,
+   `AClickTheBusyChannelMadeWait_OnTheFrameItReachesTheRun_AllocatesNothing` fails `Expected: 0 / But was: 120`
+   with no load and no clock. `DevToolsInspectorLoadTests` three times in Release with all 32 logical
+   processors at 100 %: 9 of 9 each run.
+3. **T11, the tree-read fast tests** - CONFIRMED two ways. Mutating the 100 ms verdict at its source
+   (`TreeReadLoad.Report.cs:69,100`) fails both of `TreeReadAnswerLimitTests`, so the limit the fast tests
+   stopped asserting is really guarded by a fixture that needs no window, no quiet PC and no clock. And the 38
+   tree-read, replay-scrub and interface-scene tests all passed with 32 logical processors at 100 % (1 m 33 s
+   against 10 s idle) - the three failures the earlier full checks read did not come back.
+4. **T14, the replay scene's tick median** - CONFIRMED. Two mutations of `ReplayScrubLoad.TickMedianFault`
+   (the limit tightened by a nanosecond; the zero-recorded-tick branch dropped) each fail their own test of the
+   five, which run in 161 ms with no window and no clock. `Faults()` still calls it, so a real bench pass still
+   judges it.
+5. **T12, `--visible-window`** - CONFIRMED. Three separate reverts, each red on its own: the usage line fails
+   `Usage_OfBench_NamesEveryOptionAPassOfTheScenesAsksFor` and `Help_NamesEveryOptionTheVerbsOwnUsageWrites`;
+   the verb option table fails the drift test; the document fails
+   `Documentation_OfTheCommand_NamesEveryOptionAPassAsksFor`. Restored: 105 of 105 pass. The review also ran
+   the CLI itself and read the option in `econ bench`'s usage and in `econ help --json`.
+
+### Notes it raised, and what each is
+
+None blocks; each is recorded here and listed for the owner.
+
+- T13 shifts one behaviour beside the allocation: a malformed inspector query now sets `Page` from
+  `StateQuery.ReasonItIsNotAQuery` directly and no longer leaves `StateQueries.Refusal` set. Nothing in the
+  164-test DevTools suite reads that; a tool showing "the last refusal" would stop seeing it. **Follow-up**, and
+  agreed: the refusal reaches the developer either way, through the page.
+- The T10 release still throws `TimeoutException` out of `Dispose()` when it gives up on the agent - the App
+  goes first now, which is what round 1 asked for - so inside `econ bench presentation` a wedged agent surfaces
+  as a bench failure rather than a skipped scene. That is the intended report of a fault; **no change**.
+- Three tests were renamed or loosened by T11 and T14; each has its reason in progress.md and each limit has a
+  new fixture that fails when the rule is mutated. They are listed in the summary.
+
+### Risks it listed
+
+- `Dispose_WithAnAskLodgedAndEveryCoreBusy_ThrowsNothing` (round 1's own probe) is not deterministic - the
+  window it needs is microseconds wide, as T10's entry says. The deterministic guard is the give-up pair, which
+  is what failed 14 tests on the review's revert. Agreed, and the probe stays as the finding's own test.
+- `ModDevModeLoadTests`'s one-second reload bound, `MomentReportLoadTests`'s screenshot bound and T3's
+  inspector allocation count are fast-tier assertions this stretch did not touch; they were green under load
+  here and in the full check. **Follow-up**, already logged after round 1.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` grew by 74 lines in the wider diff: that is the merged
+  `even-frames` goal, not this one.
