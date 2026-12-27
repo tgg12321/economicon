@@ -88,6 +88,46 @@ public class ClicksWhileThePlotsPollTests
         });
     }
 
+    /// <summary>
+    /// The frame a waiting click finally reaches the run on costs the heap nothing. A developer's click is
+    /// paid for on the frame it was made, which is a frame a game may hitch on; the frame the one channel
+    /// happens to come free on is any frame at all, and on a busy machine it is many frames later than the
+    /// click (<c>DevToolsInspectorLoadTests</c> measures exactly that). Reading a query off its text splits
+    /// the text and so allocates (<see cref="StateQueries.Ask(string, int)"/>), so the inspector reads what a
+    /// click wants when the click is taken and carries the query it read, the way a plot carries its own
+    /// (<c>MetricPlots.Add</c>).
+    /// </summary>
+    [Test]
+    public void AClickTheBusyChannelMadeWait_OnTheFrameItReachesTheRun_AllocatesNothing()
+    {
+        using var game = WorldUnderTheTools.StartedWithEveryToolToFill();
+        game.TypeTheQuery(WorldUnderTheTools.Ledger);
+        game.ClickAndWaitForTheAnswer(OpenTheStore);
+        game.AddAPlotOfEverySeries();
+        TurnAPageWhileTheChannelIsBusy(game);
+
+        // A second turn, measured: nothing of the path is being reached for the first time by now.
+        game.HoldTheRunWithAQueryInFlight();
+        game.Click(InspectorForward);
+        game.Frames(2);
+        game.LetTheRunAnswer();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        game.Frame();
+        var cost = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(cost, Is.Zero, "the frame the waiting click went to the run on");
+    }
+
+    // One page turned with the channel busy, run out to the answer: the warm-up of the test above.
+    private static void TurnAPageWhileTheChannelIsBusy(WorldUnderTheTools game)
+    {
+        game.HoldTheRunWithAQueryInFlight();
+        game.Click(InspectorForward);
+        game.Frames(2);
+        game.LetTheRunAnswer();
+        game.Frames(8);
+    }
+
     // The bug this catches: a refusal stays on the channel until some later ask clears it, so a tool that
     // reads its own answer leaves another tool's reason standing where the next reader takes it for its own.
     [Test]
