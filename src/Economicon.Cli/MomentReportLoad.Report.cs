@@ -60,6 +60,15 @@ internal sealed partial class MomentReportLoad
             ["frameThreadBytesOfFlowFrames"] = _bytesOfFlowFrames,
             ["framesWhileCompletionWasHeld"] = _framesWhileTheWriteWasHeld,
             ["theHoldMicroseconds"] = (long)_theHoldTook.TotalMicroseconds,
+
+            // What the judged times take out of the measured frames, so a reader sees how much of a window
+            // was waiting rather than working: the GPU's wait on a hidden pass, and in a visible window the
+            // screen's refresh on top of it, which is nearly the whole frame (.claude/rules/visibility.md).
+            ["waitedForFramesInFlightMicroseconds"] =
+                (long)(_pass?.WaitedForFramesInFlight ?? TimeSpan.Zero).TotalMicroseconds,
+            ["waitedForTheWindowsNextImageMicroseconds"] =
+                (long)(_pass?.WaitedForTheWindowsNextImage ?? TimeSpan.Zero).TotalMicroseconds,
+            ["measuredCompletions"] = _pass?.Completions ?? 0,
         };
 
         for (var report = 0; report < Reports; report++)

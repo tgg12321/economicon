@@ -31,11 +31,21 @@ public sealed partial class PresentationSuite
 
     private BenchmarkScenario MomentReportScenario() =>
         MomentReportScenarioOf(
-            () => MomentReportLoad.Full(VisibleWindow), MomentReportLoad.Warmup, MomentReportLoad.Measured);
+            () => MomentReportLoad.Full(VisibleWindow),
+            MomentReportLoad.Warmup,
+            MomentReportLoad.Measured,
+            VisibleWindow);
 
     /// <summary>The same row over a scene of the caller's, which is how a test runs its wiring.</summary>
+    /// <param name="scene">The scene the row measures, made new for each pass.</param>
+    /// <param name="warmUpFrames">Frames drawn before the measured ones.</param>
+    /// <param name="measuredFrames">Frames whose time and allocation are measured.</param>
+    /// <param name="visibleWindow">
+    /// Whether that scene presents into a visible window, which decides the clock the row is judged on
+    /// (<see cref="BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits"/>).
+    /// </param>
     internal BenchmarkScenario MomentReportScenarioOf(
-        Func<MomentReportLoad> scene, int warmUpFrames, int measuredFrames)
+        Func<MomentReportLoad> scene, int warmUpFrames, int measuredFrames, bool visibleWindow)
     {
         MomentReportLoad? load = null;
         return new(
@@ -70,6 +80,14 @@ public sealed partial class PresentationSuite
             // (MomentReportLoad.Faults).
             MayAllocate = true,
             AllocatedOnOtherThreads = () => MomentReportLoad.BytesEveryOtherThreadAllocated,
+
+            // In a visible window the frames complete one screen refresh apart however little they cost, so
+            // the intervals between them measure the display and not the engine: the row is judged on the
+            // engine's own CPU frame there, with both waits taken out, and those intervals are reported
+            // beside it as the pace the window kept. Drawn hidden there is no display and the intervals are
+            // the frame, which is what every other drawn row is judged on
+            // (work/moment-report-frame/goal.md, <c>Done when</c>).
+            TimedOnTheCpuFrameLessItsWaits = visibleWindow,
         };
     }
 }

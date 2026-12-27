@@ -39,13 +39,18 @@ internal static class DrawnScenarioOnTheTestBench
     /// How much of each CPU frame the display made it wait, in microseconds: none unless a test about a scene
     /// drawing into a visible window says so.
     /// </param>
+    /// <param name="waitedForTheGpu">
+    /// How much of each CPU frame the GPU made it wait, in microseconds, which a test that needs the engine's
+    /// own frame over the budget lowers.
+    /// </param>
     /// <param name="itsOwnClock">
     /// Whether the scenario declares that its frames are judged on the engine's own CPU frame
     /// (<see cref="BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits"/>).
     /// </param>
     internal static BenchmarkScenario Of(
         FakeClock clock, bool allocatingFrames = false, string? shape = TheShape,
-        long waitedForTheWindow = 0, bool itsOwnClock = false) =>
+        long waitedForTheWindow = 0, long waitedForTheGpu = WaitedForTheGpuMicroseconds,
+        bool itsOwnClock = false) =>
         new(
             TheScenario,
             TestBench.WarmUpTicks,
@@ -71,7 +76,7 @@ internal static class DrawnScenarioOnTheTestBench
                     },
                     () => new FrameEvidence(submitted, submitted * 2, default, default, 3, 7, 11)
                     {
-                        WaitedForAFrameInFlight = TimeSpan.FromMicroseconds(WaitedForTheGpuMicroseconds),
+                        WaitedForAFrameInFlight = TimeSpan.FromMicroseconds(waitedForTheGpu),
                         WaitedForTheWindowsNextImage = TimeSpan.FromMicroseconds(waitedForTheWindow),
                     },
                     () => completed,

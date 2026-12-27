@@ -250,6 +250,25 @@ public sealed class MomentReportLoadTests
         });
     }
 
+    /// <summary>
+    /// The pass reports how much of its measured frames was each of the two waits the judged times take out,
+    /// so a reader can see how much of a window was the GPU and how much the screen's refresh without
+    /// watching one. Drawn hidden there is no display to wait for, so that wait is none at all: a scene
+    /// reporting the display's wait on a hidden pass would be reporting something it never did.
+    /// </summary>
+    [Test]
+    public void Counts_OfAHiddenPass_HoldBothWaitsWithNoneOfThemTheDisplays()
+    {
+        var counts = _load.Counts();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts.ContainsKey("waitedForFramesInFlightMicroseconds"), Is.True, "the GPU's wait");
+            Assert.That(
+                counts["waitedForTheWindowsNextImageMicroseconds"], Is.Zero, "no display to wait for");
+        });
+    }
+
     // When a stage of the first report happened, measured from its press, which is how the flow records it.
     private TimeSpan When(string stage) =>
         _load.Stages

@@ -120,6 +120,25 @@ public class InterfaceSceneBudgetTests
     }
 
     /// <summary>
+    /// Which clock the report flow's row is judged on: the engine's own CPU frame when it presents into a
+    /// visible window, where the intervals between its frames' completions are the screen's refresh rate and
+    /// would read the same whatever a frame cost, and those intervals when it draws hidden, where they are
+    /// the frame (work/moment-report-frame/goal.md, <c>Done when</c>, the window's pace apart from the
+    /// engine's own time).
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MomentReport_DrawingIntoAVisibleWindow_IsJudgedOnTheEnginesOwnFrameAndNotTheScreensRefresh(
+        bool visibleWindow)
+    {
+        using var presentation = new PresentationSuite { VisibleWindow = visibleWindow };
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.MomentReportName);
+
+        Assert.That(scenario.TimedOnTheCpuFrameLessItsWaits, Is.EqualTo(visibleWindow));
+    }
+
+    /// <summary>
     /// The two rows of mod-development mode: the 13.9 ms its goal states for a frame while a save lands, the
     /// window held open until the last save is drawn, and the one row allowed its reload's bytes while the
     /// other is held to none at all, which is that row's whole promise
