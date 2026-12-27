@@ -1642,3 +1642,55 @@ which is what the *Done when* item is about - was already correct and complete. 
 
 `questions.md` A2's body names a documentation path and a test class. The owner layer of an assumption is its
 heading; the technical body beside it is for agents, as every other `A` entry here has. No change.
+
+## 2026-12-27 — T11: the soak plays a mod's packs
+
+`samples/IdleGame.Soak` now takes `--mod <pack folder>`, repeatable, exactly as the game's own program does
+(`samples/IdleGame.Run/IdleGameArguments.cs:74`), and `Program` hands the folders to the pack-folder parameter
+`GameContent.Of` already declared. That parameter lost its `params`: every caller now names its folders, so
+nobody can quietly leave the soak playing only the base game again, which is the defect this task fixes.
+
+**What a mod whose pack carries code still needs.** A command line names folders; a module is a type, so a
+pack that carries code needs its module registered through the `modules` parameter of `Program.Run` - a seam
+no command line can express. The parameter is kept for that reason and is in use today: the soak's own tests
+pass the probe module they plant a broken rule with. T4's decision record claimed that seam was how a
+code-carrying game's modules would arrive and nothing ever handed it one; the claim is now true of the tests
+and the doc comment on the parameter says so plainly instead of promising a command line that does not exist.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 37.2s** (build ok, fast tests ok over 9 of
+41 test projects, guard scan ok). `dotnet test tests/IdleGame.Soak.Tests`: **49 of 49 green in 3 s**, four of
+them new - `SoakWithAModsPackTests.Run_GivenTheDataModsPack_PlaysADifferentGameFromTheSameSeedUnmodded_AndNeitherBreaksARule`,
+`Run_GivenAPackFolderThatIsNotThere_IsRefusedWithThatFolder_AndPlaysNothing`,
+`Run_GivenTheModOptionWithNothingAfterIt_SaysItNeedsAValue_AndPlaysNothing` and
+`Parse_GivenTwoModPackFolders_LoadsThemInTheOrderTheLineNamedThem`, plus a `--mod` case on
+`SoakArgumentsTests.Parse_GivenALineThatIsWrong_IsRefusedWithThePartThatWasWrong` and a no-mod default on
+`Parse_GivenNoOptions_PlaysTheNightlySoak`. The slow pair that must not move -
+`ShortSoakTests` and `NightlySoakJobTests` - ran alone: **7 of 7 green in 2 s**.
+
+**Looked at, not only tested**, through the soak program itself (Release):
+
+| Line | Report |
+|------|--------|
+| `--seeds 0 --ticks 500 --bots greedy` | 12 restarts, peak 464 coins, `broke: 0`, hash `7eea608b0be75b26` |
+| the same `--mod samples/IdleGameMod/pack` | 70 restarts, peak 1,304 coins, `broke: 0`, hash `f1d2460f2009b346` |
+| `--mod samples/NoSuchMod` | `--mod needs the folder of a pack that is there. Got: 'samples/NoSuchMod'.` + usage, **exit 2** |
+| `--seeds 0 --mod` | `'--mod' needs a value.` + usage, **exit 2** |
+
+The unmodded hash is the one this file already records for that seed at line 1573, so the no-mod run is the
+run it always was; the modded one matches the hash the adversary measured when it patched the folder through
+by hand, so the option carries the pack it says it does.
+
+**Routine choices.** Chose refusing a missing pack folder in the argument reader over letting the load refuse
+it: a mistyped mod is a line that was wrong, which is exit 2 and a message naming the folder, not a soak that
+built no world (exit 1) - and the nightly reads the code. Chose a `--mod` option repeated per folder over one
+comma-separated value, because the game's own program already reads mods that way and a pack folder may hold a
+comma. The fixture's path to the data mod lives in `SoakWithAModsPackTests.IdleGameMod.cs`, following the
+pattern every other fixture that names that pack uses, because no file but one named after a sample data pack
+may name it (`SamplePackNamesTests.NoTestFileButTheSampleDataPacksOwn_NamesOne`, which caught this).
+
+**No new "Notes for review".** The seven the check lists are T5's and T8's, already reasoned above.
+
+**Follow-up noticed.** A soak that breaks a rule while playing a mod's pack leaves a failure bundle whose
+fingerprint names that pack, but nothing on the replay side takes a pack folder, so playing such a bundle back
+needs the mod installed where the game's own loader finds it. Nothing this goal does reaches that case: the
+planted-failure work (T6) plays the base game. It joins the follow-ups under T8.
