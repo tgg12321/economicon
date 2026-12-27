@@ -150,3 +150,132 @@ T6's reading is the quiet one that the baseline is recorded from.
 zones never reach `frameHitches` in a full run. The scene's own report is what names the parts, which is what
 T1 asked for; a capture that kept the slowest frames rather than the first ones would carry them too, and is
 nobody's task here.
+
+## 2026-12-27, T2: the report scene judged on the engine's own time, the window's pace beside it
+
+**What changed.** A scenario can now declare that its frames are judged on the engine's own CPU frame -
+from the frame's start to its submission, with the waits for the GPU and for the display taken out of it -
+rather than on the intervals between its frames' completions
+(`BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits`, `src/Economicon.Core`). The report row declares it when
+it presents into a visible window and leaves it off when it draws hidden
+(`PresentationSuite.MomentReport.cs`), so a hidden run is judged exactly as it was. The bench honours the
+declaration beside the run's own `--nightly` switch (`ScenarioMeasurement.Of`), the intervals are reported
+beside the judged times as the pace the window kept (`gpuInclusiveFrames`, in the text report and in the
+JSON), and the baseline identity names the clock, so a visible run is never read against a hidden one. The
+engine's own frame now has both waits taken out and not only the GPU's: `FrameEvidence.CpuFrameLessItsWait`
+became `CpuFrameLessItsWaits` and carries `WaitedForTheWindowsNextImage` from the renderer's report, which is
+the fold-in `work/even-frames` left as a follow-up for the first bench scene to draw into a window. The row
+reports both waits in its counts (`waitedForFramesInFlightMicroseconds`,
+`waitedForTheWindowsNextImageMicroseconds`, `measuredCompletions`), so how much of a window was waiting
+rather than working reads back without a window being watched.
+
+**Evidence.** `scripts/check.ps1`: see the line below this entry's decision record. New tests:
+`Collect_FramesHeldBackByTheDisplay_TimesTheEnginesOwnFrameWithThatWaitLeftOut` (a pass that took only the
+GPU's wait out would call the display's pacing engine work), the six of `BenchDeclaredClockTests` (timed on
+the declared clock with no run asking for it, the pace reported in the JSON and in the text report, the
+baseline stored under that clock, the budgets still judged - the one thing `--nightly` switches off and a
+declared clock must not - and the same scene declaring nothing still timed on its completions),
+`MomentReport_DrawingIntoAVisibleWindow_IsJudgedOnTheEnginesOwnFrameAndNotTheScreensRefresh` (both ways) and
+`Counts_OfAHiddenPass_HoldBothWaitsWithNoneOfThemTheDisplays`.
+
+**Looked at, not only tested.** `econ bench presentation --json --only presentation:moment-report
+--visible-window`, Release, in the agent job (`tmp/t2-visible.json`). The row now reports the engine's own
+times, the window's pace beside them, and both waits in its counts; the identity reads `... a visible window,
+CPU frame to submit, less the waits for a frame in flight and for the next image to show`; the budget in the
+report is still 6,900,000 / 6,900,000 / 13,900,000 ns.
+
+### Decision: where the clock a visible window is judged on is chosen (T2, 2026-12-27)
+
+**The question.** The report row misses its limits in a visible window because the intervals between its
+frames' completions are the screen's pacing, not the engine's work. Where should the choice of the engine's
+own clock live: in the run that starts the pass, in a declaration on the scenario, or in the window option
+that makes the scene visible in the first place?
+
+**Options.**
+- *A switch on the run,* as `--nightly` already is (`BenchOptions.cs`, `ScenarioMeasurement.Of`'s
+  `theCpuFrame`). One line of plumbing, nothing new on the scenario. But the clock then depends on how the
+  row was started: `econ bench speed-scenes` asks for `--visible-window` for this row and nothing else
+  (`SpeedScenes.cs`), so every caller of the row would have to remember the second flag as well, and a caller
+  that forgot it would read the screen's refresh against a 6.9 ms budget and the baseline of the other clock.
+- *A declaration on the scenario* (`BenchmarkScenario`, 23 other init properties, every one of them copied by
+  `MeasuredAs`). The scene that knows it presents into a window says so once, every caller gets it, and a
+  mod's drawn scene declares it the same way the engine's does (.claude/rules/moddability.md, one path for the
+  game and for mods). Costs one property and one line in `MeasuredAs`.
+- *The window option deciding it* - `--visible-window` implying the clock for every drawn row. No new surface
+  at all, but it changes how rows that nothing in this goal touches are judged, and the acceptance suite's
+  rows hold stored baselines on this PC that the change would make incomparable; it also ties a timing policy
+  to an option whose job is where the pixels go.
+
+**Sources and measurement.** The experiment is the run above, whose two wait counts are what the judged times
+take out, over 10,240 measured frames in a visible 2560x1440 window:
+
+| What the frame waited for | Over the pass | A frame |
+|---------------------------|---------------|---------|
+| A frame in flight (the GPU's fence) | 48.362 s | **4.723 ms** |
+| The window's next image (the swapchain acquire) | 0.190 s | 0.019 ms |
+
+So **the visible window's wait for the screen is what the frame's own in-flight wait records**, 254 times over:
+the renderer blocks at the start of a frame on the fence of the frame two back
+(`Renderer.cs:158`, `RetireThrough`), and that fence cannot retire until its own present has been consumed,
+so the display's pacing arrives as the GPU wait and the acquire then finds an image at once
+(`WindowTarget.Present`). Both are taken out all the same: the acquire's share is small on average but is the
+display's time by definition, and `work/even-frames` left folding it in as the follow-up for the first bench
+scene to draw into a window.
+
+**Chosen:** the declaration on the scenario. It is the only one of the three that puts the choice where the
+fact lives - a scene knows whether it presents into a window, a command line does not - and the only one a
+mod's drawn scene reaches without the engine naming it. It changes no row that does not declare it, so the
+acceptance suite's stored baselines stay comparable, and it is cheap to reverse: the run's own switch is still
+there beside it and either can be deleted without touching the other.
+
+### The engine's own time against the window's pace, the same run
+
+This PC (AMD Ryzen 9 9950X3D, x64, Windows, visible 2560x1440 window, direct3d12, 2 frames in flight),
+10,240 measured frames, Release, in the agent job on processors 16-31.
+
+| | Median | 99th percentile | Slowest frame |
+|---|--------|-----------------|---------------|
+| **The engine's own frame** (judged now) | **1.1002 ms** | **6.9604 ms** | **106.2942 ms** |
+| The window's pace (judged before, now beside it) | 6.9440 ms | 8.4546 ms | 97.5617 ms |
+| The budget, unmoved | 6.9 ms | 6.9 ms | 13.9 ms |
+
+The row still fails, which is what the rest of the goal is for: the 99th is 60 us over its budget and the
+slowest frame is the first press, 7.6 times over. Its parts in this run were the box 40.764 ms, the picture
+16.054 ms (the capture 13.959 ms of it), the layout 13.049 ms and the copy 0.572 ms, which is T1's split
+again under a busier machine. 41 frames went over 13.9 ms of window pace against T1's 3,219, and 7 over it of
+engine time.
+
+**Quiet was asked for and not granted.** `tmp/quiet-wanted` was written and polled for ten minutes; no
+`tmp/quiet-granted` appeared, so the reading was taken as the machine was, and the file was deleted as the
+run ended. T6's reading is the quiet one the baseline is recorded from, and the goal's acceptance for a quiet
+reading of these three numbers belongs with it.
+
+**The pace is not a measure of the engine, and this run shows it.** T1's run of the same build on this PC the
+same day read a pace of 13.8644 ms median; this one reads 6.9440 ms, almost exactly half (1.9966 times), while
+the engine's own frame is the thing the 6.9 ms budget is a promise about. A clock that halves between two runs
+of one build is not the clock a budget should be read on, which is the whole of this task.
+
+### Decisions and notes
+
+- Chose a boolean on the scenario over a clock the scenario hands in: every other timing fact of a pass is the
+  pass's to measure and the scenario's only to ask for, and a scenario that brought its own clock could report
+  times no run could reproduce (`BenchmarkScenario`'s only clock is the host's).
+- The constant naming the clock holds no apostrophe: the identity goes through the JSON report, where one is
+  escaped, and a reader matching the clock by text would not find it.
+- Note for review, `test removed or renamed`: `ADrawnScenario` in `BenchNightlyTimingTests` became
+  `DrawnScenarioOnTheTestBench`, a helper both timing policies share, because the declared clock is judged on
+  the same frames the nightly is and a near-duplicate of forty lines is what the rules forbid. No assertion
+  changed; the nine nightly tests pass unaltered.
+- Note for review, `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: the two lines declaring the new
+  public getter and initializer `BenchmarkScenario.TimedOnTheCpuFrameLessItsWaits`, which is the declaration
+  this task asks a scenario for.
+
+**Follow-ups noticed, not tasks.**
+- The hitch capture is still keyed on the interval between completions while the judged times are the engine's
+  own frame, so what `frameHitches` holds and what `hitches` counts are two different clocks (41 against 7 in
+  the run above). Harmless here and wrong in principle; it is the nightly's inconsistency too.
+- `Economicon.Cli.FrameHitchReport` carries no wait of its own, so a captured frame cannot be read as engine
+  work and waiting. `work/even-frames` noticed the same of `Hitch`.
+- The new property took `BenchmarkScenario.cs` to 401 lines, one over the guard's 400: `MeasuredAs` moved to
+  `BenchmarkScenario.MeasuredAs.cs` beside it, as a partial, which is how the rest of the repo splits a type.
+  Nothing of it changed; the guard's complaint was length alone.

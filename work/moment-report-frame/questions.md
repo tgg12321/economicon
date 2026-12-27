@@ -46,3 +46,34 @@ open.
 green, guard scan included, with no exception line written and nothing of the guard's own lists touched.
 Q1 needs no further answer.
 **To change it later:** nothing to undo; the guard goes on watching that statement for any later difference.
+
+## A2 (T2, 2026-12-27): Owner review: the report screen is now timed by the game's own work, not the monitor
+**Question:** The report scene missed its frame limits in a visible window because it was judged on how often
+the screen refreshed rather than on what the engine did. Should the scene be judged on the engine's own frame
+instead, with the window's pace reported beside it?
+**Options:**
+- A switch on the run, as the nightly policy already is: one line of plumbing, but every caller of the row
+  would have to remember a second flag, and one that forgot it would read the screen's refresh against the
+  6.9 ms budget.
+- A declaration on the scene itself: the scene that knows it presents into a window says so once, every caller
+  gets it, no other row moves, and a mod's drawn scene declares it the same way.
+- The visible-window option deciding it for every drawn row: no new surface, but it changes rows this goal
+  does not touch and makes their stored baselines on this PC incomparable.
+**Chosen:** the declaration on the scene. The measurement settling it is in progress.md's T2 decision record:
+over 10,240 frames in a visible 2560x1440 window the frames waited 4.723 ms each on the GPU's fence and
+0.019 ms each on the window's next image, so the screen's pacing arrives as the frame's own in-flight wait and
+both are taken out of the engine's time. The readings of that one run, on this PC:
+
+| | Median | 99th percentile | Slowest frame |
+|---|--------|-----------------|---------------|
+| Before, the window's pace | 6.9440 ms | 8.4546 ms | 97.5617 ms |
+| After, the engine's own frame | 1.1002 ms | 6.9604 ms | 106.2942 ms |
+
+The five quiet runs the goal was written from read 13.8644 ms median and 14.1900 ms 99th on the old clock,
+and T1's run of this build on this PC the same day read 13.8644 / 14.2359 / 60.6466 ms: the pace halved
+between that run and this one while nothing of the engine changed, which is the reason for the change.
+Neither 6.9 ms nor 13.9 ms moved, and the row still fails both - the 99th by 60 us and the slowest frame by
+7.6 times - which is what the rest of the goal is for.
+**To change it later:** one property on the scene and one line in the bench; the run's own switch stays beside
+it, so reverting is deleting a boolean. Any baseline recorded under the new clock would stop being read, since
+the clock is part of the identity a baseline is stored under.

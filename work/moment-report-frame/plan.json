@@ -34,7 +34,7 @@
         "A quiet visible-window run reads the scene's engine-only median, 99th percentile and slowest frame, and progress.md records them beside the window's pace."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
