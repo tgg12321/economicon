@@ -8,7 +8,8 @@ namespace Economicon.Cli;
 /// The agent of the scene: a thread of its own that asks the running screen for its whole widget tree, and
 /// for an input by widget ID every so many asks, and times every answer. It is a thread and not a task
 /// because the frames and the asking must really run beside each other: work waited on as a task can be run
-/// on the waiting thread, and a frame that wrote an answer itself would measure something else.
+/// on the waiting thread, and a frame that wrote an answer itself would measure something else. Letting the
+/// thread go again is here too, since what it takes is read off the asking.
 /// </content>
 public sealed partial class TreeReadLoad
 {
@@ -93,6 +94,68 @@ public sealed partial class TreeReadLoad
                     ref _bytesTheAgentAllocated, GC.GetAllocatedBytesForCurrentThread() - bytesBefore);
                 Volatile.Write(ref _askInFlight, 0);
             }
+        }
+    }
+
+    // Lets the agent go: it is stopped, woken in case it is parked on an ask a frame lodged, and then served
+    // frames until its thread has ended.
+    private void ReleaseTheAgent()
+    {
+        Volatile.Write(ref _stopping, true);
+
+        // Woken before the frames are served, not after: an agent still parked on the ask in flight gives no
+        // answer back once it is stopped, so a release that served frames for that answer first would be
+        // waiting for one nobody is going to write (ReadTheTreeOverAndOver above).
+        _mayAsk.Release();
+        ServeUntilTheAgentHasStopped();
+
+        // Given up only once the thread that waits on it has ended. An agent still running comes back round to
+        // this semaphore between asks, and the wait it comes back to is outside its own catch, so a disposed
+        // one would throw where nothing on that thread catches it and take the process down.
+        _mayAsk.Dispose();
+    }
+
+    // Frames of serving alone until the agent's thread has ended, which is the one condition that holds
+    // whatever the agent was doing when it was stopped: an agent part way through an answer needs frames to
+    // finish it, and an agent that was only waiting to be let go needs none.
+    private void ServeUntilTheAgentHasStopped()
+    {
+        if (_agent is null)
+        {
+            return;
+        }
+
+        var began = _time.GetTimestamp();
+        while (!_agent.Join(TimeSpan.Zero))
+        {
+            _reads.ServeTheFrame(_tree, _frame);
+            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
+            {
+                throw new TimeoutException(
+                    FormattableString.Invariant(
+                        $"The agent was still reading the tree after {GiveUpOnTheAgent} of frames, with {_reads.AnswersWritten} answers in."));
+            }
+
+            Thread.Yield();
+        }
+    }
+
+    // Frames of serving alone, with nothing drawn, until the answer in flight is written: a frame's serve is
+    // all an agent waiting for the tree needs, and these frames are no caller's measurement.
+    private void ServeUntilTheAgentIsIdle()
+    {
+        var began = _time.GetTimestamp();
+        while (Volatile.Read(ref _askInFlight) != 0)
+        {
+            _reads.ServeTheFrame(_tree, _frame);
+            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
+            {
+                throw new TimeoutException(
+                    FormattableString.Invariant(
+                        $"The agent was still waiting for an answer after {GiveUpOnTheAgent} of frames, with {_reads.AnswersWritten} answers in."));
+            }
+
+            Thread.Yield();
         }
     }
 

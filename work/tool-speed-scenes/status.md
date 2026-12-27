@@ -1,3 +1,3 @@
-**Now:** Fixing 3 problems the final review found before it comes to you
-**Health:** slowed
-**Updated:** 2026-12-26T23:58:00Z
+**Now:** The screen-reading speed test no longer hangs or leaks; 2 of its 3 review fixes left
+**Health:** on-track
+**Updated:** 2026-12-27T00:12:00Z

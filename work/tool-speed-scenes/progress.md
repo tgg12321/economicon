@@ -1188,3 +1188,75 @@ Non-blocking; none was fixed in this session, each is a follow-up or already rec
 bound and T3's inspector allocation count are all fast-tier assertions that move with machine load; the replay
 one has now failed three times. T11 fixes the tree-read pair the check went red on; whether the other three
 should also leave the fast tier is a question for its session, and the follow-up stays logged either way.
+
+## 2026-12-26, T10: the tree-read scene's release ends, and the app goes either way
+
+The review's finding 1. `TreeReadLoad.Dispose()` could wait out its 30 s patience and then throw with SDL
+still held, which killed fifteen passing tests in three unrelated drawn fixtures and would have taken the other
+six scenes of `econ bench presentation` down with it.
+
+**What was wrong.** `ReleaseTheAgent` waited for `_askInFlight` to come back to zero. An agent woken after the
+stop was set returns without answering, so that flag never cleared, the wait ran out, and `_scene.Dispose()`
+never ran.
+
+**What it does now** (`src/Economicon.Cli/TreeReadLoad.Agent.cs`, `TreeReadLoad.cs`):
+
+- The release wakes the agent *before* it serves frames, and then waits for the agent's **thread to end**
+  rather than for the slot to clear. The thread ending is the one condition that holds whatever the agent was
+  doing: an agent part way through an answer is served frames until it finishes, and one that was only waiting
+  to be let go sees the stop and returns.
+- `Dispose` releases the window and GPU device in a `finally`, so the App goes even when the agent could not
+  be drained. The three things the agent itself writes into - its answer stream, the screen reads and the
+  semaphore it waits on - are given up only once its thread has ended, because `ScreenReads.Dispose` gives up
+  its writer "once no frame or agent is in flight" and the wait the agent comes back round to is outside its
+  own catch. Both of those were found by running the check, not by reading: the first threw
+  `ObjectDisposedException` out of `ScreenReads.Dispose`, the second crashed the test host outright.
+- `TreeReadLoad.cs` went over the 400-line guard, so the agent's release moved into `TreeReadLoad.Agent.cs`,
+  where the rest of that thread's life already is.
+
+**Tests** (`tests/Economicon.Cli.Rendering.Tests/TreeReadLoadReleaseTests.cs`, new):
+
+- `Dispose_WithAnAskLodgedAndEveryCoreBusy_ThrowsNothing` - the review's probe, every core of this PC spinning
+  while the ask is lodged.
+- `Dispose_WhenTheAgentCannotBeDrained_GivesUpOnItAndStillReleasesTheScene` and
+  `AtSize_AfterASceneTheAgentCouldNotBeDrainedFrom_StartsASceneOfItsOwn` - the give-up path, reached with a
+  test clock that jumps a minute at every reading (A8). Only one App may exist in a process, so the second
+  scene starting is the proof that the first one's went.
+- `InterfaceSceneScenarioTests.TreeRead_FollowedByAnotherInterfaceScene_LeavesTheSceneAfterItMeasurable` - the
+  bench's release path, a tree-read pass then a widgets pass in one process.
+
+All three new tests, and all fourteen of `TreeReadLoadTests` and `TreeReadLoadReleaseTests` together, fail on
+the code before the fix with exactly the review's "SDL is already running in this process".
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1 -Whole`: **GREEN in 119.9s** (`[ok] build 5.4s`,
+`[ok] tests (fast) 108.1s`, `[ok] guard scan 6.4s`), with the two declared-API notes of T1 and T6 and nothing
+new. `TypingLoadTests`, `WidgetsLoadTests`, `WidgetsLoadCountTests`, `TreeReadLoadTests`,
+`TreeReadLoadReleaseTests` and `InterfaceSceneScenarioTests` in one run: 39 passed, 0 failed.
+
+**What I looked at.** `econ bench presentation --only presentation:tree-read --only presentation:widgets-load
+--json` and the same with `--only presentation:devtools-console-closed`: tree-read reports its 1,061 frames,
+278 answers of 200 widgets and 0 bytes, and the scene after it in the same process then measures its own frames
+(widgets-load 1,061, devtools-console-closed 10,288). Both rows read `passes: false` for the reason T9 logged -
+the baselines are stored under the sixteen logical processors the agent job allows and this run saw all 32 -
+and nothing else.
+
+### Decision: what the release waits for (T10, 2026-12-26)
+**Options:** (a) keep waiting for the ask in flight to be answered and have the agent clear the slot on its way
+out - one line, but it leaves the release resting on two threads agreeing about a flag, and any future path
+out of the agent has to remember to clear it; (b) wait for the agent's thread to end, which is true whatever
+the agent was doing and needs no agreement about a flag. The warm-up still waits on the slot, because what it
+wants is the answer, not the thread.
+**Sources:** the review's probe and the failure it reproduces, and three runs of `scripts/check.ps1 -Whole` in
+this session: RED on the ask-in-flight wait (16 fast-test failures), RED again when the release gave up the
+agent's semaphore and stream while its thread still ran (test host crashed on an unhandled
+`ObjectDisposedException`), GREEN once the release waited for the thread and gave those up only after it.
+**Chosen:** (b). The one condition that cannot be raced is the thread having ended; the two reds above are
+what a flag-based release costs when the agent outlives it.
+
+**Notes for review added by this task:** none. The two declared-API notes are T1's and T6's, unchanged.
+
+**Follow-ups noticed.** The busy-core probe cannot be made to reproduce the old race every time - the window is
+the microseconds between the ask being lodged and the stop being set, and loading the cores only widens it.
+The give-up test on the jumping clock is the deterministic half of the pair. Also: `ScreenReads.Dispose`'s
+"once no frame or agent is in flight" is a rule no type enforces; a scene that gets it wrong crashes the
+process rather than being told off, which is worth a guard inside `ScreenReads` for whoever next touches it.

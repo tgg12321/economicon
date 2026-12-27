@@ -141,10 +141,10 @@ public sealed partial class TreeReadLoad : IDisposable
             try
             {
                 ReleaseTheAgent();
+                _reads.Dispose();
             }
             finally
             {
-                _reads.Dispose();
                 _scene.Dispose();
             }
 
@@ -267,17 +267,21 @@ public sealed partial class TreeReadLoad : IDisposable
     /// <summary>Stops the agent, releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose()
     {
-        // The scene goes even when the agent could not be let go. SDL is process-wide and only one App may
-        // exist at a time, so an App left behind by a release that threw would stop every drawn scene after
-        // it in the process from starting at all (Economicon.Platform.App).
         try
         {
             ReleaseTheAgent();
+
+            // The two the agent writes an answer into go only once its thread has ended: ScreenReads gives up
+            // its writer "once no frame or agent is in flight", and taking either from under an agent still
+            // writing would throw on that thread instead.
+            _answer.Dispose();
+            _reads.Dispose();
         }
         finally
         {
-            _answer.Dispose();
-            _reads.Dispose();
+            // The App goes whatever happened above. SDL is process-wide and only one App may exist at a time,
+            // so an App left behind by a release that threw would stop every drawn scene after it in the
+            // process from starting at all (Economicon.Platform.App).
             _scene.Dispose();
         }
     }
@@ -319,70 +323,6 @@ public sealed partial class TreeReadLoad : IDisposable
         }
 
         return ids;
-    }
-
-    // Lets the agent go: it is stopped, woken in case it is parked on an ask a frame lodged, and then served
-    // frames until its thread has ended.
-    private void ReleaseTheAgent()
-    {
-        Volatile.Write(ref _stopping, true);
-
-        // Woken before the frames are served, not after: an agent still parked on the ask in flight gives no
-        // answer back once it is stopped, so a release that served frames for that answer first would be
-        // waiting for one nobody is going to write (TreeReadLoad.Agent.cs, ReadTheTreeOverAndOver).
-        _mayAsk.Release();
-        try
-        {
-            ServeUntilTheAgentHasStopped();
-        }
-        finally
-        {
-            _mayAsk.Dispose();
-        }
-    }
-
-    // Frames of serving alone until the agent's thread has ended, which is the one condition that holds
-    // whatever the agent was doing when it was stopped: an agent part way through an answer needs frames to
-    // finish it, and an agent that was only waiting to be let go needs none.
-    private void ServeUntilTheAgentHasStopped()
-    {
-        if (_agent is null)
-        {
-            return;
-        }
-
-        var began = _time.GetTimestamp();
-        while (!_agent.Join(TimeSpan.Zero))
-        {
-            _reads.ServeTheFrame(_tree, _frame);
-            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
-            {
-                throw new TimeoutException(
-                    FormattableString.Invariant(
-                        $"The agent was still reading the tree after {GiveUpOnTheAgent} of frames, with {_reads.AnswersWritten} answers in."));
-            }
-
-            Thread.Yield();
-        }
-    }
-
-    // Frames of serving alone, with nothing drawn, until the answer in flight is written: a frame's serve is
-    // all an agent waiting for the tree needs, and these frames are no caller's measurement.
-    private void ServeUntilTheAgentIsIdle()
-    {
-        var began = _time.GetTimestamp();
-        while (Volatile.Read(ref _askInFlight) != 0)
-        {
-            _reads.ServeTheFrame(_tree, _frame);
-            if (_time.GetElapsedTime(began) > GiveUpOnTheAgent)
-            {
-                throw new TimeoutException(
-                    FormattableString.Invariant(
-                        $"The agent was still waiting for an answer after {GiveUpOnTheAgent} of frames, with {_reads.AnswersWritten} answers in."));
-            }
-
-            Thread.Yield();
-        }
     }
 
     // Answers before the first frame a caller runs, each served by frames of this thread, so the buffers an

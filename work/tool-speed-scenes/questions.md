@@ -160,3 +160,29 @@ busy-machine runs above - while every other scene of the command got measurably 
 by the screen. So the frame-time part of `report-hotkey` T10 cannot be read from a visible window, and what it
 should be read from instead (the hidden run, a window with its pacing off, or the flow's own stage times) is
 the owner's call. The scene is recorded as a miss with that cause and has no baseline.
+
+## A8 (T10, 2026-12-26): The release's own tests judge it by what it threw, never by a wall clock
+
+**Question:** How does a fast test hold that releasing the tree-read scene ends, when the thing it is about is
+a race between the frame thread and the agent's, and the release's own patience is 30 s?
+
+**Options:**
+- *A wall-clock bound on the release.* The first attempt: load every core, lodge an ask, release, and hold
+  that the release took less than 5 s. It read 6.19 s on this PC with sixteen cores spinning and nothing
+  yielding, and nothing was wrong: the release was simply starved. A bound like that is a number about the
+  machine, which is the same fault the review found in this scene's other tests (finding 2).
+- *A clock the test runs forward.* The scene times its patience by the `TimeProvider` its caller hands it, so a
+  test clock that jumps a minute at every reading puts the release past its patience at once, whatever the
+  machine is doing. The release then has to give up on the agent and still let SDL go, and the scene the test
+  starts after it says whether it did.
+- *Judge the probe by what it threw.* The release throws a `TimeoutException` when it waits out its patience,
+  so "threw nothing" is the whole signal of the busy-core probe, with no elapsed time in it. A release that
+  hangs fails the test by throwing, and takes 30 s doing it, which is its own report.
+
+**Chosen:** the last two together. The busy-core probe (the review's own) holds that the release threw
+nothing, and a second scene on a clock run past the patience holds the give-up path: the release throws there,
+and the scene built after it starts, which it could not if SDL had been left behind. No test of the release
+reads a wall clock.
+
+**To change it later:** the test clock is nine lines in the fixture; dropping it would leave the give-up path
+covered only by whatever the machine happens to do.
