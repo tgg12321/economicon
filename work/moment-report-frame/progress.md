@@ -292,3 +292,132 @@ shows it again - a picture of 16.054 ms with a capture of 13.959 ms inside it. T
 parts that do not overlap and asserts the capture fits inside the picture, which is the nesting itself and a
 stronger check than the one it replaces: a press that stopped nesting the capture now fails, where before
 nothing noticed. No bound was loosened; the double-count was removed.
+
+## 2026-12-27, T3: what a press's picture needs, made over the frames before it
+
+**What changed.** The report surface now makes, a piece a frame on the frames before any press, the two
+things the first press of a run used to make inside the one frame it was read in: the thread a picture is
+written on with its capture slots, and the download buffer a whole window of pixels comes back through
+(`MomentReporting.Prepared.cs`, `GameHost.PrepareOnePieceOfACapture`,
+`FrameCaptures.PrepareToCapture`/`PrepareToCaptureTheFrameShown`). The surface counts what it has had to make
+(`MomentReporting.OneTimePiecesMade`, off `GameHost.PiecesOfACaptureMade`), so a press frame that did
+one-time work says so by what it did rather than by how long it took; the scene reports that count for each
+press (`thePressMadeForTheFirstTime.<which>` in the counts, `thePress.madeForTheFirstTime` in the JSON) and
+the preparation beside it (`oneTimePiecesBeforeTheFirstPress`, `framesThatPrepared`,
+`theLongestPieceOfPreparationMicroseconds`, `theLongestPreparingFrameMicroseconds`). Every frame the scene
+draws, its setup frames included, now goes through one place (`MomentReportLoad.DrawTheHostsFrame`), because
+the preparation lands in the frames a scene stands up in and a bench row times none of those.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 126.4s` (build 4.3 s, fast tests 116.0 s, guard scan 6.1 s).
+New tests: `PrepareOnePieceOfACapture_BeforeAnyPictureIsAskedFor_LeavesTheFirstCaptureNothingToMake` and
+`TryCaptureFrame_WithNothingPrepared_MakesWhatTheCaptureNeedsInThatFrame` (the host's two pieces, and the
+count rising in the frame that asks when nothing was prepared),
+`AskForAReport_AfterTheFramesBeforeIt_MakesNoPieceOfItsOwnWorkForTheFirstTime` and
+`WhatTheReportTook_OverTheFramesBeforeAPress_MakesOnePieceAFrame` (the surface, a piece a frame, and a press
+that makes none), `ThePress_OfTheFirstReport_MadeNoneOfItsOneTimeWorkInItsOwnFrame` and
+`PreparingFrames_OfTheScene_AreOneFrameAPieceAndTimed` (the scene). Taking the preparation out fails the
+first, third and fifth of those by the count alone, with no clock in any of them.
+
+**Looked at, not only tested.** `econ bench presentation --json --only presentation:moment-report
+--visible-window`, Release, in the agent job (`tmp/t3-visible.json`), 10,752 frames in a visible 2560x1440
+window on this PC. The scene reports `oneTimePiecesBeforeTheFirstPress` 2, `framesThatPrepared` 2,
+`thePressMadeForTheFirstTime.plain` 0 and `.held` 0, and the press's own JSON object reads
+`"madeForTheFirstTime": 0`. The capture part of the press fell from 13.959 ms (T2's run of the same scene on
+this PC) to **2.355 ms**, and the picture around it from 16.054 ms to **4.186 ms**; the row's 99th percentile
+fell from 6.9604 ms to **3.9642 ms**, under its 6.9 ms budget for the first time. The row still fails on its
+slowest frame (77.378 ms), which is the press frame with the box at 32.550 ms and the layout at 10.092 ms -
+T4's two.
+
+**What the preparation costs, and where.** The longest single piece took **3.667 ms**, inside the 13.9 ms the
+scene allows. The frame it landed in reads 68.976 ms, but that is the scene's very first frame, which also
+makes the whole content's GPU resources (`MomentReportLoad.StartTheSession`: "The first frame is what makes
+the content's GPU resources"); the preparation's own share of it is the 3.667 ms above, which is why the
+surface reports the piece's time and not only the frame's. Both pieces land in the scene's setup frames - a
+run's first two, before anything a bench row measures - so no measured frame prepares anything and none of
+the 9,278 warmed idle frames made a piece: `frameThreadBytesOfPreparingFrames` is 0 and
+`frameThreadBytesOfIdleFrames` is still the 96 bytes T5 is for.
+
+### Decision: where the one-time work of a press is made (T3, 2026-12-27)
+
+**The question.** The first press makes the capture's thread and its download buffer inside its own frame.
+Where should they be made instead: at the report surface's construction, over the frames before a press, or
+on a call a game's own program makes?
+
+**Options.**
+- *At the surface's construction.* One line, nothing to spread, and nothing can press before it is done. But
+  it is a wait in whatever frame or load step builds the surface, and goal.md forbids moving one-time work
+  "into the start of a game as a longer wait without saying what it costs there". It also makes the buffer at
+  whatever the window's pixel size is at construction, which for a game that builds its reports before its
+  window is sized is the wrong size and would be remade on the press anyway
+  (`CaptureSlot.Grow` only grows).
+- *Over the frames before a press, from the surface's own frame step.* The surface already runs every frame
+  as the host's interface step (`GameHost.InputStep`), it already reads the two answers a report leaves, and
+  it is the one place that knows a press has not happened yet. A piece a frame bounds what any one frame
+  pays. It costs a latched predicate a frame once the work is done - no lock, no clock, no byte - which the
+  warmed idle frames measure (`IdleFrames_OfTheWarmedReportPath_AllocateNoByteOnTheFrameThread`,
+  `frameThreadBytesOfIdleFrames` 0 over 9,278 frames of the run above).
+- *On a call a game makes.* Most explicit, and a game could place it in its own loading screen. But every
+  game and every mod that reaches a report would have to remember it, and one that forgot would get the
+  hitch back with nothing saying so; the engine would be promising something only a caller can keep.
+
+**Sources and measurement.** The experiment is the run above, against T2's run of the same scene on this PC:
+
+| The press's own parts | T2 (nothing prepared) | T3 (prepared ahead) |
+|---|---|---|
+| `report:capture` | 13.959 ms | **2.355 ms** |
+| `report:picture` (the capture inside it) | 16.054 ms | **4.186 ms** |
+| The row's 99th percentile | 6.9604 ms | **3.9642 ms** |
+
+What the preparation costs where it now lands: the longest piece 3.667 ms, over 2 frames, 0 bytes in any
+measured frame. SDL's own documentation is what bounds where each piece may be made: a transfer buffer may be
+created on any thread and mapped on any thread (`SDL_gpu.h:3428`, `4214`), while a command buffer may only be
+used on the thread that acquired it (`SDL_gpu.h:541`), which is why the buffer can be made in a frame of its
+own and the copy still recorded on the press's.
+
+**Chosen:** over the frames before a press, from the surface's own frame step. It is the only one of the
+three that keeps the promise without a caller having to, it bounds what one frame pays by making at most one
+piece, and it is cheap to reverse: deleting one call from `WhatTheReportTook` puts the work back in the press
+frame, where the count would then say so.
+
+### Decisions and notes
+
+- Chose a count of what a frame made over a timing of the frame: a count reads the same on a quiet PC and on
+  one the owner is playing a game on, which is what the goal asks a test to be judged by. The time of one
+  piece is reported beside it, because a count alone cannot say whether the preparation traded the press's
+  hitch for another frame's.
+- Chose to latch "nothing left to prepare" rather than ask every frame: asking takes the captures' gate, and
+  a slot a capture holds already has the buffer that capture needed, so a busy slot can never be unprepared
+  work the latch would hide.
+- Chose to count a frame that made a piece apart from the warmed idle frames in the scene
+  (`frameThreadBytesOfPreparingFrames`): making a thread and a buffer allocates by definition, and the
+  promise the row faults on is what the path costs once they are made. In this run no measured frame
+  prepared, so that number is 0; it is what keeps the idle-byte fault honest if a shape ever prepares inside
+  the measured window.
+- `FrameCaptures.PrepareToCapture` skips a slot a capture holds. With one slot that is the whole of it; with
+  more, the first free slot whose buffer is too small is the one it makes next, so a free slot is never
+  passed over because an earlier one was busy.
+- Note for review, `src/Economicon.Render/PublicAPI.Unshipped.txt`, `src/Economicon.Host/PublicAPI.Unshipped.txt`
+  and `src/Economicon.Moments/PublicAPI.Unshipped.txt` changed: the declared public API of the preparation
+  itself - `FrameCaptures.DownloadBuffersMade`, `FrameCaptures.PrepareToCapture`,
+  `FrameCaptures.PrepareToCaptureTheFrameShown`, `GameHost.PiecesOfACaptureMade`,
+  `GameHost.PrepareOnePieceOfACapture`, `MomentReporting.OneTimePiecesMade` and
+  `MomentReporting.TheLongestPieceTookToMake`.
+- `FrameCaptures.cs` went to 457 lines and `MomentReporting.cs` to 414, both over the guard's 400: the
+  capture thread's own half moved to `FrameCaptures.TheCaptureThread.cs` and the preparation to
+  `MomentReporting.Prepared.cs`, each a partial beside its type, which is how the rest of the repo splits
+  one. Nothing of either moved piece changed.
+- **A pre-existing slow test fixed, found by this session's check.** The fast-tier limit is judged only when
+  the PC is quiet enough, and on the one run of this session where it was,
+  `Economicon.Quality.Tests`' acceptance-record fixtures failed it: six tests between 5.6 s and 14.3 s.
+  `AcceptanceProofs.SourcesOfTheClass` walked the whole `tests` tree - every project's `bin` and `obj` with
+  it - twice for each class name a record mentions, dozens of times a fixture. The tree is now listed once a
+  process and the names matched against that list, with the same case-insensitive `Name.cs` /
+  `Name.<part>.cs` match the file patterns made on Windows. 43 tests in 214 ms, down from over a minute, with
+  no assertion changed. The code is `main`'s (`a6a58fa9`, 2026-12-26), not this branch's.
+
+**Follow-ups noticed, not tasks.**
+- `Counts_OfThePass_HoldTheRecordingTheTickJumpedToAndTheThreads` (3.1 s) and
+  `Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints` (3.3 s) sat just over the 3 s fast-tier limit on that
+  same quiet run. Both are `main`'s and neither is this goal's; they will fail the gate on any quiet PC.
+- The hitch capture still keeps the *first* sixteen frames over its threshold, so the press frame's own
+  zones never reach `frameHitches` in a full run (T1's follow-up, unchanged).

@@ -48,7 +48,7 @@
         "The picture a prepared report carries is still the frame the key was pressed on, and every existing report-flow test passes unchanged."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
