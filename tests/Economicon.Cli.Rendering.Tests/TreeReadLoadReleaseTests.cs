@@ -23,10 +23,6 @@ public sealed class TreeReadLoadReleaseTests
     // which is the ask the release used to wait out its patience for.
     private const int NoInputInThisManyAsks = 1_000;
 
-    // Longer than the agent's thread takes to wake on the busiest machine, and only ever reached when it
-    // never woke at all: a passing test never waits it out.
-    private static readonly TimeSpan GiveUpOnTheAgentWaking = TimeSpan.FromSeconds(10);
-
     private string? _whatTheReleaseThrewWithADeadClock;
     private int _widgetsOfTheSceneAfterIt;
     private string? _whatTheReleaseThrewWithEveryCoreBusy;
@@ -75,26 +71,10 @@ public sealed class TreeReadLoadReleaseTests
         var clock = new AClockThatCanRunPastTheScenesPatience();
         var scene = SceneOn(clock);
         scene.BeforeTick();
-        WaitUntilTheAgentIsWaitingForAFrame(scene);
+        TreeReadFrames.WaitUntilTheAgentIsWaitingForAFrame(scene);
         clock.RunPastTheScenesPatience();
 
         return WhatTheReleaseThrew(scene);
-    }
-
-    // The agent woken by the ask and holding it against the screen, waiting for a frame to serve it: from
-    // there it cannot end on its own, so the release below really has an agent it cannot drain.
-    private static void WaitUntilTheAgentIsWaitingForAFrame(TreeReadLoad scene)
-    {
-        var began = Stopwatch.GetTimestamp();
-        while (!scene.AnAskIsWaitingForAFrame)
-        {
-            if (Stopwatch.GetElapsedTime(began) > GiveUpOnTheAgentWaking)
-            {
-                throw new TimeoutException("The agent never reached the screen with the ask a frame lodged.");
-            }
-
-            Thread.Yield();
-        }
     }
 
     private static string? ReleaseASceneWithNothingFreeToWakeTheAgentOn()

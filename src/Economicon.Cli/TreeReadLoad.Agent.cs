@@ -140,9 +140,16 @@ public sealed partial class TreeReadLoad
         }
     }
 
-    // Frames of serving alone, with nothing drawn, until the answer in flight is written: a frame's serve is
-    // all an agent waiting for the tree needs, and these frames are no caller's measurement.
-    private void ServeUntilTheAgentIsIdle()
+    /// <summary>
+    /// Frames of serving alone, with nothing drawn, until the answer in flight is written: a frame's serve is
+    /// all an agent waiting for the tree needs, and these frames are no caller's measurement. The scene's own
+    /// warm-up waits with it, and so do its fast tests, which have to read what the agent wrote rather than
+    /// assume it arrived inside the frames they ran (work/tool-speed-scenes/questions.md, A9). It gives up
+    /// after the patience the scene waits for its agent with, so an agent that has stopped asking fails the
+    /// wait rather than hanging it.
+    /// </summary>
+    /// <exception cref="TimeoutException">The answer never came.</exception>
+    internal void ServeUntilTheAgentIsIdle()
     {
         var began = _time.GetTimestamp();
         while (Volatile.Read(ref _askInFlight) != 0)
