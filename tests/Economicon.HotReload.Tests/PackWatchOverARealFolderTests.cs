@@ -21,6 +21,9 @@ public class PackWatchOverARealFolderTests
     private static readonly string[] TheGoodsFile = ["defs/goods.json"];
     private static readonly string[] TheRecipesFile = ["defs/recipes.json"];
 
+    // What an atomic save writes beside the goods file before renaming it over it (WatchFolder.SaveAtomically).
+    private const string TheTemporaryFile = "defs/goods.json.tmp";
+
     // The file whose edit says the watcher is live.
     private const string TheFirstWrite = "watching.txt";
 
@@ -59,11 +62,11 @@ public class PackWatchOverARealFolderTests
 
         folder.SaveAtomically("defs/goods.json", "{\"price\": 2}");
 
-        var edit = WaitForAnEditPastTheFirstWrite(watch);
+        var edit = WaitForTheEditOfTheSave(watch);
         Assert.Multiple(() =>
         {
             Assert.That(edit.Pack, Is.EqualTo(Pack));
-            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(WithoutTheTemporaryFile(edit), Is.EqualTo(TheGoodsFile));
         });
     }
 
@@ -79,7 +82,8 @@ public class PackWatchOverARealFolderTests
 
         folder.SaveAtomically("defs/goods.json", "{\"price\": 2}");
 
-        Assert.That(WaitForAnEditPastTheFirstWrite(watch).Files, Is.EqualTo(TheGoodsFile));
+        var edit = WaitForTheEditOfTheSave(watch);
+        Assert.That(WithoutTheTemporaryFile(edit), Is.EqualTo(TheGoodsFile));
     }
 
     /// <summary>
@@ -251,6 +255,24 @@ public class PackWatchOverARealFolderTests
             }
         }
     }
+
+    // A machine that stalls between the two halves of an atomic save for longer than the quiet window sees two
+    // edits: the temporary file's, then the rename's naming both paths. One rename in one burst drops the
+    // temporary file, which PackWatchTests hold on a clock of their own.
+    private static PackEdit WaitForTheEditOfTheSave(PackWatch watch)
+    {
+        while (true)
+        {
+            var edit = WaitForAnEditPastTheFirstWrite(watch);
+            if (edit.Files is not [TheTemporaryFile])
+            {
+                return edit;
+            }
+        }
+    }
+
+    private static IEnumerable<string> WithoutTheTemporaryFile(PackEdit edit) =>
+        edit.Files.Where(file => !string.Equals(file, TheTemporaryFile, StringComparison.Ordinal));
 
     private static PackEdit WaitForAnEdit(PackWatch watch)
     {
