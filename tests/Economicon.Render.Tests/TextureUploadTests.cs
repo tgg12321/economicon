@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Economicon.Core;
@@ -37,6 +38,11 @@ public class TextureUploadTests
     private const int ManyFramesSide = 1024;
 
     private const int SpritesPerFrame = 2;
+
+    // How long an unlink outside the gate is given to show itself while the gate is held. The window the
+    // reviewer needed to break the suite was 1 ms (work/frame-handoff/progress.md, adversary round 1); this
+    // is fifty times that and still a fast test.
+    private static readonly TimeSpan LongEnoughForAnUnlinkToShow = TimeSpan.FromMilliseconds(50);
 
     // Enough measured frames that an allocation of a few bytes a frame could not be missed, and few enough
     // that the largest texture is still uploading when the last one ends.
@@ -201,6 +207,41 @@ public class TextureUploadTests
                 handedOver.Set();
                 worker.Join();
             }
+        }
+        finally
+        {
+            texture.Release();
+        }
+    }
+
+    // Unlinking a finished texture from the handoff and publishing its chunk are one step. In between, the
+    // handoff would say nothing is left to stage while no frame can yet carry the chunk, so every wait for a
+    // chunk - this suite's own and a scenario's - would be told yes with nothing to show for it (T8).
+    [Test]
+    public void TextureFinished_WhileItsChunkCannotBePublished_IsStillWaitingToStage()
+    {
+        var texture = new Texture(_app, TextureWidth, TextureHeight, _pixels);
+        try
+        {
+            using var uploads = new TextureUploads(_app, SmallestUploadBytesPerFrame, 1);
+            bool saidNothingWasLeftToStage;
+
+            // Holding the gate stops the chunk being published and nothing else: the hand-over takes no lock
+            // and the rows are copied outside the gate, so the upload thread runs right up to the publish.
+            lock (uploads.WorkerGate)
+            {
+                uploads.Add(texture);
+                Assert.That(
+                    CameTrueWithin(() => uploads.ThreadThatStagedTheLastTexture != 0, TimeSpan.FromSeconds(60)),
+                    Is.True, "the upload thread never copied the texture's rows.");
+                saidNothingWasLeftToStage =
+                    CameTrueWithin(() => !uploads.AnythingWaitingToStage, LongEnoughForAnUnlinkToShow);
+            }
+
+            Assert.That(saidNothingWasLeftToStage, Is.False,
+                "the handoff said nothing was left to stage while its last chunk could not be published yet.");
+            Assert.That(uploads.WaitUntilAChunkIsStaged(TimeSpan.FromSeconds(3)), Is.True,
+                "the chunk was never published once the gate was let go.");
         }
         finally
         {
@@ -746,6 +787,25 @@ public class TextureUploadTests
     {
         renderer.BeginFrame(_target, ClearColour, clears: 1);
         renderer.EndFrame();
+    }
+
+    // Whether a condition came true inside the patience given, so the caller asserts on the answer rather
+    // than a wait giving up quietly.
+    private static bool CameTrueWithin(Func<bool> condition, TimeSpan patience)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var spin = new SpinWait();
+        while (!condition())
+        {
+            if (Stopwatch.GetElapsedTime(started) > patience)
+            {
+                return false;
+            }
+
+            spin.SpinOnce();
+        }
+
+        return true;
     }
 
     // A pixel source that records which thread read it, so a test can tell whether the copy into the GPU's

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using SDL;
 using static SDL.SDL3;
@@ -97,20 +97,22 @@ internal sealed unsafe partial class TextureUploads
         // Alternate whole blocks when both handoffs are busy. Neither a full-width texture row nor a large
         // mesh can exclude the other from the shared allowance.
         _preferMesh = mesh is null;
-        if (mesh is { Staged: true })
-        {
-            _meshes.Finished(mesh);
-        }
-        else if (mesh is null && texture!.RowsLeftToStage == 0)
-        {
-            _textures.Finished(texture);
-            CountTheTextureCarried();
-        }
 
         lock (_gate)
         {
-            // Publish only after unlinking. The frame may finish the texture and start another
-            // write as soon as the last chunk is visible.
+            // Unlink and publish as one step, the unlink first: the frame may finish the texture and start
+            // another write as soon as the last chunk is visible, and between the two the handoff would say
+            // nothing is left to stage while no frame can carry the chunk yet (T8). No frame takes this gate.
+            if (mesh is { Staged: true })
+            {
+                _meshes.Finished(mesh);
+            }
+            else if (mesh is null && texture!.RowsLeftToStage == 0)
+            {
+                _textures.Finished(texture);
+                CountTheTextureCarried();
+            }
+
             _staged[_stagedNext] = chunk;
             _stagedNext = (_stagedNext + 1) % Blocks;
             Interlocked.Increment(ref _stagedCount);
