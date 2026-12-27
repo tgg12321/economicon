@@ -1,0 +1,95 @@
+{
+  "goal": "moment-report-frame",
+  "outcomes": [
+    "What the first press spends its time on is measured and recorded in progress.md, part by part, before anything is changed.",
+    "No frame of the report flow, the first press included, takes over 13.9 ms of the engine's own time: the window's wait for the screen is left out and everything else is in. Work that has to happen once is prepared before the press or spread over frames, never moved into the start of a game as a longer wait without saying what it costs there.",
+    "A test fails when the first press does its one-time work in one frame again, judged by what was done in the frame rather than by a clock.",
+    "The 96 bytes are found and removed, or shown to belong to Windows or the graphics driver with the evidence.",
+    "The scene reports the window's pace apart from the engine's own time, and the 6.9 ms 99th limit reads the engine's own time in the visible window. This is a change to how the scene is judged: write it in questions.md headed \"Owner review:\" with both readings, before and after. Neither number of the limit changes.",
+    "The report still holds the picture and the state of the frame the key was pressed on. The existing tests of the report flow pass unchanged.",
+    "`scripts/check.ps1 -Full` and CI are green; no budget is loosened and no stored baseline is replaced."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Record what the first press spends its time on, part by part",
+      "acceptance": [
+        "The press path opens a zone for each part of the work a press does - the views read and the picture selected, the capture begun, the box built, the box laid out, the copy of the world queued - inside the host's own frame zone and compiled out with the host's zones, so a captured hitch names the part that was slow.",
+        "The scene reports each part of the first press in its counts and its last-frame JSON, so an agent reads the parts from `econ bench --json` without looking at a window.",
+        "A test over the scene's own wiring presses once and shows every part recorded, each inside the press frame it was taken in.",
+        "progress.md records a quiet visible-window reading of the first press part by part, taken before anything of the flow is changed, naming which parts the 54.9 ms is in and what the second press costs for each of them."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Judge the report scene on the engine's own time and report the window's pace beside it",
+      "acceptance": [
+        "progress.md holds the decision record for where the clock is chosen - the run's own switch, a declaration on the scenario, or the window option - with the options weighed, the sources opened and the measurement showing that the visible window's wait for the screen is what the frame's own in-flight wait records.",
+        "A scenario declares that its frames are judged on the engine's own CPU frame less that wait, the report scene declares it when it draws into the visible window, and a hidden run is judged exactly as before.",
+        "The row reports the window's pace - the intervals between frame completions - beside the judged times, in the text report and in the JSON, and the baseline identity names the clock so a visible run is never read against a hidden one.",
+        "questions.md holds an assumption headed \"Owner review:\" naming the change, with the reading before it (a 13.86 ms median and a 14.19 ms 99th in the visible window) and the engine-only reading of the same run beside it; neither 6.9 ms nor 13.9 ms moves.",
+        "A quiet visible-window run reads the scene's engine-only median, 99th percentile and slowest frame, and progress.md records them beside the window's pace."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Prepare what a picture needs before the press, a piece a frame",
+      "acceptance": [
+        "progress.md holds the decision record for how the one-time work is prepared or spread - at the surface's construction, over the frames before a press, or on a call a game makes - with the options, the evidence and what the chosen way costs where it lands.",
+        "The report's frame step prepares what a capture needs - its thread and a download buffer at the window's pixel size - over frames before any press, no frame of that preparation costing over the 13.9 ms the scene allows, and the warmed idle path still allocating no byte once it is done.",
+        "The surface counts the one-time pieces a frame had to make and reports it, so an agent reads from the scene's JSON whether a press frame made anything for the first time; the count is zero on a press that follows the preparation.",
+        "A test fails when the capture's preparation is taken out, judged by that count rather than by a clock: the press frame makes its capture for the first time and the count rises above zero.",
+        "The picture a prepared report carries is still the frame the key was pressed on, and every existing report-flow test passes unchanged."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Prepare the note box's screen and its first layout before the press",
+      "acceptance": [
+        "The box's screen is built and laid out over the same prepared frames as the capture's, and a press only shows it and focuses its field.",
+        "A press frame builds no screen and lays out no box for the first time: it adds nothing to the count of one-time pieces, and a test fails when the box's preparation is taken out.",
+        "What the first drawn box still costs the frame it is drawn in - the glyphs it rasterizes and carries to the GPU - is measured and recorded in progress.md, and is inside the frame the scene allows or is spread over frames too.",
+        "A box prepared ahead still comes up empty with both controls live on each press, and the existing note box, note-over-the-game and report-flow tests pass unchanged.",
+        "The scene faults when a press frame did one-time work, so a bench run says so by what the frame did and not by its time."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Account for the 96 bytes the visible window allocates",
+      "acceptance": [
+        "progress.md names what allocates the 96 bytes with the evidence from a quiet visible-window run: the call that does it, or the proof that it is Windows' or the graphics driver's and not the engine's.",
+        "A visible-window run of the scene reads no byte the engine allocates on its frame thread over the scene's idle frames; a byte that is not the engine's is reported apart from the engine's own count, so the row is not read as the engine allocating it.",
+        "A test holds whatever was found: it fails when the allocation comes back on the path it was found on."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Read the whole flow inside every limit on the quiet PC and record its first baseline",
+      "acceptance": [
+        "A quiet visible-window run reads every frame of the report flow, the first press included, inside 13.9 ms of the engine's own time, and its median and 99th percentile inside 6.9 ms; progress.md records them with the window's pace beside them.",
+        "The first press is read part by part again and recorded beside the reading T1 took, so what each part now costs is on the record.",
+        "The scene's first baseline is the median of five `--record` runs, stored under this machine and this shape; nothing already stored is replaced and no budget is loosened.",
+        "The assumption headed \"Owner review:\" carries the reading after the change beside the one before it.",
+        "`scripts/check.ps1 -Full` is green locally, the goal having changed what the graphics card draws, and a hidden run of the scene is still inside its own limits."
+      ],
+      "depends": ["T3", "T4", "T5"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
