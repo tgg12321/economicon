@@ -936,3 +936,71 @@ tool anywhere (`developerToolsOpen` in two tests, and nothing composes a tool in
 - `_scrollOffsetShown` is the only pass count `Restart` deliberately keeps rather than zeroes, because the
   view really is where the setup frames left it; the first frame past a restart is skipped instead. A seventh
   reset there would be wrong, which is worth knowing before anyone tidies that method.
+
+## Adversary round 2 (2026-12-27)
+
+**Verdict: SHIP**, at `40fd2e00` (the code under review is `5c84bd7a`; `40fd2e00` only rewrites status.md),
+with the fast check green in the adversary's own worktree (840.6s: build 444.9s, fast tests 360.4s, guard scan
+35.1s - its 3s fast-test limit was not judged because other programs held 85 % of the PC) and
+`dotnet test tests/Economicon.Cli.Rendering.Tests -c Release --filter TestCategory=Slow` 44 of 44 in 1m26s.
+Round 2 confirmed round 1's two findings only, as the skill requires; it swept nothing new.
+
+**Round 1 finding 2 (the scene's scrolling) - fixed and guarded.** Round 1's exact mutation (`_ = rows;` in
+place of `table.ScrollOffset = (int)(_frame % rows) * table.RowHeight;`) now reddens the three tests
+progress.md's T9 entry names, with the numbers it predicted; restoring the line greens all five. The fix is
+not self-confirming: the adversary added two mutations of its own and both are caught - scrolling on alternate
+frames only (97 of 195, 207 of 415, 311 of 623) and scrolling that stops after 100 frames (100 of 195, 415 and
+623). It also confirmed `Restart` plus the deliberately kept `_scrollOffsetShown` leave no counting hole (the
+`_frame > 1` guard skips exactly the frame the fault's `_frame - 1` denominator excludes), and that the count
+is read after `NextFrame`, so it is the table's post-layout offset past its own `Math.Clamp` and not an echo
+of the drive - a view clamped flat would fail too. The frame thread still allocates nothing and the other six
+shape elements are unchanged.
+
+**Round 1 finding 1 (the owner text) - recorded, the file deliberately absent.** summary.md does not exist at
+this tip (`8574788d` withdrew it until the fix landed, as round 1 expected); the fixed text with all three
+*Before you merge* bullets is at `8574788d^`, and A1's condition with T3's fifth item are recorded. The
+rewritten summary below carries those three bullets.
+
+**status.md** holds the owner layer: three lines, a 38-character present-tense *Now*, no identifiers, paths,
+ids or jargon.
+
+**The diff since round 1** (`1b6f7bfa..HEAD`, nine files) weakens no check: no test removed, skipped or
+loosened, no budget raised, no suppression, and no golden, workflow, declared-API or quality setting touched.
+The new test carries `[Category("Slow")]` like all four of its siblings, so the full check runs it on CI.
+plan.json only adds T9. The nine "Notes for review" lines are the same nine round 1 read and accepted; the T9
+commit added none.
+
+### What round 2 raised, and what became of it
+
+- *Fixed in this session (owner text, no further review).* status.md's *Now* had dropped the owner's one
+  remaining action; the final line says the speed run is still open.
+- *Follow-up (not a task).* Deleting only the new fault block while keeping the counter leaves all five tests
+  green: the fault's wording is pinned by nothing, though the behavior itself stays caught by the two count
+  assertions. Coverage of the message, not of the scene.
+- *Follow-up (not a task).* The guard pins the scene's drive and the table's post-layout offset, so a
+  regression inside `TableWidget` that moved the offset but stopped re-laying rows would still read as a
+  scrolling pass: `rowsLaidOut` is a per-frame maximum, not a per-frame floor.
+- *Already held, not a finding.* The row could not be timed on this PC (the 2026-12-22 pause, and a Debug
+  build refuses to measure), so the frame-time cost of the fix's two field writes per frame rests on the
+  allocation tests and inspection. That timing is T8, blocked with the owner.
+- Round 1's four follow-ups are untouched and stay follow-ups.
+
+## 2026-12-27 - Finish: the full check, and the goal handed over
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `40fd2e00`: **GREEN in 1,503.9s** (build 141.7s, tests
+(all) 1,346.5s, guard scan 15.6s). Run locally because this goal changed a presentation bench scene (workflow
+doc, *Review once per goal*), and CI draws in software.
+
+The first attempt was **RED in 3,306.9s**, on contention alone: it was started beside the adversary's own full
+build of its worktree, and its build step took 615s against 141.7s on the re-run. Fifteen failures were
+`dotnet build` timeouts at the 6-minute limit (`BaseBuildCacheTests`, `PassBaselineTests`,
+`ReleaseBuildOfEconTests`) plus `Check_AfterEveryPublicApiChangeIsReverted_IsGreen` at its 15-minute limit,
+and two were frame-timing captures that said so themselves - one capture exited 1 after 26,821 frames still
+waiting for tick 120, the other reported "the chart lost points to frames that began late" (232 line segments
+against 240). Nothing in the T9 diff reaches any of those paths, and the re-run on a quieter machine is green.
+Worth knowing: a full check started beside another full build on this PC is not a reading of the branch.
+
+The thirteen "Notes for review" lines are the same set T2 to T7 recorded, each with its reason above; the T9
+commit added none. summary.md carries them, the two adversary rounds, the eight assumptions and the seven
+decision records, and the three items still open (the held timing run, the nightly runner baselines and the
+Mac leg).
