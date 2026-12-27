@@ -76,13 +76,12 @@ public class NightlyInterfaceRowTests
     }
 
     /// <summary>
-    /// The nightly allowance, exactly: a median at the share of this runner's baseline passes and the
-    /// nanosecond past it fails naming the difference. Without this an interface row would report a
-    /// slowdown and pass, as every other suite's rows do, and a nightly that caught nothing would be green
-    /// every night.
+    /// The nightly allowance, exactly: a median at the share of this runner's baseline is no news and the
+    /// nanosecond past it is a note naming the difference. It fails nothing, because speed is judged on the
+    /// owner's PC (the owner, 2026-12-27), and without the note a night would say nothing of a slowdown.
     /// </summary>
     [TestCaseSource(nameof(TheInterfaceScenes))]
-    public void Judgement_OfANightlyInterfaceRow_FailsAMedianPastTheNightlyShareOfTheRunnersBaseline(string row)
+    public void Judgement_OfANightlyInterfaceRow_NotesAMedianPastTheNightlyShareOfTheRunnersBaseline(string row)
     {
         using var acceptance = new PresentationAcceptance(nightly: true);
         var scenario = TheRowNamed(acceptance, row);
@@ -96,8 +95,9 @@ public class NightlyInterfaceRowTests
         Assert.Multiple(() =>
         {
             Assert.That(allowed.Passes, Is.True, string.Join("; ", allowed.Failures));
-            Assert.That(pastIt.Passes, Is.False, row);
-            Assert.That(pastIt.Failures, Has.Some.Contains("median"), row);
+            Assert.That(allowed.Notes, Is.Empty, row);
+            Assert.That(pastIt.Passes, Is.True, row);
+            Assert.That(pastIt.Notes, Has.Some.Contains("median"), row);
             Assert.That(pastIt.AgainstTheBaseline, Is.Not.Empty, row);
         });
     }
@@ -183,12 +183,12 @@ public class NightlyInterfaceRowTests
     }
 
     /// <summary>
-    /// Until the recording dispatch has been run once and its file committed, every new interface row
-    /// reports that this runner has no baseline for it, which is one failure and the only one
-    /// (questions.md, A1). A row that passed without one would be judged against nothing at all.
+    /// A row this runner has no baseline for says so in one note and passes: hosted runners are of several
+    /// processors, so a night often meets one nothing was recorded on. The one note is also what lets a
+    /// recording run store the pass towards a baseline.
     /// </summary>
     [TestCaseSource(nameof(TheInterfaceScenes))]
-    public void Judgement_OfANightlyInterfaceRowThisRunnerHasNoBaselineFor_FailsSayingSoAndNothingElse(string row)
+    public void Judgement_OfANightlyInterfaceRowThisRunnerHasNoBaselineFor_NotesThatAndNothingElse(string row)
     {
         using var acceptance = new PresentationAcceptance(nightly: true);
         var scenario = TheRowNamed(acceptance, row);
@@ -198,9 +198,9 @@ public class NightlyInterfaceRowTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(judgement.Passes, Is.False, row);
-            Assert.That(judgement.OnlyTheBaselineIsMissing, Is.True, string.Join("; ", judgement.Failures));
-            Assert.That(judgement.Failures, Has.Some.Contains("missing"), row);
+            Assert.That(judgement.Passes, Is.True, string.Join("; ", judgement.Failures));
+            Assert.That(judgement.OnlyTheBaselineIsMissing, Is.True, string.Join("; ", judgement.Notes));
+            Assert.That(judgement.Notes, Has.Some.Contains("missing"), row);
         });
     }
 

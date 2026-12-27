@@ -47,8 +47,15 @@ internal sealed record ScenarioComparison(
     /// <summary>Whether every one of the judged build's runs allocated nothing, which is exact.</summary>
     public bool AllocatedNothing => AllocationFailures.Count == 0;
 
+    /// <summary>
+    /// Whether a slowdown past the tolerance is reported and fails nothing, which is a nightly comparison
+    /// (<c>--nightly</c>): speed is judged on the owner's PC and a hosted runner only points at it (the owner,
+    /// 2026-12-27).
+    /// </summary>
+    public bool ASlowdownIsANote { get; init; }
+
     /// <summary>Whether the scenario passed: the tolerance and the zero-byte rule, and nothing else.</summary>
-    public bool Passes => WithinTheTolerance && AllocatedNothing;
+    public bool Passes => (WithinTheTolerance || ASlowdownIsANote) && AllocatedNothing;
 
     /// <summary>
     /// What the pairs of one scenario say about the new code: judged against the base build and the
@@ -124,7 +131,7 @@ internal sealed record ScenarioComparison(
         if (!WithinTheTolerance)
         {
             output.WriteLine(
-                $"{ScenarioReport.ReasonIndent}the whole interval is above the "
+                $"{ScenarioReport.ReasonIndent}{(ASlowdownIsANote ? "note, fails nothing: " : string.Empty)}the whole interval is above the "
                 + $"{PairedComparison.TolerancePercent} % tolerance, so this build is slower here than "
                 + $"{baseCommit}.");
         }

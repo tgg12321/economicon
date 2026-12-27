@@ -148,7 +148,7 @@ internal static partial class BenchCommand
             var comparison = BenchComparison.Against(
                 commitish, options.Suite, host.Machine, host.AllowedProcessors, selected)
                 with
-            { Only = options.Only };
+            { Only = options.Only, Nightly = options.Nightly };
             return comparison.Run(output, error, options.Json);
         }
 

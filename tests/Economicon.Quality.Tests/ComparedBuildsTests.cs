@@ -154,6 +154,25 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
+    // A nightly comparison on a hosted runner says the same slowdown and fails nothing: speed is judged on the
+    // owner's PC (the owner, 2026-12-27).
+    [Test]
+    public void ANightlyComparisonOfAHeadBuildAFifthSlower_NotesTheSlowdown_AndExitsZero()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=60000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = (Comparison(suite) with { Nightly = true }).Run(output, error, json: false);
+
+        Assert.That(
+            output.ToString(),
+            Does.Contain("ok      engine:diag-load: ratio 1.200, interval 1.200 to 1.200")
+                .And.Contain("note, fails nothing: the whole interval is above the 5 % tolerance")
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+        Assert.That(exitCode, Is.Zero);
+    }
+
     // Each scenario is judged on its own pairs: one slower scenario fails the run and says which.
     [Test]
     public void OneOfTwoScenariosSlower_FailsOnlyThatOne_AndExitsOne()

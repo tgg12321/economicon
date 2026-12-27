@@ -45,6 +45,12 @@ internal sealed record ScenarioReport(
     public long AllocatedOnTheTickThread { get; init; }
 
     /// <summary>
+    /// What a nightly run found about the scenario's speed and does not fail on
+    /// (<see cref="ScenarioJudgement.Notes"/>). Empty for every other run.
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>
     /// The window the scenario was measured over and the policy it was judged by: its warm-up and measured
     /// tick counts, the budget each of its three times was held to, the identity a baseline for it is stored
     /// under on this machine, and whether a difference from that baseline fails the run. None where the
@@ -163,6 +169,7 @@ internal sealed record ScenarioReport(
             stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
         {
             AllocatedOnTheTickThread = judgement.Measurement.AllocatedOnTheTickThread,
+            Notes = judgement.Notes,
             MedianLimit = judgement.MedianLimit,
             AddedCost = judgement.AddedCost,
             GpuInclusiveFrames = judgement.Measurement.GpuInclusive,
@@ -186,6 +193,11 @@ internal sealed record ScenarioReport(
             foreach (var reason in Failures)
             {
                 output.WriteLine(ReasonIndent + reason);
+            }
+
+            foreach (var note in Notes)
+            {
+                output.WriteLine($"{ReasonIndent}note, fails nothing: {note}");
             }
         }
 

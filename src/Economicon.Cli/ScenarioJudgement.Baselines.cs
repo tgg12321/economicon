@@ -8,9 +8,9 @@ namespace Economicon.Cli;
 /// <summary>
 /// What this machine's stored baseline says about one pass of a scenario: the shares a difference from it is
 /// read against, the looser pair a nightly run reads it against, and the lines the report carries. The lines
-/// are information for every run but the two where a difference is the verdict - a scenario that declares its
-/// baseline judges it, and a nightly run, where every row is judged that way
-/// (work/m4-frame-bench/goal.md, *Owner-PC baselines* and the nightly timing policy).
+/// are information for every run but one of a scenario that declares its baseline judges it, where a
+/// difference is the verdict (work/m4-frame-bench/goal.md, *Owner-PC baselines*). A nightly run reads every row
+/// by looser shares and notes what is beyond them (<see cref="Notes"/>).
 /// </summary>
 public sealed partial record ScenarioJudgement
 {
@@ -40,30 +40,31 @@ public sealed partial record ScenarioJudgement
     /// same reason and from the same measurements as <see cref="NightlyMedianPercentOfBaseline"/>.
     /// </summary>
     internal const int NightlyPercentile99PercentOfBaseline = 200;
-    // What the baseline stored for this machine says about the pass, and the one failure a missing one is.
+
+    // What the baseline stored for this machine says about the pass. What is missing or beyond the shares goes
+    // to `found`: the failures of a run that judges speed, and the notes of a nightly one.
     private static List<string> WhatTheBaselineSays(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
-        BaselineShape? shape, List<string> failures, bool nightly)
+        BaselineShape? shape, List<string> found, bool nightly)
     {
         var name = scenario.Name;
         var againstTheBaseline = new List<string>();
         if (baseline is null)
         {
-            // Still a failure, and the one failure this goal leaves alone: a run nothing can be read against
-            // measured no history at all, and --record is how the machine gets one. A machine that holds the
+            // A failure outside a nightly: a run nothing can be read against measured no history at all, and
+            // --record is how the machine gets one. A machine that holds the
             // scenario under other shapes is told apart from one that holds it under none, because the two
             // ask different things of whoever reads the run (T8).
-            failures.Add($"{name}: {WhyThereIsNoBaseline(shape)}");
+            found.Add($"{name}: {WhyThereIsNoBaseline(shape)}");
             return againstTheBaseline;
         }
 
         // Only the median and the 99th percentile are read against the baseline. The maximum swung between
         // 487 and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
         // *Performance*).
-        // A nightly run is the second place a baseline difference is the verdict, and there it is the verdict
-        // for every row: the runner's own history is the only thing that can tell its noise from a slowdown,
-        // because the absolute budgets are the owner's GPU's.
-        var fails = nightly || scenario.JudgedAgainstItsBaseline ? failures : null;
+        // A nightly run says it of every row, because the runner's own history is all it can be read against:
+        // the absolute budgets are the owner's GPU's.
+        var fails = nightly || scenario.JudgedAgainstItsBaseline ? found : null;
         AddTheDifference(
             againstTheBaseline, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
             nightly ? NightlyMedianPercentOfBaseline : MedianPercentOfBaseline, fails);

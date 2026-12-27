@@ -370,8 +370,9 @@ Consequences:
 - **Benchmark scenarios** (`econ bench`): sim scenarios (N ticks of a standard world) and, from M4, offscreen
   1440p presentation scenes. Each reports median, 99th percentile and maximum tick or frame time and the hitch
   count, compares them with the stored baseline for the same machine, and fails beyond a regression budget.
-  A new hot path adds a scenario. Run on the owner's machine when a goal is finished and nightly in CI (with a
-  looser budget there, because shared runners are noisy).
+  A new hot path adds a scenario. Run on the owner's machine when a goal is finished and nightly in CI, where a
+  speed difference is a note on the run and only a crash, an allocation or a scenario's own fault fails it,
+  because shared runners are noisy and change processor (owner, 2026-12-27).
 - **Scale probes**: the adversary runs each feature at several times the size its authors tested, looking for
   super-linear cost and for hitches (maximum far above median).
 - **Hitch capture**: in dev builds a tick or frame over budget records its profiler zones, so the cause is in the
@@ -542,7 +543,7 @@ banned-API and public-API analyzers. Listed in `quality/Packages.props`.
   ARM64 after each merge and every night; one NativeAOT publish + determinism
   scenario job, compared with the JIT hashes; cross-platform hash comparison job; from M2, each sample scenario run as several in-process peers with
   hash comparison (principle 6); the tier A cross-platform comparison as a report, not a gate (section 5);
-  benchmark job with regression budget (nightly).
+  benchmark job (nightly), which notes a slowdown and fails on an allocation or a crash.
 - Warnings are errors; nullable on; `IsAotCompatible` on every library.
 - **Packaging**: desktop releases ship self-contained on the regular .NET runtime (so C# mods load); the one
   NativeAOT publish in CI is only a check that the code stays AOT-compatible.

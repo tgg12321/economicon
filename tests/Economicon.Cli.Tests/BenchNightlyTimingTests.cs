@@ -86,18 +86,20 @@ public class BenchNightlyTimingTests
     }
 
     [Test]
-    public void Bench_ANightlyRunWhoseCpuFrameIsBeyondTheNightlyToleranceOfItsBaseline_FailsNamingTheDifference()
+    public void Bench_ANightlyRunWhoseCpuFrameIsBeyondTheNightlyToleranceOfItsBaseline_PassesAndNotesTheDifference()
     {
         // The synthetic CPU regression: the same frames against a baseline the nightly tolerance cannot cover.
         var tooFast = JudgedNanoseconds / 4;
 
         var run = NightlyRunOf(tooFast);
 
+        using var report = JsonDocument.Parse(run.Output);
+        var notes = report.RootElement.GetProperty("scenarios")[0].GetProperty("notes");
         Assert.Multiple(() =>
         {
-            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
-            Assert.That(run.Output, Does.Contain($"the median of {JudgedNanoseconds} ns is"));
-            Assert.That(run.Output, Does.Contain("tolerance"));
+            Assert.That(run.ExitCode, Is.Zero, run.Output + run.Error);
+            Assert.That(notes[0].GetString(), Does.Contain($"the median of {JudgedNanoseconds} ns is"));
+            Assert.That(notes[0].GetString(), Does.Contain("tolerance"));
         });
     }
 
@@ -150,7 +152,8 @@ public class BenchNightlyTimingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+            Assert.That(run.ExitCode, Is.Zero, run.Output + run.Error);
+            Assert.That(run.Output, Does.Contain("note, fails nothing: "));
             Assert.That(run.Output, Does.Contain(ScenarioMeasurement.FrameCompletionIntervals));
             Assert.That(run.Output, Does.Contain("not comparable with this run"));
         });
@@ -199,7 +202,7 @@ public class BenchNightlyTimingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed), run.Output + run.Error);
+            Assert.That(run.ExitCode, Is.Zero, run.Output + run.Error);
             Assert.That(run.Output, Does.Contain("not comparable with this run"));
             Assert.That(run.Output, Does.Contain(ScenarioMeasurement.TheCpuFrameLessItsWait));
         });
