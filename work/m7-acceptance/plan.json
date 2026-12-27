@@ -75,7 +75,7 @@
         "A planted invariant break on that try branch turns the soak job red and names the seed, and the green run after it is recorded with both run links."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -522,3 +522,69 @@ by 22:38 UTC; what kept the runs open was `bench`, which this goal does not touc
 
 Record those with their links, finish T5 and go on. The owner's rule from today: **nobody waits on online runs.** Push,
 go on with the next task, and read the result when it is there. Read the one job that matters, not the whole run.
+
+### The proof runs (T5, 2026-12-26)
+
+Both pushed to `nightly-try/m7-soak-break`, which the nightly workflow runs on. Only the `soak` jobs are read
+here; `bench` is this nightly's other job and nothing this goal touches.
+
+**Red, with a break planted in the idle game's price band** - run
+[52018930854](https://github.com/tgg12321/economicon/actions/runs/52018930854), head `abe5d6d3`
+(`test: plant a price out of band to redden the nightly soak`). All four shards failed, each within a minute:
+
+| Job | Seeds | Took | Result |
+|-----|-------|------|--------|
+| `soak (0-3)` | 0, 1, 2, 3 | 49s | failure |
+| `soak (4-7)` | 4, 5, 6, 7 | 52s | failure |
+| `soak (8-11)` | 8, 9, 10, 11 | 41s | failure |
+| `soak (12-15)` | 12, 13, 14, 15 | 48s | failure |
+
+`soak (4-7)` named the seed, the bot, the rule and the tick on the program's own output and again on the line
+printed from the report, e.g.
+
+```
+BROKE   seed 7 by the greedy bot: 15729 ticks, 674 restarts, 0 commands refused, 15730 rule checks, peak 23109 coins and 3361 of one good, ending on 7102043d4386b1d1
+        broke 'idle:prices-in-band' from idle:prices-in-band in idle:game on tick 15729: A unit of the good 'idle:plate' sells for 25.0000000000, outside 6.0000000000 to 24.0000000000.
+8 passes of seeds 4 to 7, 8 of them broke a rule
+```
+
+and still uploaded `nightly-soak-4-7` (the report) from the failed job, which is the `if: ${{ !cancelled() }}`
+working.
+
+**Green, the break reverted** - run
+[52019144445](https://github.com/tgg12321/economicon/actions/runs/52019144445), head `2fc16403`
+(`Revert "test: plant a price out of band to redden the nightly soak"`). All four shards passed:
+
+| Job | Seeds | Took | Ticks played | Result |
+|-----|-------|------|--------------|--------|
+| `soak (0-3)` | 0, 1, 2, 3 | 57s | 8,000,000 | success |
+| `soak (4-7)` | 4, 5, 6, 7 | 63s | 8,000,000 | success |
+| `soak (8-11)` | 8, 9, 10, 11 | 82s | 8,000,000 | success |
+| `soak (12-15)` | 12, 13, 14, 15 | 89s | 8,000,000 | success |
+
+Each shard printed its eight passes, e.g. `ok      seed 12 by the greedy bot: 1000000 ticks, 43468 restarts,
+0 commands refused, 1000000 rule checks, peak 1560973 coins and 217331 of one good, ending on
+bc17931c8ce76320`, then `8 passes of seeds 12 to 15, 0 of them broke a rule`, and uploaded its report. The
+nightly therefore plays **32,000,000 ticks a night under every invariant**, in under 90 seconds a shard, well
+inside the 20 minutes a shard's step is given.
+
+**One acceptance item is carried to T6.** "a failed seed's bundle among the artifacts": the red shards uploaded
+one file each, the report, because the soak does not write a failure bundle yet - that is T6's own *Done when*
+(*The soak's own failure leaves the same bundle*). The upload needs no change when it lands: the job uploads
+the whole folder the soak writes into, which `NightlyWorkflow_UploadsTheFolderTheSoakWritesInto_WhetherItPassedOrFailed`
+pins, so a bundle written beside the report is carried. T6 records the red artifact listing the bundle.
+
+### Reasons for this session's "Notes for review" lines (T5)
+
+- `.github/workflows/nightly.yml`: this task's own acceptance names the workflow as the file to change.
+- `.github/gate-*.slnf`, `.github/macos-gate.slnf`: the gate's solution filters gained the soak project and its
+  test project, added in T4/T5, so CI builds and tests them.
+- `samples/IdleGame.Soak/PublicAPI.{Shipped,Unshipped}.txt`: the declared API of the soak program, which the
+  analyzer requires for every public member added to it.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 62.3s` (build 47.6s, fast tests 9.1s, guard
+scan 5.6s).
+
+**Follow-up noticed:** the hosted runner warns that `actions/checkout@v4` and `actions/setup-dotnet@v4` are
+forced onto Node 24 because Node 20 is deprecated. Nothing fails today; bumping both to `@v5` is a one-line
+change for a later goal.
