@@ -202,16 +202,25 @@ public sealed class MomentReportLoadTests
         });
 
     /// <summary>
-    /// The press frame recorded what each part of the press cost: the views read and the picture selected,
-    /// the capture begun, the box built, the box laid out and the copy of the world queued. A press path that
-    /// opened no zone for a part, or a scene that stopped reporting one, would report nothing for it, and an
-    /// agent reading the row could not say which part of a press was the slow one.
+    /// The press frame recorded what each part of it cost: the frame's own three stages, the platform's
+    /// events pumped, the request begun, the views read and the picture selected, the capture begun, the box
+    /// built, the box laid out, the copy of the world queued and the pointer reported over the box. A press
+    /// path that opened no zone for a part, or a scene that stopped reporting one, would report nothing for
+    /// it, and an agent reading the row could not say which part of a press frame was the slow one. The
+    /// window being told text is being typed is left out: a run with no window on screen tells nothing and
+    /// reads no time for it, which is the run this test is.
     /// </summary>
+    [TestCase("pump")]
+    [TestCase("events")]
+    [TestCase("begin")]
     [TestCase("picture")]
     [TestCase("capture")]
     [TestCase("box")]
     [TestCase("layout")]
     [TestCase("copy")]
+    [TestCase("asked")]
+    [TestCase("views")]
+    [TestCase("submit")]
     public void ThePress_OfTheFirstReport_RecordsWhatThatPartOfItTook(string part) =>
         Assert.That(_load.Counts()[$"thePressNanoseconds.{part}.plain"], Is.Positive);
 

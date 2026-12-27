@@ -27,7 +27,16 @@ public partial class GameHostTests
 
         Assert.That(
             NamesOf(profiler),
-            Is.EqualTo(new[] { FrameZones.Pump, "test:zones", FrameZones.Views, FrameZones.Submit }));
+            Is.EqualTo(
+                new[]
+                {
+                    FrameZones.Events,
+                    FrameZones.Text,
+                    FrameZones.Pump,
+                    "test:zones",
+                    FrameZones.Views,
+                    FrameZones.Submit,
+                }));
     }
 
     [Test]

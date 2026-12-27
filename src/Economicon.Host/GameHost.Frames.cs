@@ -201,9 +201,17 @@ public sealed partial class GameHost
     // bindings they resolve and the orders a press submits.
     private void PumpTheInterface()
     {
-        _events.NextFrame();
+        using (OpenTheEventsZone())
+        {
+            _events.NextFrame();
+        }
+
         var taken = WhatTheInterfaceTook();
-        AskTheSystemForText(taken.TextIsBeingTyped);
+        using (OpenTheTextZone())
+        {
+            AskTheSystemForText(taken.TextIsBeingTyped);
+        }
+
         Bindings.Resolve(_events.Input, taken);
         Report.HostFrame = _events.Input.Frame;
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;

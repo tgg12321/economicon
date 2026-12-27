@@ -21,6 +21,9 @@ namespace Economicon.Moments;
 /// </remarks>
 internal static class ReportZones
 {
+    /// <summary>Beginning the request: the report's folder made on disk and the run's private text read.</summary>
+    public const string Begin = "report:begin";
+
     /// <summary>Reading the views the frame drew and selecting the picture of what the window last showed.</summary>
     public const string Picture = "report:picture";
 
@@ -35,5 +38,11 @@ internal static class ReportZones
 
     /// <summary>Queueing the copy of the world the simulation takes at a boundary of its own.</summary>
     public const string Copy = "report:copy";
+
+    /// <summary>
+    /// The pointer reported over the box and what it asked for, which is where the box's own pointer path is
+    /// walked for the first time (<c>MomentReporting.WhatTheReportTook</c>).
+    /// </summary>
+    public const string Asked = "report:asked";
 }
 #endif

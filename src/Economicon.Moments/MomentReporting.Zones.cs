@@ -13,6 +13,8 @@ namespace Economicon.Moments;
 public sealed partial class MomentReporting
 {
 #if ECONOMICON_ZONES
+    private Zone OpenTheBeginZone() => OpenZone(ReportZones.Begin);
+
     private Zone OpenThePictureZone() => OpenZone(ReportZones.Picture);
 
     private Zone OpenTheCaptureZone() => OpenZone(ReportZones.Capture);
@@ -23,10 +25,14 @@ public sealed partial class MomentReporting
 
     private Zone OpenTheCopyZone() => OpenZone(ReportZones.Copy);
 
+    private Zone OpenTheAskedZone() => OpenZone(ReportZones.Asked);
+
     // A press in a host that records nothing opens a zone that holds no ring: closing it does nothing and
     // neither opening nor closing it reads the clock (Economicon.Core.Zone).
     private Zone OpenZone(string name) => _host.Profiler is { } zones ? zones.OpenZone(name) : default;
 #else
+    private static Zone OpenTheBeginZone() => default;
+
     private static Zone OpenThePictureZone() => default;
 
     private static Zone OpenTheCaptureZone() => default;
@@ -36,5 +42,7 @@ public sealed partial class MomentReporting
     private static Zone OpenTheLayoutZone() => default;
 
     private static Zone OpenTheCopyZone() => default;
+
+    private static Zone OpenTheAskedZone() => default;
 #endif
 }

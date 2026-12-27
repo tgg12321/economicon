@@ -6,22 +6,39 @@ using Economicon.Render;
 namespace Economicon.Cli;
 
 /// <content>
-/// What one press of the report key spent its frame on, part by part: the views read and the picture
-/// selected, the capture begun, the box built, the box laid out and the copy of the world queued. The press
-/// is the only frame of a report that does any work at all, so what a hitch of the flow is made of is read
-/// here and reported beside the frame times (work/moment-report-frame/goal.md, <c>Done when</c>).
+/// What one press of the report key spent its frame on, part by part, and what the frame spent outside the
+/// press: the platform's events pumped, the request begun, the views read and the picture selected, the
+/// capture begun, the box built and laid out, the copy of the world queued, the pointer reported over the
+/// box and the window told text is being typed, inside the frame's three stages. The press is the only frame
+/// of a report that does any work at all, so what a hitch of the flow is made of is read here and reported
+/// beside the frame times (work/moment-report-frame/goal.md, <c>Done when</c>).
 /// </content>
 internal sealed partial class MomentReportLoad
 {
-    // The zones the report surface opens for the parts of a press (Economicon.Moments.ReportZones), named
-    // here as the text a record carries: a part the press path renamed reports nothing, which its own test
-    // shows, and this scene goes on reporting the parts it knows.
+    // The zones a press frame is read part by part from, in the order the frame closes them: the host's three
+    // stages and the parts of its pump around the report surface's own (Economicon.Host.FrameZones,
+    // Economicon.Moments.ReportZones), which is what accounts for a press frame whole rather than for the
+    // press alone. Named here as the text a record carries: a part either of them renamed reports nothing,
+    // which its own test shows, and this scene goes on reporting the parts it knows.
     private static readonly string[] TheZonesOfAPress =
-        ["report:picture", "report:capture", "report:box", "report:layout", "report:copy"];
+    [
+        "frame:pump",
+        "frame:events",
+        "report:begin",
+        "report:picture",
+        "report:capture",
+        "report:box",
+        "report:layout",
+        "report:copy",
+        "report:asked",
+        "frame:text",
+        "frame:views",
+        "frame:submit",
+    ];
 
-    // What the zones are called where a count or the JSON names a part: "report:" says which surface opened
-    // the zone, which a reader of this row already knows.
-    private const string TheZonePrefix = "report:";
+    // Where the name of the surface that opened a zone ends: "report:" and "frame:" say which one it was,
+    // which a reader of this row already knows, and the part is what follows.
+    private const char TheEndOfTheSurfacesName = ':';
 
     // What each part of each report's press took, in nanoseconds: one row of parts a report.
     private readonly long[] _thePressTook = new long[Reports * TheZonesOfAPress.Length];
@@ -110,7 +127,8 @@ internal sealed partial class MomentReportLoad
     private int WhatThisFrameMade() => _moments.OneTimePiecesMade - _oneTimePiecesBeforeThisFrame;
 
     // What a part is called in a count and in the JSON.
-    private static string ThePartNamed(string zone) => zone[TheZonePrefix.Length..];
+    private static string ThePartNamed(string zone) =>
+        zone[(zone.IndexOf(TheEndOfTheSurfacesName, StringComparison.Ordinal) + 1)..];
 
     // Switched on for the frame the press is read in and off again once its parts have been taken, whatever
     // the run itself asked for: a zone opened while the profiler records nothing reads no clock, so the

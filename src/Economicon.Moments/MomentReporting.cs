@@ -197,6 +197,7 @@ public sealed partial class MomentReporting
         WhatTheKeyboardDid(input);
         if (_box.TheNoteIsBeingTyped)
         {
+            using var asked = OpenTheAskedZone();
             _ = _box.ReportPointerAndGiveWhatIsBound(WhatThePointerDid(input));
             WhateverThePlayerAsked();
         }
@@ -301,10 +302,18 @@ public sealed partial class MomentReporting
             return;
         }
 
-        if (!_requests.TryBegin(_run, _machine, out var request, out var refused))
+        MomentBeingCollected? request;
+        string? refused;
+        using (OpenTheBeginZone())
         {
-            Refuse(refused);
-            return;
+            // The report's folder is made on disk here, which is the one file the press path itself touches:
+            // the frames before a press make the folder it goes in, so this is a name and a directory entry
+            // (MomentRequests.TryBegin, PrepareTheWayAReportBegins).
+            if (!_requests.TryBegin(_run, _machine, out request, out refused))
+            {
+                Refuse(refused);
+                return;
+            }
         }
 
         _pressedAt = Stopwatch.GetTimestamp();

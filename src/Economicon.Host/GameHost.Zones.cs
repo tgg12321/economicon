@@ -19,6 +19,10 @@ public sealed partial class GameHost
 
     private Zone OpenTheSubmitZone() => OpenZone(FrameZones.Submit);
 
+    private Zone OpenTheEventsZone() => OpenZone(FrameZones.Events);
+
+    private Zone OpenTheTextZone() => OpenZone(FrameZones.Text);
+
     // A view's zone carries the view's own pack:name ID, which is the name a module's system is already
     // recorded under (Economicon.Sim.Schedule.Of), so the zones of a hitch name a view the way they name a
     // system. NamespacedId.ToString hands back the text the ID itself holds, so there is no name for this
@@ -34,6 +38,10 @@ public sealed partial class GameHost
     private static Zone OpenTheViewsZone() => default;
 
     private static Zone OpenTheSubmitZone() => default;
+
+    private static Zone OpenTheEventsZone() => default;
+
+    private static Zone OpenTheTextZone() => default;
 
     private static Zone OpenTheZoneOf(NamespacedId view)
     {

@@ -24,12 +24,21 @@ public sealed class ZonesCompiledOutTests
 
     // The names the host opens its frame zones under (Economicon.Host.FrameZones), written out rather than
     // named: what is under test is whether these bytes are in the assembly at all.
-    private static readonly string[] FrameZoneNames = ["frame:pump", "frame:views", "frame:submit"];
+    private static readonly string[] FrameZoneNames =
+        ["frame:pump", "frame:views", "frame:submit", "frame:events", "frame:text"];
 
     // The names the report surface opens its press zones under (Economicon.Moments.ReportZones), which go out
     // of a shipped build with the host's own.
     private static readonly string[] PressZoneNames =
-        ["report:picture", "report:capture", "report:box", "report:layout", "report:copy"];
+    [
+        "report:begin",
+        "report:picture",
+        "report:capture",
+        "report:box",
+        "report:layout",
+        "report:copy",
+        "report:asked",
+    ];
 
     public static IEnumerable<TestCaseData> TheAssembliesThatOpenZones()
     {

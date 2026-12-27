@@ -35,6 +35,8 @@ public partial class GameHostTests
             NamesOf(host.Profiler!),
             Is.EqualTo(new[]
             {
+                FrameZones.Events,
+                FrameZones.Text,
                 FrameZones.Pump,
                 AQuickView.ToString(),
                 ASlowView.ToString(),

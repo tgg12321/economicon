@@ -25,6 +25,12 @@ internal static class FrameZones
     /// <summary>Pumping the platform's events, resolving the bindings and submitting what was pressed.</summary>
     public const string Pump = "frame:pump";
 
+    /// <summary>Pumping the platform's own events into the input this frame reads.</summary>
+    public const string Events = "frame:events";
+
+    /// <summary>Telling the window whether text is being typed, which is where its input method is loaded.</summary>
+    public const string Text = "frame:text";
+
     /// <summary>Beginning the picture and drawing every open view into it.</summary>
     public const string Views = "frame:views";
 
