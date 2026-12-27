@@ -1467,3 +1467,86 @@ T9 is reading its four acceptance items against the record - three of them measu
 (row 5, the section 9 targets). No measuring is left: the quiet window this task used gave back every number
 T9 was missing. It is a task of its own and not this session's, which built and measured a drawn scene and
 should not also close the task that waited on it.
+
+## 2026-12-27 - T9: the four acceptance items read against the record, and row 5 closed
+
+No measuring in this session: every number T9 asks for was taken in the two quiet windows the orchestrator
+granted (T9's own entry of 2026-12-26 and T10's of 2026-12-27), and this session read the four acceptance
+items against that record, closed the one row of `work/m7-acceptance/acceptance.md` that waited on it, and
+checked each claim against the files it rests on.
+
+### The four items against the record
+
+1. **The 1,000,000-tick soak over all 16 seeds.** `samples/IdleGame.Soak/bin/Release/net10.0/IdleGame.Soak.exe
+   --reports tmp/t9/soak` on the owner's PC, 73.9 s, exit 0, `broke: 0`: 32 rows, each 1,000,000 ticks played
+   with 1,000,000 invariant checks, the per-seed peak coins, restarts and final hashes in the table of the
+   2026-12-26 entry. **Met.**
+2. **Both halves of the second item.** The large save of 100,000 workshops: judged median 120.1 us, 2.6 %
+   inside its stored baseline, 0 bytes on the tick thread and the workers, no hitch, baseline untouched. The
+   normal game of 1,000 workshops at 2560x1440: 10,240 measured frames on direct3d12, 99th percentile 119.3 us
+   against the 6.9 ms a 144 fps frame has, worst frame 1.73 ms against the 13.9 ms no frame may exceed, 0
+   hitches, 0 bytes on the drawing thread and on the glyph thread (T10's entry). **Met.**
+3. **Catching up eight hours away, against T7's budget.** 576,000 ticks in 2,880 slices: judged median
+   1.2811 ms, slowest pass 1.418 ms against the 6 ms the budget allows a slice's median, slowest 99th
+   percentile 1.768 ms against 30 ms, worst slice 2.079 ms against 250 ms, 0 bytes. Met with room to spare and
+   **the budget left exactly as T7 set it** - nothing loosened and nothing tightened. **Met.**
+4. **The first baseline of each new scenario.** `benchmarks/baselines.jsonl:56` is `idle:catch-up` (recorded by
+   T9) and `:57` is `idle:game-frame` with its `measuredUnder` shape (recorded by T10), both from five quiet
+   passes, both keyed to `logicalProcessors: 16` like every other row of this machine, each added as a single
+   line with nothing stored re-recorded. `idle:game-load` at `:58` was already there and was not touched.
+   **Met.** This session added no line to that file and changed none.
+
+### What changed in acceptance.md
+
+- **Row 5 closed.** Its proof was `open:T10`; it now names `verb:bench`, `file:benchmarks/baselines.jsonl` and
+  the five tests that hold the three scenarios to the sizes, the budgets and the zero-byte promise the row is
+  about, and its result states the three measurements with their headroom and names `A3` and `A4` as the two
+  assumptions the owner reads beside them.
+- **Row 4's last sentence** said T9 *plays* the million ticks on the owner's PC; it now says it played them,
+  with the 32,000,000 ticks, the 73.9 s and `broke: 0`.
+- **"What is still open"** drops row 5 and keeps one open row, the merge itself, which only this goal's pull
+  request can close.
+- **"What a game author still lacks"** no longer says the speed limits are still to be measured. In its place:
+  a game measures its own frame by declaring a drawn scene for the bench verb, as the sample now does, and the
+  engine ships no ready-made one over a game's screens - which is what T10 found when it looked for an
+  instrument. The catch-up limit line now says it is proposed from this goal's own measurements.
+
+### Evidence
+
+- **Watched it fail.** Row 5's result was written closed while its proof still said `open:T10`:
+  `M7AcceptanceRecordTests.Record_SaysOfEveryRowWhatRunningItGaveOrWhyItIsOpen` went red with *row 5 is
+  answered "answered by T9 and T10..." over a proof that is open* (1 failed, 7 passed). Swapping the proof for
+  the real ones made it green. A second tooth was planted and reverted: renaming the drawn pass test in the row
+  to `IdleGameFrameGpu_OnePass_MeetsTheFrameBudgetOfSectionNine`, a name nothing declares, reddened
+  `Record_NamesOnlyTestMethodsATestProjectDeclares` with *the record names ... which no test project declares*.
+  So the row's new proofs are held to real test methods, not to prose.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~M7AcceptanceRecordTests"`: **8 of 8
+  green**, 324 ms.
+- **Each proof the row names was run here, not only named.** `IdleGameBenchTests` and `CommittedBaselinesTests`
+  (`tests/Economicon.Cli.Tests`): 12 of 12 green in 24 s. The drawn pass itself,
+  `IdleGameFrameScenarioTests.IdleGameFrameGpu_OnePass_DrawsTheWholeGameFromItsOwnPublicationsWithNoByteAllocated`
+  (slow tier, a real GPU pass): **green in 11 s on this busy machine**, no fault and no byte allocated - the
+  scene draws the whole game here and not only in its quiet window.
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 21.5s**, 1 of 41 test projects rebuilt. Its seven
+  "Notes for review" lines are the ones earlier tasks left and already reasoned in their entries (the four
+  solution filters and the nightly workflow under T5, the soak's two public API files under T4); this session
+  added none.
+- **Looked at, not only tested:** `benchmarks/baselines.jsonl:56-58`, read row by row, is the proof behind
+  acceptance item 4 - three idle rows, one per scenario, each under this machine's identity, the drawn one
+  carrying its backend, size and queue depth.
+
+### No new measurement, and why that is right
+
+The task's acceptance asks for measurements on the owner's *quiet* PC. Both windows are closed and the other
+lanes are back: a pass run now reports *32 logical processors, mask 0xFFFFFFFF*, a different machine identity
+from the one all 89 rows are keyed to, so it would read *"the baseline for this machine is missing"* and
+could not be judged against the record (T9's 2026-12-26 entry, last section). Re-measuring outside a window
+would add a number nobody could compare and would not strengthen a single item. The numbers the items ask for
+are in, and this session's job was to read them against the four items and say so.
+
+### The goal's state
+
+**Ten of ten tasks pass.** What remains of the goal is `finish-goal`: the adversarial review, the full check in
+Release - which this goal needs locally as well as on CI, because T10 changed what the graphics card draws -
+and the pull request. Two things the summary must carry to the owner: the one epic row still open is the merge
+itself, and the catch-up budget (`A3`) and the drawn-scenario choice (`A4`) are his to reverse.
