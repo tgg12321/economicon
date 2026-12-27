@@ -119,6 +119,19 @@
       "depends": ["T3"],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window on his PC the orchestrator arranges"
+    },
+    {
+      "id": "T9",
+      "title": "Make the scene fail when its view stops scrolling",
+      "acceptance": [
+        "`UiFrameLoad.Faults()` names a pass whose table never scrolled, so a scene that stopped scrolling fails its row in every bench run (the acceptance pass, the nightly pass and the owner's held run) rather than measuring a lighter frame in silence.",
+        "A test in `tests/Economicon.Cli.Rendering.Tests` proves the fault: it is red when `src/Economicon.Cli/UiFrameLoad.cs:270`'s `table.ScrollOffset = (int)(_frame % rows) * table.RowHeight;` is replaced by `_ = rows;` (the adversary's round-1 mutation, which left all four `UiFrameLoad` tests green and reported `\"scrollOffset\":0`), and green when it is restored.",
+        "`UiFrameLoadScenarioTests` asserts the scene's reported `scrollOffset` moved over a pass of more than one frame, so the JSON a run is read from carries the proof too.",
+        "progress.md records the round-1 finding, the fix and that the other six elements of the shape goal.md gives the scene were already pinned by `Faults()` or by a test."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

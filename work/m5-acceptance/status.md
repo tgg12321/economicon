@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you; the speed run on your PC is still open
+**Now:** Fixing one problem the final review found: the big screen can stop scrolling unnoticed
 **Health:** on-track
-**Updated:** 2026-12-27T01:41:33Z
+**Updated:** 2026-12-27T02:10:00Z

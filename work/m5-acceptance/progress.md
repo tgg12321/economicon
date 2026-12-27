@@ -821,3 +821,55 @@ test holds are unchanged.
   `"ticksRun":2`, no error - the verb the first row's reading now holds, run by hand before it was a test.
 - `gh run view --job=160623200763 -R tgg12321/tradegame-game --log`: the game's gate read from the run
   itself, which is where every line of the table above comes from.
+
+## Adversary round 1 (2026-12-27)
+
+**Verdict: FIX FIRST**, at `1b6f7bfa`, with the fast check green in the adversary's own worktree (372.8s) and
+the full check green here (**1,387.0s**: build 88.9s, tests (all) 1,290.8s, guard scan 7.3s) at the same tip.
+
+**Findings**
+
+1. *Owner text, fixed in this session.* `summary.md`'s *Before you merge* named only the held speed run and
+   left out the second thing only the owner can close: the eight new nightly interface rows have no runner
+   baseline, so the scheduled nightly goes red the night after the merge until he dispatches the
+   record-taking job once and commits `benchmarks/runner-baselines.jsonl`. questions.md A1 chose that landing
+   *on the condition* that the summary say so, and T3's fifth acceptance item asks for it; both were unmet
+   with T3 marked passing. The bullet is now there, with the warning progress.md (T3) already carried: the
+   Linux leg of that one dispatch may time out with only Windows and the Mac recorded. The owner line about
+   the three systems now says the Mac leg is read the night after the merge, which is what
+   `.github/ci-machines.ps1` does (owner, 2026-12-22/23) and what acceptance.md already said.
+2. *Untested behavior, now T9.* "The view scrolling continuously" is the one element of the shape goal.md
+   gives `ui-frame-load` that neither a test nor `Faults()` guards. The adversary replaced
+   `table.ScrollOffset = (int)(_frame % rows) * table.RowHeight;` with `_ = rows;` in its own worktree: all
+   four `UiFrameLoad` tests stayed green, `Faults()` stayed empty, and the scene reported `"scrollOffset":0`
+   where an unmutated pass reports 10,920 to 59,360 - while rows rebuilt per pass fell from 616/702 to
+   600/315, a materially lighter frame. A scene that silently stopped scrolling would still read as the
+   epic's shape in the record, the summary and the owner's held 144 fps run. Done when item 1 of this goal
+   rests on that shape, so it is a task, not a follow-up.
+
+**Probes that held** (the adversary's, one line each): six simultaneous mutations of `acceptance.md` (a
+vanished test class, an `open` row flipped to met over its gap, a deleted row, a dropped file reference, a
+child cut from *Mods*, a renamed mod proof method) failed exactly six distinct tests of
+`M5AcceptanceRecordTests` with no cross-talk; narrowing the driven-run step to one machine and narrowing the
+nightly bench line each reddened the workflow tests that exist to catch it; `.github/ui-acceptance.ps1` names
+all seven tools with their widget IDs, collects failures and exits 1 naming each, including a tool that drove
+nothing; `ui-frame-load` at ten times the tested window (60 warm-up + 10,240 measured frames, Debug, busy
+machine) held 0 bytes on the frame thread, 0 hitches, p99 2.49 ms; `rowsLaidOut`, `glyphRunsRebuilt` and
+`viewModelChangesApplied` are per-frame maxima, so the "visible rows + 2" rule is per frame and not an
+average; `EngineSourcesNameNoModTests` cannot pass by searching nothing; `ModsPiecesInOneRunTests` really
+drives all six mod pieces in one process; the cited `tradegame-game` run is green and schedule-triggered.
+All nine "Notes for review" lines were read and each has an honest reason here; none hides a failure or
+loosens a budget.
+
+### Follow-ups the round added (not tasks)
+
+- `RowsBeyondTheBox` (the "+2") is only ever compared against itself: both tests take the allowance from the
+  constant, so raising it would loosen the count rule with nothing going red. The scroll is row-aligned, so
+  the edge rows are never reached in practice (`rowsLaidOut == visibleRows == 15` on every observed run).
+- `econ info --json` gives every library the same `publicApi` pair, and `DeclaredApiFilesEconNamesTests`
+  assumes the project folder is the assembly name - friction the day an engine library declares its API
+  elsewhere.
+- Recording baselines for only the rows a runner lacks (the fix if the one dispatch times out) needs
+  `--record` to narrow a pass, which `PresentationAcceptance.ScenesItWouldMiss` deliberately refuses; that
+  refusal is where such a change would have to start.
+- T1's gap table credits item 10's `econ info` gap to T3; it was closed in T7. Bookkeeping only.

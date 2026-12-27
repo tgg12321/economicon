@@ -3,11 +3,13 @@
 ## For the owner
 **What changed for you:**
 - Every promise of the screens milestone is now checked in one place
-- The big sample screen and all seven tools are driven on Windows, Linux and Mac
+- Windows and Linux drive the screen and all seven tools; the Mac does each night
 - One speed run of the big table is left, waiting for a quiet window on your PC
 
 **Before you merge:**
 - The speed run on your PC is still open: say when your machine is free and it runs
+- The nightly checks stay red until you run the record-taking job once and keep its file
+- That job may not finish in one go on one machine; if it does not, it comes back to you
 
 ## Details
 
@@ -47,3 +49,18 @@ Budget, unchanged: 99th percentile frame time ≤ 6.9 ms, no frame over 13.9 ms,
 frame on the frame thread, at least 10,000 frames at 2560×1440 beside the heaviest tick, with the first
 baseline recorded for each scene of the inventory. The run is task T8 of plan.json, blocked on the owner
 lifting the pause and on a quiet window.
+
+The second open item is the nightly records (questions.md A1). The eight interface rows this goal added to
+the nightly inventory have no runner baseline yet - `benchmarks/runner-baselines.jsonl` holds only M4's eight
+rows - and a row with no baseline counts as one failure, so the scheduled nightly workflow stays red until the
+owner dispatches `nightly.yml` once with its `record-presentation-baselines` input and commits the
+`runner-baselines.jsonl` the run hands back. An agent cannot run it: a workflow dispatch is outside the `gh`
+set agents may use. The check workflow, the full gate and this goal's own pull request are unaffected; the
+nightly is a scheduled workflow of its own. If the interface scenes cost llvmpipe more than the Linux leg's
+limit, that one dispatch records Windows and the Mac only, and narrowing a recording pass to the rows a runner
+lacks is an engine change (`PresentationAcceptance.ScenesItWouldMiss` refuses it today) that goes back to the
+owner.
+
+The third is the Mac leg: no pull request and no push to `main` runs macOS ARM64 (owner, 2026-12-23), so the
+three-system reading of the driven run lands on the first scheduled run after the merge, or on a dispatch of
+the `check` workflow on this branch before it.
