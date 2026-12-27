@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -39,7 +39,8 @@ internal static class SampleSceneRun
     // composes no tools at all, so the record is declared whether or not the tools are compiled in.
     private readonly record struct ControlTheToolsAdd(
         Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? ScreenMethods,
-        Action<IReadOnlyList<(string Name, ControlMethod Method)>>? ConsoleMethods);
+        Action<IReadOnlyList<(string Name, ControlMethod Method)>>? ConsoleMethods,
+        Func<int>? PagesWaitingForTheGpu);
 
     /// <summary>Room for a font file of any size a pack beside this program ships.</summary>
     public const int LargestFontBytes = 1 << 20;
@@ -75,10 +76,11 @@ internal static class SampleSceneRun
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
-    // How many frames the glyphs the note box asked for are given to reach the GPU before the run lets go of
-    // the drawer (TheNoteBoxsGlyphsLanded). A box of text takes a pass or two of the rasterizer; this is many
-    // times that, and an atlas still carrying a write after it is the renderer's own refusal to answer for.
-    private const int MostFramesTheBoxsGlyphsTake = 64;
+    // How many frames the glyphs drawn last are given to reach the GPU before the run lets go of the drawer
+    // (TheLastGlyphsLanded). A box of text or a console line takes a pass or two of the rasterizer; this is
+    // many times that, and an atlas still carrying a write after it is the renderer's own refusal to answer
+    // for.
+    private const int MostFramesTheLastGlyphsTake = 64;
 
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
@@ -499,28 +501,33 @@ internal static class SampleSceneRun
                     host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press,
                     control.ScreenMethods, control.ConsoleMethods)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
-        return TheNoteBoxsGlyphsLanded(host, moments, loading, frame);
+        return TheLastGlyphsLanded(host, moments, control.PagesWaitingForTheGpu, loading, frame);
     }
 
-    // Draws on until every atlas page the note box's text asked for has reached the GPU. A frame asks for
-    // glyphs, a pass of the loading thread gives the atlas page a write and the frame after it submits that
-    // write, so a box opened near the end of a run leaves pages in flight; the drawer refuses to be given up
-    // while one of them has not landed, which it says in so many words. Each pass is waited for here, which
-    // no frame of a run ever does: this is the teardown, and what is outstanding has to be read after the
-    // pass that would add to it, not before.
-    private static FrameReport TheNoteBoxsGlyphsLanded(
-        GameHost host, TheMomentsOfTheSample? moments, GlyphWorkThread loading, FrameReport frame)
+    // Draws on until every atlas page the text drawn last asked for has reached the GPU - the note box's
+    // pages and the development tools' alike. A frame asks for glyphs, a pass of the loading thread gives
+    // the atlas page a write and the frame after it submits that write, so a box opened or a console line
+    // answered near the end of a run leaves pages in flight; the drawer refuses to be given up while one of
+    // them has not landed, which it says in so many words. Each pass is waited for here, which no frame of a
+    // run ever does: this is the teardown, and what is outstanding has to be read after the pass that would
+    // add to it, not before.
+    private static FrameReport TheLastGlyphsLanded(
+        GameHost host,
+        TheMomentsOfTheSample? moments,
+        Func<int>? toolsPagesWaiting,
+        GlyphWorkThread loading,
+        FrameReport frame)
     {
-        if (moments is not { } reporting)
+        if (moments is null && toolsPagesWaiting is null)
         {
             return frame;
         }
 
-        for (var more = 0; more < MostFramesTheBoxsGlyphsTake && loading.Failure is null; more++)
+        for (var more = 0; more < MostFramesTheLastGlyphsTake && loading.Failure is null; more++)
         {
             frame = host.NextFrame(Background);
             loading.WakeAndWait();
-            if (reporting.PagesWaitingForTheGpu == 0)
+            if ((moments?.PagesWaitingForTheGpu ?? 0) + (toolsPagesWaiting?.Invoke() ?? 0) == 0)
             {
                 return frame;
             }
@@ -1288,13 +1295,17 @@ internal static class SampleSceneRun
                 () => ticks.Draw(Background),
                 tools.ClickAndGiveWhatIsBound);
 
-    // What the tools add to the control a run serves, and nothing of either for a run that composed none:
-    // their screen's own methods, and the console being told which of the run's methods it may run from
-    // inside the frame it is drawn in (DevelopmentToolsOverTheScene.RunsTheseFromItsConsole).
+    // What the tools add to the control a run serves, and nothing of any of it for a run that composed none:
+    // their screen's own methods, the console being told which of the run's methods it may run from inside
+    // the frame it is drawn in (DevelopmentToolsOverTheScene.RunsTheseFromItsConsole), and how many of their
+    // atlas pages the teardown still has to wait for (TheLastGlyphsLanded).
     private static ControlTheToolsAdd TheControlTheToolsAdd(DevelopmentToolsOverTheScene? tools) =>
         tools is null
             ? default
-            : new ControlTheToolsAdd(TheToolsScreenMethodsOf(tools), tools.RunsTheseFromItsConsole);
+            : new ControlTheToolsAdd(
+                TheToolsScreenMethodsOf(tools),
+                tools.RunsTheseFromItsConsole,
+                () => tools.PagesWaitingForTheGpu);
 
     // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
     // for a run that composed no tools.
