@@ -167,6 +167,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Let the soak play a mod's packs, and say what a code-carrying mod still needs",
+      "acceptance": [
+        "The soak takes a repeatable pack-folder option, the way the game's own program already does, and passes the folders to the pack-folder parameter its content helper already declares; no caller is left passing none.",
+        "A test soaks a few hundred ticks of one seed with the data mod's pack and holds the final state hash to differ from the unmodded run of the same seed, ticks and bot, with both reporting no broken rule.",
+        "A bad pack folder, and the option given with nothing after it, are each refused with a message naming what was wrong, exit code 2, and a test for each.",
+        "progress.md records in one line what a mod whose pack carries code still needs - a module seam no command line can express - and either keeps the module parameter with that reason or drops it as unused.",
+        "The soak's report and the nightly job are unchanged for a run with no mod: the existing soak tests and the nightly workflow test stay green, and a no-mod run of a seed lands on the hash progress.md already records for it."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

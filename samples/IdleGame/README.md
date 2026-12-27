@@ -7,12 +7,14 @@ upgrades, and a run can be left alone for hours and caught up when it comes back
 in an afternoon and complete enough to exercise the whole engine, which is what it is for: every part of the
 engine the build ships has to be reachable from a real game, and this is the game that proves it.
 
-It is three projects and four packs:
+It is four projects and four packs:
 
 - `samples/IdleGame` — the simulation: the stores, the systems, the commands a player sends, and the def
   types its content is read into. It references three parts of the engine and opens no window.
 - `samples/IdleGame.Presentation` — what a frame reads and what the screens are built from.
 - `samples/IdleGame.Run` — the program that composes the two, loads the packs, plays the world and saves it.
+- `samples/IdleGame.Soak` — the program that plays a seed range for a long run with the game's own bots,
+  with every invariant checked on every tick; it is what the nightly soak runs.
 - `samples/IdleGame/pack`, `samples/IdleGameScreens`, `samples/IdleGameLook`, `samples/IdleGameKeys` — what
   the game plays by, its screens, their style and the keys they answer to, each a content pack of its own.
 

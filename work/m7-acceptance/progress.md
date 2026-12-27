@@ -1550,3 +1550,95 @@ are in, and this session's job was to read them against the four items and say s
 Release - which this goal needs locally as well as on CI, because T10 changed what the graphics card draws -
 and the pull request. Two things the summary must carry to the owner: the one epic row still open is the merge
 itself, and the catch-up budget (`A3`) and the drawn-scenario choice (`A4`) are his to reverse.
+
+## 2026-12-27 - Adversary round 1: FIX FIRST, one blocking finding
+
+Ran the `adversary` agent over the whole goal at `d2f3cc04`, branch `goal/m7-acceptance`. It worked in a
+detached worktree of its own and changed nothing here.
+
+**Verdict: FIX FIRST.** Its own fast gate in that worktree was `GREEN in 546.2s`, and every slow test of what
+this goal changed was green there: `IdleGame.Soak.Tests` 44/44, `IdleGame.Tests` 131/131, the three
+`Economicon.Cli.Tests` fixtures 14/14, `IdleGameFrameScenarioTests` 1/1 on a real direct3d12 device, and the
+four `Economicon.Quality.Tests` fixtures 48/48.
+
+### The one blocking finding, and what it earns
+
+**The soak can only ever play the base game's pack** (`samples/IdleGame.Soak/SoakArguments.cs:69-110`,
+`Program.cs:48`, `GameContent.cs:27`). The game's own program takes `--mod <pack folder>`
+(`samples/IdleGame.Run/IdleGameArguments.cs:74`); the soak takes only `--seeds`, `--ticks`, `--bots` and
+`--reports`, and `Program` is `internal` with an empty declared public API, so nothing outside
+`IdleGame.Soak.Tests` can reach the `modules` seam either. `GameContent.Of(IModule[] modules, params string[]
+folders)` already has the pack-folder parameter and **no caller passes a folder**: the plumbing is half built
+and dead. The adversary patched one folder through the parameter that is already there and it worked first
+time - seed 0 greedy over 500 ticks went from 12 restarts and hash `7eea608b0be75b26` unmodded to 70 restarts
+and `f1d2460f2009b346` with `samples/IdleGameMod/pack`, both reporting `broke: 0`.
+
+**Agreed, and it becomes T11.** No *Done when* item of this goal asks the soak to run with mods - goal.md's
+*Moddability* names only the peers item, which T3 answered - so this is not, strictly, a goal gap. It is taken
+as a task anyway, on the repository's own ethos: *a feature a mod cannot reach is unfinished*, and the soak is
+the main thing this goal built. The fix is small and already proved, and it also removes dead plumbing and
+corrects T4's decision record, which claims of the `modules` seam that "it is how a soak of a game whose packs
+carry code would be handed their modules" while nothing ever hands it one. Code-carrying mods still need a
+module seam no command line can express; T11 says so in one line rather than building it.
+
+### The full gate came back red once, on a test this goal does not touch
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree: **`RED in 2,013.4s`**, build and guard scan
+ok, one test failed -
+`EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`, because the game the
+guide builds failed its own
+`GainingSystemTests.AdvancingTheWorld_OnceItHasWarmedUp_AllocatesNothing` with *Expected: 0 But was: 1008*.
+
+That test is not this goal's and not the guide's: it comes from the `econ new` starter template,
+`src/Economicon.Cli/starter/GainingSystemTests.cs.template:37-46`, which has been on `main` since before this
+goal (`git merge-base --is-ancestor bcf091c9 origin/main` succeeds). The starter game reaches
+`Economicon.Core`, `Economicon.Content` and `Economicon.Sim`, none of which this branch changes: everything
+this goal touched under `src/` is `src/Economicon.Cli`, which no generated game references.
+
+**Re-run alone, it passes:** `dotnet test tests/Economicon.Quality.Tests -c Release --filter
+"FullyQualifiedName~EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes"` -
+`Passed! - Failed: 0, Passed: 1, Duration: 3 m 9 s`. The red pass ran while three other autopilot sessions and
+the adversary's own gate were on the machine; 1008 bytes inside a 100-tick measured window after 50 warm-up
+ticks is the runtime retiering the starter's system under that load, which is the same effect T3 measured and
+answered with a longer warm-up. **Recorded as a follow-up against the engine, not a task of this goal**: the
+starter template's allocation test warms up for 50 ticks where this goal's own four-peer case needed 2,000 on
+a busy PC, so it is the template's warm-up that is thin. The full gate is re-run at the next finish attempt.
+
+### Findings taken as follow-ups, not tasks
+
+Each is true and none is reached by this goal's own use; they join the thirteen under T8.
+
+14. The soak always builds its worlds with `JobScheduler(threadCount: 1)`, so the nightly's 32,000,000 ticks
+    never exercise the multi-worker path; the game's own `*_PlayingOverEightThreads_EndsOnTheHashOfOne` tests
+    cover it instead. No decision record mentions the choice.
+15. `IdleGameBenchTests` reads `idle.Scenarios()[0]`, `[1]` and `[2]` positionally, so a fourth scenario means
+    renumbering three tests.
+16. A second drawn scene for another screen would copy most of `IdleGameFrameLoad.Setup.cs`, whose pack list
+    (`:54-62`) is fixed, so a mod's screens cannot be measured through `econ bench idle --only
+    idle:game-frame`, only through a scene of the mod author's own.
+17. `M7AcceptanceRecordTests.EpicKeys()` counts unticked checkbox lines in the epic's goal.md, so ticking a box
+    in `work/m7-sample-game/goal.md` reddens the record test rather than closing a row.
+18. `IdleGameParts.Names` matches a file against a part with a `using` prefix test, so a `using` of a nested
+    namespace satisfies the row for its parent assembly; loose if a part ever becomes a prefix of another.
+19. `PackFolderOf` writes under a per-pack subfolder of its bench folder in the temporary directory, leaving
+    the old layout's files stranded in the parent folder on a machine that ran the previous bench.
+20. The drawn scenario free-runs: over 10,240 measured frames the game advances about 20 ticks, so about 0.2
+    per cent of frames pick up a new publication where a real 144 fps game at 20 ticks a second would be about
+    14 per cent. It matches the engine's own drawn scenes and the measured maximum frame is still 8x inside
+    budget, so the conclusion stands, but the reported 99th percentile is a redraw frame rather than a frame
+    that took a new publication.
+21. `native-aot` publishes this goal's new `src/Economicon.Cli` to `samples/IdleGame.Presentation` reference
+    with ahead-of-time publishing on for the first time on this goal's pull request. Build-time analysis is
+    clean here; publish-time warnings would only show on that job, and a failure there comes back as a task.
+
+### Fixed here, without another review round
+
+`samples/IdleGame/README.md` opened "It is three projects and four packs" and listed three, while
+`samples/IdleGame.Soak` is the fourth. It now says four and carries a bullet for the soak. The table itself -
+which is what the *Done when* item is about - was already correct and complete. `IdleGamePartsTests` and
+`IdleGameModsNamedByNoGameOrEngineFileTests` after the edit: **46 of 46 green in 749 ms.**
+
+### Noted and not acted on
+
+`questions.md` A2's body names a documentation path and a test class. The owner layer of an assumption is its
+heading; the technical body beside it is for agents, as every other `A` entry here has. No change.
