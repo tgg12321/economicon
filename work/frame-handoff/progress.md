@@ -127,3 +127,49 @@ four that allocates nothing on either side, needs no bound, and keeps the order 
 for; the reversal is a pointer walk over links the textures already carried for the locked queue, and
 the single-consumer rule it needs is what this handoff already is. The order it gives is the order the
 pushes succeed in, which is what the staging order is now tested against.
+
+## 2026-12-27 — T2: hand meshes over the same way
+
+A changed mesh now reaches the upload thread through the same lock-free handoff a texture does, and the
+`Queue<MeshVersion>` under the worker's gate is gone. With it went the last lock any frame path of this
+handoff took: `TakeTheGateForAFrame` and `Renderer`'s `TheFrameThreadIsAsking` have no caller left and are
+deleted, and `Add(MeshVersion, bool duringFrame)` is `Add(MeshVersion)`.
+
+Both kinds share one mechanism, `UploadHandoff<T>` (`src/Economicon.Render/UploadHandoff.cs`) over
+`IWaitingToUpload<T>`: `Add` is T1's compare-and-swap push, `Take` is T1's whole-list exchange and reversal,
+`Finished` unlinks the item the thread has staged, and `AnythingWaiting` is the count any other thread reads.
+`TextureUploads` holds one for textures and one for meshes; T1's texture-specific copy of the list is removed.
+Chose one shared handoff over a second copy of the same 55 lines: the two differ in nothing but the item type,
+and T3 and T4 then have one mechanism to prove rather than two. `Texture` and `MeshVersion` carry the link as
+an explicit interface implementation, so neither gains a public member. `MeshVersion` gets its own link field
+rather than sharing `NextToRelease`: a version is released only after it has been staged, but a shared field
+would overlap if that ever changed.
+
+`_preferMesh` is now read and written only on the upload thread, so the alternation no longer needs the gate;
+`TryStage` unlinks outside the gate and still publishes the chunk inside it, before the pulse, so a thread in
+`WaitUntilAChunkIsStaged` cannot miss the last item being finished.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` gave `GREEN in 115.8s` (build, 29 of 40 test projects,
+guard scan). New tests in `tests/Economicon.Render.Tests/MeshHandoffTests.cs`:
+`Frame_WhileTheUploadThreadsLockIsHeld_ChangesAMeshAndFinishes` (red before the change: the change was still
+waiting for the lock after 10 s), `MeshesHandedOverInOneBatch_AreStagedInTheOrderTheyWereAskedFor` and
+`AMeshHalfwayAndATextureHandedOver_TakeWholeBlocksInTurn` (the mesh's indices take a block before the
+texture's last three, and the mesh is on the GPU while the texture still has blocks to go). The existing
+alternation test `SharedAllowance_RetriesCancelledUploadsAndAdvancesAtlasTextureAndMeshes` and the mesh and
+texture upload suites pass unchanged: 29 tests, 4 s.
+
+**Looked at it:** `econ bench presentation --only presentation:frame-load --json` on this PC (Ryzen 9 9950X3D,
+RTX 3090, direct3d12, 2560x1440) reported `newMeshesDrawn` 16, `meshUpdateFinished` true, `meshesPending` 0,
+`meshInstancesDrawn` 10024, `timesAFrameWaitedForALoad` 0, 0 hitches, median 3.81 ms against a 6.9 ms budget.
+The run reports `failed: 1` only because this machine has no recorded baseline, which is the owner's to
+record and not this change.
+
+**The frame-wait count:** nothing can raise `timesAFrameWaitedForALoad` any more. The field behind it is left
+as a never-raised `readonly` with a comment saying so, rather than removed, because the public API files, the
+host, the CLI report and the scenario check that read it are T6's to change along with the choice it records;
+T6's `questions.md` entry headed "Owner review:" is where that goes. This task added no "Notes for review"
+line.
+
+**Follow-ups noticed (not tasks):** the `lock (_gate)` at the top of `Stage` now guards only the `_stopping`
+read and could be a volatile read, which would touch shutdown and so belongs with T4. Items left in either
+handoff at `Dispose` are still not drained (T4's subject, carried over from T1).
