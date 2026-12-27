@@ -1,3 +1,3 @@
-**Now:** Planned in 6 steps; first we measure where the first press spends its time
-**Health:** on-track
-**Updated:** 2026-12-27T05:38:19Z
+**Now:** Planned in 6 steps; the check is red until you merge the last goal
+**Health:** stuck
+**Updated:** 2026-12-27T05:45:12Z

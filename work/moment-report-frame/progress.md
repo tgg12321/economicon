@@ -44,3 +44,18 @@ replace it:
   inside the work they measure and prove (workflow doc, *Keep the goal the size it was approved at*).
 - T5 is the small one (three criteria): it sits beside T6 so one session may take both if T6's quiet window is
   not yet granted.
+
+## 2026-12-27 - Q1 parked: the branch carries the last goal's unmerged work
+
+The whole-project check run at the end of planning was red on two counts, neither of them this session's (the
+only files it wrote are this goal's four work files):
+
+- **Guard scan, a violation.** `work/tool-speed-scenes/goal.md : owner-controlled file changed`. The branch
+  was cut from the tip of `goal/tool-speed-scenes`, whose pull request is open, so that goal's statement is in
+  the changed set against the scan base and is not this branch's own goal.md to be exempt. Parked as Q1 with
+  the three ways out; the work itself is not blocked, only a green check.
+- **Fast tests, per-test time limits.** Thirteen readings over the 3 s limit, the slowest 14.2 s, all of them
+  tests that walk the repository or drive a suite, none of them touched here. The same whole-project run at
+  the end of `tool-speed-scenes` was green with nearly the same total (163.5 s against 157.1 s), and the gate
+  reported other programs using 7 % of the PC while these ran, so they are read as contention and re-measured
+  rather than changed.
