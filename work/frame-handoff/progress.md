@@ -686,3 +686,51 @@ baseline for this machine, which is the owner's to record.
 
 **Follow-ups noticed (not tasks).** None new. The three the round left open stand: the per-art-texture
 comparison, `CarryAtOnce` going uncounted, and a guard that throws when two threads write the same texture.
+
+## 2026-12-27 — Adversary round 2
+
+**Verdict: SHIP.** No findings. Round 2 was the confirming round: it checked only round 1's two fixes, each
+with a test that fails when the fix is reverted, and swept nothing new ("noticed, not swept: nothing severe").
+It reviewed head `40020d6f` in its own detached worktree and got `GREEN in 193.9s` from
+`scripts/check.ps1` there (build 69.4 s, fast tests 111.1 s over 29 of 40 test projects with the 3 s fast-tier
+limit left unjudged at 24 % PC load, guard scan 13.3 s, the same five pre-existing "Notes for review" lines),
+plus `tests/Economicon.Render.Tests -c Release --filter TestCategory=Slow` 24 of 24.
+
+**Fix 1, the unlink/publish window (`b546a15d`), confirmed.**
+`TextureFinished_WhileItsChunkCannotBePublished_IsStillWaitingToStage` passes with the fix (1 of 1, 181 ms) and
+fails with the unlink moved back above `lock (_gate)` and nothing else changed (1 failed, 85 ms, "the handoff
+said nothing was left to stage while its last chunk could not be published yet"). The reviewer judged the test
+proves the invariant rather than passing by luck: holding `WorkerGate` parks the upload thread at the publish,
+so the green direction is forced rather than timed; the 8x4 texture is 128 bytes against a 16,384-byte chunk
+budget, so `RowsLeftToStage == 0` on the first chunk and the unlink branch really is the one under test; and the
+60 s `CameTrueWithin` is asserted, so a thread that never arrived cannot pass silently. Its own 1 ms-widening
+probe over the whole Render suite in Release reproduced T8's table: fix in place `Passed: 337, Failed: 0`
+widened and unwidened, fix reverted and widened `Failed: 15, Passed: 322` (T8 recorded 17 here, round 1 saw 7 -
+the chance spread of the same defect, in the same test families). It re-derived the T6 lock table from the
+source and found it unchanged: the only takers of `_gate` are the upload thread's own three, the renderer's
+construction wait, `Dispose` and the two test helpers, and every frame-path entry still takes no lock.
+
+**Fix 2, the disposal fence (`f4936c29`), confirmed.** `Interlocked.MemoryBarrier()` sits after the `lock
+(_gate)` block that writes `_stopping` and before the spin that reads `_handingOver` - exactly the store-load
+pair round 1 named - and a full fence is the right instrument, because `Monitor.Exit` is only a release and
+does not stop the later load being hoisted above the store on a weaker model. The reviewer judged the entry's
+"no test can provoke it" honest rather than cover: on x64 the monitor exit compiles to an interlocked
+operation that already drains the store buffer, so the window needs ARM64 hardware to appear and nothing in
+the repo runs there; it found no testable sibling hidden behind the claim.
+
+**No regression from the two commits.** `git diff 18918625..HEAD -- tests/` adds 60 lines and removes none: no
+test removed, skipped or loosened, no budget raised, no suppression added, no process file touched. The whole
+Render suite is 337 of 337 in Release. Nothing was added to plan.json; there is nothing for the owner to settle
+and no disagreement to record.
+
+## 2026-12-27 — The full gate at finish
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` is run locally at finish because this goal changed what the
+graphics card draws (`src/Economicon.Render`; workflow doc, *Review once per goal*).
+
+The first attempt was `RED in 1,009.6s` on one test, and the failure was the session's own:
+`BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn_AndOneFolderInTheCache` compares the
+worktree's `git status` before and after the run, and this session appended the adversary round-2 entry to
+progress.md while the run was in flight (`M work/frame-handoff/progress.md` in "after", absent from "before").
+Build ok, guard scan ok, every other test green, nothing in `Economicon.Render`. Re-run with every goal file
+committed and the worktree left alone for the whole run.
