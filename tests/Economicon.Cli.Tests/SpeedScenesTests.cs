@@ -221,6 +221,40 @@ public class SpeedScenesTests
     }
 
     /// <summary>
+    /// Every option a pass asks <c>econ bench</c> for beyond its scene names is named in that verb's own
+    /// usage, so an agent who reads the CLI can find it (.claude/rules/visibility.md). Help's option list and
+    /// the usage are held to each other in both directions by <c>HelpAgreesWithTheBinaryTests</c>, so an
+    /// option named here is named in <c>econ help</c> too, and one dropped from either list fails.
+    /// </summary>
+    [Test]
+    public void Usage_OfBench_NamesEveryOptionAPassOfTheScenesAsksFor()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["bench"], output, error);
+
+        var usage = error.ToString();
+        var missing = TheOptionsThePassesAskFor().Where(
+            option => !usage.Contains(option, StringComparison.Ordinal));
+        Assert.That(missing, Is.Empty);
+    }
+
+    /// <summary>
+    /// The document an agent reads to run the command names every option a pass asks for beyond its scenes:
+    /// an option that changes what a pass measures, and is explained in no document, is one a reader of the
+    /// repository cannot find out the meaning of.
+    /// </summary>
+    [Test]
+    public void Documentation_OfTheCommand_NamesEveryOptionAPassAsksFor()
+    {
+        var document = File.ReadAllText(Path.Combine(TheRepository(), "benchmarks", "speed-scenes.md"));
+
+        var missing = TheOptionsThePassesAskFor().Where(
+            option => !document.Contains(option, StringComparison.Ordinal));
+        Assert.That(missing, Is.Empty);
+    }
+
+    /// <summary>
     /// The documentation an agent reads to run the command names every scene it runs: a scene added to the
     /// command and left out of the document would be measured and never explained.
     /// </summary>
@@ -275,6 +309,11 @@ public class SpeedScenesTests
             clock => [.. pass.Scenes.Select(scene => ShortVersionOfTheScene(clock, scene))]);
         return new Printed(exitCode, output, error);
     }
+
+    // The options the passes ask econ bench for beyond the suite, the JSON report and their scene names,
+    // read from the inventory itself so an option a pass gains is held to the same two lists.
+    private static IEnumerable<string> TheOptionsThePassesAskFor() =>
+        SpeedScenes.Passes.SelectMany(pass => pass.AlsoAsks).Distinct(StringComparer.Ordinal);
 
     private static BenchmarkScenario ShortVersionOfTheScene(FakeClock clock, string scene) =>
         string.Equals(scene, TheSceneThatMissesItsLimit, StringComparison.Ordinal)

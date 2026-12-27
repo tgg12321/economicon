@@ -34,6 +34,12 @@ internal static partial class Verbs
                         + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "
                         + "each scenario's own time budgets unjudged, and fail every row beyond the looser "
                         + "nightly share of this machine's own baseline."),
+                VerbOption.Alone(
+                    "--visible-window",
+                    "Draw the scenes that take a window into one the owner can see, instead of the hidden "
+                        + "one every scene draws into by default. Only presentation:moment-report takes it, "
+                        + "and the window is part of the shape its baseline is stored under, so a visible "
+                        + "pass and a hidden one are never compared."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),

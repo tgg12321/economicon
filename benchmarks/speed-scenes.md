@@ -20,6 +20,26 @@ Every other option `econ bench` takes is handed to each pass as it was written -
 every scene, or judged this build against another build, is not this command's answer: `--only` (measure one
 scene under its own suite instead) and `--against`.
 
+## The window the report flow asks for
+
+One option is not the run's to pass on: `--visible-window`. The command adds it to the one pass that needs it,
+the report flow's (`presentation:moment-report`), and to no other. It makes the scenes that take a window draw
+into a window the owner can see instead of the hidden one every scene draws into by default; only the report
+flow takes it, because its own acceptance asks for the measurement over a real window the owner watches the
+report being written in. It is a word of the whole pass, not of one scene, and part of the shape the row's
+baseline is stored under, so a visible pass and a hidden one are never compared - which is why the report flow
+is a pass of its own.
+
+Measuring that scene by hand takes the option by hand:
+
+```
+econ bench presentation --only presentation:moment-report --visible-window
+```
+
+Without it the same scene is measured over a hidden window, which is what the fast tests and every build
+machine do. That run still produces a `presentation:moment-report` measurement, but it is stored and judged
+under the hidden shape, against a baseline of its own; the number this command records is the visible one.
+
 ## What it leaves behind
 
 - **On the terminal**, without `--json`: the scenes of each pass as it starts, then a line per scene - the

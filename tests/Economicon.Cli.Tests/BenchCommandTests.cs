@@ -24,7 +24,7 @@ public class BenchCommandTests
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
         + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
-        + "[--nightly]. "
+        + "[--nightly] [--visible-window]. "
         + "Got: econ bench ";
 
     /// <summary>

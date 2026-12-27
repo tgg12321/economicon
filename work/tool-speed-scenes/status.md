@@ -1,3 +1,3 @@
-**Now:** The screen-reading test waits for the answer now; a developer tools frame still wastes memory
+**Now:** The window option is named in the command's own help; a developer tools frame still wastes memory
 **Health:** slowed
-**Updated:** 2026-12-27T01:46:00Z
+**Updated:** 2026-12-27T02:06:00Z

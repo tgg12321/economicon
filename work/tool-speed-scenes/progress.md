@@ -1346,3 +1346,64 @@ test was renamed, `Faults_AfterARunInsideItsLimits_FindsNothingWrong` to
 - The scenario fixture now runs frames of its own after a row's measured window. `BenchmarkScenario` has no
   hook for "once the window is over", so the test holds the scene the factory made. A row that wanted the
   same thing in the bench itself would need one.
+
+## 2026-12-27 - T12: the visible-window option is named where an agent reads the CLI
+
+`--visible-window` was a word `econ bench` parsed and nothing advertised: it appeared in no usage line, in no
+`econ help` entry and in no document, only in this goal's own notes (the review's third blocking finding). It
+is now in all three.
+
+**What changed.**
+
+- `Verbs.Worlds.cs`: the bench verb's option table gains `--visible-window`, saying what it does, that
+  `presentation:moment-report` is the one scene that takes it, and that the window is part of the shape the
+  row's baseline is stored under. `econ help` and `econ help --json` are built from that table, so both name
+  it now.
+- `BenchCommand.Usage`: `[--visible-window]` on the usage line, after `[--nightly]`.
+- `benchmarks/speed-scenes.md`: a section of its own, *The window the report flow asks for* - which pass adds
+  the option (the report flow's, and no other), what it does, the command line that measures that scene by
+  hand, and that a hidden run is stored and judged under its own shape, so the two are never compared.
+
+**Tests.** Two new in `SpeedScenesTests`, both driven from `SpeedScenes.Passes` rather than from a hard-coded
+option name, so an option a future pass asks for is held to the same lists:
+
+- `Usage_OfBench_NamesEveryOptionAPassOfTheScenesAsksFor` - every word a pass asks `econ bench` for beyond its
+  scene names appears in the verb's own usage.
+- `Documentation_OfTheCommand_NamesEveryOptionAPassAsksFor` - the same words appear in `speed-scenes.md`.
+
+Both were red before the change (2 failed of 12 in the fixture) and green after. Acceptance item 3, "a test
+fails when the option is dropped from either list", was checked by reverting each list on its own:
+
+- dropped from the verb's option table alone: `HelpAgreesWithTheBinaryTests.Help_NamesEveryOptionTheVerbsOwnUsageWrites("bench")`
+  fails (1 failed of 43), which is the test that holds help against the verb's usage in both directions, so
+  acceptance item 1 is covered by it and not by a new copy of the list.
+- dropped from the usage line alone: both that test and the new
+  `Usage_OfBench_NamesEveryOptionAPassOfTheScenesAsksFor` fail (2 failed of 21 over the two names). The new
+  one reads only the usage text, so it fails for a drop from both lists at once as well, which is the case
+  the drift test cannot see.
+- dropped from the document: `Documentation_OfTheCommand_NamesEveryOptionAPassAsksFor` fails, which is how
+  both new tests were first seen red.
+
+**What I looked at.** `econ bench` with no suite prints the usage line with `[--visible-window]` on it;
+`econ help` prints the option under the bench verb with its full explanation; `econ help --json` lists it as
+the ninth entry of the verb's `options` array.
+
+**Chose a derived list over a named one:** both new tests read `SpeedScenePass.AlsoAsks` instead of naming
+`--visible-window`, because the thing that must never go unadvertised is "a word a pass asks for", and a named
+constant would let the next such option through.
+
+**Settings and test changes:** the bench usage line is copied as a constant in two fixtures
+(`BenchCommandTests.UsageLine`, `BenchJsonReportTests.UsageLine`); both were updated with the new word,
+because the task changes the line those tests pin. No test was removed, skipped or loosened.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 128.6s** (`[ok] build 13.8s`,
+`[ok] tests (fast) 108.4s`, `[ok] guard scan 6.5s`), with T1's and T6's two declared-API notes and nothing
+new. The first run of it was red only on the second copy of the usage line in `BenchJsonReportTests`, which
+this entry's change to that constant fixed.
+
+**Follow-ups noticed.**
+
+- `--trace-fences` and `--frames-in-flight` are still words of `econ bench` that no usage line, help entry or
+  document names (m4-frame-bench's own follow-up, still open). The invariant the new usage test holds is
+  "every option a speed-scenes pass asks for"; a test over "every option `BenchOptions` parses" would catch
+  those two as well, and is what would close that follow-up.
