@@ -142,7 +142,7 @@ internal sealed class SoakFailureBundleTests
     private static InvariantFailedException TheFailureMetPlayingBack(FailureBundle bundle)
     {
         IModule[] modules = [new IdleModule(), new BreaksOnOneSeedModule(TheBrokenSeed, TheBrokenTick)];
-        var content = GameContent.Of(modules);
+        var content = GameContent.Of(modules, []);
         using var jobs = new JobScheduler(threadCount: 1);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         using var metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);

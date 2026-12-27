@@ -6,9 +6,9 @@ using System.Globalization;
 namespace IdleGame.Soak;
 
 /// <summary>
-/// What a command line asks a soak of the idle game for: which seeds it plays, how many ticks of each, and
-/// with which of the game's bots. A soak that names nothing plays the nightly run, so the job that runs it
-/// and a developer who wants to see one both say the same thing.
+/// What a command line asks a soak of the idle game for: which seeds it plays, how many ticks of each, with
+/// which of the game's bots and over which packs. A soak that names nothing plays the nightly run, so the job
+/// that runs it and a developer who wants to see one both say the same thing.
 /// </summary>
 /// <param name="FirstSeed">The first seed of the range, played before every seed after it.</param>
 /// <param name="LastSeed">The last seed of the range, played after every seed before it.</param>
@@ -18,13 +18,28 @@ namespace IdleGame.Soak;
 /// The folder the soak writes what it found into, or null to write the report onto the output it was started
 /// from. A nightly job names one so it has a folder to upload whether the soak passed or failed.
 /// </param>
+/// <param name="Mods">
+/// The folders of the packs loaded over the game's own, in the order they load, or none for the game alone.
+/// Named as the game's own program names them, so a pack a modder soaks is a pack they play.
+/// </param>
 internal sealed record SoakArguments(
-    ulong FirstSeed, ulong LastSeed, long Ticks, ImmutableArray<string> Bots, string? Reports)
+    ulong FirstSeed,
+    ulong LastSeed,
+    long Ticks,
+    ImmutableArray<string> Bots,
+    string? Reports,
+    ImmutableArray<string> Mods = default)
 {
+    /// <summary>
+    /// The pack folders loaded over the game's own, in load order, empty for the game alone. Held as a
+    /// property of its own so a line that named none reads as no mods rather than as an array nothing made.
+    /// </summary>
+    public ImmutableArray<string> Mods { get; init; } = Mods.IsDefault ? [] : Mods;
+
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Soak [--seeds <first>[-<last>]] [--ticks <whole number>]"
-        + " [--bots <greedy|random>[,<greedy|random>]] [--reports <folder>]";
+        + " [--bots <greedy|random>[,<greedy|random>]] [--reports <folder>] [--mod <pack folder>]...";
 
     /// <summary>
     /// What the report is called in the folder a soak was given. One name, so the step that prints the
@@ -99,6 +114,7 @@ internal sealed record SoakArguments(
         "--ticks" => ReadTheTicks(option, value, ref arguments),
         "--bots" => ReadTheBots(option, value, ref arguments),
         "--reports" => ReadTheReportsFolder(option, value, ref arguments),
+        "--mod" => ReadAModsPackFolder(option, value, ref arguments),
         _ => $"The option '{option}' is not one a soak takes.",
     };
 
@@ -179,6 +195,21 @@ internal sealed record SoakArguments(
         }
 
         arguments = arguments with { Reports = value };
+        return null;
+    }
+
+    // A pack loaded over the game's own, named by its folder as the game's own program names one. The
+    // option is repeatable: a line naming two packs loads both, in the order it named them. A folder that is
+    // not there is refused here rather than at load, so a mistyped mod comes back as a line that was wrong
+    // and not as a soak that could not build its world.
+    private static string? ReadAModsPackFolder(string option, string value, ref SoakArguments arguments)
+    {
+        if (!Directory.Exists(value))
+        {
+            return $"{option} needs the folder of a pack that is there. Got: '{value}'.";
+        }
+
+        arguments = arguments with { Mods = arguments.Mods.Add(value) };
         return null;
     }
 

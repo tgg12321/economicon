@@ -22,11 +22,14 @@ internal readonly record struct GameContent(
 {
     /// <summary>
     /// The game's own pack, loaded the way a mod's is, with whatever packs follow it named by their folder.
+    /// The folders are named rather than defaulted, because a caller that forgot them is a soak that can
+    /// only ever play the base game.
     /// </summary>
     /// <exception cref="InvalidOperationException">A pack did not load, with what each refusal said.</exception>
-    internal static GameContent Of(IModule[] modules, params string[] folders)
+    internal static GameContent Of(IModule[] modules, string[] folders)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(folders);
 
         using var packs = PackSet.Open([IdlePack.Folder, .. folders]);
         var defTypes = ModuleDefTypes.Of(modules);

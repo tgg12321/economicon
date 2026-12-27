@@ -26,6 +26,7 @@ internal sealed class SoakArgumentsTests
             Assert.That(arguments.Seeds, Is.EqualTo(SoakArguments.SeedsOfTheNightly));
             Assert.That(arguments.Ticks, Is.EqualTo(SoakArguments.TicksOfTheNightly));
             Assert.That(arguments.Bots, Is.EqualTo(SoakBots.All));
+            Assert.That(arguments.Mods, Is.Empty, "a line naming no mod asked for packs over the game's own");
         });
     }
 
@@ -115,6 +116,7 @@ internal sealed class SoakArgumentsTests
     [TestCase("--bots", "clever", TestName = "Parse_GivenABotTheGameDoesNotShip_IsRefused")]
     [TestCase("--bots", "", TestName = "Parse_GivenNoBotAtAll_IsRefused")]
     [TestCase("--bots", "greedy,greedy", TestName = "Parse_GivenOneBotTwice_IsRefused")]
+    [TestCase("--mod", "no-pack-of-this-name", TestName = "Parse_GivenAPackFolderThatIsNotThere_IsRefused")]
     [TestCase("--soak", "1", TestName = "Parse_GivenAnOptionASoakDoesNotTake_IsRefused")]
     public void Parse_GivenALineThatIsWrong_IsRefusedWithThePartThatWasWrong(string option, string value)
     {

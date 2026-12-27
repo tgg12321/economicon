@@ -23,9 +23,10 @@ internal static class Program
     /// <param name="output">Where the report is written.</param>
     /// <param name="error">Where a refusal and each broken rule are written.</param>
     /// <param name="modules">
-    /// The modules every seed's world is built with, or null for the game alone. A soak of a game with packs
-    /// that carry code is handed their modules here, and so is the probe module its own tests soak a world
-    /// with to see a broken rule reported.
+    /// The modules every seed's world is built with, or null for the game alone. A command line names pack
+    /// folders and nothing else, so a pack that carries code cannot be soaked from one: its module has to
+    /// arrive here, which is a seam only code holding the module itself can reach. The soak's own tests are
+    /// that caller today, handing in the probe module they soak a world with to see a broken rule reported.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="args"/>, <paramref name="output"/> or <paramref name="error"/> is null.
@@ -45,7 +46,7 @@ internal static class Program
         try
         {
             var built = modules ?? [new IdleModule()];
-            var content = GameContent.Of(built);
+            var content = GameContent.Of(built, [.. arguments.Mods]);
             var report = SoakRun.Play(arguments, content, built, row => Said(row, error));
             Report(report, arguments.Reports, output);
             Bundle(report, arguments.Reports, content, built, error);

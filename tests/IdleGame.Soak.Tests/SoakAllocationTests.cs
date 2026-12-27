@@ -31,7 +31,7 @@ internal sealed class SoakAllocationTests
     public void AWarmedTickOfASoakedSeed_AllocatesNothing(string bot)
     {
         IModule[] modules = [new IdleModule()];
-        using var game = new SoakedSeed(GameContent.Of(modules), modules, seed: 20_261_226);
+        using var game = new SoakedSeed(GameContent.Of(modules, []), modules, seed: 20_261_226);
         var play = game.Playing(bot);
 
         var bytes = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => game.PlayOneTick(play));
