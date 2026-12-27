@@ -125,6 +125,16 @@ internal sealed class Market
     /// <summary>The band the good in <paramref name="row"/> keeps its price inside.</summary>
     internal (Fixed64 Floor, Fixed64 Ceiling) Band(int row) => (_floor[row], _ceiling[row]);
 
+    /// <summary>
+    /// Puts the price of the good in <paramref name="row"/> a coin under the floor of its band, which is a
+    /// price no sale and no drift could have left it at: the one fault the game can be asked to plant in
+    /// itself (<see cref="IdleModule.PlantAFault"/>). Under the floor and not over the ceiling because a
+    /// floor is at least nothing, so a coin under one is always a price the type can hold, whatever a pack
+    /// writes.
+    /// </summary>
+    internal void PlantAFaultIn(int row) =>
+        _market.Write<Fixed64>(IdleModule.GoodPrice)[row] = _floor[row] - Fixed64.One;
+
     // What a unit of a good pays a seller who holds the upgrades the bonus comes from: the price sweetened by
     // that bonus, and never more than what the good's def says a unit can fetch. The ceiling is what keeps a
     // sweetened sale inside the sales invariant, and what a bonus too big to multiply a price by falls back
