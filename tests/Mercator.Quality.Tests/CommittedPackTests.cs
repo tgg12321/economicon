@@ -53,17 +53,6 @@ public class CommittedPackTests
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
-        "mercator.audio IdTieBreak -",
-
-        // The engine's own in-game tools, whose ID sorts behind the audio pack and ahead of every other
-        // (work/m5-devtools-console/progress.md, T5).
-        "mercator.devtools IdTieBreak -",
-
-        // The engine's own moment reports, whose ID sorts between the tools' pack and the rest
-        // (work/report-hotkey/progress.md, T4).
-        "mercator.moments IdTieBreak -",
-        "mercator.switch-load IdTieBreak -",
-        "mercator.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",
         "idlegame.crowd IdTieBreak -",
@@ -84,6 +73,17 @@ public class CommittedPackTests
         // T6). Its ID sorts between the two around it and it depends on idle like them.
         "idlegame.own-key IdTieBreak -",
         "idlegame.quick IdTieBreak -",
+        "mercator.audio IdTieBreak -",
+
+        // The engine's own in-game tools, whose ID sorts behind the audio pack and ahead of the rest of the engine's
+        // (work/m5-devtools-console/progress.md, T5).
+        "mercator.devtools IdTieBreak -",
+
+        // The engine's own moment reports, whose ID sorts between the tools' pack and the rest
+        // (work/report-hotkey/progress.md, T4).
+        "mercator.moments IdTieBreak -",
+        "mercator.switch-load IdTieBreak -",
+        "mercator.ui IdTieBreak -",
         "sample IdTieBreak -",
 
         // The sample screen's own base pack, which holds that screen as layout data and the def types its
