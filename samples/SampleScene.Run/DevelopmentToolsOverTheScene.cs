@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
 using System.Collections.Immutable;
@@ -220,6 +220,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     /// <summary>Whether the tools are open over the scene right now.</summary>
     internal bool AreOpen => _screen.IsOpen;
+
+    /// <summary>
+    /// How many of the atlas pages the tools' text drew from still carry a write no frame has submitted.
+    /// A run's teardown draws on until this is nothing: the pages are the renderer's textures, and one
+    /// given up while a write of it is in flight refuses to be let go
+    /// (<c>SampleSceneRun.TheLastGlyphsLanded</c>).
+    /// </summary>
+    internal int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
 
     /// <summary>
     /// Whether every glyph the tools have asked for has been drawn, which is what a picture of them waits
