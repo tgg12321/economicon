@@ -19,7 +19,7 @@ public class MeshHandoffTests
     private const int UploadBytesPerFrame = 16384;
 
     // A position, a normal, texture coordinates and a cell number (MeshVertex).
-    private const int BytesPerVertex = 36;
+    private const int BytesPerVertex = Mesh.BytesPerVertex;
 
     // As many of a mesh's vertices as one staging block holds, so a mesh of this many fills a block with its
     // vertices and leaves its three indices for a block of their own.

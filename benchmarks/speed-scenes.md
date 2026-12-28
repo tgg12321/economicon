@@ -83,6 +83,19 @@ here exits `1` with every scene reporting it. `--record` five times is what sett
 The scenes of the presentation epic's own drawn inventory are not here: `econ bench presentation-acceptance`
 already measures those, over a window and beside a load of its own.
 
+**The lit planet** joined that inventory with the goal that built it (`work/lit-planets`, T8), so it is
+measured there and not by this command: `presentation:planet-load`, a 400,002-cell hex planet turning under
+one sun while a full set of per-cell records is replaced over and over, at 2560x1440 with a median of 3 ms,
+a 99th percentile of 6.9 ms and no frame over 13.9 ms. The acceptance measures it as
+`presentation-acceptance:planet-load`. On its own, over the thousand frames its budget is stated across:
+
+```
+econ bench presentation --only presentation:planet-load --pictures <folder>
+```
+
+Its baseline is stored under the backend, the frame's size and the frames in flight, because all three move
+its numbers: the frames in flight are what pace how often a full set of records reaches the GPU.
+
 ## Why passes and not one scene at a time
 
 `presentation:devtools-console` may add only 0.05 ms to `presentation:devtools-console-closed`, and that limit

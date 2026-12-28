@@ -488,6 +488,7 @@ Mercator.Render.IRenderer.CreateCellRecords(System.ReadOnlySpan<Mercator.Render.
 Mercator.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) -> Mercator.Render.Mesh!
 Mercator.Render.IRenderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0, Mercator.Render.CellRecords? cells = null, Mercator.Render.CellRecords? blendedWith = null, float blend = 0) -> void
 Mercator.Render.Mesh.HighestCell.get -> int
+const Mercator.Render.Mesh.BytesPerVertex = 36 -> int
 Mercator.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices, System.ReadOnlyMemory<uint> cells = default(System.ReadOnlyMemory<uint>)) -> System.Threading.Tasks.Task!
 Mercator.Render.PassReport.CellRecordBytesUploaded.get -> int
 Mercator.Render.PassReport.CellRecordBytesUploaded.init -> void

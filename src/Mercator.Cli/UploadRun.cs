@@ -29,7 +29,10 @@ internal sealed class UploadRun : IDisposable
         TimeProvider time, IRenderer renderer, Mesh original, Vector3[] positions, Vector2[] uv, uint[] indices,
         int allowance)
     {
-        _expected = (Count + 1) * (32 * positions.Length + 4 * indices.Length);
+        // The engine's own bytes a vertex, never a copy of the number here: a vertex grew from 32 bytes to
+        // 36 when it took a cell number, and a copy left behind here made this scene throw at the end of
+        // every pass (progress.md, T8).
+        _expected = (Count + 1) * ((Mesh.BytesPerVertex * positions.Length) + (4 * indices.Length));
         _allowance = allowance;
         for (var i = 0; i < Count; i++)
         {

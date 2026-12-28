@@ -28,7 +28,7 @@ public class MeshLoadTestsFullSize
             tick(i);
         }
 
-        Assert.That(scene.Produced!(), Does.Contain("16 new meshes and 1 replacement, 501024 bytes"));
+        Assert.That(scene.Produced!(), Does.Contain("16 new meshes and 1 replacement, 538152 bytes"));
         using var frame = JsonDocument.Parse(scene.LastTickJson!());
         Assert.That(frame.RootElement.GetProperty("meshInstancesDrawn").GetInt32(), Is.EqualTo(10016));
         Assert.That(frame.RootElement.GetProperty("meshesPending").GetInt32(), Is.Zero);

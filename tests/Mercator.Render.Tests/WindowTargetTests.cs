@@ -348,7 +348,7 @@ public class WindowTargetTests
     }
 
     // A mesh vertex is a position, a normal, texture coordinates and a cell number (MeshVertex).
-    private const int BytesPerVertex = 36;
+    private const int BytesPerVertex = Mesh.BytesPerVertex;
 
     [Test]
     public void MeshScene_WindowClearsAndResizesDepth()

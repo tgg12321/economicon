@@ -12,6 +12,14 @@ namespace Mercator.Render;
 /// </summary>
 public sealed class Mesh : IDisposable
 {
+    /// <summary>
+    /// How many bytes of a frame's upload allowance each vertex of a mesh costs: a position, a normal, a
+    /// texel coordinate and a cell number (<see cref="RendererSettings.UploadBytesPerFrame"/>). Whoever
+    /// budgets for a mesh reads it here, so no second copy of the number can go stale when a vertex grows
+    /// (work/lit-planets/progress.md, T8).
+    /// </summary>
+    public const int BytesPerVertex = 36;
+
     private readonly int _maxVertices;
     private readonly int _maxIndices;
     private readonly int _maxCells;

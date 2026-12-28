@@ -30,7 +30,7 @@ public class ManyThreadHandoffTests
     // things a thread asked for can reach the GPU in the same frame, which is what makes the frame they came
     // in the order the handoff staged them in.
     // A position, a normal, texture coordinates and a cell number (MeshVertex).
-    private const int BytesPerVertex = 36;
+    private const int BytesPerVertex = Mesh.BytesPerVertex;
     private const int VerticesPerBlock = UploadBytesPerFrame / BytesPerVertex;
     private const int BytesOfThreeIndices = 3 * sizeof(uint);
     private const int MeshBytes = (VerticesPerBlock * BytesPerVertex) + BytesOfThreeIndices;
