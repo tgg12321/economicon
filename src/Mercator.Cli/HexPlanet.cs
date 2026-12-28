@@ -8,8 +8,10 @@ namespace Mercator.Cli;
 /// A hex planet of unit radius: the dual of an icosahedron subdivided <c>frequency</c> times a side, which is
 /// 10 f² + 2 cells - hexagons everywhere but the twelve pentagons at the icosahedron's own corners. Each cell
 /// is cut as its own fan of triangles carrying its own cell number, so the lit shader reads one record for the
-/// whole cell (<c>CellRecords</c>) and neighbouring cells rise to different heights. Built once, on the thread
-/// that asks; the arrays are the mesh's own and nothing here draws.
+/// whole cell (<c>CellRecords</c>) and neighbouring cells rise to different heights. The caps are then stitched
+/// to each other along every shared side and at every corner three of them meet, out of the corners they
+/// already hold, so that two cells at different heights are joined by a wall instead of standing apart over a
+/// slit. Built once, on the thread that asks; the arrays are the mesh's own and nothing here draws.
 /// </summary>
 internal sealed class HexPlanet
 {
@@ -39,7 +41,9 @@ internal sealed class HexPlanet
         this.CellCentres = LatticePoints(frequency, corners, edges);
         var triangles = LatticeTriangles(frequency, edges);
         var around = TrianglesAroundEveryCell(triangles);
-        (this.Positions, this.Normals, this.CellNumbers, this.Triangles) = Cut(triangles, around);
+        (this.Positions, this.Normals, this.CellNumbers) = Cut(triangles, around);
+        this.CapIndices = 3 * (around.Ring.Length - (2 * this.Cells));
+        this.Triangles = CutAndStitch(triangles, around, this.CapIndices, this.Cells);
         this.Uvs = new Vector2[this.Positions.Length];
     }
 
@@ -64,8 +68,14 @@ internal sealed class HexPlanet
     /// <summary>Which cell each vertex belongs to, which is the record it reads.</summary>
     internal uint[] CellNumbers { get; }
 
-    /// <summary>The triangles of every cell's fan, three indices each, wound outwards.</summary>
+    /// <summary>
+    /// The triangles of the surface, three indices each: every cell's fan first, wound outwards, then the
+    /// stitching that closes the surface between the caps.
+    /// </summary>
     internal uint[] Triangles { get; }
+
+    /// <summary>How many of <see cref="Triangles"/> cut the cells' own caps; the stitching follows them.</summary>
+    internal int CapIndices { get; }
 
     /// <summary>How many vertices the surface holds.</summary>
     internal int Vertices => this.Positions.Length;
@@ -329,40 +339,140 @@ internal sealed class HexPlanet
         || triangles[(triangle * 3) + 2] == point;
 
     // Cuts every cell as its own fan: a vertex for each triangle around it, at that triangle's middle on the
-    // unit sphere, and triangles from the first of them. Every vertex carries the cell's number and the
-    // cell's own direction as its normal.
-    private (Vector3[] Positions, Vector3[] Normals, uint[] Cells, uint[] Triangles) Cut(
+    // unit sphere. Every vertex carries the cell's number and the cell's own direction as its normal, so the
+    // whole cap rises and shades as one.
+    private (Vector3[] Positions, Vector3[] Normals, uint[] Cells) Cut(
         int[] triangles, (int[] Ring, int[] Starts) around)
     {
         var vertices = around.Ring.Length;
         var positions = new Vector3[vertices];
         var normals = new Vector3[vertices];
         var cells = new uint[vertices];
-        var indices = new uint[(vertices - (2 * this.Cells)) * 3];
-        var index = 0;
         for (var cell = 0; cell < this.Cells; cell++)
         {
-            var from = around.Starts[cell];
-            var ringed = around.Starts[cell + 1] - from;
-            for (var corner = 0; corner < ringed; corner++)
+            for (var slot = around.Starts[cell]; slot < around.Starts[cell + 1]; slot++)
             {
-                var triangle = around.Ring[from + corner];
-                positions[from + corner] = Vector3.Normalize(
+                var triangle = around.Ring[slot];
+                positions[slot] = Vector3.Normalize(
                     this.CellCentres[triangles[triangle * 3]]
                     + this.CellCentres[triangles[(triangle * 3) + 1]]
                     + this.CellCentres[triangles[(triangle * 3) + 2]]);
-                normals[from + corner] = this.CellCentres[cell];
-                cells[from + corner] = (uint)cell;
-            }
-
-            for (var fan = 1; fan < ringed - 1; fan++)
-            {
-                indices[index++] = (uint)from;
-                indices[index++] = (uint)(from + fan);
-                indices[index++] = (uint)(from + fan + 1);
+                normals[slot] = this.CellCentres[cell];
+                cells[slot] = (uint)cell;
             }
         }
 
-        return (positions, normals, cells, indices);
+        return (positions, normals, cells);
+    }
+
+    // Every cell's fan first, then the stitching that closes the surface between the caps: a wall along each
+    // side two cells share and a triangle at each corner three of them meet. The stitching needs no vertex of
+    // its own, because a corner where three cells meet is already three vertices, one of each cell, at the
+    // same place; a cell's height then moves its caps and its share of the stitching together, and no slit
+    // can open between two cells at different heights.
+    private static uint[] CutAndStitch(
+        int[] triangles, (int[] Ring, int[] Starts) around, int capIndices, int cells)
+    {
+        var latticeTriangles = triangles.Length / 3;
+
+        // Three sides to a lattice triangle and two triangles to a side, so half as many sides again as
+        // triangles; each side takes a wall of two triangles and each triangle a corner of one.
+        var sides = latticeTriangles * 3 / 2;
+        var indices = new uint[capIndices + (sides * 6) + (latticeTriangles * 3)];
+        var at = Caps(around, cells, indices);
+        at = Walls(triangles, around, indices, at);
+        at = CornersOfThreeCells(triangles, around, indices, at);
+        if (at != indices.Length)
+        {
+            throw new InvalidOperationException(
+                $"The surface cut {at / 3} triangles, not the {indices.Length / 3} its cells and sides need.");
+        }
+
+        return indices;
+    }
+
+    private static int Caps((int[] Ring, int[] Starts) around, int cells, uint[] indices)
+    {
+        var at = 0;
+        for (var cell = 0; cell < cells; cell++)
+        {
+            var from = around.Starts[cell];
+            var ringed = around.Starts[cell + 1] - from;
+            for (var fan = 1; fan < ringed - 1; fan++)
+            {
+                indices[at++] = (uint)from;
+                indices[at++] = (uint)(from + fan);
+                indices[at++] = (uint)(from + fan + 1);
+            }
+        }
+
+        return at;
+    }
+
+    // A wall of two triangles along every side two cells share, walked from the lower-numbered of them so
+    // that each side is walled once. A cap walks its own boundary from one corner to the next round the ring,
+    // so the wall walks that side back the other way, and the far cap's side the other way again: the whole
+    // surface stays wound one way, which is what Edges_OfTheSurface_AreTraversedOnceEachWay reads.
+    private static int Walls(int[] triangles, (int[] Ring, int[] Starts) around, uint[] indices, int at)
+    {
+        for (var cell = 0; cell < around.Starts.Length - 1; cell++)
+        {
+            var from = around.Starts[cell];
+            var ringed = around.Starts[cell + 1] - from;
+            for (var step = 0; step < ringed; step++)
+            {
+                var here = around.Ring[from + step];
+                var neighbour = Entered(triangles, here, cell);
+                if (neighbour < cell)
+                {
+                    continue;
+                }
+
+                var next = around.Ring[from + ((step + 1) % ringed)];
+                var ours = (uint)(from + step);
+                var oursNext = (uint)(from + ((step + 1) % ringed));
+                var theirs = CornerOf(around, neighbour, here);
+                indices[at++] = oursNext;
+                indices[at++] = ours;
+                indices[at++] = theirs;
+                indices[at++] = oursNext;
+                indices[at++] = theirs;
+                indices[at++] = CornerOf(around, neighbour, next);
+            }
+        }
+
+        return at;
+    }
+
+    // A triangle at every corner three cells meet, joining the three vertices they each hold there. The three
+    // walls that meet at such a corner leave exactly this triangle open between them, and it is wound as the
+    // lattice triangle it stands on is, which is the way that answers all three of their open sides.
+    private static int CornersOfThreeCells(
+        int[] triangles, (int[] Ring, int[] Starts) around, uint[] indices, int at)
+    {
+        for (var triangle = 0; triangle * 3 < triangles.Length; triangle++)
+        {
+            indices[at++] = CornerOf(around, triangles[triangle * 3], triangle);
+            indices[at++] = CornerOf(around, triangles[(triangle * 3) + 1], triangle);
+            indices[at++] = CornerOf(around, triangles[(triangle * 3) + 2], triangle);
+        }
+
+        return at;
+    }
+
+    // The vertex a cell holds at a corner, found in the cell's own ring: a corner where three cells meet is
+    // three vertices, one of each cell, at the same place and each at its own cell's height.
+    private static uint CornerOf((int[] Ring, int[] Starts) around, int cell, int triangle)
+    {
+        for (var slot = around.Starts[cell]; slot < around.Starts[cell + 1]; slot++)
+        {
+            if (around.Ring[slot] == triangle)
+            {
+                return (uint)slot;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Cell {cell} holds no corner at triangle {triangle}; the subdivision is wrong.");
     }
 }

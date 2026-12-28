@@ -42,7 +42,7 @@ public class PlanetLoadTestsFullSize
             tick(frame);
         }
 
-        Assert.That(scene.Produced!(), Does.StartWith($"{Cells} cells and 1599996 triangles over 24 frames, "));
+        Assert.That(scene.Produced!(), Does.StartWith($"{Cells} cells and 4799996 triangles over 24 frames, "));
         Assert.That(scene.Produced!(), Does.Contain($"full replacements of {Cells * 12} bytes"));
         using var frameJson = JsonDocument.Parse(scene.LastTickJson!());
         var report = frameJson.RootElement;

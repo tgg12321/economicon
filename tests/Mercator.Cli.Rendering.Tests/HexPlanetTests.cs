@@ -70,13 +70,14 @@ public class HexPlanetTests
         Assert.That(wrong, Is.Zero, "vertices whose normal is not their cell's direction");
     }
 
-    // Every triangle of the surface faces away from the planet's centre, so back-face culling keeps the far
-    // side of the planet out of the frame and the sun lights the side it is on.
+    // Every triangle of a cell's own cap faces away from the planet's centre, which is what the sun lights.
+    // The stitching between caps stands along the surface rather than across it, so it is wound against the
+    // caps it joins instead (Edges_OfTheSurface_AreTraversedOnceEachWay) and not measured here.
     [Test]
-    public void Triangles_OfTheSurface_AllWindOutwards()
+    public void Triangles_OfTheCaps_AllWindOutwards()
     {
         var inwards = 0;
-        for (var index = 0; index < Planet.Triangles.Length; index += 3)
+        for (var index = 0; index < Planet.CapIndices; index += 3)
         {
             var a = Planet.Positions[Planet.Triangles[index]];
             var b = Planet.Positions[Planet.Triangles[index + 1]];
@@ -90,13 +91,14 @@ public class HexPlanetTests
         Assert.That(inwards, Is.Zero, "triangles winding into the planet");
     }
 
-    // Every triangle of a cell carries that cell's number alone: a cell whose vertices were numbered for two
-    // cells would read the wrong record over part of itself.
+    // Every triangle of a cell's cap carries that cell's number alone: a cap whose vertices were numbered for
+    // two cells would read the wrong record over part of itself. The stitching that follows the caps is the
+    // one place a triangle spans cells, on purpose, because that is what makes it follow both their heights.
     [Test]
-    public void Triangles_OfTheSurface_EachBelongToOneCell()
+    public void Triangles_OfTheCaps_EachBelongToOneCell()
     {
         var split = 0;
-        for (var index = 0; index < Planet.Triangles.Length; index += 3)
+        for (var index = 0; index < Planet.CapIndices; index += 3)
         {
             var cell = Planet.CellNumbers[Planet.Triangles[index]];
             if (Planet.CellNumbers[Planet.Triangles[index + 1]] != cell
@@ -107,6 +109,36 @@ public class HexPlanetTests
         }
 
         Assert.That(split, Is.Zero, "triangles spanning two cells");
+    }
+
+    // The surface is closed and consistently wound: every side of every triangle is walked once one way and
+    // once the other by the triangle beside it. A closed surface stays closed however far each cell is raised,
+    // which is what keeps the night side and the background from showing between cells of different heights -
+    // a cap with an open side would leave one of its edges walked only once.
+    [Test]
+    public void Edges_OfTheSurface_AreTraversedOnceEachWay()
+    {
+        var sides = new HashSet<long>();
+        var twice = 0;
+        for (var index = 0; index < Planet.Triangles.Length; index += 3)
+        {
+            for (var side = 0; side < 3; side++)
+            {
+                var from = Planet.Triangles[index + side];
+                var to = Planet.Triangles[index + ((side + 1) % 3)];
+                if (!sides.Add(((long)from << 32) | to))
+                {
+                    twice++;
+                }
+            }
+        }
+
+        var unanswered = sides.Count(side => !sides.Contains((side >>> 32) | (side << 32)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(twice, Is.Zero, "sides two triangles walk the same way");
+            Assert.That(unanswered, Is.Zero, "sides no triangle walks the other way");
+        });
     }
 
     // The cells tile the sphere: their areas add up to its surface, so none is missing and none is drawn
@@ -138,7 +170,8 @@ public class HexPlanetTests
             Assert.That(Planet.Uvs, Has.Length.EqualTo(Planet.Vertices));
             Assert.That(Planet.CellNumbers, Has.Length.EqualTo(Planet.Vertices));
             Assert.That(Planet.Indices, Is.EqualTo(Planet.Triangles.Length));
-            Assert.That(Planet.Indices, Is.EqualTo(3 * ((40 * Frequency * Frequency) - 4)));
+            Assert.That(Planet.CapIndices, Is.EqualTo(3 * ((40 * Frequency * Frequency) - 4)), "the caps");
+            Assert.That(Planet.Indices, Is.EqualTo(3 * ((120 * Frequency * Frequency) - 4)));
             Assert.That(Planet.Triangles.Max(), Is.LessThan((uint)Planet.Vertices));
         });
     }
