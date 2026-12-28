@@ -25,7 +25,11 @@ internal sealed unsafe class MeshPipeline : IDisposable
             MeshShading.Lit => "MeshLit",
             _ => "Mesh",
         };
-        var vertex = GpuCommands.CreateShader(app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        // The lit vertex shader reads the surface's per-cell records from one graphics storage buffer
+        // (progress.md, T1's decision record).
+        var vertex = GpuCommands.CreateShader(
+            app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0,
+            storageBuffers: shading == MeshShading.Lit ? 1u : 0u);
         try
         {
             // The lit shader takes the material's colour and the pass's light in two buffers of their own.
@@ -93,9 +97,9 @@ internal sealed unsafe class MeshPipeline : IDisposable
         return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the mesh pipeline");
     }
 
-    // The lit variant takes the most: position, the instance matrix and tint, the vertex normal and the
-    // three rows of the instance's model-to-world rotation.
-    private const int AttributesAtMost = 10;
+    // The lit variant takes the most: position, the instance matrix and tint, the vertex normal, the three
+    // rows of the instance's model-to-world rotation and the vertex's cell number.
+    private const int AttributesAtMost = 11;
 
     /// <summary>Writes the attributes that variant's shaders read, and says how many that was.</summary>
     private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading)
@@ -125,36 +129,48 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 return 7;
 
             case MeshShading.Lit:
-                // The vertex's own normal, which follows its position.
-                attributes[6] = new()
-                {
-                    location = 6,
-                    offset = (uint)sizeof(Vector3),
-                    format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-                };
-                for (uint row = 0; row < 3; row++)
-                {
-                    attributes[row + 7] = new()
-                    {
-                        buffer_slot = 1,
-                        location = row + 7,
-                        offset = (5 * (uint)sizeof(Vector4)) + (row * (uint)sizeof(Vector3)),
-                        format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-                    };
-                }
-
-                return AttributesAtMost;
+                return DescribeTheLitAttributes(attributes);
 
             default:
                 return 6;
         }
     }
 
+    // What the lit variant reads beyond the position, the instance matrix and the tint: the vertex's own
+    // normal, the three rows of the instance's model-to-world rotation, and the vertex's cell number.
+    private static uint DescribeTheLitAttributes(SDL_GPUVertexAttribute* attributes)
+    {
+        attributes[6] = new()
+        {
+            location = 6,
+            offset = (uint)sizeof(Vector3),
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        };
+        for (uint row = 0; row < 3; row++)
+        {
+            attributes[row + 7] = new()
+            {
+                buffer_slot = 1,
+                location = row + 7,
+                offset = (5 * (uint)sizeof(Vector4)) + (row * (uint)sizeof(Vector3)),
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+            };
+        }
+
+        attributes[10] = new()
+        {
+            location = 10,
+            offset = (2 * (uint)sizeof(Vector3)) + (uint)sizeof(Vector2),
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UINT,
+        };
+        return AttributesAtMost;
+    }
+
     internal void Draw(
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
         MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
-        uint first, uint count, Vector4 colour, SceneLightConstants light, Texture? texture = null,
-        SDL_GPUSampler* sampler = null)
+        uint first, uint count, Vector4 colour, SceneLightConstants light,
+        MeshBuffer<PackedCellRecord>? cells = null, Texture? texture = null, SDL_GPUSampler* sampler = null)
     {
         var streams = stackalloc SDL_GPUBufferBinding[]
         {
@@ -173,6 +189,12 @@ internal sealed unsafe class MeshPipeline : IDisposable
         if (_shading == MeshShading.Lit)
         {
             SDL_PushGPUFragmentUniformData(commands, 1, (nint)(&light), (uint)sizeof(SceneLightConstants));
+
+            // The lit shader always reads a record; a draw with no record set of its own is bound the
+            // engine's single identity record, which leaves the surface exactly as the mesh and the material
+            // describe it.
+            var records = cells!.Buffer;
+            SDL_BindGPUVertexStorageBuffers(pass, 0, &records, 1);
         }
 
         SDL_BindGPUVertexBuffers(pass, 0, streams, 2);

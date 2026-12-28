@@ -134,7 +134,9 @@ public class MeshUploadTests
         Assert.That(madeProgress, Is.True);
         Assert.That(mesh.IsReady && next.IsReady, Is.True);
         Assert.That(peak, Is.LessThanOrEqualTo(budget));
-        Assert.That(total, Is.EqualTo((count * 32) + 12 + 96 + 12 + budget + 64));
+        // A vertex is 36 bytes (MeshVertex): the big mesh's vertices and three indices, the small mesh's
+        // three vertices and three indices, the 64 by 64 texture and the atlas row.
+        Assert.That(total, Is.EqualTo((count * 36) + 12 + 108 + 12 + budget + 64));
         Assert.That(allocated.OnTheCallingThread, Is.Zero, "the frame thread");
 
         // The upload thread takes a mesh and a texture out of the handoff and stages their chunks over these
@@ -258,7 +260,7 @@ public class MeshUploadTests
         using var renderer = new Renderer(app, new RendererSettings(3, 1, 16384), log);
         using var target = renderer.CreateOffscreenTarget(8, 8);
         var mesh = renderer.CreateMesh(8192, 3);
-        var geometry = MeshGeometry.Prepare(1, 3, [Vector3.One], [Vector3.UnitY], [Vector2.One], [0, 0, 0]);
+        var geometry = MeshGeometry.Prepare(1, 3, 0, [Vector3.One], [Vector3.UnitY], [Vector2.One], [0, 0, 0], []);
         using var version = renderer.PrepareMesh(mesh, geometry);
         Span<byte> block = stackalloc byte[32];
         version.Stage(block);
@@ -304,6 +306,6 @@ public class MeshUploadTests
     }
 
     private static void Reject(Vector3[] positions, Vector3[] normals, Vector2[] uv, uint[] indices, string detail) =>
-        Assert.That(() => MeshGeometry.Prepare(3, 3, positions, normals, uv, indices),
+        Assert.That(() => MeshGeometry.Prepare(3, 3, 0, positions, normals, uv, indices, []),
             Throws.InstanceOf<ArgumentException>().With.Message.Contains(detail));
 }

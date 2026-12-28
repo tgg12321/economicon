@@ -22,10 +22,25 @@ public interface IRenderer
 
     /// <summary>
     /// Creates an empty indexed triangle mesh. Supply vertex and index limits for each replacement:
-    /// 1 to int.MaxValue / 32 vertices and 3 to int.MaxValue / 4 indices, subject to available memory.
+    /// 1 to int.MaxValue / 36 vertices and 3 to int.MaxValue / 4 indices, subject to available memory.
+    /// Give a cell count above 0 for a mesh whose vertices carry cell numbers, which a lit material shades
+    /// from a set of per-cell records (<see cref="CellRecords"/>); every number must be below it.
     /// Call <see cref="Mesh.UpdateAsync"/> to populate it.
     /// </summary>
-    public Mesh CreateMesh(int maxVertices, int maxIndices);
+    public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0);
+
+    /// <summary>
+    /// A set of per-cell records a lit mesh is shaded from: a colour, a height along the normal and a glow for
+    /// each cell (<see cref="CellRecord"/>). The records reach the GPU inside the frames' shared upload
+    /// allowance, so a mesh drawn from the set before <see cref="CellRecords.IsReady"/> is skipped. The caller
+    /// disposes it, before the <c>App</c> the renderer was created from.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The set holds no cells or more than int.MaxValue / 12, a cell's height is not finite, or a cell's glow
+    /// is not a fraction from zero to one.
+    /// </exception>
+    /// <exception cref="PlatformException">SDL could not create the GPU buffer the records travel in.</exception>
+    public CellRecords CreateCellRecords(ReadOnlySpan<CellRecord> records);
 
     /// <summary>
     /// Submit to Scene after giving its camera. Transform local points to world coordinates (row vectors,
@@ -33,8 +48,20 @@ public interface IRenderer
     /// order. Opaque solid meshes write depth. Textured and translucent meshes and scene sprites
     /// (Z=.5) test only. Submit
     /// translucent layers back to front after opaque surfaces. Pending first uploads skip without waiting.
+    /// Give a lit mesh that carries cell numbers the records they number: each vertex then stands out along
+    /// its normal by its cell's height and takes its cell's colour and glow (<see cref="CellRecords"/>).
     /// </summary>
-    public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0);
+    /// <exception cref="ArgumentException">
+    /// The mesh or the records belong to another renderer, or records were given to a material that is not
+    /// lit (<see cref="MeshMaterial.Lit"/>) or hold no more cells than the mesh's highest cell number.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, the Scene pass was given no camera, a lit mesh was drawn before the pass was given
+    /// its light, or a lit mesh carrying cell numbers was drawn from no records at all.
+    /// </exception>
+    public void DrawMesh(
+        Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
+        CellRecords? cells = null);
 
     /// <summary>
     /// A target with no window, whose pixels can be read back to memory. The caller disposes it, before the

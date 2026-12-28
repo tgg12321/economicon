@@ -10,7 +10,7 @@ internal sealed unsafe partial class TextureUploads
     // The two kinds of work waiting for the upload thread. Handing either over takes no lock at all, so no
     // thread a frame can be put behind ever stands in the way (T1 and T2's decision records).
     private readonly UploadHandoff<Texture> _textures = new();
-    private readonly UploadHandoff<MeshVersion> _meshes = new();
+    private readonly UploadHandoff<BufferUpload> _buffers = new();
 
     // How many threads are inside a hand-over right now. Shutdown stops taking work and then waits for this
     // to drain, because the wake-up event it frees is the one thing a thread handing work over touches; the
@@ -21,14 +21,15 @@ internal sealed unsafe partial class TextureUploads
     /// Whether either handoff still holds something the upload thread has not finished with. Readable from
     /// any thread: the queues themselves are the upload thread's own.
     /// </summary>
-    internal bool AnythingWaitingToStage => _textures.AnythingWaiting || _meshes.AnythingWaiting;
+    internal bool AnythingWaitingToStage => _textures.AnythingWaiting || _buffers.AnythingWaiting;
 
     /// <summary>
-    /// Takes a changed mesh whose bytes are to be carried to the GPU, without taking a lock: the thread that
-    /// prepared it is never put behind the upload thread or behind another thread handing work over. Once the
-    /// handoff is shutting down the mesh is dropped, because nothing is left to stage it.
+    /// Takes a mesh's shape or a surface's per-cell records, whose bytes are to be carried to the GPU,
+    /// without taking a lock: the thread that prepared them is never put behind the upload thread or behind
+    /// another thread handing work over. Once the handoff is shutting down they are dropped, because nothing
+    /// is left to stage them.
     /// </summary>
-    internal void Add(MeshVersion version)
+    internal void Add(BufferUpload stream)
     {
         if (!TakeTheHandoff())
         {
@@ -37,7 +38,7 @@ internal sealed unsafe partial class TextureUploads
 
         try
         {
-            _meshes.Add(version);
+            _buffers.Add(stream);
             _wake.Set();
         }
         finally

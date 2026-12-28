@@ -21,17 +21,45 @@ internal sealed unsafe partial class SpriteQueue
     private readonly MeshPipeline _litOpaque;
     private readonly MeshPipeline _litTransparent;
     private readonly MeshBuffer<MeshInstance> _meshBuffer;
+
+    // The one record a lit draw with no record set of its own reads, and whether this renderer has sent it.
+    private readonly MeshBuffer<PackedCellRecord> _oneIdentityCell;
+    private bool _identityCellSent;
     private SDL_GPUGraphicsPipeline* _scene;
     private int _meshCount;
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct MeshDraw(MeshVersion Version, MeshMaterial Material, bool Opaque, MeshInstance Instance);
+    private readonly record struct MeshDraw(
+        MeshVersion Version, MeshMaterial Material, CellRecords? Cells, bool Opaque, MeshInstance Instance);
 
     // No pipeline bound yet in this pass, which is no kind of item.
     private const int NoPipeline = -1;
 
+    // One record, once: a white cell at no height with no glow, which the lit shader reads for every vertex
+    // of a mesh that carries no cell numbers of its own, so the lit shaders need no second form without the
+    // lookup.
+    private void SendTheIdentityCellOnce(SDL_GPUCommandBuffer* commands)
+    {
+        if (_identityCellSent)
+        {
+            return;
+        }
+
+        _oneIdentityCell.Upload(
+            commands, [PackedCellRecord.Of(new CellRecord(new Rgba(255, 255, 255, 255), 0f, 0f))]);
+        _identityCellSent = true;
+    }
+
+    /// <summary>
+    /// Takes back what a frame the GPU never ran had carried. The sprite and instance streams are filled
+    /// again by the next frame whatever happened to this one, but the identity cell is sent once, and a frame
+    /// that was cancelled or failed to submit sent it nowhere.
+    /// </summary>
+    internal void ForgetWhatACancelledFrameCarried() => _identityCellSent = false;
+
     internal void Add(
-        MeshVersion version, MeshMaterial material, Matrix4x4 transform, NormalRotation normals, Rgba tint, int key)
+        MeshVersion version, MeshMaterial material, CellRecords? cells, Matrix4x4 transform,
+        NormalRotation normals, Rgba tint, int key)
     {
         if (_meshCount == _meshes.Length)
         {
@@ -40,7 +68,8 @@ internal sealed unsafe partial class SpriteQueue
 
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
-        _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, tint.Fractions, normals));
+        _meshes[_meshCount] = new MeshDraw(
+            version, material, cells, opaque, new MeshInstance(transform, tint.Fractions, normals));
         _kinds[Items] = (byte)DrawnKind.Mesh;
         _slots[Items] = _meshCount;
         _keys[Items] = KeyOf(RenderPass.Scene, key);
@@ -209,7 +238,8 @@ internal sealed unsafe partial class SpriteQueue
             : mesh.Opaque ? _opaque : _transparent;
         var colour = material.Colour.Fractions * material.Opacity;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
-            (uint)meshes, (uint)(after - batch), colour, light, material.Texture, _nearest);
+            (uint)meshes, (uint)(after - batch), colour, light, mesh.Cells?.Buffer ?? _oneIdentityCell,
+            material.Texture, _nearest);
         return after;
     }
 
@@ -221,6 +251,7 @@ internal sealed unsafe partial class SpriteQueue
         }
 
         ref readonly var next = ref _meshes[_slots[item]];
-        return next.Version == first.Version && next.Material == first.Material && next.Opaque == first.Opaque;
+        return next.Version == first.Version && next.Material == first.Material
+            && next.Cells == first.Cells && next.Opaque == first.Opaque;
     }
 }

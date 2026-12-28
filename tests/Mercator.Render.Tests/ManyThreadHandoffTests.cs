@@ -29,9 +29,11 @@ public class ManyThreadHandoffTests
     // indices can never sit side by side and a frame here carries one chunk, whichever kind it is: no two
     // things a thread asked for can reach the GPU in the same frame, which is what makes the frame they came
     // in the order the handoff staged them in.
-    private const int VerticesPerBlock = UploadBytesPerFrame / 32;
+    // A position, a normal, texture coordinates and a cell number (MeshVertex).
+    private const int BytesPerVertex = 36;
+    private const int VerticesPerBlock = UploadBytesPerFrame / BytesPerVertex;
     private const int BytesOfThreeIndices = 3 * sizeof(uint);
-    private const int MeshBytes = UploadBytesPerFrame + BytesOfThreeIndices;
+    private const int MeshBytes = (VerticesPerBlock * BytesPerVertex) + BytesOfThreeIndices;
 
     private const int Threads = 4;
 
@@ -117,7 +119,7 @@ public class ManyThreadHandoffTests
         finally
         {
             // Taken off before the rounds are, so nothing of the upload thread's can reach a round that is gone.
-            renderer.AfterMeshChunk = null;
+            renderer.AfterBufferChunk = null;
             Array.ForEach(askers, asker => asker.Dispose());
         }
     }
@@ -128,7 +130,7 @@ public class ManyThreadHandoffTests
     private long CarryOneBatch(
         Renderer renderer, OffscreenTarget target, Asker[] askers, Round round, Mesh pacer)
     {
-        renderer.AfterMeshChunk = round.HoldTheUploadThread;
+        renderer.AfterBufferChunk = round.HoldTheUploadThread;
         pacer.UpdateAsync(new Vector3[VerticesPerBlock], new Vector3[VerticesPerBlock],
             new Vector2[VerticesPerBlock], new uint[3]).GetAwaiter().GetResult();
         Assert.That(round.WaitUntilTheUploadThreadIsHeld(), Is.True,

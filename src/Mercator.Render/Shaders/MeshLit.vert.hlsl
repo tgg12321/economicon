@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+// One record per cell of the surface, which every vertex picks by the cell number it carries. SDL's HLSL
+// convention puts a vertex-stage storage buffer in the t registers of space0
+// (https://wiki.libsdl.org/SDL3/SDL_CreateGPUShader; progress.md, T1). Three four-byte fields, which std430
+// packs with no padding: the colour's four bytes in one word, then the height and the glow.
+struct CellRecord
+{
+    uint Colour;
+    float Height;
+    float Glow;
+};
+
+StructuredBuffer<CellRecord> Cells : register(t0, space0);
+
 struct Vertex
 {
     float3 Position : TEXCOORD0;
@@ -15,20 +28,36 @@ struct Vertex
     float3 ToWorld0 : TEXCOORD7;
     float3 ToWorld1 : TEXCOORD8;
     float3 ToWorld2 : TEXCOORD9;
+    // Which cell of the surface this vertex belongs to, and 0 on a mesh that carries no cell numbers, where
+    // the engine binds one identity record for it to read.
+    uint Cell : TEXCOORD10;
 };
 
 struct Corner
 {
     float4 Tint : TEXCOORD0;
     float3 Normal : TEXCOORD1;
+    float Glow : TEXCOORD2;
     float4 Position : SV_Position;
 };
 
+// The four bytes of an Rgba as fractions from 0 to 1, red in the lowest byte (PackedCellRecord).
+float4 Unpacked(uint colour)
+{
+    return float4(colour & 255, (colour >> 8) & 255, (colour >> 16) & 255, (colour >> 24) & 255) / 255.0;
+}
+
 Corner main(Vertex v)
 {
+    CellRecord cell = Cells[v.Cell];
     Corner result;
-    result.Position = mul(float4(v.Position, 1), float4x4(v.Row0, v.Row1, v.Row2, v.Row3));
-    result.Tint = v.Tint;
+
+    // The cell stands out along its own normal in model units, before the instance's transform, so a planet's
+    // land rises away from its centre however the planet is turned.
+    float3 raised = v.Position + (v.Normal * cell.Height);
+    result.Position = mul(float4(raised, 1), float4x4(v.Row0, v.Row1, v.Row2, v.Row3));
+    result.Tint = v.Tint * Unpacked(cell.Colour);
     result.Normal = mul(v.Normal, float3x3(v.ToWorld0, v.ToWorld1, v.ToWorld2));
+    result.Glow = cell.Glow;
     return result;
 }

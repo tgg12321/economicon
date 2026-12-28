@@ -44,7 +44,7 @@ public class MeshSceneTests
             lock (renderer.WatcherGate)
             {
                 renderer.BeginFrame(target, default, 1);
-                Assert.That(renderer.EndFrame().MeshUploadedBytes, Is.EqualTo(108));
+                Assert.That(renderer.EndFrame().MeshUploadedBytes, Is.EqualTo(120));
                 renderer.BeginFrame(target, default, 1);
             }
 
@@ -120,7 +120,7 @@ public class MeshSceneTests
                 Begin();
                 Draw(0, 0, red);
                 return renderer.EndFrame();
-            }, vertices: 128, indices: 24, skipped: 1);
+            }, vertices: 144, indices: 24, skipped: 1);
 
         var report = Bulk();
         Assert.That(report.MeshInstancesDrawn, Is.EqualTo(32));
@@ -284,7 +284,7 @@ public class MeshSceneTests
         Assert.That(shaders.ForMesh(new MeshMaterial(colour)).Id, Is.EqualTo(shaders.Mesh));
         Uploads.FinishMesh(renderer, mesh,
             () => mesh.UpdateAsync(points, new Vector3[4], uv, new uint[] { 0, 1, 2, 0, 2, 3 }),
-            Draw, vertices: 128, indices: 24, skipped: 3);
+            Draw, vertices: 144, indices: 24, skipped: 3);
         Assert.That(Draw().MeshDrawCalls, Is.EqualTo(3));
         var pixels = new byte[24 * 8 * 4];
         target.ReadPixels(pixels);

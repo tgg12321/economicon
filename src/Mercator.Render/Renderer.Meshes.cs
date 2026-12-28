@@ -11,12 +11,23 @@ namespace Mercator.Render;
 public sealed unsafe partial class Renderer
 {
     /// <inheritdoc/>
-    public Mesh CreateMesh(int maxVertices, int maxIndices)
+    public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0)
     {
         MeshGeometry.CheckCount(nameof(maxVertices), maxVertices, 1, int.MaxValue / sizeof(MeshVertex));
         MeshGeometry.CheckCount(nameof(maxIndices), maxIndices, 3, int.MaxValue / sizeof(uint));
+        MeshGeometry.CheckCount(nameof(maxCells), maxCells, 0, int.MaxValue / sizeof(PackedCellRecord));
         ObjectDisposedException.ThrowIf(UploadsStopped, this);
-        return new Mesh(this, maxVertices, maxIndices);
+        return new Mesh(this, maxVertices, maxIndices, maxCells);
+    }
+
+    /// <inheritdoc/>
+    public CellRecords CreateCellRecords(ReadOnlySpan<CellRecord> records)
+    {
+        MeshGeometry.CheckCount(nameof(records), records.Length, 1, int.MaxValue / sizeof(PackedCellRecord));
+        ObjectDisposedException.ThrowIf(UploadsStopped, this);
+        var created = new CellRecords(_app, this, records);
+        _uploads.Add(created.Waiting!);
+        return created;
     }
 
     // Draining a fence can publish a replacement after DrawMesh captured the previous
@@ -93,10 +104,15 @@ public sealed unsafe partial class Renderer
     internal int PendingMeshes;
     private int _meshesSkipped;
 
+    // Which frame is running, so each record set's cells are counted once a frame however many draws read it.
+    private long _frames;
+
     internal bool InFrame => _commands is not null;
 
     /// <inheritdoc/>
-    public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0)
+    public void DrawMesh(
+        Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
+        CellRecords? cells = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ThrowIfNoFrameIsRunning();
@@ -117,20 +133,71 @@ public sealed unsafe partial class Renderer
                 $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
         }
 
+        ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells);
         material.Texture?.ThrowIfDisposed();
-        if (mesh.Current is not { } version || material.Texture is { IsReady: false })
+        if (mesh.Current is not { } version || material.Texture is { IsReady: false } || cells is { IsReady: false })
         {
             _meshesSkipped++;
             return;
         }
 
+        CountTheCellsOnce(cells);
         _sprites.Add(
             version,
             material,
+            cells,
             transform * _cameras.WorldToClip(RenderPass.Scene),
             NormalRotation.Of(transform),
             tint,
             sortKey);
+    }
+
+    // Only a lit material reads a record set (questions.md, A2), only a mesh carrying cell numbers has one to
+    // read, and a set smaller than the mesh's highest cell number would leave those cells reading past its end
+    // - all three silently draw the wrong surface, so the frame says which it was.
+    private void ThrowIfTheRecordsCannotShadeTheMesh(Mesh mesh, MeshMaterial material, CellRecords? cells)
+    {
+        if (cells is null)
+        {
+            if (material.IsLit && mesh.HighestCell != MeshGeometry.NoCells)
+            {
+                throw new InvalidOperationException(
+                    $"This mesh carries cell numbers up to {mesh.HighestCell} and was drawn from no record set: a lit mesh with cell numbers is drawn from the records they number.");
+            }
+
+            return;
+        }
+
+        cells.ThrowIfDisposed();
+        if (cells.Owner != this)
+        {
+            throw new ArgumentException("These cell records belong to another renderer.", nameof(cells));
+        }
+
+        if (!material.IsLit)
+        {
+            throw new ArgumentException(
+                "Only a lit material reads a set of cell records (MeshMaterial.Lit).", nameof(cells));
+        }
+
+        if (cells.Cells <= mesh.HighestCell)
+        {
+            throw new ArgumentException(
+                $"This mesh carries cell numbers up to {mesh.HighestCell} and these records hold only {cells.Cells} cells.",
+                nameof(cells));
+        }
+    }
+
+    // How many cells this frame's scene drew from, each record set counted once however many draws read it.
+    private int _cellsInRecordSets;
+
+    private void CountTheCellsOnce(CellRecords? cells)
+    {
+        if (cells is not null && cells.CountedInFrame != _frames)
+        {
+            cells.CountedInFrame = _frames;
+            _cellsInRecordSets += cells.Cells;
+        }
     }
 
     // The frame's share of the meshes being carried to the GPU, recorded into the frame's own command
@@ -156,10 +223,12 @@ public sealed unsafe partial class Renderer
             MeshInstancesSkipped = _meshesSkipped,
             MeshUploadedBytes = _uploads.MeshUploadedBytes,
             MeshesPending = Volatile.Read(ref PendingMeshes),
+            CellsInRecordSets = _cellsInRecordSets,
+            CellRecordBytesUploaded = _uploads.CellRecordBytesUploaded,
         };
     }
 
-    internal Action? AfterMeshChunk { set => _uploads.AfterMeshChunk = value; }
+    internal Action? AfterBufferChunk { set => _uploads.AfterBufferChunk = value; }
 
     internal Action? BeforeMeshPreparation { get; set; }
 

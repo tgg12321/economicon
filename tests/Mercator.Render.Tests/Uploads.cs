@@ -18,7 +18,7 @@ internal static class Uploads
         int vertices, int indices, int skipped)
     {
         var resume = new TaskCompletionSource();
-        renderer.AfterMeshChunk = () => resume.Task.Wait(LongestWaitForAChunk);
+        renderer.AfterBufferChunk = () => resume.Task.Wait(LongestWaitForAChunk);
         try
         {
             prepare().GetAwaiter().GetResult();
@@ -46,7 +46,7 @@ internal static class Uploads
         finally
         {
             resume.TrySetResult();
-            renderer.AfterMeshChunk = null;
+            renderer.AfterBufferChunk = null;
         }
     }
 

@@ -4,16 +4,24 @@ using System.Numerics;
 
 namespace Mercator.Render;
 
-internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices)
+internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices, int HighestCell)
 {
+    /// <summary>A mesh that carries no cell numbers, which reads no record set.</summary>
+    internal const int NoCells = -1;
+
     internal static MeshGeometry Prepare(
-        int maxVertices, int maxIndices, ReadOnlySpan<Vector3> positions,
-        ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices)
+        int maxVertices, int maxIndices, int maxCells, ReadOnlySpan<Vector3> positions,
+        ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices,
+        ReadOnlySpan<uint> cells)
     {
         CheckCount(nameof(positions), positions.Length, 1, maxVertices);
         CheckCount(nameof(normals), normals.Length, positions.Length, positions.Length);
         CheckCount(nameof(uvs), uvs.Length, positions.Length, positions.Length);
         CheckCount(nameof(indices), indices.Length, 3, maxIndices);
+
+        // A mesh made with no cells takes no cell numbers, and one made with cells takes one for every vertex:
+        // a vertex with no record to read would be shaded by whatever record 0 happened to hold.
+        CheckCount(nameof(cells), cells.Length, maxCells == 0 ? 0 : positions.Length, maxCells == 0 ? 0 : positions.Length);
         if (indices.Length % 3 != 0)
         {
             throw new ArgumentException($"Triangle index count {indices.Length} must be divisible by 3.", nameof(indices));
@@ -26,10 +34,18 @@ internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices)
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, (uint)positions.Length, nameof(indices));
         }
 
+        var highest = NoCells;
         var vertices = new MeshVertex[positions.Length];
         for (var i = 0; i < vertices.Length; i++)
         {
-            var vertex = new MeshVertex(positions[i], normals[i], uvs[i]);
+            var cell = cells.IsEmpty ? 0u : cells[i];
+            if (!cells.IsEmpty)
+            {
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(cell, (uint)maxCells, nameof(cells));
+                highest = Math.Max(highest, (int)cell);
+            }
+
+            var vertex = new MeshVertex(positions[i], normals[i], uvs[i], cell);
             if (!Finite(vertex.Position) || !Finite(vertex.Normal) || !Finite(new Vector3(vertex.Uv, 0)))
             {
                 var name = !Finite(vertex.Position) ? nameof(positions) : !Finite(vertex.Normal) ? nameof(normals) : nameof(uvs);
@@ -39,7 +55,7 @@ internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices)
             vertices[i] = vertex;
         }
 
-        return new(vertices, elements);
+        return new(vertices, elements, highest);
     }
 
     private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);

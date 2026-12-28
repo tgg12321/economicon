@@ -580,3 +580,143 @@ shader.
 are both one shader variant away if a game asks for them. A transform scaled differently on each axis tilts a
 lit surface's normals; nothing in the repo draws one, and the fix is the inverse transpose, which costs the
 frame an inversion per instance.
+
+## 2026-12-28 - T5: a mesh carries a cell number and reads a colour, a height and a glow per cell
+
+**What changed.** `CellRecord(Rgba Colour, float Height, float Glow)` and `CellRecords`, a set of one record a
+cell, are public; `IRenderer.CreateCellRecords` makes one and carries it to the GPU in the frames' shared
+upload allowance. `IRenderer.CreateMesh` gained a cell count, `Mesh.UpdateAsync` a cell number per vertex and
+`IRenderer.DrawMesh` the record set to read them from. `MeshVertex` gained that number, so it is 36 bytes
+rather than 32. The lit vertex shader reads `StructuredBuffer<CellRecord>` by the number the vertex carries,
+moves the vertex along its own normal by the record's height, multiplies the record's colour into the tint and
+passes its glow to the fragment shader, which adds it to the light after the sun and the ambient. `PassReport`
+and `FrameReport` gained `CellsInRecordSets` and `CellRecordBytesUploaded`, both in the JSON.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 200.7s` (build 67.6s, fast tests 126.0s,
+guard scan 7.0s). `tests/Mercator.Render.Tests/PerCellRecordTests.cs` is 21 tests, all passing, covering each
+acceptance item: the two preparation checks, the colour, the height and the glow as pixels, the three draw
+refusals, the frame report's two numbers, and 0 bytes allocated a frame.
+
+Red first, each reverted afterwards, with the test that caught it:
+- `result.Tint = v.Tint` without the record's colour: `DrawMesh_FromARecordSet_TakesEachCellsOwnColourAsItsSurfaceColour`.
+- `float3 raised = v.Position` without the height: `RaisedOneUnitTowardsTheCamera`.
+- `result.Glow = 0`: `HalfAGlow` and `AFullGlow`.
+- the cell count check dropped: `UpdateAsync_WithACellNumberCountThatIsNotThePositions_NamesTheCount`.
+- the cell number bound dropped: `UpdateAsync_WithACellNumberPastTheEndOfTheRecords_NamesTheNumber`.
+- `ThrowIfTheRecordsCannotShadeTheMesh` dropped: all three refusal tests.
+- the cells counted per draw rather than per set: the frame report test.
+- the two byte counts swapped: the frame report test.
+- the record checks dropped: the four `CreateCellRecords` cases.
+
+**A bug found and fixed while reading the diff.** The engine sends its one identity cell record once, in the
+first frame that draws anything. A frame the GPU never runs - one cancelled inside `EndFrame` or one SDL
+refuses to submit - carries it nowhere, and the flag said it had been sent, so every later lit surface without
+records of its own read an untouched buffer. `SpriteQueue.ForgetWhatACancelledFrameCarried` takes the flag
+back at both cancellation points.
+`DrawMesh_WithALitMaterialAfterAFrameTheGpuNeverRan_StillDrawsTheMaterialsOwnColour` fails on all 4,096 pixels
+when the fix is reverted.
+
+**Looked at, not only tested.** `lit-mesh-cell-colours.png`, which the colour test writes beside the tests'
+output, was opened: one mesh, its left half flat red and its right half flat green, split exactly down the
+middle - two cells of one record set, no second mesh and no second material. Through the CLI,
+`econ bench presentation --json --only presentation:mesh-load` (Release) now reports `"cellsInRecordSets":0`
+and `"cellRecordBytesUploaded":0` beside `"meshUploadedBytes":0`, in the frame object and in each of the four
+passes, which is right for a scene that draws no lit mesh.
+
+**What the wider vertex costs.** `MeshVertex` grew from 32 to 36 bytes. Three measured numbers from the same
+Release bench on this PC (AMD Ryzen 9 9950X3D, RTX 3090, direct3d12, 2560x1440, 1,001 measured frames,
+10,000 instances): median 993,600 ns against the baseline's 986,700 (+0.7 %), 99th percentile 1,148,600
+against 1,129,800 (+1.7 %), maximum 1,286,100 against 1,280,700, 0 bytes allocated, 0 hitches. The scenario
+passes: its budget is a median of 3 ms and a 99th percentile of 6.9 ms, so the 99th percentile sits at a sixth
+of what it is allowed. The baseline is left as it stands. The goal's 400,002-cell planet is about 2.95 million
+vertices, which is 11.8 MB more on the card, carried once and never again; that is the trade the approach
+exists for.
+
+### Decision: where a vertex's cell number travels (T5, 2026-12-28)
+**Question:** The lit shader needs a cell number per vertex. Does it travel inside `MeshVertex`, in a vertex
+stream of its own, or not per vertex at all?
+
+**Options:**
+- **Inside `MeshVertex`**, as a fourth field after the position, the normal and the texture coordinates. One
+  more vertex attribute on the lit pipeline and nothing else: no third stream to create, stage, bind or
+  dispose, and the existing chunked upload carries the four bytes with the rest. Every mesh pays them, lit or
+  not: 32 bytes a vertex becomes 36, measured above at +0.7 % of a median frame at 10,000 instances and
+  11.8 MB on the card for the goal's planet, uploaded once.
+- **A vertex stream of its own**, bound at slot 2 only for meshes that carry cell numbers. No cost at all to
+  an unlit mesh. Against it: a pipeline's vertex streams are fixed when it is created, so the lit pipeline
+  would declare three streams and every lit mesh would have to bind something at slot 2, including the ones
+  carrying no cell numbers - and a per-vertex stream shorter than the mesh is read past its end. It also adds
+  a third buffer to `MeshVersion`, a third stream to its staging cursor and a third case to the upload chunk.
+- **Not per vertex:** a cell number per instance, or per draw. It cannot work: the planet is one instance
+  whose 400,002 cells differ, which is the whole point of the lookup.
+
+**Sources:** measured here - the three bench runs quoted above against the recorded baseline, and the repo's
+own sizes (`MeshVertex`, `RendererSettings.DefaultUploadBytesPerFrame`) against goal.md's 90 MB of vertices.
+
+**Chosen:** inside `MeshVertex`. The measurement says the frame can afford it with room over, the bytes are
+carried once to a buffer the goal exists to keep still, and the alternative buys an unlit mesh four bytes a
+vertex at the price of a third stream through every part of the upload path. Changing it later means a third
+`MeshBuffer` on a mesh version, a third branch in its staging and one more vertex buffer description on the
+lit pipeline; no caller and no shader logic would change.
+
+### Decision: what a record holds and how it is packed (T5, 2026-12-28)
+**Question:** T1 fixed that the records travel in a graphics storage buffer the vertex shader indexes. What
+are the record's own fields, and how are they laid out?
+
+**Options:**
+- **The colour's four bytes in one word, then the height and the glow as floats: 12 bytes.** Three four-byte
+  fields, which std430 - the layout SDL requires of a storage buffer - packs with alignment 4 and no padding
+  at all, so the C# array goes up as it stands. The shader unpacks the colour with three shifts and a divide.
+  400,002 cells is 4.8 MB.
+- **A `float4` colour beside the two floats: 24 bytes.** No unpacking in the shader. Against it: std430 gives
+  a struct the alignment of its widest member, so a `float4` member makes the record 16-byte aligned and the
+  array 32 bytes a cell - 12.8 MB for the planet, 2.7 times the bytes, on the one thing the goal streams
+  every frame.
+- **A `uint4` of packed fields: 16 bytes,** the size T1 priced. It is what the first two options are between:
+  a wasted fourth word, and the same unpacking.
+
+**The colour's own meaning.** It multiplies into the surface colour exactly as an instance's tint already
+does (`MeshLit.frag`: `tint * Colour`), so a white material and a white tint show the cell's colour as it is,
+a material colour still shades the whole surface, and a cell with an alpha behaves like a tint with one. The
+alternative, replacing the material's colour, would have given `MeshMaterial.Colour` two meanings depending
+on whether a record set was given.
+
+**The glow's own meaning.** It is added to the light the surface is shaded by, inside the same clamp as the
+sun and the ambient, so a cell lights itself with its own colour: a glow of 1 shows the cell's colour in full
+whichever way it faces, which is what a lit city on a planet's night side is, and a surface can never leave
+the premultiplied range the engine blends in.
+
+**Sources (opened in this session):**
+- https://wiki.libsdl.org/SDL3/SDL_GPUBufferUsageFlags - "If you use a STORAGE flag, the data in the buffer
+  must respect std430 layout conventions", which is the rule the sizes above follow.
+- T1's decision record in this file, for the binding and the register convention the shader uses.
+- Measured here: the colour, height and glow pixel tests, each red first with its own field disabled, and the
+  frame report test, which reads 24 bytes carried for two records - 12 a cell exactly.
+
+**Chosen:** 12 bytes, the colour packed. It is the smallest record with no padding and no repacking on the way
+to the GPU, on the one buffer the goal replaces again and again. Changing it later means the C# struct, the
+HLSL struct and its unpacking, and the two byte counts in the tests; no public type and no caller would change,
+because `CellRecord` itself holds an `Rgba` and two floats whatever the GPU form is.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `CellRecord` and `CellRecords` with their members,
+  `IRenderer.CreateCellRecords`, the cell count on `CreateMesh`, the cell numbers on `Mesh.UpdateAsync`, the
+  record set on `DrawMesh`, `Mesh.HighestCell` and the two report numbers, because the task's own acceptance
+  asks that the record set and the mesh overload be declared. The five lines the old `CreateMesh`,
+  `UpdateAsync` and `DrawMesh` signatures held were replaced by the same members with their new parameters.
+- `tests/Mercator.Render.Tests/MeshSceneTests.cs`, `MeshUploadTests.cs`, `MeshHandoffTests.cs` and
+  `ManyThreadHandoffTests.cs` each state how many bytes a mesh carries to the GPU. A vertex is 36 bytes rather
+  than 32, so those numbers changed (108 to 120, 128 to 144, `count * 32` to `count * 36`, and the two handoff
+  files now name `BytesPerVertex` instead of spelling 32 inside a division). Nothing any of them asserted was
+  loosened; each still fails if the alternation or the allowance changes.
+- `tests/Mercator.Render.Tests/MeshPipelineTests.cs` and `MeshUploadTests.cs` build a `MeshVertex` or call
+  `MeshGeometry.Prepare` by hand; each gained the new argument at the value a mesh with no cells has.
+- `tests/Mercator.UI.Rendering.Tests/RendererWatchingWrites.cs` passes the two new members and the two new
+  parameters through to the renderer it wraps, as it already does for the rest of the interface.
+- `TextureUploads.AfterMeshChunk` is now `AfterBufferChunk`: the hook fires for a set of cell records as well
+  as for a mesh, so its old name would have been wrong. Three test files follow the rename.
+
+**Follow-ups (not this goal's):** `CellRecords` holds one GPU buffer and is filled when it is created; T6's
+replacement needs a second so no frame can draw half of one. A mesh created with a cell count must be given a
+cell number for every vertex, which is what the planet does; a mesh that wanted cell numbers on some vertices
+only would need a number meaning "no record", and nothing in the repo asks for one.

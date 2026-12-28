@@ -245,6 +245,7 @@ public sealed unsafe partial class Renderer
         {
             SDL_CancelGPUCommandBuffer(commands);
             _sprites.Reset();
+            _sprites.ForgetWhatACancelledFrameCarried();
             _uploads.FrameCancelled(Index(_submitted));
             throw;
         }
@@ -347,6 +348,7 @@ public sealed unsafe partial class Renderer
         {
             // SDL consumes the command buffer even on failure. Only the staged rows can be retried.
             var failure = GpuCommands.Failure("submit a frame");
+            _sprites.ForgetWhatACancelledFrameCarried();
             _uploads.FrameCancelled(index);
             throw failure;
         }

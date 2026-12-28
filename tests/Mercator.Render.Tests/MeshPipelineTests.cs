@@ -27,10 +27,10 @@ public class MeshPipelineTests
         var commands = renderer.FrameCommands;
         vertices.Upload(commands,
         [
-            new(new(-0.5f, -0.5f, 0), Vector3.UnitZ, Vector2.Zero),
-            new(new(0.5f, -0.5f, 0), Vector3.UnitZ, Vector2.UnitX),
-            new(new(0.5f, 0.5f, 0), Vector3.UnitZ, Vector2.One),
-            new(new(-0.5f, 0.5f, 0), Vector3.UnitZ, Vector2.UnitY),
+            new(new(-0.5f, -0.5f, 0), Vector3.UnitZ, Vector2.Zero, 0),
+            new(new(0.5f, -0.5f, 0), Vector3.UnitZ, Vector2.UnitX, 0),
+            new(new(0.5f, 0.5f, 0), Vector3.UnitZ, Vector2.One, 0),
+            new(new(-0.5f, 0.5f, 0), Vector3.UnitZ, Vector2.UnitY, 0),
         ]);
         indices.Upload(commands, [0, 1, 2, 2, 3, 0]);
         instances.Upload(commands,

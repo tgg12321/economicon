@@ -104,6 +104,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             _litOpaque = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: true);
             _litTransparent = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: false);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
+            _oneIdentityCell = new MeshBuffer<PackedCellRecord>(app, 1);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
             _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);
             CreateInstanceBuffers(spritesPerFrame);
@@ -203,6 +204,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     {
         _order.Take(_keys.AsSpan(0, Items), _itemsPerPass);
         GatherEveryStream();
+        SendTheIdentityCellOnce(commands);
         if (_meshCount != 0)
         {
             _meshBuffer.Upload(commands, _sorted.AsSpan(0, _meshCount));
@@ -320,6 +322,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     {
         DisposeLines();
         _meshBuffer?.Dispose();
+        _oneIdentityCell?.Dispose();
         _opaque?.Dispose();
         _textured?.Dispose();
         _transparent?.Dispose();

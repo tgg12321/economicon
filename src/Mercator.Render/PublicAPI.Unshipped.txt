@@ -246,20 +246,16 @@ Mercator.Render.FrameReport.UnfinishedFrames.get -> int
 Mercator.Render.Renderer.WaitForSubmittedFrames() -> void
 Mercator.Render.Renderer.CompletedFrameTime(long frame) -> System.TimeSpan
 Mercator.Render.Renderer.CompletedTimestamp(long frame) -> long
-Mercator.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices) -> Mercator.Render.Mesh!
-Mercator.Render.Renderer.CreateMesh(int maxVertices, int maxIndices) -> Mercator.Render.Mesh!
 Mercator.Render.Mesh
 Mercator.Render.Mesh.Dispose() -> void
 Mercator.Render.Mesh.IsPending.get -> bool
 Mercator.Render.Mesh.IsReady.get -> bool
-Mercator.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices) -> System.Threading.Tasks.Task!
 Mercator.Render.FrameReport.MeshBatches.get -> int
 Mercator.Render.FrameReport.MeshDrawCalls.get -> int
 Mercator.Render.FrameReport.MeshInstancesDrawn.get -> int
 Mercator.Render.FrameReport.MeshInstancesSkipped.get -> int
 Mercator.Render.FrameReport.MeshUploadedBytes.get -> int
 Mercator.Render.FrameReport.MeshesPending.get -> int
-Mercator.Render.IRenderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0) -> void
 Mercator.Render.MeshMaterial
 Mercator.Render.MeshMaterial.Colour.get -> Mercator.Render.Rgba
 Mercator.Render.MeshMaterial.Colour.init -> void
@@ -279,7 +275,6 @@ Mercator.Render.PassReport.MeshUploadedBytes.get -> int
 Mercator.Render.PassReport.MeshUploadedBytes.init -> void
 Mercator.Render.PassReport.MeshesPending.get -> int
 Mercator.Render.PassReport.MeshesPending.init -> void
-Mercator.Render.Renderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0) -> void
 Mercator.Render.RendererSettings.MeshInstancesPerFrame.get -> int
 Mercator.Render.RendererSettings.MeshInstancesPerFrame.init -> void
 override Mercator.Render.MeshMaterial.GetHashCode() -> int
@@ -470,3 +465,37 @@ static Mercator.Render.MeshMaterial.Lit(Mercator.Render.Rgba colour, float opaci
 Mercator.Render.IRenderer.UseLight(Mercator.Render.RenderPass pass, in Mercator.Render.SceneLight light) -> void
 Mercator.Render.Renderer.UseLight(Mercator.Render.RenderPass pass, in Mercator.Render.SceneLight light) -> void
 Mercator.Render.FrameReport.SceneLight.get -> Mercator.Render.SceneLight?
+Mercator.Render.CellRecord
+Mercator.Render.CellRecord.CellRecord() -> void
+Mercator.Render.CellRecord.CellRecord(Mercator.Render.Rgba Colour, float Height, float Glow) -> void
+Mercator.Render.CellRecord.Colour.get -> Mercator.Render.Rgba
+Mercator.Render.CellRecord.Colour.init -> void
+Mercator.Render.CellRecord.Deconstruct(out Mercator.Render.Rgba Colour, out float Height, out float Glow) -> void
+Mercator.Render.CellRecord.Equals(Mercator.Render.CellRecord other) -> bool
+Mercator.Render.CellRecord.Glow.get -> float
+Mercator.Render.CellRecord.Glow.init -> void
+Mercator.Render.CellRecord.Height.get -> float
+Mercator.Render.CellRecord.Height.init -> void
+Mercator.Render.CellRecords
+Mercator.Render.CellRecords.Cells.get -> int
+Mercator.Render.CellRecords.Dispose() -> void
+Mercator.Render.CellRecords.IsReady.get -> bool
+Mercator.Render.FrameReport.CellRecordBytesUploaded.get -> int
+Mercator.Render.FrameReport.CellsInRecordSets.get -> int
+Mercator.Render.IRenderer.CreateCellRecords(System.ReadOnlySpan<Mercator.Render.CellRecord> records) -> Mercator.Render.CellRecords!
+Mercator.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) -> Mercator.Render.Mesh!
+Mercator.Render.IRenderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0, Mercator.Render.CellRecords? cells = null) -> void
+Mercator.Render.Mesh.HighestCell.get -> int
+Mercator.Render.Mesh.UpdateAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices, System.ReadOnlyMemory<uint> cells = default(System.ReadOnlyMemory<uint>)) -> System.Threading.Tasks.Task!
+Mercator.Render.PassReport.CellRecordBytesUploaded.get -> int
+Mercator.Render.PassReport.CellRecordBytesUploaded.init -> void
+Mercator.Render.PassReport.CellsInRecordSets.get -> int
+Mercator.Render.PassReport.CellsInRecordSets.init -> void
+Mercator.Render.Renderer.CreateCellRecords(System.ReadOnlySpan<Mercator.Render.CellRecord> records) -> Mercator.Render.CellRecords!
+Mercator.Render.Renderer.CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) -> Mercator.Render.Mesh!
+Mercator.Render.Renderer.DrawMesh(Mercator.Render.Mesh! mesh, Mercator.Render.MeshMaterial material, in System.Numerics.Matrix4x4 transform, Mercator.Render.Rgba tint, int sortKey = 0, Mercator.Render.CellRecords? cells = null) -> void
+override Mercator.Render.CellRecord.GetHashCode() -> int
+static Mercator.Render.CellRecord.operator !=(Mercator.Render.CellRecord left, Mercator.Render.CellRecord right) -> bool
+static Mercator.Render.CellRecord.operator ==(Mercator.Render.CellRecord left, Mercator.Render.CellRecord right) -> bool
+~override Mercator.Render.CellRecord.Equals(object obj) -> bool
+~override Mercator.Render.CellRecord.ToString() -> string

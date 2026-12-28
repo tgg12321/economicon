@@ -44,9 +44,11 @@ internal sealed unsafe partial class TextureUploads : IDisposable
 
     // Which kind gets the next free block when both are waiting. The upload thread's own, read and written
     // only there, so neither kind can take every block in a row.
-    private bool _preferMesh;
+    private bool _preferABuffer;
 
     internal int MeshUploadedBytes { get; private set; }
+
+    internal int CellRecordBytesUploaded { get; private set; }
 
     private int _stagedFirst;
     private int _stagedCount;
@@ -226,21 +228,35 @@ internal sealed unsafe partial class TextureUploads : IDisposable
             Interlocked.Decrement(ref _stagedCount);
         }
 
-        MeshUploadedBytes = 0;
-        for (var i = 0; i < batch.Count; i++)
-        {
-            if (batch.Chunks[i].Mesh is not null)
-            {
-                MeshUploadedBytes += batch.Chunks[i].Bytes;
-            }
-        }
-
+        CountTheBufferBytes(batch);
         if (batch.Count > 0)
         {
             Record(commands, batch);
         }
 
         return bytes;
+    }
+
+    // What of this frame's bytes were a mesh's own shape and what were per-cell records, which the frame
+    // report keeps apart: the goal keeps the shape still while the records change (goal.md, Approach).
+    private void CountTheBufferBytes(Batch batch)
+    {
+        MeshUploadedBytes = 0;
+        CellRecordBytesUploaded = 0;
+        for (var i = 0; i < batch.Count; i++)
+        {
+            if (batch.Chunks[i].Stream is { } stream)
+            {
+                if (stream.CarriesGeometry)
+                {
+                    MeshUploadedBytes += batch.Chunks[i].Bytes;
+                }
+                else
+                {
+                    CellRecordBytesUploaded += batch.Chunks[i].Bytes;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -258,9 +274,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         for (var taken = 0; taken < batch.Count; taken++)
         {
             var chunk = batch.Chunks[taken];
-            if (chunk.Mesh is { } mesh)
+            if (chunk.Stream is { } stream)
             {
-                mesh.Copied(chunk.Bytes);
+                stream.Copied(chunk.Bytes);
             }
             else
             {

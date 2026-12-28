@@ -1,0 +1,512 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Numerics;
+using System.Text.Json;
+using Mercator.Core;
+using Mercator.Platform;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+using SDL;
+
+namespace Mercator.Render.Tests;
+
+// One App at a time in a process, so this fixture never runs beside another.
+[NonParallelizable]
+public class PerCellRecordTests
+{
+    // A square target, so the camera's field of view spans the same world angle both ways.
+    private const int Side = 64;
+
+    private const float QuarterTurn = float.Pi / 2f;
+
+    // A camera 4 world units back from the surfaces, which at a quarter-turn field of view sees 8 units of
+    // the z = 0 plane across and down: one world unit is 8 pixels there.
+    private const float Back = 4f;
+
+    // Wide enough that the two half-surfaces together cover every pixel of the target.
+    private const float Across = 10f;
+
+    private App _app;
+    private JsonLinesLog _log;
+
+    [OneTimeSetUp]
+    public void CreateTheAppAndTheLog()
+    {
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        }
+        catch
+        {
+            DisposeTheLogAndTheApp();
+            throw;
+        }
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheLogAndTheApp()
+    {
+        try
+        {
+            _log?.Dispose();
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
+    }
+
+    private static Rgba White => new(255, 255, 255, 255);
+
+    private static Rgba Ambient => new(64, 64, 64, 255);
+
+    private static Rgba ClearColour => new(32, 64, 128, 255);
+
+    // The sun shines straight along the world's +z axis, which is the way the camera looks: a surface whose
+    // normal points back at the camera faces it squarely.
+    private static SceneLight SunBehindTheCamera => new(new Vector3(0, 0, -1), White, Ambient);
+
+    private static PerspectiveCamera Camera =>
+        new(new Vector3(0, 0, -Back), Vector3.Zero, Vector3.UnitY, QuarterTurn, 0.2f, 100f);
+
+    private static CellRecord Plain(Rgba colour) => new(colour, 0f, 0f);
+
+    // A mesh created with cells takes one cell number per vertex, as it takes one normal: a vertex with no
+    // record to read would be shaded by whatever record 0 happened to hold.
+    [Test]
+    public void UpdateAsync_WithACellNumberCountThatIsNotThePositions_NamesTheCount()
+    {
+        using var renderer = NewRenderer();
+        using var mesh = renderer.CreateMesh(4, 6, maxCells: 2);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            mesh.UpdateAsync(Corners, Facing(4), new Vector2[4], Triangles, new uint[] { 0, 1, 1 })
+                .GetAwaiter().GetResult());
+
+        Assert.That(fault!.Message, Does.Contain("cells").And.Contain("3"));
+    }
+
+    [Test]
+    public void UpdateAsync_WithACellNumberPastTheEndOfTheRecords_NamesTheNumber()
+    {
+        using var renderer = NewRenderer();
+        using var mesh = renderer.CreateMesh(4, 6, maxCells: 2);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            mesh.UpdateAsync(Corners, Facing(4), new Vector2[4], Triangles, new uint[] { 0, 1, 2, 0 })
+                .GetAwaiter().GetResult());
+
+        Assert.That(fault!.Message, Does.Contain("cells"));
+    }
+
+    [Test]
+    public void UpdateAsync_WithCellNumbersOnAMeshMadeWithoutCells_RefusesThem()
+    {
+        using var renderer = NewRenderer();
+        using var mesh = renderer.CreateMesh(4, 6);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            mesh.UpdateAsync(Corners, Facing(4), new Vector2[4], Triangles, new uint[] { 0, 0, 0, 0 })
+                .GetAwaiter().GetResult());
+    }
+
+    [TestCase(float.NaN, 0f, "finite", TestName = "AHeightThatIsNotANumber")]
+    [TestCase(float.PositiveInfinity, 0f, "finite", TestName = "AHeightWithoutEnd")]
+    [TestCase(0f, 1.5f, "fraction", TestName = "AGlowOverOne")]
+    [TestCase(0f, -0.1f, "fraction", TestName = "AGlowBelowNothing")]
+    public void CreateCellRecords_WithSuchARecord_NamesTheCellAndThePartAtFault(
+        float height, float glow, string detail)
+    {
+        using var renderer = NewRenderer();
+        CellRecord[] records = [Plain(White), new(White, height, glow)];
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(() => renderer.CreateCellRecords(records));
+
+        Assert.That(fault!.Message, Does.Contain("Cell 1").And.Contain(detail));
+    }
+
+    [Test]
+    public void CreateCellRecords_WithNoCellsAtAll_RefusesTheSet() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        {
+            using var renderer = NewRenderer();
+            renderer.CreateCellRecords([]);
+        });
+
+    // The colour of the cell a vertex belongs to is the colour its surface takes: two halves of one mesh
+    // numbered differently are two colours, with no second mesh and no second material.
+    [Test]
+    public void DrawMesh_FromARecordSet_TakesEachCellsOwnColourAsItsSurfaceColour()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var red = new Rgba(255, 0, 0, 255);
+        var green = new Rgba(0, 255, 0, 255);
+        using var records = Carry(renderer, target, [Plain(red), Plain(green)]);
+
+        var pixels = DrawTheHalves(renderer, target, halves, records, "cell-colours");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(0, 0, Side / 2, Side), red),
+                Is.Zero,
+                "the half numbered as the first cell");
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(Side / 2, 0, Side / 2, Side), green),
+                Is.Zero,
+                "the half numbered as the second cell");
+        });
+    }
+
+    // A cell's height moves its vertices along their own normals, which here point back at the camera: the
+    // raised surface stands nearer and so covers more of the picture, by exactly what the perspective says.
+    // A height sent the other way, or left out, leaves it the size it was flat.
+    [TestCase(0f, 16, TestName = "Flat")]
+    [TestCase(1f, 21, TestName = "RaisedOneUnitTowardsTheCamera")]
+    public void DrawMesh_FromARecordSetWithAHeight_StandsTheCellOutAlongItsNormal(float height, int expected)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        using var records = Carry(renderer, target, [new CellRecord(White, height, 0f)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Matrix4x4.Identity, White, cells: records);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        // The quad is 2 world units across. Flat it sits 4 units from the camera, which is 8 pixels a unit;
+        // raised by 1 it sits 3 units away, where a unit is 64 / 6 pixels.
+        Assert.That(SurfaceAcrossTheMiddleRow(pixels), Is.EqualTo(expected).Within(1));
+    }
+
+    // A cell's glow is how much of its own colour it shows where the sun does not reach: a surface facing
+    // away takes the ambient alone without one, and its colour in full at a glow of 1.
+    [TestCase(0f, 64, TestName = "NoGlow")]
+    [TestCase(0.5f, 191, TestName = "HalfAGlow")]
+    [TestCase(1f, 255, TestName = "AFullGlow")]
+    public void DrawMesh_FromARecordSetWithAGlow_LightsTheCellWhereTheSunDoesNot(float glow, int expected)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var away = Quad(renderer, target, new Vector3(0, 0, 1));
+        using var records = Carry(renderer, target, [new CellRecord(White, 0f, glow)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(
+            away, MeshMaterial.Lit(White, opacity: 1), Matrix4x4.CreateScale(Across / 2f), White, cells: records);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        // The GPU computes the shading, so a channel may land either side of a half (progress.md, T4).
+        Assert.That(
+            Pixels.FurthestChannelFrom(
+                pixels, Side, new PixelBlock(0, 0, Side, Side),
+                new Rgba((byte)expected, (byte)expected, (byte)expected, 255)),
+            Is.LessThanOrEqualTo(1));
+    }
+
+    // A lit mesh carrying cell numbers and drawn from no records would read the engine's one identity record
+    // for every cell, which is a flat surface where the caller asked for a shaped one.
+    [Test]
+    public void DrawMesh_WithCellNumbersAndNoRecordSet_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<InvalidOperationException>(
+            () => renderer.DrawMesh(halves, MeshMaterial.Lit(White, opacity: 1), Covering, White));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("cell numbers up to 1").And.Contain("no record set"));
+    }
+
+    [Test]
+    public void DrawMesh_FromFewerRecordsThanTheMeshsHighestCellNumber_NamesBothCounts()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<ArgumentException>(
+            () => renderer.DrawMesh(
+                halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("up to 1").And.Contain("only 1 cells"));
+    }
+
+    // Per-cell records are the lit material's alone (questions.md, A2): an unlit shader has no lookup to read
+    // them with, so a mesh handed both would be drawn with the records silently ignored.
+    [Test]
+    public void DrawMesh_FromARecordSetWithAnUnlitMaterial_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+
+        var fault = Assert.Throws<ArgumentException>(
+            () => renderer.DrawMesh(halves, new MeshMaterial(White), Covering, White, cells: records));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("lit material"));
+    }
+
+    // What the scene's per-cell records cost and hold has to be readable without a window
+    // (.claude/rules/visibility.md): the frame's own report carries both, and keeps the record bytes apart
+    // from the mesh shape's, because the goal is a shape that stays still while the records change.
+    [Test]
+    public void FrameReport_OfASceneDrawnFromRecordSets_CarriesTheirCellsAndTheBytesTheFrameCarried()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var carried = 0;
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)], bytes => carried += bytes);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        var lit = MeshMaterial.Lit(White, opacity: 1);
+        renderer.DrawMesh(halves, lit, Covering, White, cells: records);
+        renderer.DrawMesh(halves, lit, Covering, White, sortKey: 1, cells: records);
+        var report = renderer.EndFrame();
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.Multiple(() =>
+        {
+            // Two draws from one set of two cells: the set's cells are counted once, not twice.
+            Assert.That(report.CellsInRecordSets, Is.EqualTo(2));
+            Assert.That(json.RootElement.GetProperty("cellsInRecordSets").GetInt32(), Is.EqualTo(2));
+            Assert.That(
+                json.RootElement.GetProperty("passes")[1].GetProperty("cellsInRecordSets").GetInt32(),
+                Is.EqualTo(2));
+
+            // Two records of twelve bytes each, and not one byte of them counted as the mesh's own shape.
+            Assert.That(carried, Is.EqualTo(24));
+            Assert.That(report.CellRecordBytesUploaded, Is.Zero, "the frame after they had all arrived");
+            Assert.That(
+                json.RootElement.GetProperty("cellRecordBytesUploaded").GetInt32(),
+                Is.Zero);
+        });
+    }
+
+    // The engine binds its own identity record for a lit mesh that carries no cell numbers, so the material's
+    // colour reaches the picture untouched by any record (LitMeshTests covers the shading itself).
+    [Test]
+    public void DrawMesh_WithALitMaterialAndNoCellNumbers_DrawsTheMaterialsOwnColour()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        var paint = new Rgba(128, 64, 32, 255);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(paint, opacity: 1), Covering, White);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        Assert.That(Pixels.CountOtherThan(pixels, paint.Red, paint.Green, paint.Blue, paint.Alpha), Is.Zero);
+    }
+
+    // The engine's identity cell is sent once, in the first frame that draws anything; a frame the GPU never
+    // ran sent it nowhere, so the next frame has to send it again or every lit surface without records of its
+    // own reads whatever that buffer holds.
+    [Test]
+    public unsafe void DrawMesh_WithALitMaterialAfterAFrameTheGpuNeverRan_StillDrawsTheMaterialsOwnColour()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        var paint = new Rgba(128, 64, 32, 255);
+
+        // The renderer's very first frame, which is the one that would have carried the identity cell.
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        Assert.That(
+            () => renderer.EndFrame(commands =>
+            {
+                SDL3.SDL_CancelGPUCommandBuffer(commands);
+                return null;
+            }),
+            Throws.InstanceOf<PlatformException>());
+
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(paint, opacity: 1), Covering, White);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        Assert.That(Pixels.CountOtherThan(pixels, paint.Red, paint.Green, paint.Blue, paint.Alpha), Is.Zero);
+    }
+
+    // Drawing from records is frame work, and a frame that allocates is a hitch waiting to happen
+    // (.claude/rules/performance.md).
+    [Test]
+    public void DrawMesh_FromARecordSetFrameAfterFrame_AllocatesNothing()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        DrawALitFrame(renderer, target, halves, records);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 16; frame++)
+        {
+            DrawALitFrame(renderer, target, halves, records);
+        }
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    private static void DrawALitFrame(Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records)
+    {
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(mesh, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
+        renderer.EndFrame();
+    }
+
+    // How many pixels of the picture's middle row the surface covers, which is anything that is not the
+    // colour the frame was cleared to.
+    private static int SurfaceAcrossTheMiddleRow(byte[] pixels)
+    {
+        var row = Side / 2 * Side * OffscreenTarget.BytesPerPixel;
+        var covered = 0;
+        for (var column = 0; column < Side; column++)
+        {
+            var pixel = row + (column * OffscreenTarget.BytesPerPixel);
+            if (pixels[pixel] != ClearColour.Red || pixels[pixel + 1] != ClearColour.Green
+                || pixels[pixel + 2] != ClearColour.Blue)
+            {
+                covered++;
+            }
+        }
+
+        return covered;
+    }
+
+    private static byte[] DrawTheHalves(
+        Renderer renderer, OffscreenTarget target, Mesh halves, CellRecords records, string picture)
+    {
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        // The picture itself, so an agent can look at the cells (.claude/rules/visibility.md).
+        using var writes = new PictureWrites();
+        writes.Save(target, Path.Combine(AppContext.BaseDirectory, $"lit-mesh-{picture}.png"));
+        writes.WaitForEveryPicture();
+        return pixels;
+    }
+
+    // Runs frames until every record has reached the GPU, telling the caller what each frame carried.
+    private static CellRecords Carry(
+        Renderer renderer, OffscreenTarget target, CellRecord[] records, Action<int>? carried = null)
+    {
+        var made = renderer.CreateCellRecords(records);
+        for (var frame = 0; frame < 64 && !made.IsReady; frame++)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            var bytes = renderer.EndFrame().CellRecordBytesUploaded;
+            carried?.Invoke(bytes);
+            renderer.WaitForSubmittedFrames();
+        }
+
+        Assert.That(made.IsReady, Is.True, "the records never reached the GPU");
+        return made;
+    }
+
+    private Renderer NewRenderer() => new(
+        _app,
+        new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame: 1, 16384),
+        _log);
+
+    private static Vector3[] Corners =>
+        [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+
+    private static uint[] Triangles => [0, 1, 2, 0, 2, 3];
+
+    private static Vector3[] Facing(int corners) => [.. Enumerable.Repeat(new Vector3(0, 0, -1), corners)];
+
+    // Big enough that the surface covers every pixel of the target, so no pixel reads the clear colour.
+    private static Matrix4x4 Covering => Matrix4x4.CreateScale(Across / 2f);
+
+    // A square in the world's z = 0 plane, two units across, carrying no cell numbers.
+    private static Mesh Quad(Renderer renderer, OffscreenTarget target, Vector3 normal)
+    {
+        var quad = renderer.CreateMesh(4, 6);
+        Vector3[] normals = [normal, normal, normal, normal];
+        quad.UpdateAsync(Corners, normals, new Vector2[4], Triangles).GetAwaiter().GetResult();
+        WaitUntilItIsOnTheGpu(renderer, target, quad);
+        return quad;
+    }
+
+    // Two squares side by side in the world's z = 0 plane, the left numbered as cell 0 and the right as cell
+    // 1, which together cover the picture: one mesh whose halves read two different records.
+    private static Mesh TwoHalves(Renderer renderer, OffscreenTarget target)
+    {
+        var halves = renderer.CreateMesh(8, 12, maxCells: 2);
+        Vector3[] corners =
+        [
+            new(-1, -1, 0), new(0, -1, 0), new(0, 1, 0), new(-1, 1, 0),
+            new(0, -1, 0), new(1, -1, 0), new(1, 1, 0), new(0, 1, 0),
+        ];
+        uint[] triangles = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+        uint[] cells = [0, 0, 0, 0, 1, 1, 1, 1];
+        halves.UpdateAsync(corners, Facing(8), new Vector2[8], triangles, cells).GetAwaiter().GetResult();
+        WaitUntilItIsOnTheGpu(renderer, target, halves);
+        return halves;
+    }
+
+    private static void WaitUntilItIsOnTheGpu(Renderer renderer, OffscreenTarget target, Mesh mesh)
+    {
+        for (var frame = 0; frame < 64 && !mesh.IsReady; frame++)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+        }
+
+        Assert.That(mesh.IsReady, Is.True, "the mesh never reached the GPU");
+    }
+}

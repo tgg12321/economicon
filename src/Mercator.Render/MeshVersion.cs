@@ -8,7 +8,7 @@ namespace Mercator.Render;
 
 // A private pair until every byte has retired. Only the staging worker advances the source
 // cursor. Only the renderer advances the completed byte count and exchanges drawable versions.
-internal sealed unsafe class MeshVersion : IDisposable, IWaitingToUpload<MeshVersion>
+internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
 {
     private readonly Mesh _owner;
     private MeshGeometry? _source;
@@ -19,10 +19,14 @@ internal sealed unsafe class MeshVersion : IDisposable, IWaitingToUpload<MeshVer
     internal MeshBuffer<MeshVertex> Vertices { get; }
     internal MeshBuffer<uint> Indices { get; }
 
+    /// <summary>The highest cell number these vertices carry, or -1 where they carry none.</summary>
+    internal int HighestCell { get; }
+
     internal MeshVersion(App app, Mesh owner, MeshGeometry geometry)
     {
         _owner = owner;
         _source = geometry;
+        HighestCell = geometry.HighestCell;
         _remaining = ((long)geometry.Vertices.Length * sizeof(MeshVertex)) + ((long)geometry.Indices.Length * sizeof(uint));
         Vertices = new(app, geometry.Vertices.Length, stagedExternally: true);
         try
@@ -36,15 +40,15 @@ internal sealed unsafe class MeshVersion : IDisposable, IWaitingToUpload<MeshVer
         }
     }
 
+    // Displaced versions are linked through submission or cancellation by this, not by the link the upload
+    // queue uses: a version is released only once it has been staged, but the two must never share a field.
     internal MeshVersion? NextToRelease { get; set; }
 
-    // The next version waiting for the upload thread, which queues them without allocating. Its own link, not
-    // NextToRelease: a version is released only once it has been staged, but the two must never share a field.
-    MeshVersion? IWaitingToUpload<MeshVersion>.NextWaitingToUpload { get; set; }
+    internal override bool Staged => _source is null;
 
-    internal bool Staged => _source is null;
+    internal override bool CarriesGeometry => true;
 
-    internal SDL_GPUBufferRegion Stage(Span<byte> block)
+    internal override SDL_GPUBufferRegion Stage(Span<byte> block)
     {
         var source = _source!;
         var stream = _indices ? MemoryMarshal.AsBytes(source.Indices.AsSpan()) : MemoryMarshal.AsBytes(source.Vertices.AsSpan());
@@ -71,7 +75,7 @@ internal sealed unsafe class MeshVersion : IDisposable, IWaitingToUpload<MeshVer
         return region;
     }
 
-    internal void Copied(int bytes)
+    internal override void Copied(int bytes)
     {
         _remaining -= bytes;
         if (_remaining == 0)

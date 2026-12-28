@@ -14,17 +14,19 @@ public sealed class Mesh : IDisposable
 {
     private readonly int _maxVertices;
     private readonly int _maxIndices;
+    private readonly int _maxCells;
     private bool _disposed;
     private bool _pending;
     private MeshVersion? _replacement;
 
     internal Renderer Owner { get; }
 
-    internal Mesh(Renderer owner, int maxVertices, int maxIndices)
+    internal Mesh(Renderer owner, int maxVertices, int maxIndices, int maxCells)
     {
         Owner = owner;
         _maxVertices = maxVertices;
         _maxIndices = maxIndices;
+        _maxCells = maxCells;
     }
 
     internal MeshVersion? Current { get; private set; }
@@ -36,14 +38,22 @@ public sealed class Mesh : IDisposable
     public bool IsPending => Volatile.Read(ref _pending);
 
     /// <summary>
+    /// The highest cell number any of this mesh's vertices carries, or -1 for a mesh that carries none. A lit
+    /// mesh is drawn from a record set holding more cells than this (<see cref="CellRecords"/>).
+    /// </summary>
+    public int HighestCell => Current?.HighestCell ?? MeshGeometry.NoCells;
+
+    /// <summary>
     /// Replaces both streams. Positions, normals and UVs must have equal counts and finite components.
-    /// Each group of three zero-based indices references positions in this replacement.
+    /// Each group of three zero-based indices references positions in this replacement. A mesh created with
+    /// cells takes one cell number per position, each below the cell count it was created with, and a mesh
+    /// created without takes none.
     /// Keep inputs unchanged until the task finishes preparing a private copy. Never wait inside a frame.
     /// Run frames until IsPending clears before replacing again or disposing. Shutting down the renderer waits
     /// for the preparation. Invalid input faults the task and leaves the previous version intact.
     /// </summary>
     public Task UpdateAsync(ReadOnlyMemory<Vector3> positions, ReadOnlyMemory<Vector3> normals,
-        ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices)
+        ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<uint> cells = default)
     {
         ObjectDisposedException.ThrowIf(_disposed || Owner.UploadsStopped, this);
         if (Interlocked.Exchange(ref _pending, true))
@@ -64,8 +74,8 @@ public sealed class Mesh : IDisposable
             try
             {
                 Owner.BeforeMeshPreparation?.Invoke();
-                var geometry = MeshGeometry.Prepare(_maxVertices, _maxIndices,
-                    positions.Span, normals.Span, uvs.Span, indices.Span);
+                var geometry = MeshGeometry.Prepare(_maxVertices, _maxIndices, _maxCells,
+                    positions.Span, normals.Span, uvs.Span, indices.Span, cells.Span);
                 _replacement = Owner.PrepareMesh(this, geometry);
                 Owner.QueueMesh(_replacement);
                 queued = true;

@@ -148,6 +148,18 @@ public sealed class FrameReport
 
     public int MeshesPending => _passes[(int)RenderPass.Scene].MeshesPending;
 
+    /// <summary>
+    /// How many cells the record sets the scene drew lit meshes from held between them
+    /// (<see cref="PassReport.CellsInRecordSets"/>).
+    /// </summary>
+    public int CellsInRecordSets => _passes[(int)RenderPass.Scene].CellsInRecordSets;
+
+    /// <summary>
+    /// How many bytes of per-cell records this frame carried to the GPU
+    /// (<see cref="PassReport.CellRecordBytesUploaded"/>).
+    /// </summary>
+    public int CellRecordBytesUploaded => _passes[(int)RenderPass.Scene].CellRecordBytesUploaded;
+
     /// <summary>How many sprites the whole frame drew.</summary>
     public int SpritesDrawn { get; private set; }
 
@@ -351,6 +363,8 @@ public sealed class FrameReport
         json.WriteNumber("meshDrawCalls", pass.MeshDrawCalls);
         json.WriteNumber("meshUploadedBytes", pass.MeshUploadedBytes);
         json.WriteNumber("meshesPending", pass.MeshesPending);
+        json.WriteNumber("cellsInRecordSets", pass.CellsInRecordSets);
+        json.WriteNumber("cellRecordBytesUploaded", pass.CellRecordBytesUploaded);
     }
 
     // The JSON name of a pass, written out rather than taken from the enum, so a reader of the JSON does not

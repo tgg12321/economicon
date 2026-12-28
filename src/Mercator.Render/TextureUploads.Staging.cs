@@ -9,7 +9,7 @@ namespace Mercator.Render;
 // rows into it, and hand the chunk to the frame thread. Nothing here runs on a frame.
 internal sealed unsafe partial class TextureUploads
 {
-    internal Action? AfterMeshChunk { get; set; }
+    internal Action? AfterBufferChunk { get; set; }
 
     // Called when the upload thread has found nothing to do and is about to wait, so a test can hand a
     // texture over at exactly that moment and show the wake is not lost.
@@ -28,7 +28,7 @@ internal sealed unsafe partial class TextureUploads
         while (true)
         {
             _textures.Take();
-            _meshes.Take();
+            _buffers.Take();
 
             if (Volatile.Read(ref _stopping))
             {
@@ -36,9 +36,9 @@ internal sealed unsafe partial class TextureUploads
             }
 
             var texture = _textures.Next;
-            var mesh = _preferMesh || texture is null ? _meshes.Next : null;
+            var stream = _preferABuffer || texture is null ? _buffers.Next : null;
             var block = FirstFreeBlock();
-            if ((texture is null && mesh is null) || block < 0)
+            if ((texture is null && stream is null) || block < 0)
             {
                 // Anything handed over from here on sets the event, and an event already set returns from
                 // the wait at once, so a texture that arrives in this moment is still staged.
@@ -48,14 +48,14 @@ internal sealed unsafe partial class TextureUploads
             }
 
             Volatile.Write(ref _free[block], false);
-            if (!TryStage(texture, mesh, block))
+            if (!TryStage(texture, stream, block))
             {
                 return;
             }
 
-            if (mesh is not null && !mesh.Staged)
+            if (stream is not null && !stream.Staged)
             {
-                AfterMeshChunk?.Invoke();
+                AfterBufferChunk?.Invoke();
             }
 
             CountWhatThisThreadAllocated();
@@ -78,36 +78,36 @@ internal sealed unsafe partial class TextureUploads
     private void CountWhatThisThreadAllocated() =>
         Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
 
-    private bool TryStage(Texture? texture, MeshVersion? mesh, int block)
+    private bool TryStage(Texture? texture, BufferUpload? stream, int block)
     {
         var buffer = (SDL_GPUTransferBuffer*)_blocks[block];
         var mapped = SDL_MapGPUTransferBuffer(_app.Device, buffer, cycle: false);
         if (mapped == 0)
         {
-            Failed(mesh is null ? $"map a staging block for a {texture!.Width} by {texture.Height} texture"
-                : "map a staging block for a mesh");
+            Failed(stream is null ? $"map a staging block for a {texture!.Width} by {texture.Height} texture"
+                : "map a staging block for a mesh or a set of cell records");
             return false;
         }
 
         var memory = new Span<byte>((void*)mapped, _bytesPerFrame);
-        var chunk = mesh is null ? StageTexture(texture!, block, memory)
-            : new Chunk(block, null, 0, 0, mesh, mesh.Stage(memory));
+        var chunk = stream is null ? StageTexture(texture!, block, memory)
+            : new Chunk(block, null, 0, 0, stream, stream.Stage(memory));
         SDL_UnmapGPUTransferBuffer(_app.Device, buffer);
 
         // Alternate whole blocks when both handoffs are busy. Neither a full-width texture row nor a large
         // mesh can exclude the other from the shared allowance.
-        _preferMesh = mesh is null;
+        _preferABuffer = stream is null;
 
         lock (_gate)
         {
             // Unlink and publish as one step, the unlink first: the frame may finish the texture and start
             // another write as soon as the last chunk is visible, and between the two the handoff would say
             // nothing is left to stage while no frame can carry the chunk yet (T8). No frame takes this gate.
-            if (mesh is { Staged: true })
+            if (stream is { Staged: true })
             {
-                _meshes.Finished(mesh);
+                _buffers.Finished(stream);
             }
-            else if (mesh is null && texture!.RowsLeftToStage == 0)
+            else if (stream is null && texture!.RowsLeftToStage == 0)
             {
                 _textures.Finished(texture);
                 CountTheTextureCarried();

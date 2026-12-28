@@ -194,11 +194,20 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _presentTo = null;
         _started = started;
         _acquired = acquired;
+        StartCountingWhatThisFrameDraws();
+    }
+
+    // What every frame counts from nothing again, and what it forgets: a camera and a light belong to the
+    // frame that gave them, so every frame says again where each pass looks and what lights it.
+    private void StartCountingWhatThisFrameDraws()
+    {
         _spritesSkipped = 0;
         _meshesSkipped = 0;
 
-        // A camera and a light belong to the frame that gave them, so every frame says again where each pass
-        // looks and what lights it.
+        // Numbered from one, so a record set no frame has counted yet (CountedInFrame zero) is never mistaken
+        // for one this frame already counted.
+        _frames++;
+        _cellsInRecordSets = 0;
         _cameras.Forget();
         _lights.Forget();
     }

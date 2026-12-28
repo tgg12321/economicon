@@ -19,10 +19,15 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public int MaxTargetSize => inner.MaxTargetSize;
 
-    public Mesh CreateMesh(int maxVertices, int maxIndices) => inner.CreateMesh(maxVertices, maxIndices);
+    public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) =>
+        inner.CreateMesh(maxVertices, maxIndices, maxCells);
 
-    public void DrawMesh(Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0) =>
-        inner.DrawMesh(mesh, material, in transform, tint, sortKey);
+    public CellRecords CreateCellRecords(ReadOnlySpan<CellRecord> records) => inner.CreateCellRecords(records);
+
+    public void DrawMesh(
+        Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
+        CellRecords? cells = null) =>
+        inner.DrawMesh(mesh, material, in transform, tint, sortKey, cells);
 
     public OffscreenTarget CreateOffscreenTarget(int width, int height) =>
         inner.CreateOffscreenTarget(width, height);

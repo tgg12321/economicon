@@ -27,6 +27,18 @@ public readonly record struct PassReport(RenderPass Pass, int DrawCalls, int Bat
 
     public int MeshesPending { get; init; }
 
+    /// <summary>
+    /// How many cells the record sets the pass drew lit meshes from held between them, each set counted once
+    /// however many draws read it (<see cref="CellRecords"/>).
+    /// </summary>
+    public int CellsInRecordSets { get; init; }
+
+    /// <summary>
+    /// How many bytes of per-cell records the frame carried to the GPU, apart from the mesh shape's own
+    /// <see cref="MeshUploadedBytes"/>: the goal keeps the shape still while the records change.
+    /// </summary>
+    public int CellRecordBytesUploaded { get; init; }
+
     /// <summary>How many line segments the pass drew (<see cref="IRenderer.DrawLine"/>).</summary>
     public int LineSegmentsDrawn { get; init; }
 

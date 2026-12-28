@@ -12,13 +12,13 @@ internal sealed unsafe partial class TextureUploads
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
         {
-            throw GpuCommands.Failure("begin the shared texture and mesh upload pass");
+            throw GpuCommands.Failure("begin the shared texture, mesh and cell record upload pass");
         }
 
         for (var taken = 0; taken < batch.Count; taken++)
         {
             var chunk = batch.Chunks[taken];
-            if (chunk.Mesh is not null)
+            if (chunk.Stream is not null)
             {
                 var from = new SDL_GPUTransferBufferLocation { transfer_buffer = (SDL_GPUTransferBuffer*)_blocks[chunk.Block] };
                 var to = chunk.Region;
@@ -57,7 +57,7 @@ internal sealed unsafe partial class TextureUploads
     }
 
     private readonly record struct Chunk(
-        int Block, Texture? Texture, int FirstRow, int Rows, MeshVersion? Mesh, SDL_GPUBufferRegion Region)
+        int Block, Texture? Texture, int FirstRow, int Rows, BufferUpload? Stream, SDL_GPUBufferRegion Region)
     {
         internal int Bytes => Texture is null ? (int)Region.size : Rows * Texture.BytesPerRow;
     }

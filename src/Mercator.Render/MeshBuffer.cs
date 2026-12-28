@@ -26,8 +26,10 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
         var info = new SDL_GPUBufferCreateInfo
         {
             size = bytes,
-            usage = typeof(T) == typeof(uint)
-                ? SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_INDEX
+            // What the stream is read as decides what it is made for: a mesh's indices, the per-cell
+            // records the lit vertex shader looks up, or a vertex or instance stream.
+            usage = typeof(T) == typeof(uint) ? SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_INDEX
+                : typeof(T) == typeof(PackedCellRecord) ? SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
                 : SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX,
         };
         Buffer = SDL_CreateGPUBuffer(app.Device, &info);

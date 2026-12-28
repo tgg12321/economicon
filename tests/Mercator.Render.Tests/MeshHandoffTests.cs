@@ -18,9 +18,14 @@ public class MeshHandoffTests
 {
     private const int UploadBytesPerFrame = 16384;
 
-    // One staging block holds exactly this many of a mesh's vertices, so a mesh of this many fills a whole
-    // block with its vertices and leaves its three indices for a block of their own.
-    private const int VerticesPerBlock = UploadBytesPerFrame / 32;
+    // A position, a normal, texture coordinates and a cell number (MeshVertex).
+    private const int BytesPerVertex = 36;
+
+    // As many of a mesh's vertices as one staging block holds, so a mesh of this many fills a block with its
+    // vertices and leaves its three indices for a block of their own.
+    private const int VerticesPerBlock = UploadBytesPerFrame / BytesPerVertex;
+
+    private const int BytesOfTheVertices = VerticesPerBlock * BytesPerVertex;
 
     private const int BytesOfThreeIndices = 12;
 
@@ -102,7 +107,7 @@ public class MeshHandoffTests
         using var third = renderer.CreateMesh(VerticesPerBlock, 3);
         using var verticesStaged = new ManualResetEventSlim();
         using var bothHandedOver = new ManualResetEventSlim();
-        renderer.AfterMeshChunk = () => HoldTheUploadThreadOnce(verticesStaged, bothHandedOver);
+        renderer.AfterBufferChunk = () => HoldTheUploadThreadOnce(verticesStaged, bothHandedOver);
 
         Change(first);
         Assert.That(verticesStaged.Wait(LongestWait), Is.True);
@@ -149,7 +154,7 @@ public class MeshHandoffTests
         using var mesh = renderer.CreateMesh(VerticesPerBlock, 3);
         using var verticesStaged = new ManualResetEventSlim();
         using var textureHandedOver = new ManualResetEventSlim();
-        renderer.AfterMeshChunk = () => HoldTheUploadThreadOnce(verticesStaged, textureHandedOver);
+        renderer.AfterBufferChunk = () => HoldTheUploadThreadOnce(verticesStaged, textureHandedOver);
 
         mesh.UpdateAsync(new Vector3[VerticesPerBlock], new Vector3[VerticesPerBlock],
             new Vector2[VerticesPerBlock], new uint[3]).GetAwaiter().GetResult();
@@ -164,7 +169,7 @@ public class MeshHandoffTests
         var meshOnTheGpu = mesh.IsReady && !texture.IsReady;
         Uploads.Finish(renderer, target, texture);
 
-        Assert.That(meshBytes, Is.EqualTo(new[] { UploadBytesPerFrame, 0, BytesOfThreeIndices }));
+        Assert.That(meshBytes, Is.EqualTo(new[] { BytesOfTheVertices, 0, BytesOfThreeIndices }));
         Assert.That(meshOnTheGpu, Is.True, "the mesh waited for the whole texture.");
         Assert.That(mesh.IsReady && texture.IsReady, Is.True);
 
