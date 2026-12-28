@@ -88,6 +88,9 @@ public sealed class WidgetTower : IDisposable
             Opaque,
             cells: _records);
         var report = _renderer.EndFrame();
+
+        // Retiring the frame is what lets a replacement's last chunk arrive, so painting alone carries one
+        // through. The read back below waits for the GPU anyway, so this costs the frame nothing.
         _renderer.WaitForSubmittedFrames();
         _front.ReadPixels(pixels);
         return report;

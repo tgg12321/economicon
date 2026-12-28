@@ -859,3 +859,77 @@ cost the frame measurably carries.
 count; nothing in the repo asks for one. `Replace` refuses a second replacement while the first is on its
 way, so a caller that wants to replace every frame at a size larger than one frame's allowance has to pace
 itself by `IsReplacing`; the goal's own scene (T8) replaces a set that fits.
+
+## 2026-12-28, T7: Reach lit planets from a mod with code and a mod with data alone
+
+Three paths a mod takes to a lit surface are now proven, and no engine source changed for any of them.
+
+**A mod with code.** `testmods/TestMod.Presentation/WidgetTower.cs` is the stand-in presentation mod drawing
+a lit mesh of its own: four walls cut from one generated mesh on a square footprint turned a half-quarter,
+each wall carrying its own cell number, a perspective camera, a sun and an ambient light, a lit material and
+a set of per-cell records it can replace. It reaches nothing but the engine's public render API, exactly as
+`WidgetShopfront` reaches nothing but the public art API. `tests/TestMod.Presentation.Tests/WidgetTowerTests.cs`
+reads back what the GPU drew:
+
+- `Paint_WithTheSunToOneSide_LightsTheWallFacingItAndLeavesTheOtherTheAmbientAlone`: the wall the sun
+  reaches comes back at 244 of 255 (the ambient's 64/255 plus the cosine of a half-quarter turn) and the
+  wall it is behind at the ambient's 64, within 2 a channel.
+- `Paint_WithAColourPerWall_DrawsEachWallInItsOwnCellsColour`: with each cell lighting itself in full, the
+  two walls come back as exactly their own records' colours, 0 pixels of either block anything else.
+- `Recolour_AfterTheWallsHaveBeenDrawnInOtherColours_DrawsTheNewOnesWithoutResendingTheMesh`: the picture
+  changes to the new records and the frame that drew it carried 0 mesh bytes.
+- `Paint_OfTheTower_ReportsTheCellsItsRecordsHoldAndTheLightItWasGiven` and
+  `Paint_FrameAfterFrame_AllocatesNothing`: 4 cells, the light it was given, one instance; 0 bytes over 32
+  painted frames after warm-up.
+
+Two of these were run against a broken mod to show they are not passing by luck: with every vertex numbered
+as cell 0, the colour-per-wall case fails on the left wall; with every wall given the same normal, the
+day-and-night case fails on the wall the sun reaches.
+
+**A mod with data.** `tests/Mercator.Cli.Rendering.Tests/PackMaterialTests.cs` gained
+`LitMaterial_PatchedByAModPack_DrawsTheColourTheModPatchedIn`: a pack ships a material naming the lit shader,
+a mod pack patches its colour, and the same scene is drawn twice. The surface is turned away from the sun, so
+what reaches the picture is the material's colour under the ambient alone (a draw that had resolved an unlit
+material would show the colour in full): 56, 24, 8 for the pack's own colour and 8, 24, 56 for the mod's,
+within 1 a channel. Run with the mod's patch set to the pack's own colour, the patched case fails at channel
+0 (expected 8, got 56), so the second picture really comes from the mod's data.
+
+**The kit.** `tests/Mercator.Quality.Tests/ModOutsideTheRepositoryTests.cs` now writes a lit scene into the
+presentation-tier mod it builds outside the checkout from the packed feed alone: a perspective camera, a
+scene light, a lit material, a mesh with cell numbers, two record sets blended by a fraction, and a
+replacement. `ModOfThePresentationTier_CompilesAgainstTheLitSceneApi` asserts the built assembly names
+`Mercator.Render`. Run with that source replaced by a class using nothing of the engine, the mod's metadata
+names only `Mercator.Mods`, `Mercator.Core`, `Mercator.UI` and `Mercator.Sim`, so the assertion is about the
+new code rather than something the kit already pulled in. Nothing in `Mercator.ModSdk` had to change: it
+references `Mercator.Mods`, which references `Mercator.UI`, which references `Mercator.Render`, and the
+compile assets flow the whole way.
+
+**Looked at, not only tested.** The two pictures the mod's tests write beside their output were opened.
+`mod-lit-tower-day-and-night.png` is one near-white wall on the left and one near-black wall on the right,
+with the painted background at both edges where the tower does not stand; `mod-lit-tower-cell-colours.png`
+is the same two walls in the blue and the orange their cells hold. Through the CLI, `econ content def --id`
+over a hand-written pack and a mod pack patching it reports `no def type 'engine:material' is registered`:
+`econ content` loads simulation modules only, and the material def type lives in the render assembly, which
+is the pre-existing limitation `work/m4-sample/questions.md`, A2 records. The data path is therefore looked
+at through the drawn pixels above rather than through that verb.
+
+**Routine choices** (one option fitted and the rest of the repo already does it that way):
+- A four-walled tower over a faceted globe for the mod's lit mesh: the two walls the camera sees are clean
+  rectangles in the picture, which is what lets the pixel assertions be exact rather than sampled.
+- The data-mod case extends `PackMaterialTests` rather than starting a file beside it: that fixture is
+  already where a pack's material and a mod pack's patch of it are drawn and read back.
+- `Paint` takes the light, where the camera and the material are the mod's own: the light is what a game
+  decides and changes, and it is what the two pixel cases vary.
+- The lit scene goes into the presentation mod `ModOutsideTheRepositoryTests` already builds rather than a
+  project of its own: the gate pays for one more source file instead of another restore and build.
+
+**Notes for review.**
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` gained `WidgetTower` and its members, because the
+  task's own acceptance asks that the test mod draw a lit mesh with its own per-cell records and that the
+  mod projects of this repo declare what they own.
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` is listed as changed; that change is T6's and its reason is
+  in T6's entry.
+
+**Follow-ups (not this goal's):** no pack committed in this repo ships a material naming the lit shader; the
+lit data path is covered by packs the tests write. A shipped sample pack with a lit material would also give
+`econ`'s own scenes something lit to draw, once a verb exists that registers the render assembly's def types.

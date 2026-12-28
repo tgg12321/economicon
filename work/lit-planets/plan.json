@@ -103,7 +103,7 @@
         "Any declared public API file a mod project of this repo owns is updated with a reason in progress.md"
       ],
       "depends": ["T4", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
