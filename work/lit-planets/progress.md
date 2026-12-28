@@ -137,3 +137,143 @@ and travels in the test assembly instead of in the shipped engine.
 
 **Follow-up (not this goal's):** nothing yet ties `tests/Mercator.Render.Tests/Shaders/Compiled` to its HLSL
 on a machine without the tool, the same gap T9 recorded for the engine's own compiled shaders.
+
+## 2026-12-28 - T2: the scene pass can be given a perspective camera
+
+**What changed.** A pass's camera is no longer a `Vector4` of two scales and two offsets but a full
+`Matrix4x4`. `PassCameras` keeps two of them per pass: `WorldToClip`, which a mesh multiplies its own
+instance transform by, and `FlatToClip`, the same with the plane flat drawings stand in already folded in,
+which the sprite and line shaders take as a `row_major float4x4` uniform and apply to `float4(world, 0, 1)`.
+`PerspectiveCamera(Position, Target, Up, FieldOfView, Near, Far)` is the new public type and
+`IRenderer.UseCamera` its new overload; a flat camera's matrix scales x and y as before, passes world z
+straight through as clip depth, and sets the flat plane to 0.5, which is the exact number the sprite shader
+used to write.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 111.1s` (build 66.1s, fast tests 37.4s,
+guard scan 7.6s), and again after the allocation test below. `dotnet test tests/Mercator.Render.Tests
+--filter "FullyQualifiedName~PerspectiveCameraTests"` -> 25 passed. The pixel tests that cover the flat
+camera, the scene's meshes, sprites and lines, the overlay pass and the interface pass
+(`CameraTests`, `SpriteTests`, `LineTests`, `MeshSceneTests`, `ClipTests`) -> 128 passed, unchanged.
+
+Red first, three ways, each reverted afterwards:
+- `Matrix4x4.CreateLookAtLeftHanded` and `CreatePerspectiveFieldOfViewLeftHanded` swapped for the
+  right-handed pair: 3 of 25 failed (the two-square test and both sprite cases).
+- the flat plane under a perspective camera moved from 0 to 0.5: 1 of 25 failed.
+- `row_major` dropped from `Sprite.vert.hlsl`'s uniform and the shader recompiled: 7 of 45 `CameraTests`
+  failed, which is what proves the engine's row-major `Matrix4x4` has to be declared as rows in the cbuffer.
+
+**Looked at, not only tested** (`.claude/rules/visibility.md`).
+`DrawMesh_UnderAPerspectiveCamera_DrawsTheNearerSquareLargerAndOverTheFartherOne` writes
+`perspective-squares.png` beside the tests' output. Opened: one red square of 16 by 16 pixels left of
+centre and, to its right, a 2-pixel-wide blue sliver - the farther square, four times smaller and drawn
+second, showing only where the nearer one does not stand over it. The engine CLI gains no perspective verb
+here; the goal's own scene for a human or an agent to open is T8's bench planet.
+
+**Numbers behind the two-square test.** The camera stands 4 world units from the origin with a quarter-turn
+field of view on a 64 by 64 target, so one world unit is 8 pixels there and 4 at twice the distance. The two
+squares are the same 2-unit square: the nearer covers 256 pixels, the farther 64, and with both drawn - the
+farther one second, so only depth can keep it back - the farther one is left with 16.
+
+**Shaders recompiled** with T1's pinned tool at `tmp/t1/tool/shadercross.exe`:
+`Sprite.vert` and `Line.vert` in all three forms. Rebuilding after each red check restored the committed
+bytes exactly (`git status` clean), which is T1's claim about the pinned tool holding a second time.
+
+### Decision: the perspective camera's conventions (T2, 2026-12-27)
+**Question:** Which handedness, depth range and matrix order should a perspective camera use, set against the
+flat camera's conventions and against what the mesh and sprite shaders already assume?
+
+**Options:**
+- **.NET's left-handed view and projection** (`Matrix4x4.CreateLookAtLeftHanded`,
+  `CreatePerspectiveFieldOfViewLeftHanded`). SDL's own documentation states the target convention: "The GPU
+  API uses a left-handed coordinate system, following the convention of D3D12 and Metal", its normalized
+  device coordinates run from (-1, -1) at the lower left to (1, 1) at the upper right, "Z values range from
+  [0.0, 1.0] where 0 is the near plane", and "If the backend driver differs from this convention (e.g.
+  Vulkan ...), SDL will automatically convert the coordinate system behind the scenes, so you don't need to
+  perform any coordinate flipping logic in your shaders." Measured here (the experiment below), the
+  left-handed pair lands exactly on that: near -> 0, far -> 1, +y up, +x right.
+- **.NET's right-handed view and projection** (`CreateLookAt`, `CreatePerspectiveFieldOfView`), the pair most
+  .NET samples reach for. Measured here, a point one unit in front of a right-handed projection comes out at
+  normalized z 2.02, outside [0, 1], and its x and y are negated: it is built for a clip space with z from -1
+  to 1, not SDL's. Using it means a correction matrix of the engine's own on every camera, and two
+  conventions for a reader to hold at once.
+- **Hand-rolled matrices.** Full control over every element and no dependency on which handedness a .NET
+  method means. Against it: about 30 lines of matrix arithmetic with no test but the pixel tests themselves,
+  where the framework's own are already measured to be the convention SDL asks for.
+
+**Row-vector order and the depth range are not a choice but a constraint the repo already carries.** The mesh
+shaders read their instance matrix as four rows with the comment "System.Numerics row vectors" and multiply
+`mul(float4(v.Position, 1), float4x4(...))`, and `Matrix4x4`'s own documentation says "the Vector2, Vector3,
+and Vector4 instances are represented as rows: a vector v is transformed by a matrix M with vM
+multiplication". So the sprite and line cbuffer takes `row_major float4x4` and multiplies the same way,
+and a camera is `view * projection` in that order. Clip depth likewise: the flat camera passes world z
+through unchanged into a depth target cleared to 1 and tested less-or-equal
+(`OffscreenTarget.DepthFormat`, `MeshPipeline.cs:66`), so world z already *is* a 0-to-1 depth under a flat
+camera; a perspective camera that maps near to 0 and far to 1 means the same thing, and a mesh drawn through
+either hides the same neighbours.
+
+**Sources (opened in this session):**
+- https://wiki.libsdl.org/SDL3/CategoryGPU, section "Coordinate System" - every quote above.
+- https://wiki.libsdl.org/SDL3/SDL_GPUViewport, https://wiki.libsdl.org/SDL3/SDL_CreateGPUGraphicsPipeline
+  and https://wiki.libsdl.org/SDL3/SDL_GPUFrontFace - checked and say nothing about clip space or the depth
+  range, so CategoryGPU is the only statement of it.
+- https://learn.microsoft.com/en-us/dotnet/api/system.numerics.matrix4x4 - the row-vector rule quoted above.
+- https://learn.microsoft.com/en-us/dotnet/api/system.numerics.matrix4x4.createperspectivefieldofview and
+  .../createperspectivefieldofviewlefthanded - the argument checks each makes (field of view at or below 0 or
+  at or above pi, near or far at or below 0, near at or above far, each an `ArgumentOutOfRangeException`);
+  neither page states the depth range, which is why it was measured.
+- https://learn.microsoft.com/en-us/dotnet/api/system.numerics.matrix4x4.createlookat and
+  .../createlookatlefthanded - the left-handed ones exist in .NET 8 and later; neither page documents any
+  argument check, which is why the camera makes its own.
+
+**Measured here** (a throwaway console program under `tmp/`, run on this PC, field of view a quarter turn,
+aspect 2, near 1, far 100):
+- `CreatePerspectiveFieldOfViewLeftHanded`: view (0, 0, 1) -> normalized (0, 0, 0); view (0, 0, 100) ->
+  (0, 0, 1); the top of the near plane -> (0, 1, 0); its right edge -> (1, 0, 0); a point behind the camera
+  -> z 2.02 with a negative w, so it is clipped.
+- `CreatePerspectiveFieldOfView` (right-handed): view (0, 0, 1) -> (0, 0, 2.02), the right edge -> x -1, the
+  top -> y -1.
+- `CreateLookAtLeftHanded` from (0, 0, -10) at the origin with up +y: the origin -> view (0, 0, 10), one unit
+  up -> (0, 1, 10), one unit right -> (1, 0, 10), one unit towards the camera -> (0, 0, 9). So +x is right,
+  +y is up and +z runs away from the camera, which is the flat camera's own sense of deeper.
+- `CreateLookAtLeftHanded` with up along the line of sight, and with the camera standing on its target, both
+  answer with a matrix full of NaN and throw nothing - hence `PerspectiveCamera`'s own checks.
+
+**Chosen:** .NET's left-handed view and projection, multiplied `view * projection` as row vectors, with the
+world between near and far drawn at depths 0 to 1. It is the convention SDL documents and SDL already
+converts for every backend, it needs no correction matrix of ours, and it reads the same way as the depth a
+flat camera already produces. Changing it later would mean new matrices in one method and re-recording every
+perspective pixel test's expected pixels.
+
+### Decision: where a sprite or a line stands under a camera (T2, 2026-12-28)
+**Question:** The sprite and line shaders used to write clip depth 0.5 outright, while a mesh's clip depth is
+its own world z. One matrix cannot do both. Which gives way?
+
+**Options:**
+- **Fold a plane into a second matrix.** The camera keeps two matrices: a mesh's, and a flat drawing's, which
+  is the mesh's with a translation along z applied first. A flat camera's plane is 0.5 and a perspective
+  camera's is the world's own z = 0, so a flat camera reproduces today's pixels exactly and a sprite under a
+  perspective camera sits in the plane a 3D world's flat things would be expected to sit in. Cost: 64 more
+  bytes per pass, built once per camera, and a second uniform value per bind in the shaders - 64 bytes
+  instead of 16.
+- **Shift the flat camera's own depth so world z = 0 lands at 0.5.** One matrix, no second array. Against it:
+  every mesh drawn through a flat camera moves half a unit deeper, which changes which of two meshes wins the
+  depth test and pushes meshes drawn beyond z = 0.5 outside the drawn range. `MeshSceneTests` draws at 0.1,
+  0.5, 0.8 and 0.9 and would have to be re-recorded, and so would any game's.
+- **Keep the shader writing 0.5 and use the matrix for x and y only.** No change to the flat camera at all.
+  Against it: a sprite under a perspective camera then has no w of its own, so it is not projected - the one
+  thing this task has to prove it is.
+
+**Chosen:** the folded plane. It is the only option that leaves every pixel a flat camera draws today exactly
+where it was - the 128 pixel tests above are that proof - while a sprite under a perspective camera is
+projected like anything else in the z = 0 plane. Reversing it means choosing another plane constant, which is
+one number in `PassCameras`.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `PerspectiveCamera` and the two `UseCamera` overloads
+  (`IRenderer` and `Renderer`), because the task's own acceptance asks for the new camera type and overload
+  to be declared.
+- `tests/Mercator.Render.Tests/SpriteTests.cs` builds a pass camera by hand to drive `SpriteQueue.Draw`
+  directly; its `Vector4` became the matrix that method now takes. Same camera, same pixels - the test's
+  assertions are untouched.
+
+**Follow-ups (not this goal's):** nothing new.

@@ -35,7 +35,7 @@
         "src/Mercator.Render's declared public API file records the new camera type and the new overload; the reason is a line in progress.md"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
