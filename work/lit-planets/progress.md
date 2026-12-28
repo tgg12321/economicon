@@ -1341,3 +1341,80 @@ T6's, T7's and T8's, with their reasons in those entries.
 
 **Follow-ups (not this goal's):** none new. Q1 (the planet scene's stored baseline) is still the owner's, and
 T8's two stand.
+
+## 2026-12-28: Adversary round 1 - FIX FIRST, one blocking finding
+
+**Verdict:** FIX FIRST. The reviewer re-ran the gate in a detached worktree at `7fcfabb6`
+(`GREEN in 259.4s`, every project, build 120.0 s, fast tests 129.9 s, guard scan 9.4 s), ran the slow render
+and CLI-rendering tiers green (24 and 53 tests), the whole render suite green (432), and reproduced the
+goal's budget itself: `econ bench presentation --only presentation:planet-load` (Release, 2560x1440, 1,061
+frames) median 1.058 ms, 99th 1.976 ms, maximum 2.086 ms, 0 bytes, 0 hitches, against 3 / 6.9 / 13.9 ms;
+400,002 cells and 4,799,996 triangles, 214 full replacements of 4,800,024 bytes each.
+
+**Finding 1 - untested behaviour, taken as T11.** `Renderer.Meshes.cs:130` skips a lit mesh whose record set
+has not reached the graphics card, which is what `CellRecords.IsReady`'s public documentation promises, what
+the modding guide's own snippet relies on (it creates a set and draws from it in the same breath), and what
+the goal's test mod runs on every pass. No test anywhere covers it: the reviewer deleted
+`cells is { IsReady: false } || blendedWith is { IsReady: false }` from the clause and the whole render suite
+still passed (432 tests, 2 m 15 s). Without the skip the draw binds a buffer never written for that set's
+life, so the first frames read undefined colours *and undefined heights* - a NaN or huge float there flings
+the surface across the scene - which is the failure class the goal's "never shows half of an update" item
+exists to prevent. The branch's code is already right; only the test is missing. T11 takes the reviewer's
+probe (`DrawMesh_FromARecordSetThatHasNotArrived_SkipsTheMesh`, which it ran red under the mutation and green
+on the branch) as its starting point, adds the `blendedWith` twin, and proves both fail when the clause is
+reverted.
+
+**Probes that held** (the reviewer's own, listed so the next round need not redo them): the T10 fix reverted
+fails `SdlStaysUnloadedTests` in 1 s and the old precondition is still there, so the guardrail is at least as
+strong as before; `_aPassHasRun` cannot leak a pass (every field assignment is immediately preceded by
+`ReleaseTheLatestPass()`, which is where the flag is set); the three-buffer ordering argument checks out for
+1, 2 and 3 frames in flight; attribute offsets match the struct layouts exactly; a mod reaches all of it
+through the public API alone and `ModOutsideTheRepositoryTests` compiles a lit scene against the published
+packages only; the lit-with-a-texture refusal holds on the data path; the stale `presentation:planet-load`
+baseline hides nothing (`BenchCommand.cs:15-19` makes a stored baseline information only, and the run printed
++178 % beside `ok`), and adding `presentation-acceptance:planet-load` to the nightly inventory cannot redden
+CI (a nightly routes every baseline verdict into notes and judges no time budget); no process file is in the
+diff, and both "Notes for review" lines (the two `PublicAPI.Unshipped.txt` files) have their reasons under
+T2/T4/T5/T6/T8 and T7; the owner layer in goal.md, status.md and questions.md reads clean against *Write for
+the owner*. Scaling held too: 900,002 cells (2.25x) came in at median 2.291 ms, 99th 3.773 ms, max 4.099 ms -
+sub-linear. The mesh scenes the 32-to-36-byte vertex and 80-to-116-byte instance touch show no regression on
+a quiet machine (`presentation:mesh-load` median +0.6 %; `presentation:mesh-upload` +1.4/+2.2/+2.1 % on the
+three quiet runs of four).
+
+**Fixed in this session** (a note, no review round of its own): status.md's health was `on-track` with Q1
+unanswered; `slowed` is the closer fit (`docs/agents/workflow.md`: a parked question costs time), so the
+health lines from here on say `slowed` until Q1 is answered.
+
+**Follow-ups (not this goal's) - the reviewer's remaining notes, each agreed with and none reached by the
+goal's own use:**
+- `Mesh.BytesPerVertex` and `CellRecords.BytesPerCell` are public `const`s, so a mod compiled outside this
+  repo bakes 36 and 12 into its own binary - the stale second copy T8 introduced them to prevent.
+  `static readonly` would hold. No caller in this repo is affected; changing it later is a recompile for a
+  mod either way.
+- `SpriteQueue.Meshes.Add` classifies a lit draw as opaque from the material and instance tint alone, so a
+  cell record with alpha below 255 would draw through the depth-writing opaque pipeline, and
+  `CellRecord.ThrowIfACellCannotBeDrawnFromIt` does not check the colour. The planet never does it and no
+  public path in this goal asks for a translucent cell.
+- `PerspectiveCamera`'s near-parallel tolerance (`Parallel = 1e-3f`) is untested as a threshold: the refusal
+  tests use an exactly-parallel and a zero-length up, both of which the `> 0f` check also refuses. The matrix
+  is finite inside the margin, so nothing crashes; the margin itself is unguarded.
+- `SceneLight` accepts a direction whose squared length overflows float (`(1e20, 0, 0)`): `Length()` is
+  infinity, so validation passes, and `UnitToTheSun` normalises to `(0,0,0)` - a silently sunless scene,
+  visible as `"toTheSun":[0,0,0]` in the frame report. A finite-after-squaring check would close it.
+- `presentation-acceptance:planet-load` has not been measured since T9 tripled its triangles (T8's figures,
+  median 0.390 ms and slowest 7.97 ms, are the caps-alone scene) and has no baseline on this PC. Nothing is
+  red for it; it is the same follow-up T8 recorded.
+- Extensibility, all low friction and all agreed: a lit *textured* variant (A1) is one `MeshShading` case, an
+  `AttributesAtMost` bump and a catalogue entry; a second light would change `SceneLightConstants`' fixed
+  three-`Vector4` layout and the lit fragment shader; a surface whose cell count changes needs a new
+  `CellRecords` and mesh.
+
+**Not a finding, recorded as agreement:** cutting `CellRecords.BuffersInRotation` from 3 to 2 leaves all 39
+per-cell tests green, so A3's three-copy margin rests on its ordering argument rather than a check. The
+reviewer calls that the right call - the case it guards is a frames-in-flight race no test can force - and
+this session agrees; A3 already records it as the owner's to reverse.
+
+**Nothing disagreed with.** T9's acceptance item asking for the scene's baseline to be recorded again stays
+parked as Q1 (re-recording a baseline is the owner's, `docs/agents/workflow.md`, *Stop for the owner*); the
+reviewer agrees the park is correct and asks only that the owner be told the item is deferred rather than
+met, which the summary will say.

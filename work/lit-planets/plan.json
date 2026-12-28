@@ -168,6 +168,21 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Test that a lit mesh is skipped while its records have not reached the graphics card",
+      "acceptance": [
+        "A test in tests/Mercator.Render.Tests/PerCellRecordTests.cs draws a lit mesh from a record set made in the same frame, before any frame has carried its records, and reads from the frame report that no mesh instance was drawn and one was skipped; the adversary's probe DrawMesh_FromARecordSetThatHasNotArrived_SkipsTheMesh is the starting point",
+        "The twin case is covered too: a lit mesh whose blend partner (the blendedWith set) has not arrived is skipped the same way",
+        "Both tests fail when the `cells is { IsReady: false } || blendedWith is { IsReady: false }` clause is removed from Renderer.Meshes.cs's DrawMesh, and the reversion check is recorded in progress.md (the whole render suite passes today with that clause removed, which is what this task closes)",
+        "pwsh -NoProfile -File scripts/check.ps1 is green, with its summary line in progress.md"
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
