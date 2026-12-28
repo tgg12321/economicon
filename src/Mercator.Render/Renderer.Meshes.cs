@@ -26,7 +26,7 @@ public sealed unsafe partial class Renderer
         MeshGeometry.CheckCount(nameof(records), records.Length, 1, int.MaxValue / sizeof(PackedCellRecord));
         ObjectDisposedException.ThrowIf(UploadsStopped, this);
         var created = new CellRecords(_app, this, records);
-        _uploads.Add(created.Waiting!);
+        QueueCellRecords(created.Waiting!);
         return created;
     }
 
@@ -112,7 +112,7 @@ public sealed unsafe partial class Renderer
     /// <inheritdoc/>
     public void DrawMesh(
         Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
-        CellRecords? cells = null)
+        CellRecords? cells = null, CellRecords? blendedWith = null, float blend = 0f)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ThrowIfNoFrameIsRunning();
@@ -133,19 +133,21 @@ public sealed unsafe partial class Renderer
                 $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
         }
 
-        ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells);
+        ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells, blendedWith, blend);
         material.Texture?.ThrowIfDisposed();
-        if (mesh.Current is not { } version || material.Texture is { IsReady: false } || cells is { IsReady: false })
+        if (mesh.Current is not { } version || material.Texture is { IsReady: false }
+            || cells is { IsReady: false } || blendedWith is { IsReady: false })
         {
             _meshesSkipped++;
             return;
         }
 
         CountTheCellsOnce(cells);
+        CountTheCellsOnce(blendedWith);
         _sprites.Add(
             version,
             material,
-            cells,
+            new CellSets(cells, blendedWith, blend),
             transform * _cameras.WorldToClip(RenderPass.Scene),
             NormalRotation.Of(transform),
             tint,
@@ -154,9 +156,40 @@ public sealed unsafe partial class Renderer
 
     // Only a lit material reads a record set (questions.md, A2), only a mesh carrying cell numbers has one to
     // read, and a set smaller than the mesh's highest cell number would leave those cells reading past its end
-    // - all three silently draw the wrong surface, so the frame says which it was.
-    private void ThrowIfTheRecordsCannotShadeTheMesh(Mesh mesh, MeshMaterial material, CellRecords? cells)
+    // - all three silently draw the wrong surface, so the frame says which it was. A blend reads two sets by
+    // a fraction between them, and either side of it missing is a surface shaded by one set where the caller
+    // asked for both.
+    private void ThrowIfTheRecordsCannotShadeTheMesh(
+        Mesh mesh, MeshMaterial material, CellRecords? cells, CellRecords? blendedWith, float blend)
     {
+        if (!float.IsFinite(blend))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(blend), blend, "A lit mesh stands between two record sets by a finite fraction.");
+        }
+
+        if (!(blend >= 0f && blend <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(blend),
+                blend,
+                "A lit mesh stands between two record sets by a fraction from zero to one.");
+        }
+
+        if (blendedWith is null && blend != 0f)
+        {
+            throw new ArgumentException(
+                "A lit mesh drawn from one set of cell records stands at no fraction between two: give the set it is blended to (blendedWith).",
+                nameof(blend));
+        }
+
+        if (blendedWith is not null && cells is null)
+        {
+            throw new ArgumentException(
+                "A lit mesh is blended from one set of cell records to another: give the set it is blended from (cells) as well.",
+                nameof(blendedWith));
+        }
+
         if (cells is null)
         {
             if (material.IsLit && mesh.HighestCell != MeshGeometry.NoCells)
@@ -168,23 +201,33 @@ public sealed unsafe partial class Renderer
             return;
         }
 
+        ThrowIfTheSetCannotShadeTheMesh(mesh, material, cells, nameof(cells));
+        if (blendedWith is not null)
+        {
+            ThrowIfTheSetCannotShadeTheMesh(mesh, material, blendedWith, nameof(blendedWith));
+        }
+    }
+
+    private void ThrowIfTheSetCannotShadeTheMesh(
+        Mesh mesh, MeshMaterial material, CellRecords cells, string name)
+    {
         cells.ThrowIfDisposed();
         if (cells.Owner != this)
         {
-            throw new ArgumentException("These cell records belong to another renderer.", nameof(cells));
+            throw new ArgumentException("These cell records belong to another renderer.", name);
         }
 
         if (!material.IsLit)
         {
             throw new ArgumentException(
-                "Only a lit material reads a set of cell records (MeshMaterial.Lit).", nameof(cells));
+                "Only a lit material reads a set of cell records (MeshMaterial.Lit).", name);
         }
 
         if (cells.Cells <= mesh.HighestCell)
         {
             throw new ArgumentException(
                 $"This mesh carries cell numbers up to {mesh.HighestCell} and these records hold only {cells.Cells} cells.",
-                nameof(cells));
+                name);
         }
     }
 
@@ -235,6 +278,8 @@ public sealed unsafe partial class Renderer
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 
     internal void QueueMesh(MeshVersion version) => _uploads.Add(version);
+
+    internal void QueueCellRecords(CellRecordUpload records) => _uploads.Add(records);
 
     internal void MeshFailed(string reason) => MeshFailure(_logger, reason);
 

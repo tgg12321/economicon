@@ -6,13 +6,25 @@ using SDL;
 namespace Mercator.Render;
 
 // One set of per-cell records on its way to the GPU, carried in the frames' shared upload allowance beside
-// textures and meshes. Only the staging worker advances the source cursor; only the renderer counts the bytes
-// a finished frame copied.
-internal sealed unsafe class CellRecordUpload(CellRecords owner, PackedCellRecord[] records) : BufferUpload
+// textures and meshes. One of these serves a set for its whole life: a replacement points it at the records
+// and the buffer again, so replacing allocates nothing. Only the staging worker advances the source cursor;
+// only the renderer counts the bytes a finished frame copied.
+internal sealed unsafe class CellRecordUpload(CellRecords owner) : BufferUpload
 {
-    private PackedCellRecord[]? _source = records;
+    private PackedCellRecord[]? _source;
+    private MeshBuffer<PackedCellRecord>? _into;
     private int _offset;
-    private long _remaining = (long)records.Length * sizeof(PackedCellRecord);
+    private long _remaining;
+
+    // Points it at the records to carry and the buffer they belong in. Called on the renderer's thread while
+    // the upload thread holds nothing of it; the interlocked handoff that follows publishes these fields.
+    internal void Carry(PackedCellRecord[] records, MeshBuffer<PackedCellRecord> into)
+    {
+        _source = records;
+        _into = into;
+        _offset = 0;
+        _remaining = (long)records.Length * sizeof(PackedCellRecord);
+    }
 
     internal override bool Staged => _source is null;
 
@@ -28,7 +40,7 @@ internal sealed unsafe class CellRecordUpload(CellRecords owner, PackedCellRecor
         stream.Slice(_offset, size).CopyTo(block);
         var region = new SDL_GPUBufferRegion
         {
-            buffer = owner.Buffer.Buffer,
+            buffer = _into!.Buffer,
             offset = (uint)_offset,
             size = (uint)size,
         };

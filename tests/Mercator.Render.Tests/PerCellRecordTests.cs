@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Mercator.Core;
 using Mercator.Platform;
@@ -390,6 +391,387 @@ public class PerCellRecordTests
         }
 
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    // Replacing a whole set changes what the surface looks like while the mesh itself is never sent again:
+    // that is the goal's whole approach (goal.md, Approach), and the frame's own report is what shows it.
+    [Test]
+    public void Replace_WithOtherRecords_RedrawsTheSurfaceAndCarriesNoMeshBytes()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var blue = new Rgba(0, 0, 255, 255);
+        var yellow = new Rgba(255, 255, 0, 255);
+        using var records = Carry(
+            renderer, target, [Plain(new Rgba(255, 0, 0, 255)), Plain(new Rgba(0, 255, 0, 255))]);
+
+        records.Replace([Plain(blue), Plain(yellow)]);
+        var carried = CarryTheReplacement(renderer, target, halves, records);
+        var pixels = DrawTheHalves(renderer, target, halves, records, "replaced-cell-colours");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(0, 0, Side / 2, Side), blue),
+                Is.Zero,
+                "the half numbered as the first cell");
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(Side / 2, 0, Side / 2, Side), yellow),
+                Is.Zero,
+                "the half numbered as the second cell");
+
+            // Two records of twelve bytes, and not one byte of the mesh's own shape sent a second time.
+            Assert.That(carried.RecordBytes, Is.EqualTo(24));
+            Assert.That(carried.MeshBytes, Is.Zero, "the mesh was sent again");
+        });
+    }
+
+    // A replacement larger than one frame's share of the shared upload allowance is carried over as many
+    // frames as it takes, exactly as a texture or a mesh is: no frame pays for all of it.
+    [Test]
+    public void Replace_WithMoreRecordsThanOneFrameCarries_SpreadsThemOverFramesInsideTheAllowance()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, SameColour(new Rgba(255, 0, 0, 255), CellsPastOneFrame));
+
+        records.Replace(SameColour(new Rgba(0, 0, 255, 255), CellsPastOneFrame));
+        var carried = CarryTheReplacement(renderer, target, halves, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(carried.RecordBytes, Is.EqualTo(CellsPastOneFrame * BytesPerRecord));
+            Assert.That(carried.Frames, Is.GreaterThan(1), "the replacement fitted in one frame after all");
+            Assert.That(carried.Most, Is.LessThanOrEqualTo(UploadBytesPerFrame));
+        });
+    }
+
+    // While a replacement is on its way the set still draws the records it holds: a frame that read a
+    // half-written buffer would show cells of two different worlds at once.
+    [Test]
+    public void Replace_WhileItIsStillBeingCarried_DrawsOnlyTheRecordsTheSetAlreadyHeld()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var red = new Rgba(255, 0, 0, 255);
+        var blue = new Rgba(0, 0, 255, 255);
+        using var records = Carry(renderer, target, SameColour(red, CellsPastOneFrame));
+        var mixed = 0;
+
+        records.Replace(SameColour(blue, CellsPastOneFrame));
+        var carried = CarryTheReplacement(
+            renderer, target, halves, records,
+            pixels => mixed += Pixels.CountOtherThan(pixels, red.Red, red.Green, red.Blue, red.Alpha));
+        var after = DrawTheHalves(renderer, target, halves, records, "replacement-arrived");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(carried.Frames, Is.GreaterThan(1), "the replacement fitted in one frame after all");
+            Assert.That(mixed, Is.Zero, "a frame drew some of the replacement before all of it had arrived");
+            Assert.That(
+                Pixels.CountOtherThan(after, blue.Red, blue.Green, blue.Blue, blue.Alpha),
+                Is.Zero,
+                "the frame after the replacement arrived");
+        });
+    }
+
+    // Two replacements at once would have the second writing over the first's half-filled buffer, so the
+    // caller is told to run frames rather than left with a set holding a mixture of the two.
+    [Test]
+    public void Replace_WhileAReplacementIsStillBeingCarried_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White)]);
+        records.Replace([Plain(White)]);
+
+        var fault = Assert.Throws<InvalidOperationException>(() => records.Replace([Plain(White)]));
+        CarryTheReplacement(renderer, target, records);
+
+        Assert.That(fault!.Message, Does.Contain("reached the GPU"));
+    }
+
+    // The set's cells are the mesh's cell numbers: a replacement holding fewer would leave the cells past it
+    // reading whatever the buffer held before, and one holding more would lose its tail.
+    [Test]
+    public void Replace_WithADifferentNumberOfCells_NamesBothCounts()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(() => records.Replace([Plain(White)]));
+
+        Assert.That(fault!.Message, Does.Contain("2 cells").And.Contain("1"));
+    }
+
+    [TestCase(float.NaN, 0f, "finite", TestName = "AHeightThatIsNotANumber")]
+    [TestCase(0f, 1.5f, "fraction", TestName = "AGlowOverOne")]
+    public void Replace_WithSuchARecord_NamesTheCellAndThePartAtFault(float height, float glow, string detail)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(
+            () => records.Replace([Plain(White), new CellRecord(White, height, glow)]));
+
+        Assert.That(fault!.Message, Does.Contain("Cell 1").And.Contain(detail));
+    }
+
+    // Replacing is frame work in the goal's own scene - a world recorded in steps replaces its records again
+    // and again - and a frame that allocates is a hitch waiting to happen (.claude/rules/performance.md).
+    [Test]
+    public void Replace_FrameAfterFrame_AllocatesNothing()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        CellRecord[] blue = [Plain(new Rgba(0, 0, 255, 255)), Plain(new Rgba(0, 0, 255, 255))];
+        CellRecord[] red = [Plain(new Rgba(255, 0, 0, 255)), Plain(new Rgba(255, 0, 0, 255))];
+        using var records = Carry(renderer, target, red);
+        DrawALitFrame(renderer, target, halves, records);
+        renderer.WaitForSubmittedFrames();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var replacements = 0;
+        for (var frame = 0; frame < FramesReplacingRecords; frame++)
+        {
+            if (!records.IsReplacing)
+            {
+                records.Replace(frame % 2 == 0 ? blue : red);
+                replacements++;
+            }
+
+            DrawALitFrame(renderer, target, halves, records);
+            renderer.WaitForSubmittedFrames();
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        CarryTheReplacement(renderer, target, halves, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(
+                replacements,
+                Is.GreaterThanOrEqualTo(FramesReplacingRecords / 4),
+                "too few of the frames carried a replacement to have measured the path");
+        });
+    }
+
+    // A world recorded in steps stands between two of them: every cell is shaded between the record it holds
+    // in one set and the record it holds in the other, by the same fraction (goal.md, Done when).
+    [TestCase(0f, 255, 0, 0, 255, TestName = "AtTheSetItIsBlendedFrom")]
+    [TestCase(0.5f, 128, 128, 128, 128, TestName = "HalfWayBetweenThem")]
+    [TestCase(1f, 0, 255, 255, 0, TestName = "AtTheSetItIsBlendedTo")]
+    public void DrawMesh_BlendedBetweenTwoRecordSets_ShadesEachCellBetweenItsTwoRecords(
+        float blend, int leftRed, int leftGreen, int rightRed, int rightGreen)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var red = new Rgba(255, 0, 0, 255);
+        var green = new Rgba(0, 255, 0, 255);
+        using var winter = Carry(renderer, target, [Plain(red), Plain(green)]);
+        using var summer = Carry(renderer, target, [Plain(green), Plain(red)]);
+
+        var pixels = DrawTheHalvesBlended(renderer, target, halves, winter, summer, blend);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.FurthestChannelFrom(
+                    pixels, Side, new PixelBlock(0, 0, Side / 2, Side),
+                    new Rgba((byte)leftRed, (byte)leftGreen, 0, 255)),
+                Is.LessThanOrEqualTo(1),
+                "the half numbered as the first cell");
+            Assert.That(
+                Pixels.FurthestChannelFrom(
+                    pixels, Side, new PixelBlock(Side / 2, 0, Side / 2, Side),
+                    new Rgba((byte)rightRed, (byte)rightGreen, 0, 255)),
+                Is.LessThanOrEqualTo(1),
+                "the half numbered as the second cell");
+        });
+    }
+
+    [TestCase(float.NaN, "finite", TestName = "AFractionThatIsNotANumber")]
+    [TestCase(float.PositiveInfinity, "finite", TestName = "AFractionWithoutEnd")]
+    [TestCase(1.5f, "zero to one", TestName = "AFractionOverOne")]
+    [TestCase(-0.1f, "zero to one", TestName = "AFractionBelowNothing")]
+    public void DrawMesh_BlendedBySuchAFraction_NamesTheFault(float blend, string detail)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var winter = Carry(renderer, target, [Plain(White), Plain(White)]);
+        using var summer = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawMesh(
+            halves, MeshMaterial.Lit(White, opacity: 1), Covering, White,
+            cells: winter, blendedWith: summer, blend: blend));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain(detail));
+    }
+
+    // A fraction with only one set to read is a caller who meant to blend and gave one side of it: the
+    // surface would be shaded by the one set alone, which is not what was asked for.
+    [Test]
+    public void DrawMesh_BlendedByAFractionWithNoSecondRecordSet_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var winter = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<ArgumentException>(() => renderer.DrawMesh(
+            halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: winter, blend: 0.5f));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("blendedWith"));
+    }
+
+    [Test]
+    public void DrawMesh_BlendedTowardsARecordSetWithNoneToBlendFrom_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var summer = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<ArgumentException>(() => renderer.DrawMesh(
+            halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, blendedWith: summer));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("cells"));
+    }
+
+    // Both sets a blended draw reads are cells the frame drew from, so the report says what the scene cost
+    // (.claude/rules/visibility.md).
+    [Test]
+    public void FrameReport_OfASceneBlendingTwoRecordSets_CountsTheCellsOfBoth()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var winter = Carry(renderer, target, [Plain(White), Plain(White)]);
+        using var summer = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(
+            halves, MeshMaterial.Lit(White, opacity: 1), Covering, White,
+            cells: winter, blendedWith: summer, blend: 0.5f);
+        var report = renderer.EndFrame();
+
+        Assert.That(report.CellsInRecordSets, Is.EqualTo(4));
+    }
+
+    private const int BytesPerRecord = 12;
+
+    private const int UploadBytesPerFrame = 16384;
+
+    // How many cells it takes for a replacement not to fit in one frame's share of the shared allowance.
+    private const int CellsPastOneFrame = (UploadBytesPerFrame / BytesPerRecord) + 1;
+
+    // Enough frames that a machine which starves the upload thread for some of them still carries several
+    // replacements, and few enough that the test stays in the fast tier.
+    private const int FramesReplacingRecords = 32;
+
+    // A bound on an upload thread that never runs, so a test fails rather than hangs.
+    private const int MostFramesForAReplacement = 256;
+
+    private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
+
+    private static CellRecord[] SameColour(Rgba colour, int cells) =>
+        [.. Enumerable.Repeat(Plain(colour), cells)];
+
+    // What a run of frames carried to the GPU, so a test can show a replacement arrived whole and stayed
+    // inside the frames' shared allowance.
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Carried(int RecordBytes, int MeshBytes, int Frames, int Most)
+    {
+        internal Carried And(FrameReport report) => new(
+            RecordBytes + report.CellRecordBytesUploaded,
+            MeshBytes + report.MeshUploadedBytes,
+            Frames + 1,
+            Math.Max(Most, report.UploadedBytes));
+    }
+
+    // Runs frames that draw the mesh from the set until the replacement has reached the GPU, handing the
+    // caller each frame's picture: what every frame of a spread replacement drew is the point of the test.
+    private static Carried CarryTheReplacement(
+        Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records,
+        Action<byte[]>? sawAFrame = null)
+    {
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        var carried = default(Carried);
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+        {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, Camera);
+            renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+            renderer.DrawMesh(mesh, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
+            carried = carried.And(renderer.EndFrame());
+            renderer.WaitForSubmittedFrames();
+            target.ReadPixels(pixels);
+            sawAFrame?.Invoke(pixels);
+        }
+
+        Assert.That(records.IsReplacing, Is.False, "the replacement never reached the GPU");
+        return carried;
+    }
+
+    // The same for a set no mesh is drawn from, which is all a test of the refusals needs.
+    private static void CarryTheReplacement(Renderer renderer, OffscreenTarget target, CellRecords records)
+    {
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+        }
+
+        Assert.That(records.IsReplacing, Is.False, "the replacement never reached the GPU");
+    }
+
+    private static byte[] DrawTheHalvesBlended(
+        Renderer renderer, OffscreenTarget target, Mesh halves, CellRecords from, CellRecords to, float blend)
+    {
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(
+            halves, MeshMaterial.Lit(White, opacity: 1), Covering, White,
+            cells: from, blendedWith: to, blend: blend);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        // The picture itself, so an agent can look at the blend (.claude/rules/visibility.md).
+        using var writes = new PictureWrites();
+        writes.Save(target, Path.Combine(AppContext.BaseDirectory, $"lit-mesh-blended-{blend}.png"));
+        writes.WaitForEveryPicture();
+        return pixels;
     }
 
     private static void DrawALitFrame(Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records)

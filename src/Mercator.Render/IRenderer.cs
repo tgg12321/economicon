@@ -50,10 +50,16 @@ public interface IRenderer
     /// translucent layers back to front after opaque surfaces. Pending first uploads skip without waiting.
     /// Give a lit mesh that carries cell numbers the records they number: each vertex then stands out along
     /// its normal by its cell's height and takes its cell's colour and glow (<see cref="CellRecords"/>).
+    /// Give a second set as <c>blendedWith</c> to draw the surface standing between the two, every cell
+    /// between its own two records by <c>blend</c>, which is 0 at <c>cells</c> and 1 at <c>blendedWith</c>.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// The mesh or the records belong to another renderer, or records were given to a material that is not
-    /// lit (<see cref="MeshMaterial.Lit"/>) or hold no more cells than the mesh's highest cell number.
+    /// The mesh or either set of records belongs to another renderer, or records were given to a material
+    /// that is not lit (<see cref="MeshMaterial.Lit"/>) or hold no more cells than the mesh's highest cell
+    /// number; or one side of a blend was given without the other.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The blend is not a finite fraction from zero to one.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// No frame is running, the Scene pass was given no camera, a lit mesh was drawn before the pass was given
@@ -61,7 +67,7 @@ public interface IRenderer
     /// </exception>
     public void DrawMesh(
         Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
-        CellRecords? cells = null);
+        CellRecords? cells = null, CellRecords? blendedWith = null, float blend = 0f);
 
     /// <summary>
     /// A target with no window, whose pixels can be read back to memory. The caller disposes it, before the

@@ -25,11 +25,13 @@ internal sealed unsafe class MeshPipeline : IDisposable
             MeshShading.Lit => "MeshLit",
             _ => "Mesh",
         };
-        // The lit vertex shader reads the surface's per-cell records from one graphics storage buffer
-        // (progress.md, T1's decision record).
+        // The lit vertex shader reads per-cell records from two graphics storage buffers - the set that
+        // shades the surface and the set it is blended to - and takes the fraction between them in a uniform
+        // buffer of its own (progress.md, T1's and T6's decision records).
         var vertex = GpuCommands.CreateShader(
-            app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0,
-            storageBuffers: shading == MeshShading.Lit ? 1u : 0u);
+            app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0,
+            shading == MeshShading.Lit ? 1u : 0u,
+            storageBuffers: shading == MeshShading.Lit ? 2u : 0u);
         try
         {
             // The lit shader takes the material's colour and the pass's light in two buffers of their own.
@@ -170,7 +172,8 @@ internal sealed unsafe class MeshPipeline : IDisposable
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
         MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
         uint first, uint count, Vector4 colour, SceneLightConstants light,
-        MeshBuffer<PackedCellRecord>? cells = null, Texture? texture = null, SDL_GPUSampler* sampler = null)
+        MeshBuffer<PackedCellRecord>? cells = null, MeshBuffer<PackedCellRecord>? blendedWith = null,
+        float blend = 0f, Texture? texture = null, SDL_GPUSampler* sampler = null)
     {
         var streams = stackalloc SDL_GPUBufferBinding[]
         {
@@ -190,11 +193,14 @@ internal sealed unsafe class MeshPipeline : IDisposable
         {
             SDL_PushGPUFragmentUniformData(commands, 1, (nint)(&light), (uint)sizeof(SceneLightConstants));
 
-            // The lit shader always reads a record; a draw with no record set of its own is bound the
-            // engine's single identity record, which leaves the surface exactly as the mesh and the material
-            // describe it.
-            var records = cells!.Buffer;
-            SDL_BindGPUVertexStorageBuffers(pass, 0, &records, 1);
+            // The lit shader always reads a record from each of the two sets and stands between them by this
+            // fraction. A draw that is not blending is bound one set as both, and a draw with no record set
+            // of its own the engine's single identity record, which leaves the surface exactly as the mesh
+            // and the material describe it.
+            var fraction = new Vector4(blend, 0, 0, 0);
+            SDL_PushGPUVertexUniformData(commands, 0, (nint)(&fraction), (uint)sizeof(Vector4));
+            var records = stackalloc SDL_GPUBuffer*[] { cells!.Buffer, blendedWith!.Buffer };
+            SDL_BindGPUVertexStorageBuffers(pass, 0, records, 2);
         }
 
         SDL_BindGPUVertexBuffers(pass, 0, streams, 2);

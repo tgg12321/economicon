@@ -26,8 +26,8 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void DrawMesh(
         Mesh mesh, MeshMaterial material, in Matrix4x4 transform, Rgba tint, int sortKey = 0,
-        CellRecords? cells = null) =>
-        inner.DrawMesh(mesh, material, in transform, tint, sortKey, cells);
+        CellRecords? cells = null, CellRecords? blendedWith = null, float blend = 0f) =>
+        inner.DrawMesh(mesh, material, in transform, tint, sortKey, cells, blendedWith, blend);
 
     public OffscreenTarget CreateOffscreenTarget(int width, int height) =>
         inner.CreateOffscreenTarget(width, height);

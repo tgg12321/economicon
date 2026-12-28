@@ -30,7 +30,7 @@ internal sealed unsafe partial class SpriteQueue
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct MeshDraw(
-        MeshVersion Version, MeshMaterial Material, CellRecords? Cells, bool Opaque, MeshInstance Instance);
+        MeshVersion Version, MeshMaterial Material, CellSets Cells, bool Opaque, MeshInstance Instance);
 
     // No pipeline bound yet in this pass, which is no kind of item.
     private const int NoPipeline = -1;
@@ -58,7 +58,7 @@ internal sealed unsafe partial class SpriteQueue
     internal void ForgetWhatACancelledFrameCarried() => _identityCellSent = false;
 
     internal void Add(
-        MeshVersion version, MeshMaterial material, CellRecords? cells, Matrix4x4 transform,
+        MeshVersion version, MeshMaterial material, in CellSets cells, Matrix4x4 transform,
         NormalRotation normals, Rgba tint, int key)
     {
         if (_meshCount == _meshes.Length)
@@ -237,9 +237,13 @@ internal sealed unsafe partial class SpriteQueue
             : material.IsLit ? (mesh.Opaque ? _litOpaque : _litTransparent)
             : mesh.Opaque ? _opaque : _transparent;
         var colour = material.Colour.Fractions * material.Opacity;
+        // A draw that is not blending reads one set as both sides of it, at a fraction of zero: the lit
+        // shader then needs no second form without the blend, and a draw with no records of its own reads
+        // the engine's one identity record as both.
+        var from = mesh.Cells.Cells?.Buffer ?? _oneIdentityCell;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
-            (uint)meshes, (uint)(after - batch), colour, light, mesh.Cells?.Buffer ?? _oneIdentityCell,
-            material.Texture, _nearest);
+            (uint)meshes, (uint)(after - batch), colour, light, from,
+            mesh.Cells.BlendedWith?.Buffer ?? from, mesh.Cells.Blend, material.Texture, _nearest);
         return after;
     }
 

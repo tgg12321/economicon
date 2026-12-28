@@ -13,6 +13,17 @@ struct CellRecord
 
 StructuredBuffer<CellRecord> Cells : register(t0, space0);
 
+// The set the surface is blended to, read by the same cell number. A draw that is not blending is bound the
+// same set as both, with a fraction of zero, so there is one lit shader and not two (progress.md, T6).
+StructuredBuffer<CellRecord> BlendedWith : register(t1, space0);
+
+// A vertex shader's uniform data is the b register set in space1 (SDL_gpu.h, SDL_CreateGPUShader). It is how
+// far between the two sets this draw stands, 0 at the first and 1 at the second, in x.
+cbuffer Blend : register(b0, space1)
+{
+    float4 Fraction;
+};
+
 struct Vertex
 {
     float3 Position : TEXCOORD0;
@@ -49,15 +60,20 @@ float4 Unpacked(uint colour)
 
 Corner main(Vertex v)
 {
-    CellRecord cell = Cells[v.Cell];
+    // Every part of the cell's record stands between the two sets by the same fraction, so a world recorded
+    // in steps moves smoothly: the colour as a colour, the height along the normal, the glow as a fraction.
+    CellRecord from = Cells[v.Cell];
+    CellRecord to = BlendedWith[v.Cell];
+    float4 colour = lerp(Unpacked(from.Colour), Unpacked(to.Colour), Fraction.x);
+    float height = lerp(from.Height, to.Height, Fraction.x);
     Corner result;
 
     // The cell stands out along its own normal in model units, before the instance's transform, so a planet's
     // land rises away from its centre however the planet is turned.
-    float3 raised = v.Position + (v.Normal * cell.Height);
+    float3 raised = v.Position + (v.Normal * height);
     result.Position = mul(float4(raised, 1), float4x4(v.Row0, v.Row1, v.Row2, v.Row3));
-    result.Tint = v.Tint * Unpacked(cell.Colour);
+    result.Tint = v.Tint * colour;
     result.Normal = mul(v.Normal, float3x3(v.ToWorld0, v.ToWorld1, v.ToWorld2));
-    result.Glow = cell.Glow;
+    result.Glow = lerp(from.Glow, to.Glow, Fraction.x);
     return result;
 }
