@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 
@@ -37,6 +38,12 @@ public sealed class FrameReport
     /// a device that did not. Fixed for the renderer's life, so it costs a frame nothing.
     /// </summary>
     public string SceneDepth { get; }
+
+    /// <summary>
+    /// The sun and the ambient light the scene pass was given this frame (<see cref="IRenderer.UseLight"/>),
+    /// or null for a frame that was given none and so drew no lit mesh.
+    /// </summary>
+    public SceneLight? SceneLight { get; private set; }
 
     /// <summary>One-based number of the frame just handed to the GPU.</summary>
     public long SubmittedFrame { get; private set; }
@@ -187,6 +194,7 @@ public sealed class FrameReport
             json.WriteString("backend", Backend);
             json.WriteString("device", Device);
             json.WriteString("sceneDepth", SceneDepth);
+            WriteTheSceneLight(json);
             json.WriteNumber("submittedFrame", SubmittedFrame);
             json.WriteNumber("completedFrame", CompletedFrame);
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
@@ -222,6 +230,41 @@ public sealed class FrameReport
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
     }
 
+    // The light the scene drew with, as the direction the shader was given and the two colours' own bytes.
+    private void WriteTheSceneLight(Utf8JsonWriter json)
+    {
+        if (SceneLight is not { } light)
+        {
+            json.WriteNull("sceneLight");
+            return;
+        }
+
+        json.WriteStartObject("sceneLight");
+        WriteDirection(json, "toTheSun", light.UnitToTheSun);
+        WriteColour(json, "sunColour", light.SunColour);
+        WriteColour(json, "ambientColour", light.AmbientColour);
+        json.WriteEndObject();
+    }
+
+    private static void WriteDirection(Utf8JsonWriter json, string name, Vector3 direction)
+    {
+        json.WriteStartArray(name);
+        json.WriteNumberValue(direction.X);
+        json.WriteNumberValue(direction.Y);
+        json.WriteNumberValue(direction.Z);
+        json.WriteEndArray();
+    }
+
+    private static void WriteColour(Utf8JsonWriter json, string name, Rgba colour)
+    {
+        json.WriteStartArray(name);
+        json.WriteNumberValue(colour.Red);
+        json.WriteNumberValue(colour.Green);
+        json.WriteNumberValue(colour.Blue);
+        json.WriteNumberValue(colour.Alpha);
+        json.WriteEndArray();
+    }
+
     /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
     internal void Fill(
         TimeSpan cpuTimeToSubmit,
@@ -235,6 +278,7 @@ public sealed class FrameReport
         int texturesPending,
         int texturesLoaded,
         int texturesFailed,
+        SceneLight? sceneLight,
         ReadOnlySpan<PassReport> passes)
     {
         CpuTimeToSubmit = cpuTimeToSubmit;
@@ -248,6 +292,7 @@ public sealed class FrameReport
         TexturesPending = texturesPending;
         TexturesLoaded = texturesLoaded;
         TexturesFailed = texturesFailed;
+        SceneLight = sceneLight;
         passes.CopyTo(_passes);
         TotalThePasses();
     }

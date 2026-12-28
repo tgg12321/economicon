@@ -310,6 +310,79 @@ public class LitMeshTests
         return reds;
     }
 
+    // What the scene was lit by has to be readable without a window (.claude/rules/visibility.md): the
+    // frame's own report carries it, and says plainly when a frame drew with no light at all.
+    [Test]
+    public void FrameReport_OfASceneGivenALight_CarriesTheSunAndTheAmbient()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        var report = renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SceneLight, Is.EqualTo(SunBehindTheCamera));
+            Assert.That(
+                report.ToJson(),
+                Does.Contain(
+                    "\"sceneLight\":{\"toTheSun\":[0,0,-1],\"sunColour\":[255,255,255,255],\"ambientColour\":[64,64,64,255]}"));
+        });
+    }
+
+    [Test]
+    public void FrameReport_OfASceneGivenNoLight_SaysThereWasNone()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        var report = renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SceneLight, Is.Null);
+            Assert.That(report.ToJson(), Does.Contain("\"sceneLight\":null"));
+        });
+    }
+
+    // The lit shader is two more pipelines beside the three that drew before it, and widening the instance
+    // record and describing the vertex attributes per variant could have moved what the unlit ones read.
+    // Both unlit materials still draw exactly what they drew, in a frame that was given a light as well.
+    [Test]
+    public void DrawMesh_WithTheUnlitMaterials_DrawsExactlyThePixelsItDrewBefore()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        using var red = renderer.CreateTexture(1, 1, new byte[] { 255, 0, 0, 255 });
+        Uploads.Finish(renderer, target, red);
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        var paint = new Rgba(128, 64, 32, 255);
+
+        Draw(new MeshMaterial(paint, texture: null, opacity: 1));
+        target.ReadPixels(pixels);
+        Assert.That(Pixels.CountOtherThan(pixels, paint.Red, paint.Green, paint.Blue, paint.Alpha), Is.Zero, "the unlit solid material");
+
+        Draw(new MeshMaterial(White, red, opacity: 1));
+        target.ReadPixels(pixels);
+        Assert.That(Pixels.CountOtherThan(pixels, 255, 0, 0, 255), Is.Zero, "the unlit textured material");
+
+        void Draw(MeshMaterial material)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.UseCamera(RenderPass.Scene, Camera);
+            renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+            renderer.DrawMesh(quad, material, Covering, White);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+        }
+    }
+
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
     private static PerspectiveCamera Camera =>

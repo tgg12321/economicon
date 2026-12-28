@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Mercator.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -265,6 +264,7 @@ public sealed unsafe partial class Renderer
             _loads?.TexturesPending ?? 0,
             _loads?.TexturesLoaded ?? 0,
             _loads?.TexturesFailed ?? 0,
+            _lights.Of(RenderPass.Scene),
             passes);
         return _report;
     }
@@ -291,22 +291,20 @@ public sealed unsafe partial class Renderer
         var before = drawn;
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
+            var which = (RenderPass)pass;
+
             // A pass that draws nothing leaves the picture as it was, and beginning one still costs the GPU a
             // change of the target's state both ways, and the scene's a clear of its depth.
-            if (!_sprites.Draws((RenderPass)pass))
+            if (!_sprites.Draws(which))
             {
-                passes[pass] = new PassReport((RenderPass)pass, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
+                passes[pass] = new PassReport(which, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
                 continue;
             }
 
-            var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            var recording = which == RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
             passes[pass] = _sprites.Draw(
-                recording,
-                commands,
-                (RenderPass)pass,
-                _cameras.FlatToClip((RenderPass)pass),
-                _lights.ConstantsOf((RenderPass)pass));
+                recording, commands, which, _cameras.FlatToClip(which), _lights.ConstantsOf(which));
             var drew = Stopwatch.GetTimestamp();
             SDL_EndGPURenderPass(recording);
             var ended = Stopwatch.GetTimestamp();
@@ -322,19 +320,6 @@ public sealed unsafe partial class Renderer
         Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
         ReportMeshes(passes);
         return uploadedBytes;
-    }
-
-    private int UploadMeshes(SDL_GPUCommandBuffer* commands)
-    {
-        try
-        {
-            return _uploads.UploadedBytesOf(commands, Index(_submitted));
-        }
-        catch (PlatformException error)
-        {
-            MeshFailed(error.Message);
-            throw;
-        }
     }
 
     internal FrameReport EndFrame(SubmitFrame submit)

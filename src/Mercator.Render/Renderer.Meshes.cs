@@ -2,7 +2,9 @@
 
 using System.Numerics;
 using Mercator.Core;
+using Mercator.Platform;
 using Microsoft.Extensions.Logging;
+using SDL;
 
 namespace Mercator.Render;
 
@@ -129,6 +131,21 @@ public sealed unsafe partial class Renderer
             NormalRotation.Of(transform),
             tint,
             sortKey);
+    }
+
+    // The frame's share of the meshes being carried to the GPU, recorded into the frame's own command
+    // buffer: a failure here is the renderer's to log before it reaches the caller.
+    private int UploadMeshes(SDL_GPUCommandBuffer* commands)
+    {
+        try
+        {
+            return _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
     }
 
     private void ReportMeshes(Span<PassReport> passes)

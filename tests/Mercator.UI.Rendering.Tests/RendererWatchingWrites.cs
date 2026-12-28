@@ -50,6 +50,8 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void UseCamera(RenderPass pass, in PerspectiveCamera camera) => inner.UseCamera(pass, in camera);
 
+    public void UseLight(RenderPass pass, in SceneLight light) => inner.UseLight(pass, in light);
+
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, texture, material, in sprite);
 
