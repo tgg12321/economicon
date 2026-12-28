@@ -62,7 +62,7 @@
         "src/Mercator.Render's declared public API file records the new light and material types; the reason is a line in progress.md"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

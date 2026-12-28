@@ -400,3 +400,183 @@ every target already take the format from one place.
 target's precision towards the camera instead of away from it, which a scene with both a planet's surface and
 a ship close to the camera would want. Nothing in this goal reaches that, and it would re-record every
 perspective pixel test.
+
+## 2026-12-28 - T4: a mesh shaded by one sun and an ambient light
+
+A pass is now given a light the way it is given a camera, and a material can say it is lit.
+
+`SceneLight` is the direction towards the sun, the sun's colour and an ambient colour; `IRenderer.UseLight`
+gives one to a pass for one frame, and the frame forgets it as it forgets the cameras. `MeshMaterial.Lit`
+makes a solid material the light shades; it carries no texture, because the engine has no lit textured shader
+(questions.md, A1), and because the factory is the only way to make one, a lit textured material cannot be
+built in code at all. A lit material a def names with a texture is refused by the same check that already
+refused a texture on the unlit solid shader, with the reason naming the fault.
+
+New: `SceneLight`, `SceneLightConstants`, `PassLights`, `NormalRotation`, `MeshShading`,
+`Shaders/MeshLit.vert.hlsl` and `Shaders/MeshLit.frag.hlsl` with their three compiled forms. Changed:
+`MeshMaterial` (the lit factory and `IsLit`), `EngineShaders` (`engine:mesh-lit`), `PackMaterials` (a lit def
+resolves to a lit material), `MeshInstance` (carries the instance's model-to-world rotation),
+`MeshPipeline` (one variant per shader rather than two booleans, and the lit variant's extra attributes and
+second fragment constant buffer), `SpriteQueue` (a lit opaque and a lit transparent pipeline),
+`Renderer` and `FrameReport` (the light the scene drew with). `Renderer.Frames.cs` stood at the guard's
+400-line limit, so `UploadMeshes` moved to `Renderer.Meshes.cs`, where the mesh work and `ReportMeshes`
+already live.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 73.7s`, after a whole-change run of
+`GREEN in 145.5s` over 29 of 41 test projects. New tests in `tests/Mercator.Render.Tests/LitMeshTests.cs`
+(23, 253 ms), plus `LitMaterialDef_ResolvesToALitMaterialOfTheLitShader` in
+`tests/Mercator.Cli.Rendering.Tests/PackMaterialTests.cs` and a lit case in
+`tests/Mercator.Cli.Tests/PackMaterialTests.cs`:
+
+- `DrawMesh_WithALitMaterial_ShadesTheSurfaceByHowSquarelyItFacesTheSun` - the three the task asks for, as
+  cases: a white surface facing the sun comes out 255, one facing away 64 (the ambient alone), one at sixty
+  degrees 192 (the ambient and half the sun), every pixel within one of those.
+- `DrawMesh_WithALitMaterialOnATurnedInstance_ShadesByTheNormalTheTurnTakesItTo` - the same quad turned a
+  quarter and a half turn under a sun at forty-five degrees. A rotation left out, or sent transposed, gives
+  the dark result where this asks for the bright one.
+- `DrawMesh_WithALitMaterialAndCornersFacingDifferentWays_ShadesEveryPixelByItsOwnNormal` - a quad whose left
+  corners face the sun and whose right corners stand square to it is a gradient of more than 32 shades across
+  the middle row, ordered bright to dark: the proof that the shading reads a normal per pixel.
+- `DrawMesh_WithTheUnlitMaterials_DrawsExactlyThePixelsItDrewBefore` - the unlit solid and unlit textured
+  materials, in a frame that was given a light, still draw their exact colours in every one of the 4,096
+  pixels.
+- `DrawMesh_WithATranslucentLitMaterial_BlendsAndLeavesTheDepthAlone` - a lit material at half opacity blends
+  over the cleared picture, and a surface drawn behind it afterwards still reaches the picture. Seen red for
+  its own reason: with the lit translucent draw sent down the depth-writing pipeline, all 4,096 pixels fail.
+- `DrawMesh_WithALitMaterialAndNoLightGivenToThePass_NamesTheFault`, `UseLight_TwiceInOneFrame_...`,
+  `UseLight_WithADirectionOfNoLength_...`, `UseLight_OnThePassThatDrawsNothing_...`,
+  `UseLight_InAFrameOfItsOwn_IsForgottenWhenTheNextFrameBegins`.
+- `FrameReport_OfASceneGivenALight_CarriesTheSunAndTheAmbient` and `..._OfASceneGivenNoLight_SaysThereWasNone`.
+- `DrawMesh_WithALitMaterialFrameAfterFrame_AllocatesNothing` - 16 frames of giving a light and drawing a lit
+  mesh allocate 0 bytes.
+- `ShaderListing_HoldsTheLitMeshShaderWithItsTypedParameters` and `LitMaterial_IsLitAndCarriesNoTexture`.
+
+**Looked at, not only tested.** The pictures the pixel tests save were opened:
+`lit-mesh-across-a-gradient.png` is a smooth white-to-grey sweep across the picture, which is what a curved
+surface turning away from the sun looks like, and `lit-mesh-facing-0.8660254--0.5.png` is the even mid-grey a
+surface at sixty degrees takes. Through the CLI, `econ bench presentation --json --only
+presentation:mesh-load` (Release) reports `"sceneLight":null` beside `"sceneDepth":"d32_float"` - correct for
+a scene that draws no lit mesh - passes, and allocates 0 bytes.
+
+**What the wider instance record costs.** The instance record grew from 80 to 116 bytes, because every
+instance now carries the three rows of its model-to-world rotation beside its model-to-clip matrix. At the
+10,000 instances of the mesh-load scenario that is 1.16 MB a frame instead of 800 KB. Three Release runs of
+`econ bench presentation --only presentation:mesh-load` on this PC (AMD Ryzen 9 9950X3D, RTX 3090,
+direct3d12, 2560x1440, 1,001 measured frames): medians 1,004,300, 1,014,000 and 1,001,300 ns against the
+baseline's 986,700 (+1.5 to +2.8 %), 99th percentiles 1,242,500, 1,267,600 and 1,252,000 against 1,129,800
+(+10 to +12 %), 0 bytes allocated, 0 hitches. The scenario passes: its budget is a median of 3 ms and a 99th
+percentile of 6.9 ms, so the 99th percentile sits at a fifth of what it is allowed. The baseline is left as
+it stands. The planet the goal is for is one instance, where this costs nothing; a layout that avoided the
+widening would have to give `MeshInstance.Transform` two meanings depending on the material, which the
+performance rule does not ask for without a measurement showing the need.
+
+### Decision: what the light is, and where a frame gives it (T4, 2026-12-28)
+**Question:** What does a lit mesh take as its light, and does a frame give it per pass per frame, per
+material or per instance? And is the shading worked out per vertex or per pixel?
+
+**The light itself.** One directional sun (a direction and a colour) and one ambient colour, which is what
+the goal's *Done when* names and no more. The direction is given as "towards the sun", the vector the
+shading dots the normal with, so a caller never has to guess a sign; it is of any length and the engine makes
+it length 1. The two colours are `Rgba` like every other colour in the engine, so a mod writes them the way it
+writes a material's colour; their alpha is unused, since a light has no transparency. The sun and the ambient
+are clamped together to full light, so a lit surface never leaves the premultiplied range the engine blends
+in (a channel over its own alpha would show as a bright fringe wherever a translucent lit surface met
+another).
+
+**Where the frame gives it. Options:**
+- **Per pass per frame, in a constant buffer of its own.** One push a draw of 48 bytes that is the same for
+  every mesh in the pass, and nothing per instance. Microsoft's Direct3D 10 FAQ, the one piece of vendor
+  guidance opened here that states a rule, says "The best way is to organize constant buffers by frequency of
+  update", "Constants that are updated at similar frequencies should be in the same buffer" and "The worst
+  performance is realized by putting all constants for a particular shader into one constant buffer"; its own
+  worked split names a `VSPerPassCB` updated once a pass beside a `VSPerMaterialCB`. That is exactly this
+  split: the material's colour stays in buffer 0, where it already was and where it changes once a draw, and
+  the light goes in buffer 1, which changes once a frame. Unity, the one engine whose documentation could be
+  read on this, exposes a directional light the same way - `_WorldSpaceLightPos0` ("Directional lights:
+  (world space direction, 0)") and `_LightColor0` ("Light color") are globals of the lighting pass, not
+  fields of a material.
+- **Per material.** The sun would be a field of `MaterialDef`, so a data mod would set it per material and
+  every material in a scene would have to be patched together to move the sun. It also makes the time of day
+  content rather than something a frame decides, which is the opposite of what a turning planet needs.
+- **Per instance.** 48 more bytes on every instance record for a value that is the same across the whole
+  pass, on a record this task already widens; the Direct3D guidance above is explicitly against re-pushing
+  frame-constant data per draw.
+
+**Per vertex or per pixel. Options:**
+- **Per pixel**, with the world normal interpolated across the triangle and normalized in the fragment
+  shader. One more interpolator and a normalize and a dot a pixel.
+- **Per vertex**, the shading folded into the tint the vertex shader already passes. It needs no new fragment
+  shader at all - the existing `Mesh.frag` would do - and no interpolator. But a colour interpolated from the
+  corners is Gouraud shading, whose documented failure is exactly a curved surface: Wikipedia's article says
+  it "has been largely obsolete in modern rendering" because programmable fragment shaders made per-pixel
+  lighting practical, and the course notes read here describe the result as "dull, chalky" with Mach bands at
+  the edges between faces. A planet is the curved surface this goal exists for.
+
+**Sources (opened in this session):**
+- https://learn.microsoft.com/en-us/windows/win32/dxtecharts/direct3d10-frequently-asked-questions - "What is
+  the best way to organize my constant buffers?", quoted above, with the `VSPerPassCB` / `VSPerMaterialCB`
+  split.
+- https://docs.unity.com/en-us/engine/current/manual/materials-and-shaders/shaders/writing-shaders-birp/use-built-in-shader-methods-birp/sl-builtin-includes-lighting
+  - `_WorldSpaceLightPos0` and `_LightColor0` as lighting-pass globals.
+- https://docs.vulkan.org/samples/latest/samples/performance/constant_data/README.html - read for a rule on
+  update frequency and makes none; its only size guidance is "Do keep constant data small, where 128 bytes is
+  a good rule of thumb", which 48 bytes is inside.
+- https://en.wikipedia.org/wiki/Phong_shading and https://en.wikipedia.org/wiki/Gouraud_shading, with the
+  UBC CPSC 414 lecture notes and the Hobart and William Smith per-pixel demo - the artifacts of shading per
+  vertex and why per-pixel is the default now.
+- Measured here: the three mesh-load bench runs above, and the gradient picture, which is 64 shades where a
+  per-vertex shading of the same quad would have been a flat one.
+
+**Chosen:** one sun and one ambient, given to a pass once a frame in a constant buffer of its own, and the
+shading worked out per pixel from the interpolated normal. Reversing the frequency would mean moving three
+float4s between constant buffers and changing where `UseLight` writes, with no change to any caller; moving
+to per-vertex shading would mean deleting one fragment shader and folding its three lines into the vertex
+one, and re-recording nothing, since no golden picture is kept.
+
+### Decision: how a lit mesh's normals reach world space (T4, 2026-12-28)
+**Question:** The instance matrix the vertex shader already takes is model-to-clip, with the camera folded in
+on the CPU (`Renderer.DrawMesh`). The shading needs the normal in world space, where the sun's direction is.
+Where does the world normal come from?
+
+**Options:**
+- **Carry the instance's model-to-world rotation beside its matrix**, as three rows of three floats, and turn
+  the normal by it in the vertex shader. 36 more bytes on every mesh instance, lit or not, which the bench
+  numbers above price at +1.8 % of a median frame at 10,000 instances and nothing at the one instance the
+  goal's planet is. Exact for a rotation and for a scale that is the same on every axis; a scale that differs
+  per axis tilts the normal, which is what every renderer that sends this rather than the inverse transpose
+  does, and the engine's own meshes are rigid.
+- **Send the inverse transpose instead**, which is exact for any transform. It costs a 4x4 inversion per
+  instance per frame on the CPU - work the frame cannot afford at ten thousand instances - for a case the
+  repo does not reach.
+- **Give the lit vertex shader the camera as a uniform and let the instance carry model-to-world**, which
+  costs no extra bytes at all. Against it: `MeshInstance.Transform` would then mean model-to-clip for an
+  unlit draw and model-to-world for a lit one, in one shared, sorted buffer - a field with two meanings in
+  the middle of the hot path.
+- **Turn the sun into each instance's model space on the CPU** and send that, 16 bytes instead of 36. It
+  needs the instance's rotation inverted per instance per frame, and it makes the light something each
+  instance carries, which the decision above argues against.
+
+**Chosen:** carry the model-to-world rotation on the instance. It is the cheapest exact answer for the
+transforms the engine actually draws, it keeps one meaning per field, and the measurement says the frame can
+afford it with room over. Changing it later means a different attribute layout in one pipeline and one
+shader.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `SceneLight` with its members, `MeshMaterial.Lit` and
+  `MeshMaterial.IsLit`, `EngineShaders.LitMesh`, `IRenderer.UseLight` with `Renderer.UseLight`, and
+  `FrameReport.SceneLight`, because the task's own acceptance asks that the new light and material types be
+  declared.
+- `tests/Mercator.Render.Tests/MeshSceneTests.cs`, `ShaderListing_ResolvesEachTypedParameter` walks every
+  shader the catalogue lists and asserts its exact set of inputs; the lit shader is a fourth entry with no
+  texture input, so the expected list and the "every shader but the solid one has a texture" branch name it.
+  Nothing the test asserted was loosened.
+- `tests/Mercator.Render.Tests/MeshPipelineTests.cs`, `MeshUploadTests.cs` and `SpriteTests.cs` build a mesh
+  pipeline, an instance record or a queue draw by hand; each gained the new argument at its default, which is
+  the unlit solid draw they already made.
+- `tests/Mercator.UI.Rendering.Tests/RendererWatchingWrites.cs` passes `UseLight` through to the renderer it
+  wraps, as it already does for both `UseCamera` overloads.
+
+**Follow-ups (not this goal's):** a lit textured material (A1) and per-cell records on an unlit material (A2)
+are both one shader variant away if a game asks for them. A transform scaled differently on each axis tilts a
+lit surface's normals; nothing in the repo draws one, and the fix is the inverse transpose, which costs the
+frame an inversion per instance.

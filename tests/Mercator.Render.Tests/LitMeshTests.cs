@@ -383,6 +383,75 @@ public class LitMeshTests
         }
     }
 
+    // Giving a pass its light and drawing a lit mesh are frame work, and a frame that allocates is a hitch
+    // waiting to happen (.claude/rules/performance.md).
+    [Test]
+    public void DrawMesh_WithALitMaterialFrameAfterFrame_AllocatesNothing()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        DrawALitFrame(renderer, target, quad);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 16; frame++)
+        {
+            DrawALitFrame(renderer, target, quad);
+        }
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+    }
+
+    private static void DrawALitFrame(Renderer renderer, OffscreenTarget target, Mesh quad)
+    {
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Covering, White);
+        renderer.EndFrame();
+    }
+
+    // A lit material a data mod gives an opacity to is translucent like any other: it blends over what is
+    // behind it, and it writes no depth, so a surface drawn behind it afterwards still reaches the picture
+    // (IRenderer.DrawMesh). A lit translucent mesh sent down the depth-writing pipeline would hide it.
+    [Test]
+    public void DrawMesh_WithATranslucentLitMaterial_BlendsAndLeavesTheDepthAlone()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        var half = 128f / 255f;
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, half), Covering, White);
+        renderer.EndFrame();
+        target.ReadPixels(pixels);
+
+        // Half of the lit white surface over half of the colour the frame was cleared to.
+        Assert.That(
+            Pixels.FurthestChannelFrom(pixels, Side, new PixelBlock(0, 0, Side, Side), new Rgba(144, 160, 192, 255)),
+            Is.LessThanOrEqualTo(1),
+            "the translucent lit surface over the cleared picture");
+
+        var behind = new Rgba(0, 255, 0, 255);
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, half), Covering, White);
+        renderer.DrawMesh(
+            quad, new MeshMaterial(behind), Covering * Matrix4x4.CreateTranslation(0, 0, 0.5f), White, sortKey: 1);
+        renderer.EndFrame();
+        target.ReadPixels(pixels);
+
+        Assert.That(
+            Pixels.CountOtherThan(pixels, behind.Red, behind.Green, behind.Blue, behind.Alpha),
+            Is.Zero,
+            "the opaque surface drawn behind the translucent lit one");
+    }
+
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
     private static PerspectiveCamera Camera =>
