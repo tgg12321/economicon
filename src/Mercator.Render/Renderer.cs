@@ -196,6 +196,14 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     }
 
     /// <inheritdoc/>
+    public void UseCamera(RenderPass pass, in PerspectiveCamera camera)
+    {
+        var target = ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        _cameras.Give(pass, camera, target.Width, target.Height);
+    }
+
+    /// <inheritdoc/>
     public void ClipTo(RenderPass pass, in ClipRect clip)
     {
         ThrowIfNoFrameIsRunning();

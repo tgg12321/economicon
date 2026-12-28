@@ -348,7 +348,10 @@ public class SpriteTests
                     var commands = GpuCommands.Acquire(_app);
                     queue.Upload(commands);
                     var pass = targets[slot].BeginClearedPass(commands, ClearColour);
-                    var transform = new Vector4(2f / TargetWidth, -2f / TargetHeight, -1, 1);
+                    // The pass camera a sprite is drawn through: world units are the target's own pixels
+                    // from its left top, and the z is the plane flat drawings stand in (PassCameras).
+                    var transform = Matrix4x4.CreateScale(2f / TargetWidth, -2f / TargetHeight, 1f);
+                    transform.Translation = new Vector3(-1f, 1f, 0.5f);
                     queue.Draw(pass, commands, RenderPass.Scene, transform);
                     SDL_EndGPURenderPass(pass);
                     fences[slot] = (nint)GpuCommands.SubmitWithFence(commands, "sprites");

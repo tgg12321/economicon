@@ -20,10 +20,13 @@ struct LineSegment
 };
 
 // A vertex shader's uniform data is the b register set in space1 (SDL_gpu.h, SDL_CreateGPUShader). It is the
-// pass's camera, as the transform from world units to clip space: clip = world * xy + zw.
+// pass's camera, as the transform from world units to clip space, with the plane flat drawings stand in
+// already folded into it: clip = float4(world, 0, 1) * WorldToClipSpace. It is row_major because the engine
+// hands it over as a System.Numerics Matrix4x4, whose rows are its first four elements, and because the mesh
+// shaders read their own matrix as rows too.
 cbuffer WorldToClip : register(b0, space1)
 {
-    float4 WorldToClipSpace;
+    row_major float4x4 WorldToClipSpace;
 };
 
 struct Corner
@@ -61,6 +64,6 @@ Corner main(LineSegment segment, uint vertex : SV_VertexID)
     result.World = world;
     result.Clip = segment.Clip;
     result.Tint = segment.Tint;
-    result.Position = float4((world * WorldToClipSpace.xy) + WorldToClipSpace.zw, 0.5f, 1.0f);
+    result.Position = mul(float4(world, 0.0f, 1.0f), WorldToClipSpace);
     return result;
 }

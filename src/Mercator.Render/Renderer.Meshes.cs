@@ -116,10 +116,7 @@ public sealed unsafe partial class Renderer
             return;
         }
 
-        var view = _cameras.WorldToClip(RenderPass.Scene);
-        var camera = Matrix4x4.CreateScale(view.X, view.Y, 1);
-        camera.Translation = new Vector3(view.Z, view.W, 0);
-        _sprites.Add(version, material, transform * camera, tint, sortKey);
+        _sprites.Add(version, material, transform * _cameras.WorldToClip(RenderPass.Scene), tint, sortKey);
     }
 
     private void ReportMeshes(Span<PassReport> passes)

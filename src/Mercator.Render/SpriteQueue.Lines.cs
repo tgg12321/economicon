@@ -118,11 +118,11 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     private long BindLines(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
     {
         var binding = Stopwatch.GetTimestamp();
         SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _sceneLines : _linePipeline);
-        SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
+        SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Matrix4x4));
         return Stopwatch.GetTimestamp() - binding;
     }
 

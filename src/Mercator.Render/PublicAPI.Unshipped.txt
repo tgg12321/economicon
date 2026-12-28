@@ -423,3 +423,27 @@ Mercator.Render.RendererSettings.LineSegmentsPerFrame.init -> void
 const Mercator.Render.RendererSettings.DefaultLineSegmentsPerFrame = 65536 -> int
 Mercator.Render.PassReport.CpuTimeToRecord.get -> System.TimeSpan
 Mercator.Render.PassReport.CpuTimeToRecord.init -> void
+Mercator.Render.PerspectiveCamera
+Mercator.Render.PerspectiveCamera.Deconstruct(out System.Numerics.Vector3 Position, out System.Numerics.Vector3 Target, out System.Numerics.Vector3 Up, out float FieldOfView, out float Near, out float Far) -> void
+Mercator.Render.PerspectiveCamera.Equals(Mercator.Render.PerspectiveCamera other) -> bool
+Mercator.Render.PerspectiveCamera.Far.get -> float
+Mercator.Render.PerspectiveCamera.Far.init -> void
+Mercator.Render.PerspectiveCamera.FieldOfView.get -> float
+Mercator.Render.PerspectiveCamera.FieldOfView.init -> void
+Mercator.Render.PerspectiveCamera.Near.get -> float
+Mercator.Render.PerspectiveCamera.Near.init -> void
+Mercator.Render.PerspectiveCamera.PerspectiveCamera() -> void
+Mercator.Render.PerspectiveCamera.PerspectiveCamera(System.Numerics.Vector3 Position, System.Numerics.Vector3 Target, System.Numerics.Vector3 Up, float FieldOfView, float Near, float Far) -> void
+Mercator.Render.PerspectiveCamera.Position.get -> System.Numerics.Vector3
+Mercator.Render.PerspectiveCamera.Position.init -> void
+Mercator.Render.PerspectiveCamera.Target.get -> System.Numerics.Vector3
+Mercator.Render.PerspectiveCamera.Target.init -> void
+Mercator.Render.PerspectiveCamera.Up.get -> System.Numerics.Vector3
+Mercator.Render.PerspectiveCamera.Up.init -> void
+Mercator.Render.IRenderer.UseCamera(Mercator.Render.RenderPass pass, in Mercator.Render.PerspectiveCamera camera) -> void
+Mercator.Render.Renderer.UseCamera(Mercator.Render.RenderPass pass, in Mercator.Render.PerspectiveCamera camera) -> void
+override Mercator.Render.PerspectiveCamera.GetHashCode() -> int
+static Mercator.Render.PerspectiveCamera.operator !=(Mercator.Render.PerspectiveCamera left, Mercator.Render.PerspectiveCamera right) -> bool
+static Mercator.Render.PerspectiveCamera.operator ==(Mercator.Render.PerspectiveCamera left, Mercator.Render.PerspectiveCamera right) -> bool
+~override Mercator.Render.PerspectiveCamera.Equals(object obj) -> bool
+~override Mercator.Render.PerspectiveCamera.ToString() -> string

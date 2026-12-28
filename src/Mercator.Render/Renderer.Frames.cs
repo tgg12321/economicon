@@ -301,7 +301,7 @@ public sealed unsafe partial class Renderer
 
             var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
-            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
+            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.FlatToClip((RenderPass)pass));
             var drew = Stopwatch.GetTimestamp();
             SDL_EndGPURenderPass(recording);
             var ended = Stopwatch.GetTimestamp();

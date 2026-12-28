@@ -48,7 +48,7 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     internal PassReport Draw(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
     {
         var (first, end) = _order.Of(which);
         var drawn = _order.Drawn;
@@ -129,7 +129,7 @@ internal sealed unsafe partial class SpriteQueue
     // Every neighbouring line of the pass is one draw call: all lines go through the one pipeline, and the
     // clip travels in each segment's own record, so nothing but another kind of item ends the run.
     private int DrawLineRun(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip,
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip,
         ReadOnlySpan<int> drawn, int batch, int end, ref int bound)
     {
         if (bound != (int)DrawnKind.Line)
@@ -161,7 +161,7 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     private int DrawSpriteRun(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip,
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip,
         ReadOnlySpan<int> drawn, int batch, int end, ref int bound)
     {
         if (bound != (int)DrawnKind.Sprite)
@@ -183,11 +183,11 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     private long BindSprites(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
     {
         var binding = Stopwatch.GetTimestamp();
         SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _scene : _pipeline);
-        SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
+        SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Matrix4x4));
         return Stopwatch.GetTimestamp() - binding;
     }
 

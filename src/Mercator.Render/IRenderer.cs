@@ -143,6 +143,21 @@ public interface IRenderer
     public void UseCamera(RenderPass pass, in OrthographicCamera camera);
 
     /// <summary>
+    /// Gives one of the frame's passes a camera that draws the world in three dimensions, nearer things
+    /// larger and in front of farther ones. A pass takes one camera a frame, before the first thing drawn
+    /// into it; a sprite or a line drawn through one stands in the world's z = 0 plane.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, or the camera is one nothing can be drawn through: a number that is not
+    /// finite, a field of view not above 0 and below half a turn, a near distance not above 0 or not nearer
+    /// than the far one, a target the camera stands on, or an up that runs along its own line of sight.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, or this frame already gave that pass a camera.
+    /// </exception>
+    public void UseCamera(RenderPass pass, in PerspectiveCamera camera);
+
+    /// <summary>
     /// Cuts everything drawn into that pass after this call to the rectangle, in the pass's own world units.
     /// A pass holds the clip it was last given until the frame ends or it is given another; the clip belongs
     /// to the pass and to the frame, so no pass starts a frame clipped.
