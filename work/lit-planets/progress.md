@@ -1490,3 +1490,9 @@ printed is this session's own uncommitted files (the blank-line fix, this entry,
 started before they were written, so the check was reading a worktree that changed under it; nothing on the
 branch is at fault. Re-run with everything committed. The gate is to be started on a clean worktree, which is
 what that test is there to hold.
+
+**The closing full check, clean worktree:** `pwsh -NoProfile -File scripts/check.ps1 -Full` at `ff9e5d53`,
+Release - `GREEN in 1,160.7s` (build 99.6 s, tests (all) 1,054.6 s, guard scan 6.4 s). The only two "Notes for
+review" lines are the two `PublicAPI.Unshipped.txt` files, with their reasons under T2-T8 and T7. No CI run
+exists on this branch yet: `.github/workflows/ci.yml` fires on a push to `main` and on a pull request, so the
+goal's online check is the pull request's own. Summary written, status.md set to finished, pull request opened.

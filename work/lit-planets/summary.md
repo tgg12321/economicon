@@ -125,3 +125,7 @@ analysis setting, no package change, no CI change in the branch.
 
 ### The check
 
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on this PC, Release, at `ff9e5d53`: **GREEN in 1,160.7s**
+(build 99.6 s, tests (all) 1,054.6 s, guard scan 6.4 s). The two notes for review are the two declared public
+API files above. The adversary's own fast gate at `c63d38fb` was `GREEN in 283.3s`. Online is the pull
+request's own run.
