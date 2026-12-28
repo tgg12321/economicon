@@ -53,6 +53,10 @@ public sealed partial class PresentationSuite : IDisposable
     // one of them can exist at a time, so one place holds the one there is.
     private IDisposable? _interfaceLoad;
 
+    // Whether a pass has ever been started on this suite, which is what says whether there is anything to
+    // release (ReleaseTheLatestPass).
+    private bool _aPassHasRun;
+
     /// <summary>
     /// The events the frame scenario injects before every frame, for a test and a report to read the number
     /// off the load itself.
@@ -88,7 +92,16 @@ public sealed partial class PresentationSuite : IDisposable
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose()
     {
-        ReleaseTheLatestPass();
+        // Only a suite a pass has run on goes near the release path. Releasing a pass disposes whichever
+        // scene ran and every drawn scene owns a GPU device of its own, so that path names SDL and the
+        // runtime loads the binding the moment it compiles it - before a line of it runs, and whether or not
+        // there is a scene to dispose. A reader of this suite's scenario list makes and drops one without
+        // ever drawing, and a verb of econ that does not render must start no SDL
+        // (SdlStaysUnloadedTests, work/m4-platform-input/goal.md, *Done when*).
+        if (_aPassHasRun)
+        {
+            ReleaseTheLatestPass();
+        }
 
         // The generated textures outlive a pass, as the engine suite's do: they end with the suite.
         _frameLoadArt?.Dispose();
@@ -101,6 +114,9 @@ public sealed partial class PresentationSuite : IDisposable
     // pass of either has to go before a pass of the other starts (PresentationAcceptance).
     internal void ReleaseTheLatestPass()
     {
+        // Every start of a pass comes through here before it takes SDL's state, so this is where the suite
+        // learns it has been drawn on (Dispose).
+        _aPassHasRun = true;
         _inputFrame?.Dispose();
         _inputFrame = null;
         _meshLoad?.Dispose();

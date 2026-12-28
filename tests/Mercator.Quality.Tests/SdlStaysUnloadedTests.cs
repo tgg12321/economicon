@@ -64,6 +64,8 @@ public class SdlStaysUnloadedTests
         // and nothing else's.
         ValidateAPackOfScreens();
 
+        TheAcceptanceSuiteMadeAndDroppedWithoutAPass();
+
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -89,6 +91,21 @@ public class SdlStaysUnloadedTests
         runFrame(0);
 
         Assert.That(WhateverNamesSdl(), Contains.Item("SDL3-CS"));
+    }
+
+    // The presentation acceptance suite made and dropped without a pass, which is what a reader of its
+    // inventory does with it: releasing a pass disposes whichever scene ran, and every drawn scene owns a GPU
+    // device of its own, so the release path names SDL and the runtime loads the binding the moment it
+    // compiles that path. A suite nothing ever drew on has no pass to release and never goes there
+    // (PresentationSuite.Dispose).
+    private static void TheAcceptanceSuiteMadeAndDroppedWithoutAPass()
+    {
+        using (var acceptance = new PresentationAcceptance())
+        {
+            Assert.That(acceptance.RequiredScenes, Is.Not.Empty, "the acceptance suite names its inventory");
+        }
+
+        Assert.That(WhateverNamesSdl(), Is.Empty, "making and dropping the acceptance suite loaded SDL");
     }
 
     // econ content validate over a pack whose one screen is a container holding a text widget: reading a
