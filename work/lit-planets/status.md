@@ -1,3 +1,3 @@
-**Now:** The problem the final review found is fixed; the goal is ready for its closing check
+**Now:** In final review before it comes to you
 **Health:** slowed
-**Updated:** 2026-12-28T13:02:00Z
+**Updated:** 2026-12-28T13:40:00Z
