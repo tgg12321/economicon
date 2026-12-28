@@ -1068,3 +1068,130 @@ follow-up.
 A cheap way worth trying first: the caps' corners already hold each cell's number and normal, so triangles that index the
 corners of two neighbours (and of the three cells at a corner) follow both heights with no new vertices and no shader
 change. T8 left most of the frame budget unused. Measure it, and choose otherwise if something else is better.
+
+## 2026-12-28: T9 - the caps are stitched into a closed surface, and the holes are gone
+
+**What changed.** A cell's cap no longer stands on its own. `HexPlanet` now cuts, after every cell's fan, a
+wall of two triangles along each side two cells share and a triangle at each corner three cells meet, out of
+the corners the caps already hold there. No new vertex, no new attribute, no shader change and no engine
+change: the stitching is indices into vertices that already carry a cell number, so each of a wall's four
+corners follows its own cell's height and the wall closes whatever the two heights are. `HexPlanet.Cells.cs`
+holds that half of the class (the ring, the cap and the stitching); `HexPlanet.cs` keeps the icosahedron and
+its lattice. The split was forced by the 400-line file limit the guard scan holds, not by a design change.
+
+The surface is now 120 f² - 4 triangles where it was 40 f² - 4: 4,799,996 for the measured planet against
+1,599,996, over the same 1,200,000 vertices.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 99.6s (build 4.0s, fast tests 86.3s, guard
+scan 9.2s; the two notes for review are T6's and T7's, named in their entries, and this task added none).
+
+- `HexPlanetTests.Edges_OfTheSurface_AreTraversedOnceEachWay` is the test the stitching exists for: every side
+  of every triangle is walked once one way and once the other, which is a closed, consistently wound surface
+  and stays closed however far each cell is raised. It caught the corner triangles wound the wrong way on the
+  first run - all 960 of their sides doubled a wall's open side instead of answering it.
+- `HexPlanetTests.Triangles_OfTheCaps_AllWindOutwards` and `Triangles_OfTheCaps_EachBelongToOneCell` now read
+  the caps alone (`HexPlanet.CapIndices`). Both were written about a surface that was caps and nothing else;
+  the stitching is where a triangle spans two cells on purpose, and a wall stands along the surface rather
+  than across it, so neither statement was true of it. Nothing was loosened: the caps are held to exactly
+  what they were held to before, and the stitching is held to the closed-surface test above.
+- `PlanetSeamTests.Frame_OfCellsAtDifferentHeights_ShowsNothingBehindThePlanet` is the drawn test, at 642
+  cells, at rest and halfway through a blend. One in two cells is raised, so most neighbours stand apart; the
+  far hemisphere's cells carry a colour the near side never has; the background is a third colour. It counts
+  pixels showing the far side's colour anywhere in the picture (the cells carrying it all face away far enough
+  to be hidden, so one reaching the picture is one seen through the surface) and background pixels the planet
+  closes around (a pocket of background inside the outline is a slit seen into). Neither count assumes where
+  the planet was drawn or how ragged raised cells leave its outline. With the stitching collapsed to nothing,
+  the same test reads 20,644 far-side pixels and 7,903 enclosed background pixels at rest, and 25,499 and
+  11,117 halfway through the blend; with it, zero of each in both.
+- `PlanetLoadTestsFullSize` asserts 4,799,996 triangles where it asserted 1,599,996: the same assertion about
+  the same surface at the size this task gives it.
+
+**The measured planet.** Five runs of the Release `econ.exe`, `econ bench presentation --only
+presentation:planet-load`, on processors 16-31 on this PC while it was not quiet:
+
+| | this scene | the goal's limit | before the stitching |
+|---|---|---|---|
+| median | 1.062 ms | 3 ms | 0.380 ms |
+| 99th percentile | 1.938 ms | 6.9 ms | 2.939 ms |
+| slowest frame | 2.012 ms | 13.9 ms | 3.747 ms |
+| bytes a frame | 0 | 0 | 0 |
+| hitches | 0 | - | 0 |
+
+Those are the medians of five runs whose own medians were 1069.5, 1077.2, 1058.0, 1060.9 and 1061.8
+microseconds; their 99th percentiles ran 1.911 to 2.722 ms and their slowest frames 1.945 to 6.395 ms. Every
+limit held in all five, the worst slowest frame at under half of its own. Three times the triangles cost 2.8
+times the median and left the scene at about a third of the median it is allowed. The 99th percentile and the
+slowest frame both read *better* than before: a frame that takes longer leaves more of the record streaming
+inside it, and the scene still carries 214 full replacements of 4,800,024 bytes over its 1,061 frames, where
+it carried 215 before. Nothing allocates:
+`PlanetLoadTests.TurningThePlanetAndReplacingItsRecordsAllocatesNothing` still holds the frame thread, the
+upload thread and the frame count to zero bytes, and the measured scene reports 0 bytes over its own window.
+
+**What the picture shows.** `econ bench presentation --only presentation:planet-load --pictures tmp/t9-pictures`
+wrote `presentation-planet-load.png`, opened in this session whole and enlarged eight times at three places:
+
+- **A land area** (a 160x90 crop of the lit continent at the top): flat green shading from brighter at the
+  left to darker at the right, and nothing else. The same crop of the same scene with the stitching collapsed
+  is sprinkled with black dots, single pixels and short runs, a few hundred to the crop - the bug the owner
+  saw in T8's picture.
+- **A coast** (the green-to-blue step near the terminator): the land ends in a scalloped hexagonal edge and
+  the sea begins a cliff below it, with a one-to-three-pixel darker band along the step. That band is the
+  wall: it takes its shading from the two cells it joins, so a cliff reads as a lit step rather than a line,
+  and there is no background or night side anywhere in it.
+- **The outline**, on the lit limb at the upper left and again on the night limb at the right (brightened
+  eight times to be judged at all): a clean stepped edge where the planet meets space, stepping out by a cell
+  where a raised cell stands at the limb, with no background biting into the surface behind it.
+
+Counted over the whole 2560x1440 picture rather than by eye: 0 background pixels the planet closes around,
+and 0 dark dots inside the outline, where a dark dot is a pixel under a fifth of full brightness whose
+neighbours' median is over half of it and none of which is the background. The same two counts on the same
+scene with the stitching collapsed read 0 and 5,924.
+
+### Decision: how to close the holes between cells raised to different heights (T9, 2026-12-28)
+**Options:** **Stitch the caps out of the corners they already hold** - a wall per shared side and a triangle
+per corner where three cells meet. Three times the triangles (4,799,996 against 1,599,996 on the measured
+planet), no new vertex, no new upload, no shader change, and provably closed for any set of heights because
+every side of every triangle is walked once each way. Measured: median 1.062 ms against 0.380 ms, inside a
+3 ms budget. **A skirt per cell** - a second ring of vertices under each cap, pushed inwards. It needs about
+the same triangles, but 50 % more vertices (1.8 million against 1.2 million, 43 MB more upload), a second
+height per vertex that the record set does not carry, and so a change to the vertex format and the lit
+shader; and a skirt is only as deep as it was cut, so a height difference deeper than the skirt opens the hole
+again. **Caps that overlap their neighbours** - cheapest of the three and not a fix: an overlapping cap
+closes the gap seen from straight above and not from a grazing angle, where a ray crosses the slit under the
+overhanging cap and leaves through the other side. Working it through on paper is what ruled it out, before
+anything was built. **Shared vertices with one height each** - no gaps because there are no steps, but the
+cells stop being cells: a cap's flat facet and its hard edge are the whole point of the surface.
+**Sources:** the measurements above, five runs each of the stitched and the collapsed scene through the
+Release `econ.exe` on this PC; the pixel counts of the two pictures above; and the closed-surface test, which
+is the geometric argument made into a check. No outside source was opened for this: the trade-off is between
+this repo's own numbers.
+**Chosen:** the stitching. It is the only one of the four that is closed for any heights, it needs nothing of
+the engine that a mod could not reach, and the triangles it costs leave the scene at about a third of the
+median it is allowed. What would be redone to change it later is `HexPlanet.Cells.cs` alone.
+
+**Routine choices** (one option fitted and the rest of the repo already does it that way):
+- A wall is walked from the lower-numbered of the two cells that share the side, so each side is walled once,
+  rather than walled twice and the duplicates removed: the orientation comes out the same from either side,
+  which the closed-surface test proves.
+- A cell's vertex at a given corner is found by scanning that cell's own ring (at most six comparisons)
+  rather than building a second array over all 2.4 million lattice-triangle corners: the surface is built
+  once at setup, and the scan saves 10 MB of temporary arrays at the measured size.
+- The drawn test counts the far side's colour over the whole picture and the background only where the planet
+  encloses it, rather than inside a computed disc: the disc would have needed the projection worked out and a
+  margin for the ragged outline raised cells leave, and the two counts above need neither.
+
+**Notes for review.** This task added no new line to the guard scan's list. The two it still reports
+(`src/Mercator.Render/PublicAPI.Unshipped.txt`, `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`) are
+T6's, T7's and T8's, with their reasons in those entries.
+
+**The stored baseline is the owner's.** `benchmarks/baselines.jsonl` still holds the row recorded in T8, when
+the planet was caps alone, so every run of the scene now reports its median as +181 % against it. That is a
+report and not a failure - no check is red for it - but the row no longer describes the scene. Recording a
+baseline again is on the owner's list whatever the reason (`docs/agents/workflow.md`, *Stop for the owner*),
+and the engine refuses to write over a stored row by design, so the row has to be removed before it can be
+taken again. Parked as Q1 with the evidence; T8 left the acceptance row's baseline to him for the same
+reason. Nothing in this task was made slower to fit a limit and no limit was touched.
+
+**Follow-ups (not this goal's):** none new. T8's two stand: `presentation-acceptance:planet-load` has no
+baseline on this PC yet, and twelve of the seventeen acceptance rows miss a limit on this PC under load,
+which is older than this goal.

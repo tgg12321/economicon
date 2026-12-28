@@ -52,3 +52,15 @@ last one lands, so the scene is always carrying one. That is a whole set of reco
 shortest of the three in time, and every measured frame is paying for the stream.
 **To change it later:** One line of the scene. A set landing in the same frame that armed it would be a
 change to the engine's upload path, not to this scene.
+
+## Q1 (T9, 2026-12-28): Take the planet's stored speed reading again, now it draws three times as much?
+**Decision:** The planet draws three times as much to close the holes in it. Take its stored speed reading again?
+**Why it matters:** Until it is taken again, every run of the planet reports it as much slower than last time, though it runs at about a third of the speed it has to hold.
+**Choices:**
+- **Take it again** (recommended): one quiet round replaces the old reading, and later runs are compared against what the planet really draws now.
+- **Leave the old reading**: runs keep reporting the planet as slower than before, and whoever reads one has to know why each time.
+**Recommendation:** The old reading was taken when the planet had holes in it, so it describes a planet that is no longer drawn. Nothing was made slower, and every speed limit it has to hold held in all five runs.
+**Question:** Should `presentation:planet-load`'s row in `benchmarks/baselines.jsonl` be removed and recorded again, now the scene draws 4,799,996 triangles where it drew 1,599,996?
+**Context:** The row at `benchmarks/baselines.jsonl:104` was recorded in T8 (median 380,300 ns, 99th 2,938,800 ns, maximum 3,746,500 ns) from the surface before the stitching. Five runs of the Release `econ.exe` on this PC now read a median of 1.062 ms, a 99th percentile of 1.938 ms and a slowest frame of 2.012 ms against limits of 3 / 6.9 / 13.9 ms, 0 bytes and 0 hitches (progress.md, T9). The run reports `+181.2 % against its baseline`, which `econ bench` prints as information: the scenario still passes and no check is red for it. `BenchCommand.Baselines.cs:40-52` refuses to write over a stored row by design, so recording it again means removing that line from the file first. Re-recording a baseline is on the owner's list in `docs/agents/workflow.md` (*Stop for the owner*) whatever the reason, and this session's permission check refused the removal for the same reason, so nothing in the file was touched.
+**Options:** **Remove the row and record again** (recommended): `econ bench presentation --only presentation:planet-load --record` five times in a quiet window writes the median of five, as `benchmarks/README.md` describes; the row then describes the stitched surface and a later slowdown shows against it. **Leave it**: no change, and every future run of the scene carries a note that reads like a 181 % regression, which is the kind of noise that gets ignored and hides a real one. **Record it as part of a wider round**: the owner re-recorded the whole set on 2026-12-27 and `presentation-acceptance:planet-load` still has no row at all (T8's follow-up), so both could be taken in the same quiet window.
+**Answer:** _(owner)_
