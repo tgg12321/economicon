@@ -27,6 +27,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private const uint CornersPerSprite = 4;
 
     private readonly App _app;
+    private readonly SDL_GPUTextureFormat _depthFormat;
     private readonly int _capacity;
 
     // The frame's sprites, one array per thing that reads them, all made once at the renderer's own capacity:
@@ -71,9 +72,11 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// <summary>Creates the pipeline, the samplers and the buffers for a frame of at most that many sprites.</summary>
     /// <exception cref="PlatformException">SDL could not create one of them.</exception>
     /// <exception cref="NotSupportedException">The sprite shaders have no compiled form for the App's GPU backend.</exception>
-    internal SpriteQueue(App app, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1)
+    internal SpriteQueue(
+        App app, SDL_GPUTextureFormat depthFormat, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1)
     {
         _app = app;
+        _depthFormat = depthFormat;
         _capacity = spritesPerFrame;
         _records = new SpriteInstance[spritesPerFrame];
         _batchedBy = new Batched[spritesPerFrame];
@@ -95,9 +98,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             _linePipeline = CreateLinePipeline(false);
             _sceneLines = CreateLinePipeline(true);
             CreateLineBuffers(lineSegmentsPerFrame);
-            _opaque = new MeshPipeline(app);
-            _transparent = new MeshPipeline(app, opaque: false);
-            _textured = new MeshPipeline(app, opaque: false, textured: true);
+            _opaque = new MeshPipeline(app, depthFormat);
+            _transparent = new MeshPipeline(app, depthFormat, opaque: false);
+            _textured = new MeshPipeline(app, depthFormat, opaque: false, textured: true);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
             _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);

@@ -78,7 +78,7 @@ internal sealed unsafe partial class SpriteQueue
                 color_target_descriptions = &colourTarget,
                 num_color_targets = 1,
                 has_depth_stencil_target = scene,
-                depth_stencil_format = scene ? OffscreenTarget.DepthFormat : default,
+                depth_stencil_format = scene ? _depthFormat : default,
             },
         };
         var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);

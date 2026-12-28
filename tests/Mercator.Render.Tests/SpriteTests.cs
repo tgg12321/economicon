@@ -325,7 +325,7 @@ public class SpriteTests
     [TestCase(3)]
     public unsafe void SpriteUploads_BeforeRetiringEarlierSubmissions_KeepEachTintAndAllocateNothing(int depth)
     {
-        using var queue = new SpriteQueue(_app, 1);
+        using var queue = new SpriteQueue(_app, _renderer.SceneDepthFormat, 1);
         var targets = new OffscreenTarget[depth];
         var fences = new nint[depth];
         try

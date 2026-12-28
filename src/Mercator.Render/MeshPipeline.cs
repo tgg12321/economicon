@@ -10,11 +10,13 @@ namespace Mercator.Render;
 internal sealed unsafe class MeshPipeline : IDisposable
 {
     private readonly App _app;
+    private readonly SDL_GPUTextureFormat _depthFormat;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app, bool opaque = true, bool textured = false)
+    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, bool opaque = true, bool textured = false)
     {
         _app = app;
+        _depthFormat = depthFormat;
         var name = textured ? "MeshTextured" : "Mesh";
         var vertex = GpuCommands.CreateShader(app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         try
@@ -74,7 +76,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 color_target_descriptions = &target,
                 num_color_targets = 1,
                 has_depth_stencil_target = true,
-                depth_stencil_format = OffscreenTarget.DepthFormat,
+                depth_stencil_format = _depthFormat,
             },
         };
         var pipeline = SDL_CreateGPUGraphicsPipeline(_app.Device, &info);

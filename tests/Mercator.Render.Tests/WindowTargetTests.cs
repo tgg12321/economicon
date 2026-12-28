@@ -164,7 +164,7 @@ public class WindowTargetTests
         // (work/even-frames/goal.md, "The causes are named with evidence"). The block is set here instead of
         // being taken off a real vblank, so the test knows what the wait was without a quiet PC.
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
-        using var target = new WindowTarget(_app, window, (commands, handle, image, width, height) =>
+        using var target = new WindowTarget(_app, window, _renderer.SceneDepthFormat, (commands, handle, image, width, height) =>
         {
             // Spun rather than slept: sleeping is banned here, and the acquire has to be held on the frame's
             // own thread, which is the thread this test runs on and so cannot signal itself.
@@ -205,7 +205,7 @@ public class WindowTargetTests
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
         using var standIn = _renderer.CreateOffscreenTarget(WindowWidth, WindowHeight);
         var steps = new List<string>();
-        using var target = new WindowTarget(_app, window, (_, _, image, width, height) =>
+        using var target = new WindowTarget(_app, window, _renderer.SceneDepthFormat, (_, _, image, width, height) =>
         {
             steps.Add("asked the window for its next image");
             *image = standIn.Texture;
@@ -273,7 +273,7 @@ public class WindowTargetTests
     {
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
         var acquisitionSucceeded = failAtSubmit;
-        using var target = new WindowTarget(_app, window, (_, _, image, _, _) =>
+        using var target = new WindowTarget(_app, window, _renderer.SceneDepthFormat, (_, _, image, _, _) =>
         {
             *image = null;
             return acquisitionSucceeded;

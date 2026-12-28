@@ -24,6 +24,7 @@ Mercator.Render.FrameReport.CpuTimeToSubmit.get -> System.TimeSpan
 Mercator.Render.FrameReport.DrawCalls.get -> int
 Mercator.Render.FrameReport.FrameTime.get -> System.TimeSpan
 Mercator.Render.FrameReport.Passes.get -> System.ReadOnlySpan<Mercator.Render.PassReport>
+Mercator.Render.FrameReport.SceneDepth.get -> string!
 Mercator.Render.FrameReport.SpentInsideTheSubmission.get -> System.TimeSpan
 Mercator.Render.FrameReport.SpritesDrawn.get -> int
 Mercator.Render.FrameReport.SpritesSkipped.get -> int

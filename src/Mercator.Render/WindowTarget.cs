@@ -22,6 +22,7 @@ public sealed unsafe class WindowTarget : IDisposable
 
     private readonly AcquireImage _acquire;
     private readonly App _app;
+    private readonly SDL_GPUTextureFormat _depthFormat;
     private readonly Window _window;
     private OffscreenTarget? _picture;
 
@@ -30,9 +31,10 @@ public sealed unsafe class WindowTarget : IDisposable
     /// judged the window's pixel size against its limit.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not give the window a swapchain.</exception>
-    internal WindowTarget(App app, Window window, AcquireImage? acquire = null)
+    internal WindowTarget(App app, Window window, SDL_GPUTextureFormat depthFormat, AcquireImage? acquire = null)
     {
         _app = app;
+        _depthFormat = depthFormat;
         _window = window;
         _acquire = acquire ?? (static (commands, handle, image, width, height) =>
             SDL_WaitAndAcquireGPUSwapchainTexture(commands, handle, image, width, height));
@@ -41,7 +43,7 @@ public sealed unsafe class WindowTarget : IDisposable
             throw GpuCommands.Failure("give the window a swapchain on the GPU device");
         }
 
-        _picture = new OffscreenTarget(app, window.WidthInPixels, window.HeightInPixels, copiedOn: true);
+        _picture = new OffscreenTarget(app, window.WidthInPixels, window.HeightInPixels, copiedOn: true, depthFormat);
     }
 
     /// <summary>The width in pixels of the window's drawing area, as of the last frame begun.</summary>
@@ -107,7 +109,7 @@ public sealed unsafe class WindowTarget : IDisposable
 
         _picture = null;
         picture.Dispose();
-        _picture = new OffscreenTarget(_app, width, height, copiedOn: true);
+        _picture = new OffscreenTarget(_app, width, height, copiedOn: true, _depthFormat);
         return _picture;
     }
 

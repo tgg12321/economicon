@@ -16,10 +16,11 @@ public sealed class FrameReport
 {
     private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
 
-    internal FrameReport(string? backend, string? device)
+    internal FrameReport(string? backend, string? device, string sceneDepth)
     {
         Backend = backend;
         Device = device;
+        SceneDepth = sceneDepth;
     }
 
     /// <summary>
@@ -30,6 +31,12 @@ public sealed class FrameReport
 
     /// <summary>The name the driver gives the device the frame was drawn on, for reports only.</summary>
     public string? Device { get; }
+
+    /// <summary>
+    /// The depth format the scene pass drew against: d32_float where the device offered it, and d16_unorm on
+    /// a device that did not. Fixed for the renderer's life, so it costs a frame nothing.
+    /// </summary>
+    public string SceneDepth { get; }
 
     /// <summary>One-based number of the frame just handed to the GPU.</summary>
     public long SubmittedFrame { get; private set; }
@@ -179,6 +186,7 @@ public sealed class FrameReport
             json.WriteStartObject();
             json.WriteString("backend", Backend);
             json.WriteString("device", Device);
+            json.WriteString("sceneDepth", SceneDepth);
             json.WriteNumber("submittedFrame", SubmittedFrame);
             json.WriteNumber("completedFrame", CompletedFrame);
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);

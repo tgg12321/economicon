@@ -30,6 +30,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     private readonly App _app;
     private readonly JsonLinesLogger _logger;
+
+    /// <summary>The depth format every scene pipeline and every target's depth texture of this renderer takes.</summary>
+    internal SDL_GPUTextureFormat SceneDepthFormat { get; }
+
     private readonly SpriteQueue _sprites;
     private readonly TextureUploads _uploads;
 
@@ -67,6 +71,13 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// </exception>
     /// <exception cref="PlatformException">SDL would not allow that many frames in flight, or the sprite pipeline could not be created.</exception>
     public Renderer(App app, RendererSettings settings, JsonLinesLog log, ArtSource? art = null)
+        : this(app, settings, log, art, offered: null)
+    {
+    }
+
+    // The same renderer, told what depth formats to believe the device offers, so a test can drive the
+    // fallback a device without the precise one takes (SceneDepthTests).
+    internal Renderer(App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(log);
@@ -74,7 +85,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _app = app;
         _logger = log.CreateLogger(LogCategory);
-        _report = new FrameReport(app.GpuBackend, app.GpuDevice);
+        SceneDepthFormat = SceneDepth.Choose(offered ?? SceneDepth.OfferedBy(app));
+        _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat));
 
         if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
         {
@@ -82,7 +94,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(
-            app, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame);
+            app, SceneDepthFormat, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
@@ -102,6 +114,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             _logger,
             app.DeviceBackend,
             app.GpuDevice,
+            SceneDepth.Name(SceneDepthFormat),
             settings.FramesInFlight,
             settings.SpritesPerFrame,
             settings.UploadBytesPerFrame,
@@ -115,7 +128,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
     {
         ThrowIfOverTheLimit("render target", width, height);
-        return new OffscreenTarget(_app, width, height, copiedOn: false);
+        return new OffscreenTarget(_app, width, height, copiedOn: false, SceneDepthFormat);
     }
 
     /// <inheritdoc/>
@@ -123,7 +136,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         ArgumentNullException.ThrowIfNull(window);
         ThrowIfOverTheLimit("window", window.WidthInPixels, window.HeightInPixels);
-        return new WindowTarget(_app, window);
+        return new WindowTarget(_app, window, SceneDepthFormat);
     }
 
     /// <inheritdoc/>
@@ -353,11 +366,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // What the renderer chose, so an agent reading the log knows which backend and GPU a run drew on.
     [LogMessage(
         LogLevel.Information,
-        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture and mesh upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
+        "Renderer on GPU backend {GpuBackend} and device {GpuDevice}, drawing scenes against depth format {SceneDepth}, with {FramesInFlight} frames in flight, {SpritesPerFrame} sprites a frame, {UploadBytesPerFrame} bytes of texture and mesh upload a frame and a render target limit of {MaxTargetSize} pixels on a side")]
     private static partial void RendererCreated(
         JsonLinesLogger logger,
         string gpuBackend,
         string? gpuDevice,
+        string sceneDepth,
         long framesInFlight,
         long spritesPerFrame,
         long uploadBytesPerFrame,

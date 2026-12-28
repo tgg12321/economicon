@@ -23,6 +23,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
     private const float ChannelMax = byte.MaxValue;
 
     private readonly App _app;
+    private readonly SDL_GPUTextureFormat _depthFormat;
     private readonly int _byteCount;
     private SDL_GPUTexture* _texture;
     private SDL_GPUTexture* _depth;
@@ -31,12 +32,15 @@ public sealed unsafe class OffscreenTarget : IDisposable
     /// <summary>
     /// Creates the target on the App's GPU device, its pixels undefined until a frame clears it. The
     /// renderer has already judged the size against its limit. A target that is <paramref name="copiedOn"/>
-    /// can also be the source of a blit, which a window target needs to put the frame on its swapchain.
+    /// can also be the source of a blit, which a window target needs to put the frame on its swapchain. The
+    /// scene's depth texture, made on the first scene pass, takes the <paramref name="depthFormat"/> the
+    /// renderer's device offered.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the target on the GPU.</exception>
-    internal OffscreenTarget(App app, int width, int height, bool copiedOn)
+    internal OffscreenTarget(App app, int width, int height, bool copiedOn, SDL_GPUTextureFormat depthFormat)
     {
         _app = app;
+        _depthFormat = depthFormat;
         Width = width;
         Height = height;
         _byteCount = checked(width * height * BytesPerPixel);
@@ -185,8 +189,6 @@ public sealed unsafe class OffscreenTarget : IDisposable
         SDL_BlitGPUTexture(commands, &blit);
     }
 
-    internal const SDL_GPUTextureFormat DepthFormat = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-
     internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
     {
         if (_depth is null)
@@ -194,7 +196,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
             var info = new SDL_GPUTextureCreateInfo
             {
                 type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
-                format = DepthFormat,
+                format = _depthFormat,
                 usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
                 width = (uint)Width,
                 height = (uint)Height,

@@ -20,7 +20,7 @@ public class MeshPipelineTests
         using var renderer = new Renderer(app, new RendererSettings(2, 1, 65536), log);
         using var target = renderer.CreateOffscreenTarget(64, 32);
         renderer.BeginFrame(target, default, clears: 1);
-        using var pipeline = new MeshPipeline(app);
+        using var pipeline = new MeshPipeline(app, renderer.SceneDepthFormat);
         using var vertices = new MeshBuffer<MeshVertex>(app, 4);
         using var indices = new MeshBuffer<uint>(app, 6);
         using var instances = new MeshBuffer<MeshInstance>(app, 2);
