@@ -1448,3 +1448,45 @@ files from T2-T8; this task added no note of its own and touched no production f
 
 **Follow-ups:** none new. Q1 (the planet scene's stored baseline) is still the owner's, and the review round's
 follow-up list above stands unchanged.
+
+## 2026-12-28: Adversary round 2 - SHIP
+
+**Verdict:** SHIP, no findings. Round 2 confirmed round 1's single fix and swept nothing new
+(`docs/agents/workflow.md`, *Review once per goal*).
+
+**The reversion check, run by the reviewer in its own worktree at `c63d38fb`.** With
+`cells is { IsReady: false } || blendedWith is { IsReady: false }` deleted from the clause in
+`src/Mercator.Render/Renderer.Meshes.cs:138-139`, `PerCellRecordTests` came back `Failed: 2, Passed: 39` and
+the two failures were exactly T11's tests - `DrawMesh_FromARecordSetThatHasNotArrived_SkipsTheMesh` and
+`DrawMesh_BlendedTowardsARecordSetThatHasNotArrived_SkipsTheMesh` - failing on the drawn count, the skipped
+count and the frame report's `passes[1].meshInstancesSkipped`. With the clause restored: `Passed: 41`, and
+the whole render suite `Passed 434, Failed 0, Skipped 0` (round 1's 432 plus the two). Round 1's finding is
+closed.
+
+**Nothing else came in with the fix.** `git diff --name-only 7fcfabb6..c63d38fb` touches four files -
+`tests/Mercator.Render.Tests/PerCellRecordTests.cs`, `plan.json`, `progress.md`, `status.md` - and no
+production, process, CI, golden, package or suppression change. The `Carry` -> `CarryUntilItIsReady`
+extraction moves the frame loop, the carried-bytes callback, `WaitForSubmittedFrames()` and the closing
+`IsReady` assertion verbatim; all 39 pre-existing per-cell tests still pass. The reviewer also checked the two
+new tests for timing flakiness: `IsReady` only turns true in `CellRecords.Arrived()`, which the renderer calls
+when the carrying frame completes, and both tests draw before any frame has carried the set, so the
+not-ready state is deterministic rather than raced.
+
+**Its gate:** `scripts/check.ps1` `GREEN in 283.3s` at `c63d38fb` (build 113.9 s, fast tests 136.2 s, guard
+scan 32.7 s); the two "Notes for review" lines are the same two `PublicAPI.Unshipped.txt` files round 1
+cleared. It left the full gate to this session, which was running it on the branch at the time.
+
+**Fixed in this session** (its two non-blocking notes, no review round of its own): the stray second blank line
+after T11's blend test in `PerCellRecordTests.cs`, and status.md's health, which goes back to `on-track` at
+finish - Q1 is the owner's to answer when he merges and no longer costs the work time, which is what `slowed`
+is for.
+
+**Nothing disagreed with, nothing new to carry.** Round 1's follow-up list stands as written and Q1 stays
+parked for the owner.
+
+**A note on the closing full check.** The first run of `scripts/check.ps1 -Full` in this session came back RED
+on `BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn_AndOneFolderInTheCache` - and the string it
+printed is this session's own uncommitted files (the blank-line fix, this entry, the summary). The gate was
+started before they were written, so the check was reading a worktree that changed under it; nothing on the
+branch is at fault. Re-run with everything committed. The gate is to be started on a clean worktree, which is
+what that test is there to hold.

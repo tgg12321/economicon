@@ -389,7 +389,6 @@ public class PerCellRecordTests
         CarryUntilItIsReady(renderer, target, waiting);
     }
 
-
     // The engine binds its own identity record for a lit mesh that carries no cell numbers, so the material's
     // colour reaches the picture untouched by any record (LitMeshTests covers the shading itself).
     [Test]
