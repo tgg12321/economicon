@@ -1418,3 +1418,33 @@ this session agrees; A3 already records it as the owner's to reverse.
 parked as Q1 (re-recording a baseline is the owner's, `docs/agents/workflow.md`, *Stop for the owner*); the
 reviewer agrees the park is correct and asks only that the owner be told the item is deferred rather than
 met, which the summary will say.
+
+## 2026-12-28: T11 - a lit mesh waits while its records are still on their way
+
+Two tests in `tests/Mercator.Render.Tests/PerCellRecordTests.cs` now cover the skip the adversary found
+untested. `DrawMesh_FromARecordSetThatHasNotArrived_SkipsTheMesh` makes a record set inside the frame that
+draws from it - the modding guide's own snippet - and reads the frame report: nothing drawn, one instance
+skipped, and `passes[1].meshInstancesSkipped` says so in the report's JSON as well, which is where an agent
+sees it (`.claude/rules/visibility.md`). `DrawMesh_BlendedTowardsARecordSetThatHasNotArrived_SkipsTheMesh` is
+the twin: the set the blend starts from has arrived, the set it blends towards has not, and the mesh waits all
+the same.
+
+**Reversion check (the acceptance item).** With `cells is { IsReady: false } || blendedWith is { IsReady: false }`
+deleted from the clause at `Renderer.Meshes.cs:138-139`, both tests fail - each on `MeshInstancesDrawn` and
+`MeshInstancesSkipped`, and the first on the JSON field too (`Failed: 2, Passed: 0`). With the clause back,
+both pass in 68 ms. The clause was restored with `git checkout --`; the branch's production code is unchanged
+by this task, which is only the missing test.
+
+**One helper, no new behaviour.** `Carry` was split so its frame loop is reachable as
+`CarryUntilItIsReady(renderer, target, made)`: a set that has not reached the GPU refuses to be disposed
+(`CellRecords.Dispose`, "Run frames until the records have reached the GPU before disposing them"), so each of
+the two tests carries its waiting set after the assertions and before the `using` lets it go. Chose that over
+leaking the set or disposing the renderer first: the refusal is a real guardrail and the tests should honour it
+like any caller.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 59.4s` (9 of 41 test projects: build 25.3 s,
+fast tests 27.6 s, guard scan 6.4 s). The two "Notes for review" lines are the two `PublicAPI.Unshipped.txt`
+files from T2-T8; this task added no note of its own and touched no production file.
+
+**Follow-ups:** none new. Q1 (the planet scene's stored baseline) is still the owner's, and the review round's
+follow-up list above stands unchanged.

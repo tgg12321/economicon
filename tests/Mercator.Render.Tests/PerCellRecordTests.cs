@@ -318,6 +318,78 @@ public class PerCellRecordTests
         });
     }
 
+    // A record set reaches the graphics card over the frames after it is made, and until it has, the buffer
+    // behind it holds nothing this set wrote: shading a surface from it would read undefined colours and
+    // undefined heights, and an undefined height flings the surface across the scene. The mesh waits instead,
+    // which is what a mod relies on when it makes a set and draws from it in the same breath (goal.md, Done
+    // when: never shows half of an update).
+    [Test]
+    public void DrawMesh_FromARecordSetThatHasNotArrived_SkipsTheMesh()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        using var waiting = renderer.CreateCellRecords([Plain(White), Plain(White)]);
+        renderer.DrawMesh(halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: waiting);
+        var report = renderer.EndFrame();
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(waiting.IsReady, Is.False, "the set had not been carried when the mesh was drawn");
+            Assert.That(report.MeshInstancesDrawn, Is.Zero);
+            Assert.That(report.MeshInstancesSkipped, Is.EqualTo(1));
+
+            // The frame says so itself, so an agent can see the wait (.claude/rules/visibility.md).
+            Assert.That(
+                json.RootElement.GetProperty("passes")[1].GetProperty("meshInstancesSkipped").GetInt32(),
+                Is.EqualTo(1));
+        });
+
+        CarryUntilItIsReady(renderer, target, waiting);
+    }
+
+    // Both sides of a blend are read by every shaded cell, so a surface standing between an arrived set and
+    // one still on its way waits on the second exactly as it waits on the first.
+    [Test]
+    public void DrawMesh_BlendedTowardsARecordSetThatHasNotArrived_SkipsTheMesh()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var arrived = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        using var waiting = renderer.CreateCellRecords([Plain(White), Plain(White)]);
+        renderer.DrawMesh(
+            halves,
+            MeshMaterial.Lit(White, opacity: 1),
+            Covering,
+            White,
+            cells: arrived,
+            blendedWith: waiting,
+            blend: 0.5f);
+        var report = renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(arrived.IsReady, Is.True, "the side the blend starts from had arrived");
+            Assert.That(waiting.IsReady, Is.False, "the side it blends towards had not");
+            Assert.That(report.MeshInstancesDrawn, Is.Zero);
+            Assert.That(report.MeshInstancesSkipped, Is.EqualTo(1));
+        });
+
+        CarryUntilItIsReady(renderer, target, waiting);
+    }
+
+
     // The engine binds its own identity record for a lit mesh that carries no cell numbers, so the material's
     // colour reaches the picture untouched by any record (LitMeshTests covers the shading itself).
     [Test]
@@ -826,6 +898,15 @@ public class PerCellRecordTests
         Renderer renderer, OffscreenTarget target, CellRecord[] records, Action<int>? carried = null)
     {
         var made = renderer.CreateCellRecords(records);
+        CarryUntilItIsReady(renderer, target, made, carried);
+        return made;
+    }
+
+    // A set that has not reached the GPU cannot be let go, so a test that draws from one while it is still on
+    // its way carries it here before the set is disposed.
+    private static void CarryUntilItIsReady(
+        Renderer renderer, OffscreenTarget target, CellRecords made, Action<int>? carried = null)
+    {
         for (var frame = 0; frame < 64 && !made.IsReady; frame++)
         {
             renderer.BeginFrame(target, ClearColour, clears: 1);
@@ -835,7 +916,6 @@ public class PerCellRecordTests
         }
 
         Assert.That(made.IsReady, Is.True, "the records never reached the GPU");
-        return made;
     }
 
     private Renderer NewRenderer() => new(
