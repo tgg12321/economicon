@@ -244,7 +244,7 @@ public class MeshSceneTests
                 Assert.That(shader.Parameters["opacity"], Is.EqualTo(ShaderParameter.Number));
             }
 
-            if (id != shaders.Mesh)
+            if (id != shaders.Mesh && id != shaders.LitMesh)
             {
                 Assert.That(shader.Parameters["texture"], Is.EqualTo(ShaderParameter.Texture));
             }
@@ -252,7 +252,7 @@ public class MeshSceneTests
             Assert.That(shader.Parameters.Count, Is.EqualTo(id == shaders.TexturedMesh ? 3 : 2));
         }
 
-        string[] expected = ["engine:sprite", "engine:mesh", "engine:mesh-textured"];
+        string[] expected = ["engine:sprite", "engine:mesh", "engine:mesh-textured", "engine:mesh-lit"];
         Assert.That(ids, Is.EquivalentTo(expected));
         Assert.That(shaders.Resolve(new NamespacedId("other:sprite")), Is.Null);
     }

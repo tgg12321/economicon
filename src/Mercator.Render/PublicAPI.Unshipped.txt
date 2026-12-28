@@ -467,3 +467,5 @@ static Mercator.Render.SceneLight.operator ==(Mercator.Render.SceneLight left, M
 Mercator.Render.EngineShaders.LitMesh.get -> Mercator.Core.NamespacedId
 Mercator.Render.MeshMaterial.IsLit.get -> bool
 static Mercator.Render.MeshMaterial.Lit(Mercator.Render.Rgba colour, float opacity) -> Mercator.Render.MeshMaterial
+Mercator.Render.IRenderer.UseLight(Mercator.Render.RenderPass pass, in Mercator.Render.SceneLight light) -> void
+Mercator.Render.Renderer.UseLight(Mercator.Render.RenderPass pass, in Mercator.Render.SceneLight light) -> void

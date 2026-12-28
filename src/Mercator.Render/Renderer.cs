@@ -47,6 +47,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private readonly Texture _rectangles;
 
     private readonly PassCameras _cameras = new();
+    private readonly PassLights _lights = new();
 
     private readonly FrameReport _report;
 
@@ -196,8 +197,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _spritesSkipped = 0;
         _meshesSkipped = 0;
 
-        // A camera belongs to the frame that gave it, so every frame says again where each pass looks.
+        // A camera and a light belong to the frame that gave them, so every frame says again where each pass
+        // looks and what lights it.
         _cameras.Forget();
+        _lights.Forget();
     }
 
     /// <inheritdoc/>
@@ -214,6 +217,14 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         var target = ThrowIfNoFrameIsRunning();
         ThrowIfThePassDrawsNothing(pass);
         _cameras.Give(pass, camera, target.Width, target.Height);
+    }
+
+    /// <inheritdoc/>
+    public void UseLight(RenderPass pass, in SceneLight light)
+    {
+        ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        _lights.Give(pass, light);
     }
 
     /// <inheritdoc/>

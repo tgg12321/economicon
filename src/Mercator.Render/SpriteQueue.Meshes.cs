@@ -28,8 +28,6 @@ internal sealed unsafe partial class SpriteQueue
     // No pipeline bound yet in this pass, which is no kind of item.
     private const int NoPipeline = -1;
 
-    private static Vector4 Colour(Rgba c) => new Vector4(c.Red, c.Green, c.Blue, c.Alpha) / 255f;
-
     internal void Add(MeshVersion version, MeshMaterial material, Matrix4x4 transform, Rgba tint, int key)
     {
         if (_meshCount == _meshes.Length)
@@ -39,7 +37,7 @@ internal sealed unsafe partial class SpriteQueue
 
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
-        _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, Colour(tint)));
+        _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, tint.Fractions));
         _kinds[Items] = (byte)DrawnKind.Mesh;
         _slots[Items] = _meshCount;
         _keys[Items] = KeyOf(RenderPass.Scene, key);
@@ -203,7 +201,7 @@ internal sealed unsafe partial class SpriteQueue
 
         var material = mesh.Material;
         var pipeline = material.Texture is not null ? _textured : mesh.Opaque ? _opaque : _transparent;
-        var colour = Colour(material.Colour) * material.Opacity;
+        var colour = material.Colour.Fractions * material.Opacity;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
             (uint)meshes, (uint)(after - batch), colour, material.Texture, _nearest);
         return after;

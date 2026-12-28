@@ -109,6 +109,12 @@ public sealed unsafe partial class Renderer
             throw new InvalidOperationException("Give Scene a camera before drawing a mesh.");
         }
 
+        if (material.IsLit && !_lights.Has(RenderPass.Scene))
+        {
+            throw new InvalidOperationException(
+                $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
+        }
+
         material.Texture?.ThrowIfDisposed();
         if (mesh.Current is not { } version || material.Texture is { IsReady: false })
         {

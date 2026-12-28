@@ -158,6 +158,20 @@ public interface IRenderer
     public void UseCamera(RenderPass pass, in PerspectiveCamera camera);
 
     /// <summary>
+    /// Gives one of the frame's passes the sun and ambient light its lit meshes are shaded by
+    /// (<see cref="MeshMaterial.Lit"/>). A pass takes one light a frame, before the first lit mesh drawn into
+    /// it; a pass that draws no lit mesh needs none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, or the direction towards the sun is not a world direction of three finite
+    /// numbers and some length.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, or this frame already gave that pass a light.
+    /// </exception>
+    public void UseLight(RenderPass pass, in SceneLight light);
+
+    /// <summary>
     /// Cuts everything drawn into that pass after this call to the rectangle, in the pass's own world units.
     /// A pass holds the clip it was last given until the frame ends or it is given another; the clip belongs
     /// to the pass and to the frame, so no pass starts a frame clipped.

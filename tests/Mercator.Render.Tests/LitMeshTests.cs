@@ -2,6 +2,8 @@
 
 using System.Numerics;
 using Mercator.Core;
+using Mercator.Platform;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Mercator.Render.Tests;
@@ -10,9 +12,56 @@ namespace Mercator.Render.Tests;
 [NonParallelizable]
 public class LitMeshTests
 {
+    // A square target, so the camera's field of view spans the same world angle both ways.
+    private const int Side = 64;
+
+    private const float QuarterTurn = float.Pi / 2f;
+
+    // A camera 4 world units back from the surfaces, which at a quarter-turn field of view sees 8 units of
+    // the z = 0 plane across and down; a quad of 10 units therefore covers every pixel.
+    private const float Back = 4f;
+    private const float Near = 0.2f;
+    private const float Far = 100f;
+    private const float Across = 10f;
+
+    private App _app;
+    private JsonLinesLog _log;
+
+    [OneTimeSetUp]
+    public void CreateTheAppAndTheLog()
+    {
+        try
+        {
+            _app = new App();
+            _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        }
+        catch
+        {
+            DisposeTheLogAndTheApp();
+            throw;
+        }
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheLogAndTheApp()
+    {
+        try
+        {
+            _log?.Dispose();
+        }
+        finally
+        {
+            _app?.Dispose();
+        }
+    }
+
     private static Rgba White => new(255, 255, 255, 255);
 
     private static Rgba Ambient => new(64, 64, 64, 255);
+
+    // The sun shines straight along the world's +z axis, which is the way the camera looks: a surface whose
+    // normal points back at the camera faces it squarely.
+    private static SceneLight SunBehindTheCamera => new(new Vector3(0, 0, -1), White, Ambient);
 
     [TestCase(0f, 0f, 0f, TestName = "ADirectionOfNoLength")]
     [TestCase(float.NaN, 0f, -1f, TestName = "ADirectionThatIsNotANumber")]
@@ -72,5 +121,124 @@ public class LitMeshTests
             Assert.That(material.Opacity, Is.EqualTo(0.5f));
             Assert.That(new MeshMaterial(White, texture: null, opacity: 1).IsLit, Is.False);
         });
+    }
+
+    // A lit material the pass has no light for would be shaded by whatever the shader's constants held, so
+    // the frame says which pass is missing what rather than drawing it (.claude/rules/visibility.md).
+    [Test]
+    public void DrawMesh_WithALitMaterialAndNoLightGivenToThePass_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+
+        var fault = Assert.Throws<InvalidOperationException>(
+            () => renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Covering, White));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("Scene").And.Contain("no light"));
+    }
+
+    [Test]
+    public void UseLight_TwiceInOneFrame_RefusesTheSecond()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+
+        var fault = Assert.Throws<InvalidOperationException>(
+            () => renderer.UseLight(RenderPass.Scene, SunBehindTheCamera));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("one light a frame"));
+    }
+
+    [Test]
+    public void UseLight_WithADirectionOfNoLength_NamesThePartAtFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(
+            () => renderer.UseLight(RenderPass.Scene, new SceneLight(Vector3.Zero, White, Ambient)));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("towards the sun"));
+    }
+
+    [Test]
+    public void UseLight_OnThePassThatDrawsNothing_RefusesIt()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => renderer.UseLight(RenderPass.Shadows, SunBehindTheCamera));
+        renderer.EndFrame();
+    }
+
+    [Test]
+    public void UseLight_InAFrameOfItsOwn_IsForgottenWhenTheNextFrameBegins()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, new Vector3(0, 0, -1));
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Covering, White);
+        renderer.EndFrame();
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+
+        var fault = Assert.Throws<InvalidOperationException>(
+            () => renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Covering, White));
+        renderer.EndFrame();
+
+        Assert.That(fault!.Message, Does.Contain("no light"));
+    }
+
+    private static Rgba ClearColour => new(32, 64, 128, 255);
+
+    private static PerspectiveCamera Camera =>
+        new(new Vector3(0, 0, -Back), Vector3.Zero, Vector3.UnitY, QuarterTurn, Near, Far);
+
+    // Big enough that the quad covers every pixel of the target, so no pixel reads the clear colour.
+    private static Matrix4x4 Covering => Matrix4x4.CreateScale(Across / 2f);
+
+    private Renderer NewRenderer() => new(
+        _app,
+        new RendererSettings(RendererSettings.DefaultFramesInFlight, SpritesPerFrame: 1, 16384),
+        _log);
+
+    // A square in the world's z = 0 plane whose every corner carries the same normal, so the whole surface
+    // faces one way.
+    private static Mesh Quad(Renderer renderer, OffscreenTarget target, Vector3 normal)
+    {
+        var quad = renderer.CreateMesh(4, 6);
+        Vector3[] corners = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Vector3[] normals = [normal, normal, normal, normal];
+        quad.UpdateAsync(corners, normals, new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
+            .GetAwaiter().GetResult();
+        for (var frame = 0; frame < 64 && !quad.IsReady; frame++)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+        }
+
+        Assert.That(quad.IsReady, Is.True, "the quad never reached the GPU");
+        return quad;
     }
 }
