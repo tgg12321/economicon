@@ -20,6 +20,7 @@ public sealed partial class PresentationSuite
             StartPlanetLoad)
         {
             Produced = () => _planetLoad?.Produced ?? "no pass",
+            MeasuredUnder = () => _planetLoad!.MeasuredUnder(),
             LastTickJson = () => _planetLoad?.LastFrameJson ?? "null",
             AllocatedOnOtherThreads = () => _planetLoad?.UploadBytesAllocated ?? 0,
             SavePicture = path =>

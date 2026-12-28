@@ -218,6 +218,7 @@ public class PresentationAcceptanceTests
             Assert.That((TextLoad.SceneWidth, TextLoad.SceneHeight), Is.EqualTo((2_560, 1_440)));
             Assert.That((FrameLoad.SceneWidth, FrameLoad.SceneHeight), Is.EqualTo((2_560, 1_440)));
             Assert.That((meshField.Width, meshField.Height), Is.EqualTo((2_560, 1_440)));
+            Assert.That((PlanetLoad.SceneWidth, PlanetLoad.SceneHeight), Is.EqualTo((2_560, 1_440)));
         });
     }
 

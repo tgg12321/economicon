@@ -84,12 +84,15 @@ public sealed class PlanetLoad : IDisposable
         {
             _log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
 
-            // Three frames in flight, as the mesh field's own scene runs, and an allowance that carries a
-            // whole set of records in one frame: a replacement then waits only for the frame carrying it to
-            // retire, which is what paces the scene (progress.md, T8).
+            // The frames in flight a game ships with, and an allowance that carries a whole set of records in
+            // one frame: a replacement then waits only for the frame carrying it to retire, which is what
+            // paces the scene at a full set every five frames or so (progress.md, T8).
             _renderer = new Renderer(
                 _app,
-                new RendererSettings(3, 16, Math.Max(RendererSettings.DefaultUploadBytesPerFrame, this.RecordBytes))
+                new RendererSettings(
+                    RendererSettings.DefaultFramesInFlight,
+                    16,
+                    Math.Max(RendererSettings.DefaultUploadBytesPerFrame, this.RecordBytes))
                 {
                     MeshInstancesPerFrame = 1,
                 },
@@ -123,6 +126,15 @@ public sealed class PlanetLoad : IDisposable
         $"{_planet.Cells} cells and {_planet.Indices / 3} triangles over {FramesRun} frames, {_replacements} full replacements of {this.RecordBytes} bytes, on {_app.GpuBackend}, {_app.GpuDevice}");
 
     internal string LastFrameJson => _last?.ToJson() ?? "null";
+
+    /// <summary>
+    /// What the pass was measured under beyond the machine, which its baseline is stored under: the backend
+    /// the frames were really drawn on, the size of the frame and the frames it left in flight. All three
+    /// move the planet's numbers, the frames in flight most of all, because they are what paces the
+    /// replacements (progress.md, T8).
+    /// </summary>
+    internal string MeasuredUnder() =>
+        DrawnUnder.Line(_app.GpuBackend, SceneWidth, SceneHeight, RendererSettings.DefaultFramesInFlight);
 
     internal long UploadBytesAllocated => _renderer.BytesTheUploadThreadAllocated;
 
@@ -174,12 +186,26 @@ public sealed class PlanetLoad : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        this.DrainTheRecords();
         _records?.Dispose();
         _mesh?.Dispose();
         _target?.Dispose();
         _renderer?.Dispose();
         _log?.Dispose();
         _app.Dispose();
+    }
+
+    // A replacement is carried by a frame and arrives as that frame retires, so a scene thrown away with one
+    // still on its way submits empty frames until it has landed: the renderer refuses to release a set of
+    // records it is still writing to.
+    private void DrainTheRecords()
+    {
+        while (_target is not null && _records is { IsReplacing: true })
+        {
+            _renderer.BeginFrame(_target, Space, 1);
+            _renderer.EndFrame();
+            _renderer.WaitForSubmittedFrames();
+        }
     }
 
     // Back from the planet along the world's -z axis, looking at its middle.
@@ -189,14 +215,15 @@ public sealed class PlanetLoad : IDisposable
     // One sun over the camera's left shoulder, so the picture holds a day side, a night side and the
     // terminator between them, and an ambient light the night side is read by.
     private static SceneLight Sunlight => new(
-        Vector3.Normalize(new Vector3(-0.5f, 0.4f, -0.76f)), new Rgba(255, 248, 230, 255), new Rgba(26, 30, 46, 255));
+        Vector3.Normalize(new Vector3(-0.78f, 0.34f, -0.52f)), new Rgba(255, 248, 230, 255), new Rgba(26, 30, 46, 255));
 
     private static Matrix4x4 Turned(long frame) =>
         Matrix4x4.CreateRotationY(frame % TurnFrames * (2f * float.Pi / TurnFrames));
 
     // Which cells are land and what colour each cell is, from the cell's own direction alone: three waves
-    // across the sphere and a finer one over them, which breaks the land into continents and islands without
-    // the surface repeating. Nothing about the pattern is the game's; it is a shape to measure and to look at.
+    // across the sphere and three finer ones over them, which break the land into continents, coasts and
+    // islands without the surface repeating. Nothing about the pattern is the game's; it is a shape to
+    // measure the frame over and to look at.
     private void LayOutTheSurface()
     {
         for (var cell = 0; cell < _planet.Cells; cell++)
@@ -205,7 +232,9 @@ public sealed class PlanetLoad : IDisposable
             var ground = MathF.Sin((3f * at.X) + 1.3f)
                 + MathF.Sin((2.7f * at.Y) - 0.6f)
                 + MathF.Sin((2.2f * at.Z) + 2.1f)
-                + (0.4f * MathF.Sin(7f * at.X * at.Y));
+                + (0.7f * MathF.Sin((6.1f * at.X) - (4.3f * at.Z) + 0.9f))
+                + (0.5f * MathF.Sin((9.7f * at.Y) + (5.3f * at.X) - 2.4f))
+                + (0.4f * MathF.Sin(17f * at.X * at.Y * at.Z));
             if (ground > 0f)
             {
                 _rise[cell] = LandOverSea;
