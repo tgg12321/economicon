@@ -277,3 +277,126 @@ one number in `PassCameras`.
   assertions are untouched.
 
 **Follow-ups (not this goal's):** nothing new.
+
+## 2026-12-28 - T3: the scene draws against a 32-bit float depth target
+
+The scene's depth format is no longer a constant. A renderer asks its device once, when it is created, whether
+it offers a 32-bit float depth target; the answer goes to every scene pipeline (solid, transparent and
+textured mesh, scene sprites, scene lines) and to every target's depth texture, so there is one place that
+chooses and nothing can drift from it. A device that does not offer it falls back to the 16-bit target SDL
+guarantees everywhere, and which one a run took is in the renderer's start line in the log and in the
+`sceneDepth` field of every frame report.
+
+New: `src/Mercator.Render/SceneDepth.cs` (the two formats, the choice and its name). Changed: `OffscreenTarget`,
+`WindowTarget`, `SpriteQueue`, `SpriteQueue.Pipeline`, `SpriteQueue.Lines`, `MeshPipeline` and `Renderer` take
+the format rather than reading a constant; `FrameReport` carries it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 134.6s`, 29 of 41 test projects, every
+existing mesh and scene pixel test unchanged and passing. New tests in
+`tests/Mercator.Render.Tests/SceneDepthTests.cs` (6, 139 ms):
+
+- `DrawMesh_WithTwoSurfacesATenThousandthOfARadiusApart_ShowsOnlyTheNearerOne` - a planet's sea at radius 1
+  and its land at 1.0001, both tilted towards a perspective camera 4 radii away, the land drawn first and the
+  sea after it: not one pixel of the 64 by 64 picture is anything but the land.
+- `..._ShowsTheFartherOneOnA16BitTarget` - the same draw on the format the engine used before: the sea shows
+  through over more than half the picture. This is the test that fails on the old format, as the task asks.
+- `Choose_OnADeviceThatOffersThePreciseFormat_TakesIt` and
+  `Choose_OnADeviceThatOffersOnlyWhatSdlGuaranteesEverywhere_FallsBackToIt`.
+- `DrawSpriteAndDrawLine_InASceneOnTheFallbackFormat_BothReachThePicture` - the scene's sprite and line
+  pipelines take the chosen format too, not the one the engine used before.
+- `Renderer_OnADeviceThatOffersOnlyWhatSdlGuaranteesEverywhere_SaysSoInItsLogAndEveryFrameReport`.
+
+**Looked at, not only tested.** Both pictures the pixel test saves were opened:
+`scene-depth-d32_float.png` is the land over the whole picture; `scene-depth-d16_unorm.png` is the sea with
+the land breaking through in bands, which is the flicker the goal names. Through the CLI,
+`econ bench presentation --json --only presentation:mesh-load` (Release) reports
+`"sceneDepth":"d32_float"` in its frame report beside `"backend":"direct3d12"`, passes, allocates 0 bytes,
+and its median of 987,800 ns is +0.1 % against its baseline of 986,700 ns - the deeper target costs the frame
+nothing measurable. `dotnet run --project src/Mercator.RenderSmoke` draws the same device clean.
+
+### Decision: which depth format the scene pass draws against (T3, 2026-12-28)
+**Question:** A planet's sea and land, a ten-thousandth of a radius apart, seen from 4 radii, must not
+flicker through each other. Which depth format does the scene pass draw against, and what happens on a device
+that does not offer it?
+
+**What SDL guarantees.** SDL does not guarantee a depth format per backend; it guarantees a set across all of
+them. For `DEPTH_STENCIL_TARGET` usage its format page names as "universally supported": `D16_UNORM`, "Either
+(but not necessarily both!) D24_UNORM or D32_FLOAT", and "Either (but not necessarily both!) D24_UNORM_S8_UINT
+or D32_FLOAT_S8_UINT", and then says "Unless D16_UNORM is sufficient for your purposes, always check which of
+D24/D32 is supported before creating a depth-stencil texture!" So `D16_UNORM` is the only depth format that
+needs no query, and anything better has to be asked for with `SDL_GPUTextureSupportsFormat`. The Vulkan
+specification's own mandatory-format table says the same thing underneath SDL's Vulkan backend: the
+depth-stencil-attachment feature "must be supported for at least one of" `VK_FORMAT_X8_D24_UNORM_PACK32` and
+`VK_FORMAT_D32_SFLOAT`. Microsoft's feature-level 11.0 format table marks `DXGI_FORMAT_D32_FLOAT` "Hardware
+support required", so SDL's Direct3D 12 backend always has it; no Apple page that states Metal's depth
+families could be read in this session (the two `MTLPixelFormat` pages returned their titles only and the
+feature-set tables page is gone), so Metal is the backend this falls back for, and the fallback is why the
+query is made rather than assumed.
+
+**What this device reports** (`direct3d12`, NVIDIA GeForce RTX 3090, probed through
+`SDL_GPUTextureSupportsFormat` for a 2D depth-stencil target in this session): `D16_UNORM` true,
+`D24_UNORM` true, `D32_FLOAT` true, `D24_UNORM_S8_UINT` true, `D32_FLOAT_S8_UINT` true. So this PC runs the
+precise path, and the fallback is reached in tests rather than by hardware.
+
+**The precision each candidate gives.** The scene these numbers are for: a planet of radius 1, its sea at
+radius 1 and its land at 1.0001, a perspective camera 4 radii from the centre with a quarter-turn field of
+view, near plane 0.2 and far plane 100. The nearer surface is 2.9999 from the camera and the farther 3, and
+the projection turns that into a difference in clip depth of
+`n*f/((f-n)*z^2) * 1e-4` = 2.23e-6 of the 0-to-1 range. Against that:
+
+| format | step at that depth | the two surfaces are |
+|---|---|---|
+| `D16_UNORM` | 1/65,535 = 1.53e-5 | 0.15 of one step apart: the same stored value, so the one drawn last wins |
+| `D24_UNORM` | 1/16,777,215 = 5.96e-8 | 37 steps apart |
+| `D32_FLOAT` | 2^-24 = 5.96e-8 at a clip depth of 0.94 | 37 steps apart |
+
+`D32_FLOAT` and `D24_UNORM` are equal here, because a float32 between 0.5 and 1 has 24 bits of mantissa and
+depth near the far plane is exactly where a 0-to-1 projection puts a distant surface. `D32_FLOAT` is never
+worse anywhere in the range and is far better near 0, which is what a reversed-depth projection would use.
+
+**Options:**
+- **Ask for `D32_FLOAT`, fall back to `D16_UNORM`.** 37 steps of separation where the goal needs one. Costs
+  twice the depth memory of a 16-bit target (14.7 MB instead of 7.4 MB at 2560 by 1440, once per target, not
+  per frame), and the mesh-load bench measured no change. Of the two formats SDL guarantees one of,
+  `D32_FLOAT` is the one Direct3D 12 and Metal both have outright, where `D24_UNORM` is the one Metal has
+  historically not; and it is the format a reversed-depth projection would need later.
+- **Ask for `D24_UNORM`, fall back to `D16_UNORM`.** The same 37 steps and half the memory, but it is the
+  weaker half of SDL's "either but not necessarily both" pair, so more devices would take the fallback, and it
+  gains nothing a float target does not.
+- **Keep `D16_UNORM` and reverse the depth range** (near at 1, far at 0, cleared to 0, tested greater-or-
+  equal). A 16-bit target reversed is still uniform, so it buys nothing: reversed depth pays off with a float
+  target, not an integer one.
+- **Keep `D16_UNORM` and push the near plane out.** The separation grows with the near plane, but it reaches
+  one 16-bit step only near a near plane of 1.4 world units for this scene, which would clip anything a camera
+  comes close to. It trades the goal's own flicker for a different one.
+
+**Sources (opened in this session):**
+- https://wiki.libsdl.org/SDL3/SDL_GPUTextureFormat - the five depth formats, the "universally supported" list
+  and the "always check which of D24/D32" sentence quoted above.
+- https://wiki.libsdl.org/SDL3/SDL_GPUTextureSupportsFormat - the query's signature and that it takes the
+  texture type and the usage bitmask.
+- https://wiki.libsdl.org/SDL3/SDL_CreateGPUTexture and https://wiki.libsdl.org/SDL3/CategoryGPU - checked for
+  a per-backend depth statement; neither makes one (CategoryGPU names a depth format only for WebGPU).
+- https://docs.vulkan.org/spec/latest/chapters/formats.html - the mandatory-format table quoted above.
+- https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/format-support-for-direct3d-11-0-feature-level-hardware
+  - `DXGI_FORMAT_D32_FLOAT` marked "Hardware support required".
+- https://developer.apple.com/documentation/metal/mtlpixelformat/depth32float and
+  .../depth24unorm_stencil8 - fetched and returned their titles only, so Metal's own guarantee is unread; the
+  query and the fallback stand in for it.
+- Measured here: the device probe above, and the two pictures the pixel test saves.
+
+**Chosen:** ask the device for `D32_FLOAT` and fall back to `D16_UNORM`. It is the format SDL's own advice
+points at, it is the one both backends whose documentation could be read require, it gives the goal 37 times
+the separation it needs, and it leaves the door open to reversed depth without another format change.
+Reversing it later means one constant in `SceneDepth` and no change to any caller, because every pipeline and
+every target already take the format from one place.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `FrameReport.SceneDepth`, because the visibility rule
+  asks that an agent be able to see which format a run took without a window, and the frame report is where
+  the backend and device already are.
+
+**Follow-ups (not this goal's):** a reversed-depth projection (near at 1, far at 0) would turn the float
+target's precision towards the camera instead of away from it, which a scene with both a planet's surface and
+a ship close to the camera would want. Nothing in this goal reaches that, and it would re-record every
+perspective pixel test.

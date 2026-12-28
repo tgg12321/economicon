@@ -48,7 +48,7 @@
         "A device that does not offer the chosen format falls back to the one SDL guarantees everywhere and logs which it took, with a test that drives the fallback"
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
