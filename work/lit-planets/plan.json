@@ -34,7 +34,9 @@
         "Pixel tests prove that under a flat scene camera the scene's meshes, sprites and lines, the overlay pass and the interface pass draw exactly the pixels they draw today, and that a scene sprite under a perspective camera is projected by it rather than refused or misplaced",
         "src/Mercator.Render's declared public API file records the new camera type and the new overload; the reason is a line in progress.md"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "A pixel test draws two surfaces a ten-thousandth of a radius apart, seen from four radii through a perspective camera, and reads back only the nearer surface's colour over the whole picture; the same test fails on the format the engine used before",
         "A device that does not offer the chosen format falls back to the one SDL guarantees everywhere and logs which it took, with a test that drives the fallback"
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -61,7 +65,9 @@
         "The engine's shader catalogue lists the lit shader with its typed parameters, a material def may name it, and the frame report carries the sun and ambient the scene drew with as JSON",
         "src/Mercator.Render's declared public API file records the new light and material types; the reason is a line in progress.md"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -75,7 +81,10 @@
         "The frame report carries, as JSON, how many cells the scene's record sets held and how many record bytes the frame carried to the graphics card",
         "src/Mercator.Render's declared public API file records the record set and the mesh overload; the reason is a line in progress.md"
       ],
-      "depends": ["T1", "T4"],
+      "depends": [
+        "T1",
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -89,7 +98,9 @@
         "The scene can blend between two record sets by a factor from 0 to 1, with pixel tests at 0, a half and 1, and a test that a factor outside that range or not finite is refused with a reason that names the fault",
         "An allocation test proves 0 bytes allocated per frame while a full record set is replaced every frame after warm-up"
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -102,7 +113,10 @@
         "The mod SDK carries whatever a mod needs for the above, and a test proves a mod project referencing only the public packages compiles against it",
         "Any declared public API file a mod project of this repo owns is updated with a reason in progress.md"
       ],
-      "depends": ["T4", "T6"],
+      "depends": [
+        "T4",
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -116,8 +130,27 @@
         "The scene's first baseline is recorded in benchmarks/baselines.jsonl and the scene is listed in benchmarks/speed-scenes.md; the reason for both is a line in progress.md",
         "The scene's picture is saved by econ bench --pictures, opened in that session, and progress.md says what it shows: a lit sphere with a day side, a night side and land raised above its sea"
       ],
-      "depends": ["T2", "T3", "T6"],
+      "depends": [
+        "T2",
+        "T3",
+        "T6"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Close the holes between cells raised to different heights",
+      "acceptance": [
+        "No pixel inside the planet's outline shows what lies behind it: a drawn test puts neighbouring cells at different heights in front of a background and a far side of a colour the near side never has, and counts none of either between them, at cell edges and at the corners where three cells meet, both at rest and halfway through a blend",
+        "The way it is done needs only the engine's public API from a game or a mod, and the kit or documentation that shows a planet mesh shows it",
+        "The 400,002-cell planet scene uses it and still holds the goal's budget (median at most 3 ms, 99th percentile at most 6.9 ms, no frame over 13.9 ms, 0 bytes a frame), with the numbers in progress.md and the scene's baseline recorded again only because the scene now draws more, saying so",
+        "The scene's picture is saved, opened and enlarged in that session at a land area, a coast and the outline, and progress.md says what each shows, with no dark dots on the land"
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
       "blocked_by": null
     }
   ]

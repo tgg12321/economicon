@@ -1056,3 +1056,15 @@ recording one here would have stored a loaded machine's numbers; the row reports
 the owner records it in a quiet window, as he does for the runner baselines. Twelve of the seventeen acceptance
 rows already miss a limit on this PC under that same load - `presentation-acceptance:frame-load` alone
 allocated 431 MB over its window - which is worth a look of its own and is older than this goal.
+
+## 2026-12-28: T9 added - the planet picture has holes in it
+
+Found by the session the owner runs over both repos, looking at T8's picture (`presentation-planet-load.png`) enlarged
+eight times: the land is sprinkled with dark dots, single pixels and short runs, and the flat sea has none. Each cell is a
+cap raised on its own, so where two neighbours stand at different heights there is a slit between them, and the night side
+or the background shows through. The goal asks for a picture that looks like a lit planet, so this is its own work and not a
+follow-up.
+
+A cheap way worth trying first: the caps' corners already hold each cell's number and normal, so triangles that index the
+corners of two neighbours (and of the three cells at a corner) follow both heights with no new vertices and no shader
+change. T8 left most of the frame budget unused. Measure it, and choose otherwise if something else is better.
