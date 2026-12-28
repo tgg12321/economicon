@@ -152,6 +152,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Stop whatever loads SDL before the quality tests' no-SDL reading, so the full check is green",
+      "acceptance": [
+        "The cause is named with evidence in progress.md: what loads the managed SDL binding into a whole run of tests/Mercator.Quality.Tests before SdlStaysUnloadedTests, and how it was found (the loaded assemblies or modules read at the moment it appears, not a guess)",
+        "SdlStaysUnloadedTests' precondition passes in a whole run of the assembly, and the three readings it takes of the product - econ info --json, econ content validate over a pack of screens and econ bench engine loading no SDL - are taken again rather than left unproven",
+        "The fix is in the code that loads SDL too early or in the test that does so, never in the reading itself: no assertion is loosened, skipped or deleted, and the fixture comment that says SDL in the process is this test's own doing is true again or replaced by one that is",
+        "A test fails when the fix is reverted",
+        "pwsh -NoProfile -File scripts/check.ps1 -Full is green on this PC, with its summary line in progress.md"
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

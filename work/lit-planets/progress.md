@@ -1195,3 +1195,61 @@ reason. Nothing in this task was made slower to fit a limit and no limit was tou
 **Follow-ups (not this goal's):** none new. T8's two stand: `presentation-acceptance:planet-load` has no
 baseline on this PC yet, and twelve of the seventeen acceptance rows miss a limit on this PC under load,
 which is older than this goal.
+
+## 2026-12-28: finish - the full check is red, and T10 is added for it
+
+The goal's own last *Done when* item is the full check, green here and online. Run here for the first time on
+this branch (`pwsh -NoProfile -File scripts/check.ps1 -Full`, Release): build green in 86 s, guard scan green
+in 18 s, **tests red in 1,281 s on one test** -
+
+```
+EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt:
+  something had started SDL before this test ran
+  Assert.That(WhateverNamesSdl(), Is.Empty) Expected: <empty> But was: < "SDL3-CS.dll", "SDL3-CS" >
+```
+
+The fast check is green (`GREEN in 7.9s`), which is why no task session saw this: the test is
+`[Category("Slow")]` and runs only in the full gate and on CI.
+
+What fails is the test's own first line, the precondition that nothing has started SDL in the test process
+before it runs (`tests/Mercator.Quality.Tests/SdlStaysUnloadedTests.cs:61`). Its fixture comment states the
+assumption it rests on: "Nothing else in this assembly starts SDL, and this fixture runs beside no other, so
+SDL in the process is this test's own doing." Something in a whole run of `Mercator.Quality.Tests` now loads
+the managed SDL binding (`SDL3-CS`) before it, so the test can no longer read what it is there to read. The
+three readings it takes of the product - that `econ info --json`, `econ content validate` over a pack of
+screens and `econ bench engine` load no SDL - are therefore unproven on this branch, not disproven: the one
+that runs out of a load context of its own (`econ.Loaded`, `ValidateAPackOfScreens`) still passed.
+
+**What was narrowed down here (so the task does not start from nothing).** Release, `--no-build`, the same
+built assembly the gate ran:
+
+- Alone (`--filter "FullyQualifiedName~SdlStaysUnloaded"`): passes, 1 test, 2 s.
+- Every subset tried passes with it, together covering the assembly's 142 fixtures: class names starting
+  A-F (297 tests), G/H/I/M (260), S (436), Z (5); and by name `UiAcceptance*`, `PassBaselines`,
+  `ProgramsLeftRunning`, `RunLeftovers` (14), `NoFloatingPoint*`/`OrdinalText*`/`Release*`/`RunningCommand`
+  (39), `TempFolder`/`TestPackNames`/`TierLEngine`/`TypedLogCall`/`UnknownSimTier`/`UnorderedEnumeration`
+  (14), `UpdatePage`/`WithoutAnSdk` (8), `RepoCopy` (6), `NewGameBuilds` (2), the non-parallel fixtures that
+  run immediately before it (`IdleGameCodeModBuild`, `IdleGamePeers`, `PackedGame`, 65), `SampleCodeModScreen`
+  (6), `CiWorkflow` (26), and the reflecting ones (`PresentationArchitecture`, `InterfaceKeysStayInThePack`,
+  `SampleSceneContent`, `SampleScreenText`, 117; `ModWidgetKindNames`, `EngineMap`,
+  `DeclaredApiFilesEconNames`, `PublicApiGate`, `GamePublicApi`, `HeadlessRunLoadsNoPresentation`, 33).
+- The whole assembly (1,208 tests) fails every time, in the gate and run directly. So no single fixture
+  carries it: it takes a combination, or something only a whole run reaches.
+- Test discovery is not the cause: a filtered run still enumerates every type in the assembly and passes.
+- Ordering is not the cause: the fixture is `[NonParallelizable]`, and NUnit drains that queue last, so it
+  ran after everything in the gate's run and in every subset above.
+- Watch out when bisecting by `--filter` with several `|` clauses: some combinations were silently ignored and
+  ran all 1,208 tests. Check with `--list-tests` first, or read the run's own TRX, rather than trusting the
+  console summary.
+
+Only `Mercator.Quality.Tests` references this branch's changed assemblies in-process
+(`Mercator.Render`, `Mercator.Cli`, `testmods/TestMod.Presentation`), and the fast tier was green through
+every task, so the likely culprits are this branch's own: `WidgetTower` in the test mod (its constructor takes
+`Mercator.Platform.App`), the new per-cell record types in `Mercator.Render`, and the planet scene added to
+`Mercator.Cli`'s presentation suite and acceptance inventory. None of those is proven; the task measures it.
+
+**No test was weakened and no limit touched here.** The precondition is a real guardrail: the rule it keeps is
+"verbs that do not render start no SDL" (`work/m4-platform-input/goal.md`). Loosening or skipping it to get
+green would be exactly the move the rules forbid, so the task is to find what loads SDL and stop it.
+
+**Adversary round:** not run. The skill's step 1 holds it until the full check is green on the branch.
