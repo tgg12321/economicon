@@ -933,3 +933,126 @@ at through the drawn pixels above rather than through that verb.
 **Follow-ups (not this goal's):** no pack committed in this repo ships a material naming the lit shader; the
 lit data path is covered by packs the tests write. A shipped sample pack with a lit material would also give
 `econ`'s own scenes something lit to draw, once a verb exists that registers the render assembly's def types.
+
+## 2026-12-28, T8: Measure the 400,002-cell planet scene and open its picture
+
+The goal's own scene now exists and holds its budget with room over. `src/Mercator.Cli/HexPlanet.cs` cuts a
+hex planet of unit radius - the dual of an icosahedron subdivided 200 times a side, which is 10 x 200² + 2 =
+400,002 cells, hexagons everywhere but the twelve pentagons at the icosahedron's corners. Each cell is its own
+fan of triangles carrying its own cell number and its own direction as the normal, so a cell shades as one
+facet and rises as one cap: 2,400,000 vertices and 1,599,996 triangles, 86 MB of vertices and 19 MB of
+indices, carried to the GPU once. `src/Mercator.Cli/PlanetLoad.cs` turns it at 2560x1440 under one sun and an
+ambient light, with a full set of 400,002 records armed again the instant the last one lands.
+
+**The measurement.** This PC (AMD Ryzen 9 9950X3D, NVIDIA GeForce RTX 3090, direct3d12), Release, 2560x1440,
+1,001 measured frames after 60 of warm-up, `econ bench presentation --only presentation:planet-load`:
+
+| | measured | the goal's limit |
+|---|---|---|
+| median | 0.380 ms | 3 ms |
+| 99th percentile | 2.94 ms | 6.9 ms |
+| slowest frame | 3.75 ms | 13.9 ms |
+| bytes a frame | 0 | 0 |
+| hitches | 0 | - |
+
+Those are the baseline's figures, the median of five recorded runs whose own medians were 382.0, 380.1, 380.3,
+380.8 and 379.9 microseconds. Four judged runs afterwards, on a PC that was not quiet, read medians of 438.8,
+438.8, 385.5 and 405.0 microseconds, 99th percentiles of 2.29 to 4.63 ms and slowest frames of 3.00 to 5.17
+ms: every limit held in all of them, with the slowest frame of the worst run still under two fifths of its
+limit. The scene is also measured by the acceptance, as `presentation-acceptance:planet-load`, over that
+suite's 10,240-frame window and beside the heaviest world: median 0.390 ms, 99th percentile 3.02 ms, slowest
+frame 7.97 ms, 0 hitches, 0 bytes - inside the epic's frame as well as the goal's own.
+
+**Zero bytes a frame.** `PlanetLoadTests.TurningThePlanetAndReplacingItsRecordsAllocatesNothing` runs 25 frames
+of the same scene at 642 cells after warm-up and holds the frame thread, the upload thread and the frame count
+to zero new bytes; the measured scene reports 0 bytes over its own 1,001 frames, which is the figure above.
+The small planet is what keeps it in the fast tier, exactly as `MeshLoadTests` does for the mesh field.
+
+**What the picture shows.** `econ bench presentation --only presentation:planet-load --pictures <folder>`
+wrote `presentation-planet-load.png` and it was opened in this session. A lit sphere filling about seven
+eighths of the frame's height on a near-black background: a day side on the left where the sun stands, falling
+through a terminator across the middle into a night side on the right that is lit by the ambient alone and
+holds its colours without going black. Green land and blue sea, and the land stands above the sea - every
+coastline is a cut step rather than a line, and a small round sea near the right limb sits visibly below the
+land around it. The relief is the records' height, so the picture is the per-cell records being read.
+
+**The geometry, proved.** `HexPlanetTests` (fast, at 4 subdivisions) holds the surface to what a hex planet is:
+the cell count is 10f² + 2; exactly twelve cells have five corners and the rest six; every vertex is on the
+unit sphere; every vertex's normal is its own cell's direction; every triangle winds outwards; no triangle
+spans two cells; the triangle areas add up to the sphere's surface within 5 %. The first run of the winding
+test caught the ring walk going the wrong way round - all 636 triangles faced inwards - which is the bug that
+test exists for. `PlanetLoadTestsFullSize` (slow) builds the measured planet and reads back 400,002 cells,
+1,599,996 triangles, one instance drawn, none skipped or pending, 0 mesh bytes in a measured frame, and the
+2560x1440 target. `PlanetLoadTests.Frame_OfThePlanet_HoldsALitSideAndADarkSide` reads the drawn pixels and
+holds the bright tenth above three times the dark tenth with the dark tenth still above the background.
+
+### Decision: how many frames the planet scene lets the GPU have pending (T8, 2026-12-28)
+**Options:** The scene's frames in flight set how often a whole set of 400,002 records can reach the card,
+because the engine lets one replacement be on its way at a time and a replacement arrives as the frame
+carrying it retires. Measured here on the committed scene, 1,001 frames each: **one** frame pending - median
+0.68 ms, 99th 2.96 ms, slowest 3.71 ms, 355 full replacements, a whole set every 2.0 ms; **two**, the engine's
+own default and what a game ships with - median 0.38 ms, 99th 2.94 ms, slowest 3.75 ms, 215 replacements, a
+whole set every 1.9 ms; **three**, the most the engine allows and what the mesh scenes use - median 0.38 ms,
+99th 1.92 ms, slowest 2.42 ms, 156 replacements, a whole set every 2.6 ms.
+**Sources:** the three runs above, through the Release `econ.exe` launcher on this PC; and the engine's own
+rule that one replacement travels at a time, recorded with its evidence in questions.md A3 (T6).
+**Chosen:** two, `RendererSettings.DefaultFramesInFlight`. It is the arrangement a game runs under, it carries
+a whole set of records sooner than either of the others, and its frame costs the same as the most overlapped
+arrangement. Three has the steadiest tail but streams a third less; one streams nearly as much but pays 79 %
+more a frame for it. The scene's baseline is stored under the frames in flight for this reason, so a run at
+another arrangement is never read against this one.
+
+**Routine choices** (one option fitted and the rest of the repo already does it that way):
+- A cell is cut as a fan from its first corner rather than from a middle vertex of its own: the surface is
+  identical, because every vertex of a cell carries the same record and so the same height, and it saves a
+  seventh of the vertices and a third of the triangles.
+- The lattice points of the subdivided icosahedron are numbered by corner, then by edge, then by face
+  interior, and a point two faces share is written by whichever reaches it first: a shared point is then one
+  point at one position, not two a rounding apart, which is what would leave seams along the twenty faces.
+- The ring of triangles around a cell is walked rather than sorted, through the corner each triangle is
+  entered by: it is O(1) a cell with no dictionary of 2.4 million edges, and it gives the fan its winding.
+- The land is laid out by six sinusoids of the cell's own direction, once, at setup; a frame multiplies each
+  land cell's height by one swell value, so every replacement is a set the card has not held before at the
+  cost of one multiply a cell. Nothing about the pattern is the game's: it is a shape to measure and look at.
+- The scene's picture, `Produced` line and last-frame JSON follow `MeshLoad`'s, so the planet reads like the
+  mesh scenes beside it in a report.
+
+**A bug this goal had left behind.** `econ bench presentation --only presentation:mesh-upload` threw at the end
+of every pass with "Mesh uploads did not finish drawing during the pass", and so did
+`presentation-acceptance:mesh-upload`. `UploadRun` held its own copy of a mesh vertex's size, 32 bytes, and T5
+widened a vertex to 36 when it took a cell number: the expected byte count was never reached, so the scene
+never counted itself finished. The number now has one home, `Mesh.BytesPerVertex`, which `UploadRun` and the
+three test files that each held their own 36 all read; the scene is green again (median 0.97 ms, 538,152 bytes
+carried, peak 63,312 of its 65,536 allowance). Its slow test, `UploadDrawsEveryNewMeshAndReplacesTheVisibleField`,
+asserted the old 501,024 bytes and now asserts 538,152, which is the same assertion about the same upload at
+the vertex's real size. The fast check never ran either, because both are `[Category("Slow")]` - the same gap
+T6 found in `WindowTargetTests`.
+
+**Why the baseline and the listing.** `benchmarks/baselines.jsonl` gained `presentation:planet-load` because a
+drawn scene with no baseline on this machine reports a missed limit on every run, and the goal asks for the
+scene's numbers to be held to something; it was recorded from five runs through the Release launcher, under
+the backend, frame size and frames in flight, as `presentation:frame-load` already is.
+`benchmarks/speed-scenes.md` names the scene, its budget, the command that measures it on its own and why its
+baseline carries a shape, in the section that says which scenes `econ bench speed-scenes` leaves to the
+acceptance - the planet is one of those, so a row in that command's table would have been wrong.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `Mesh.BytesPerVertex` and `CellRecords.BytesPerCell`,
+  because the two numbers a caller budgets an upload by each had several copies and one of them went stale and
+  broke a scene; the planet scene, which sizes its frame's allowance to hold a whole set of records, reads the
+  second. The rest of the file's change is T6's and its reason is in T6's entry.
+- `tests/Mercator.Render.Tests/PerCellRecordTests.cs` reads `CellRecords.BytesPerCell` where it held its own
+  12: it is the test that already compares that number against the bytes a replacement really carried, so it
+  is now the one guarding the published constant.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` is listed as changed; that change is T7's.
+- `tests/Mercator.Cli.Rendering.Tests/MeshLoadTestsFullSize.cs` asserts 538,152 bytes where it asserted
+  501,024: the upload really carries 36 bytes a vertex, not 32. Nothing it asserted was loosened.
+- `tests/Mercator.Cli.Tests/CommittedBaselinesTests.cs` is untouched: the planet's baseline carries a shape, so
+  the count of shapeless entries did not move.
+
+**Follow-ups (not this goal's):** `presentation-acceptance:planet-load` has no baseline on this PC yet. One
+acceptance pass is ten minutes and a baseline is five of them, and this PC was not quiet while T8 ran, so
+recording one here would have stored a loaded machine's numbers; the row reports its baseline as missing until
+the owner records it in a quiet window, as he does for the runner baselines. Twelve of the seventeen acceptance
+rows already miss a limit on this PC under that same load - `presentation-acceptance:frame-load` alone
+allocated 431 MB over its window - which is worth a look of its own and is older than this goal.

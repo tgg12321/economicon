@@ -12,6 +12,14 @@ namespace Mercator.Render;
 /// </summary>
 public sealed class CellRecords : IDisposable
 {
+    /// <summary>
+    /// How many bytes of a frame's upload allowance each cell's record costs: its colour in one word, then
+    /// its height and its glow (<see cref="RendererSettings.UploadBytesPerFrame"/>). Whoever budgets for a
+    /// set reads it here, so no second copy of the number can go stale
+    /// (work/lit-planets/progress.md, T8).
+    /// </summary>
+    public const int BytesPerCell = 12;
+
     // Three GPU buffers in rotation: the one the draws read, the one the next replacement is written into,
     // and one more. Two would not do. A replacement arrives as the frame that carried its last bytes retires,
     // and the frames submitted after that one are still in flight reading the buffer this arrival displaces;

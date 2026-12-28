@@ -684,7 +684,7 @@ public class PerCellRecordTests
         Assert.That(report.CellsInRecordSets, Is.EqualTo(4));
     }
 
-    private const int BytesPerRecord = 12;
+    private const int BytesPerRecord = CellRecords.BytesPerCell;
 
     private const int UploadBytesPerFrame = 16384;
 

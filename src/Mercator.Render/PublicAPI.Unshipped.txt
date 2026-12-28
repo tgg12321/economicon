@@ -478,6 +478,7 @@ Mercator.Render.CellRecord.Height.get -> float
 Mercator.Render.CellRecord.Height.init -> void
 Mercator.Render.CellRecords
 Mercator.Render.CellRecords.Cells.get -> int
+const Mercator.Render.CellRecords.BytesPerCell = 12 -> int
 Mercator.Render.CellRecords.Dispose() -> void
 Mercator.Render.CellRecords.IsReady.get -> bool
 Mercator.Render.CellRecords.IsReplacing.get -> bool

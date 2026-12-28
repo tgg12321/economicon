@@ -39,15 +39,16 @@ beside it. No caller, no shader and no part of the upload path would change.
 ## A4 (T8, 2026-12-28): A full set of records reaches the planet about every fifth frame, not every frame
 **Question:** How often can the bench scene hand the graphics card a whole new set of 400,002 records, and
 which arrangement of the frame queue should it be measured under?
-**Options:** One frame pending at a time - a full set lands every third frame, and the frame costs 0.66 ms,
+**Options:** One frame pending at a time - a full set lands every third frame, and the frame costs 0.68 ms,
 because nothing overlaps. Two frames pending, which is what the engine ships with and what a game runs - a
 full set lands about every fifth frame and the frame costs 0.38 ms. Three, the most the engine allows and
-what the older mesh scenes use - a full set lands about every seventh frame and the frame costs 0.38 ms.
-Measured here, 1,001 frames each: 355, 215 and 156 full replacements. A set cannot land every single frame
+what the older mesh scenes use - a full set lands about every seventh frame and the frame costs 0.38 ms with
+the steadiest tail of the three. Measured here, 1,001 frames each: 355, 215 and 156 full replacements, which
+is a whole set every 2.0 ms, 1.9 ms and 2.6 ms. A set cannot land every single frame
 under any of them: the engine only lets one replacement be on its way at a time (A3), and a replacement
 arrives when the frame carrying it retires, which is never the frame that armed it.
 **Chosen:** Two frames pending, the arrangement a game ships with, and a replacement armed the instant the
-last one lands, so the scene is always carrying one. That is a whole set of records every 2.1 ms, the
+last one lands, so the scene is always carrying one. That is a whole set of records every 1.9 ms, the
 shortest of the three in time, and every measured frame is paying for the stream.
 **To change it later:** One line of the scene. A set landing in the same frame that armed it would be a
 change to the engine's upload path, not to this scene.

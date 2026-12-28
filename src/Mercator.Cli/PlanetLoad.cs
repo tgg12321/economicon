@@ -119,8 +119,8 @@ public sealed class PlanetLoad : IDisposable
     /// <summary>Full sets of records this scene has handed the GPU, the first one included.</summary>
     public long Replacements => _replacements;
 
-    /// <summary>How many bytes of records one full replacement carries, at twelve a cell.</summary>
-    internal int RecordBytes => _planet.Cells * 12;
+    /// <summary>How many bytes of records one full replacement carries.</summary>
+    internal int RecordBytes => _planet.Cells * CellRecords.BytesPerCell;
 
     internal string Produced => FormattableString.Invariant(
         $"{_planet.Cells} cells and {_planet.Indices / 3} triangles over {FramesRun} frames, {_replacements} full replacements of {this.RecordBytes} bytes, on {_app.GpuBackend}, {_app.GpuDevice}");

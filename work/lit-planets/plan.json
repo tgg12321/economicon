@@ -117,7 +117,7 @@
         "The scene's picture is saved by econ bench --pictures, opened in that session, and progress.md says what it shows: a lit sphere with a day side, a night side and land raised above its sea"
       ],
       "depends": ["T2", "T3", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
