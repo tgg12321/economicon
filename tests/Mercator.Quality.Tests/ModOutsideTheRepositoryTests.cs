@@ -153,6 +153,7 @@ public class ModOutsideTheRepositoryTests
         _folder.Write(PresentationProject, ModProjectFile("P"));
         _folder.Write("screen/Share.cs", FloatingPointSource);
         _folder.Write("screen/Screens.cs", PackScreensSource);
+        _folder.Write("screen/LitScene.cs", LitSceneSource);
         _folder.Write(NoTierProject, ModProjectFile(null));
         _folder.Write("no-tier/Share.cs", FloatingPointSource);
         _folder.Write(OddTierProject, ModProjectFile("l"));
@@ -361,6 +362,21 @@ public class ModOutsideTheRepositoryTests
         Assert.That(
             EngineAssembliesReferencedBy(PresentationProject),
             Is.SupersetOf(TheInterfaceLibraryAndTheLoader),
+            _presentation.Output);
+    }
+
+    /// <summary>
+    /// And that the one package brings the engine's public render API with it: the mod above draws a lit
+    /// surface whose colours, heights and glows come out of a record per cell, through the very calls the
+    /// engine's own code draws one with (work/lit-planets/goal.md, *Moddability*). A kit that shipped the
+    /// camera, the light or the records only to the engine would fail to compile it.
+    /// </summary>
+    [Test]
+    public void ModOfThePresentationTier_CompilesAgainstTheLitSceneApi()
+    {
+        Assert.That(
+            EngineAssembliesReferencedBy(PresentationProject),
+            Does.Contain("Mercator.Render"),
             _presentation.Output);
     }
 
@@ -764,6 +780,72 @@ public class ModOutsideTheRepositoryTests
         {
             [Bound]
             public partial long Harvested { get; set; }
+        }
+        """;
+
+    /// <summary>
+    /// A lit surface a mod of the presentation tier draws: a perspective camera, a sun and an ambient
+    /// light, a mesh whose vertices carry a cell number, two sets of per-cell records to blend between, and
+    /// a replacement of the records that sends no mesh again. Only the compile matters here, so the surface
+    /// itself is the shortest mesh that takes cell numbers at all.
+    /// </summary>
+    private static string LitSceneSource =>
+        """
+        using System;
+        using System.Numerics;
+        using Mercator.Render;
+
+        namespace Screen;
+
+        public sealed class TheModsLitWorld : IDisposable
+        {
+            private static readonly Rgba White = new Rgba(255, 255, 255, 255);
+
+            private readonly Mesh _surface;
+            private readonly CellRecords _now;
+            private readonly CellRecords _next;
+
+            public TheModsLitWorld(IRenderer renderer)
+            {
+                _surface = renderer.CreateMesh(4, 6, maxCells: 2);
+                _ = _surface.UpdateAsync(
+                    new Vector3[4],
+                    new Vector3[4],
+                    new Vector2[4],
+                    new uint[] { 0, 1, 2, 0, 2, 3 },
+                    new uint[] { 0, 1, 1, 0 });
+                _now = renderer.CreateCellRecords(new[] { new CellRecord(White, 0f, 0f), new CellRecord(White, 0f, 0f) });
+                _next = renderer.CreateCellRecords(new[] { new CellRecord(White, 1f, 1f), new CellRecord(White, 1f, 1f) });
+            }
+
+            public bool IsReplacing => _now.IsReplacing;
+
+            public void Draw(IRenderer renderer, float blend)
+            {
+                renderer.UseCamera(
+                    RenderPass.Scene,
+                    new PerspectiveCamera(new Vector3(0, 0, -4), Vector3.Zero, Vector3.UnitY, 1.5707964f, 0.2f, 100f));
+                renderer.UseLight(
+                    RenderPass.Scene, new SceneLight(new Vector3(0, 0, -1), White, new Rgba(64, 64, 64, 255)));
+                renderer.DrawMesh(
+                    _surface,
+                    MeshMaterial.Lit(White, 1f),
+                    Matrix4x4.Identity,
+                    White,
+                    sortKey: 0,
+                    cells: _now,
+                    blendedWith: _next,
+                    blend: blend);
+            }
+
+            public void Replace(CellRecord[] records) => _now.Replace(records);
+
+            public void Dispose()
+            {
+                _next.Dispose();
+                _now.Dispose();
+                _surface.Dispose();
+            }
         }
         """;
 
