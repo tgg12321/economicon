@@ -70,7 +70,8 @@ public sealed class PresentationAcceptance(
 
     // The drawn inventory, in the order one pass runs it: the heaviest world first, because the heaviest
     // simulation runs beside every row after it; then the two scenes the engine's rendering suite declares,
-    // then the presentation suite's own load shapes, and the composed frame after them, which draws all of
+    // then the presentation suite's own load shapes - the lit planet among them, after the two mesh scenes it
+    // belongs with (work/lit-planets/progress.md, T8) - and the composed frame after them, which draws all of
     // them at once (progress.md, T5). Then the interface's own drawn shapes and, last, the composed
     // interface frame, which draws a whole game screen at once (work/m5-acceptance/progress.md, T3).
     //
@@ -84,6 +85,7 @@ public sealed class PresentationAcceptance(
         EngineSuite.ArtLoadName,
         $"{PresentationSuite.Name}:mesh-load",
         $"{PresentationSuite.Name}:mesh-upload",
+        PresentationSuite.PlanetLoadName,
         PresentationSuite.TextLoadName,
         PresentationSuite.TextLoadRefillName,
         PresentationSuite.FrameLoadName,

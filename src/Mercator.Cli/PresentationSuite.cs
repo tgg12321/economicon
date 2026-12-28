@@ -73,7 +73,8 @@ public sealed partial class PresentationSuite : IDisposable
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), TextLoadScenario(), TextLoadRefillScenario(),
+        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), PlanetLoadScenario(),
+         TextLoadScenario(), TextLoadRefillScenario(),
          HostScenario(10), HostScenario(20), HostScenario(40), HostScenario(0), HeaviestWorldScenario(),
          FrameLoadScenario(), LayoutLoadScenario(), LayoutLoadFrameScenario(), TableLoadScenario(), ThemeSwitchScenario(),
          BindLoadTickScenario(watched: false), BindLoadTickScenario(watched: true), BindLoadScenario(),
@@ -104,6 +105,8 @@ public sealed partial class PresentationSuite : IDisposable
         _inputFrame = null;
         _meshLoad?.Dispose();
         _meshLoad = null;
+        _planetLoad?.Dispose();
+        _planetLoad = null;
         DisposeTextLoad();
         _hostLoad?.Dispose();
         _hostLoad = null;

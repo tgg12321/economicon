@@ -36,6 +36,7 @@ public class PresentationAcceptanceTests
         "presentation-acceptance:art-load",
         "presentation-acceptance:mesh-load",
         "presentation-acceptance:mesh-upload",
+        "presentation-acceptance:planet-load",
         "presentation-acceptance:text-load",
         "presentation-acceptance:text-load-refill",
         "presentation-acceptance:frame-load",
