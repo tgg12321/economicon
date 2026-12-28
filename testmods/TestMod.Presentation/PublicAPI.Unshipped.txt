@@ -228,3 +228,15 @@ static TestMod.Presentation.WidgetShopfront.Banner.get -> Mercator.Core.Namespac
 static TestMod.Presentation.WidgetShopfront.Sign.get -> Mercator.Core.NamespacedId
 static TestMod.Presentation.WidgetSign.Background.get -> Mercator.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
+TestMod.Presentation.WidgetTower
+TestMod.Presentation.WidgetTower.Dispose() -> void
+TestMod.Presentation.WidgetTower.IsReady.get -> bool
+TestMod.Presentation.WidgetTower.IsRecolouring.get -> bool
+TestMod.Presentation.WidgetTower.Paint(in Mercator.Render.SceneLight light, System.Span<byte> pixels) -> Mercator.Render.FrameReport!
+TestMod.Presentation.WidgetTower.Recolour(System.ReadOnlySpan<Mercator.Render.CellRecord> walls) -> void
+TestMod.Presentation.WidgetTower.WidgetTower(Mercator.Platform.App! app, Mercator.Core.JsonLinesLog! log, System.ReadOnlySpan<Mercator.Render.CellRecord> walls) -> void
+const TestMod.Presentation.WidgetTower.Side = 64 -> int
+const TestMod.Presentation.WidgetTower.WallOnTheLeft = 3 -> int
+const TestMod.Presentation.WidgetTower.WallOnTheRight = 0 -> int
+const TestMod.Presentation.WidgetTower.Walls = 4 -> int
+static TestMod.Presentation.WidgetTower.Background.get -> Mercator.Render.Rgba
