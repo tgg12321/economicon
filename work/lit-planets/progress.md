@@ -1253,3 +1253,91 @@ every task, so the likely culprits are this branch's own: `WidgetTower` in the t
 green would be exactly the move the rules forbid, so the task is to find what loads SDL and stop it.
 
 **Adversary round:** not run. The skill's step 1 holds it until the full check is green on the branch.
+
+## 2026-12-28: T10 - what loaded SDL before the no-SDL reading, and the suite that no longer does
+
+**The cause, read rather than guessed.** A module initializer in `Mercator.Quality.Tests` subscribed to
+`AppDomain.CurrentDomain.AssemblyLoad` and wrote `Environment.StackTrace` to a file the moment an assembly
+whose name holds "SDL" appeared. A whole Release run of the assembly (`dotnet test --no-build`, 1,208 tests,
+11 m 36 s) recorded **exactly one** such load:
+
+```
+=== SDL3-CS on thread 14
+   at Mercator.Cli.PresentationSuite.ReleaseTheLatestPass() in src/Mercator.Cli/PresentationSuite.cs:line 104
+   at Mercator.Cli.PresentationSuite.Dispose() in src/Mercator.Cli/PresentationSuite.cs:line 91
+   at Mercator.Cli.PresentationAcceptance.Dispose() in src/Mercator.Cli/PresentationAcceptance.cs:line 196
+   at Mercator.Quality.Tests.CiWorkflowTests.NightlyWorkflow_MeasuresEveryInterfaceSceneTheMilestoneBuilt()
+```
+
+`NightlyWorkflow_MeasuresEveryInterfaceSceneTheMilestoneBuilt` makes a `PresentationAcceptance` only to read
+`RequiredScenes` (`CiWorkflowTests.cs:162-167`). It draws nothing, and its `using` drops the acceptance, which
+drops both suites, which runs the pass-release path. The line the trace names is the method's first
+statement, which is where a Release build attributes the type loads the runtime does when it compiles the
+method - the loads happen before any statement of it runs, and whether or not there is a scene to dispose.
+
+**Narrowed to the method, not the statement.** A probe fixture called
+`RuntimeHelpers.PrepareMethod` on one method at a time in a fresh process and read the loaded assemblies after
+each:
+
+| Compiled | SDL3-CS loaded |
+|----------|----------------|
+| `InputFrameLoad.Dispose`, `MeshLoad.Dispose`, `PlanetLoad.Dispose`, `HostLoad.Dispose`, `HeaviestWorldLoad.Dispose`, `FrameLoad.Dispose`, `PresentationSuite.DisposeTextLoad` | no |
+| `PresentationSuite.Dispose`, `PresentationAcceptance.Dispose`, `EngineSuite.Dispose` | no |
+| `PresentationSuite.ReleaseTheLatestPass` | **yes** |
+
+So no scene's disposer reaches SDL on its own and nothing reaches it through `Dispose`: it is the release
+method's own compilation. Cutting its body down one line at a time (the two that have to stay for the
+analyzers, `DisposeTextLoad()` and `_interfaceLoad?.Dispose()`, plus one more each time) showed which call
+sites carry it: `_meshLoad?.Dispose()` and `_planetLoad?.Dispose()` each pull SDL3-CS in; the other five
+(`_inputFrame`, `_hostLoad`, `_heaviestWorld`, `_frameLoad`, text) do not. Both of those scenes own an `App`
+of their own and dispose it last, and the JIT inlines their way down to it from here while it does not when
+compiling the disposer by itself.
+
+**Not pre-existing.** The same probe on a worktree of `origin/main` (a8629fc2) passes: compiling
+`ReleaseTheLatestPass` there loads nothing of SDL. The goal's own change to this method - the planet scene's
+two lines - and the larger renderer disposal behind `MeshLoad` are what pushed the inliner over, which is why
+the fast tier and every earlier session stayed green and only the full gate saw it.
+
+**The fix.** `PresentationSuite` now records in `_aPassHasRun` that a pass has been started on it - every
+start comes through `ReleaseTheLatestPass` before it takes SDL's process-wide state - and `Dispose` calls the
+release path only when one has. A suite nothing ever drew on has nothing to release, so it never goes near
+the method, and nothing of it is compiled. No assertion was loosened, skipped or deleted, and no scene's
+disposal changed: a suite that ran a pass releases exactly what it released before.
+
+**The reading is back, and sharper.** `SdlStaysUnloadedTests` takes a new reading before its three product
+ones: the acceptance suite made and dropped without a pass loads no SDL
+(`TheAcceptanceSuiteMadeAndDroppedWithoutAPass`), which is what `CiWorkflowTests` does with it. It fails in
+**0.6 s** on the single test when the fix is reverted, where the old precondition only failed in a whole
+11-minute run of the assembly, and the fixture's comment that SDL in the process is this test's own doing is
+true again. The three product readings - `econ info --json`, `econ content validate` over a pack of screens
+and `econ bench engine` - are taken again rather than left unproven, and the test's last step still finds
+SDL3-CS once the input frame scenario starts.
+
+**Evidence.**
+
+- Red first: with the new reading added and the fix not yet in,
+  `dotnet test tests/Mercator.Quality.Tests -c Release --filter "FullyQualifiedName~SdlStaysUnloaded"` fails
+  in 610 ms on `Expected: <empty> But was: < "SDL3-CS.dll", "SDL3-CS" >`. Green after the fix in 2 s.
+- The fast check: `GREEN in 143.5s`.
+- **The full check on this PC: `GREEN in 1,209.9s`** (Release; build 109.4 s, tests (all) 1,091.2 s, guard
+  scan 9.4 s). This is the goal's last *Done when* item locally.
+- Looked at it through the CLI, not only the tests: `econ info --json` still names the presentation assembly
+  (`{"name":"Mercator.Platform"`, exit 0), and `econ bench presentation-acceptance --only
+  presentation-acceptance:planet-load` refuses the narrowed pass and names the sixteen scenes it would miss,
+  exit non-zero, "Nothing was measured" - the acceptance suite built, read and dropped without drawing, which
+  is the path this task fixed.
+
+**Decisions.** The guard is on the suite and not on the one test that trips it: a reader of the scenario list
+is an ordinary thing to be, the engine's own `econ bench --only` refusal above is one, and the next reader
+would trip over the same edge. Chose a flag the starts set over making `PresentationAcceptance` build its
+suites lazily: the lazy field would leave `PresentationSuite.Dispose` compiled by whoever disposes it, and
+whether the JIT then inlines the release path into it is not something this repo should depend on. Measured
+that it does not today (the table above), and the new reading is what would catch it if a later runtime
+changed its mind.
+
+**Notes for review.** This task added no line to the guard scan's list. The two it still reports
+(`src/Mercator.Render/PublicAPI.Unshipped.txt`, `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`) are
+T6's, T7's and T8's, with their reasons in those entries.
+
+**Follow-ups (not this goal's):** none new. Q1 (the planet scene's stored baseline) is still the owner's, and
+T8's two stand.
