@@ -122,7 +122,13 @@ public sealed unsafe partial class Renderer
             return;
         }
 
-        _sprites.Add(version, material, transform * _cameras.WorldToClip(RenderPass.Scene), tint, sortKey);
+        _sprites.Add(
+            version,
+            material,
+            transform * _cameras.WorldToClip(RenderPass.Scene),
+            NormalRotation.Of(transform),
+            tint,
+            sortKey);
     }
 
     private void ReportMeshes(Span<PassReport> passes)

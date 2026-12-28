@@ -209,6 +209,107 @@ public class LitMeshTests
         Assert.That(fault!.Message, Does.Contain("no light"));
     }
 
+    // The sun lights a surface by how squarely it faces it, and the ambient light reaches every surface
+    // whichever way it faces: a white surface facing the sun takes its colour in full, one facing away takes
+    // the quarter the ambient gives, and one at sixty degrees takes the ambient and half the sun.
+    [TestCase(0f, 0f, -1f, 255, TestName = "FacingTheSun")]
+    [TestCase(0f, 0f, 1f, 64, TestName = "FacingAway")]
+    [TestCase(0.8660254f, 0f, -0.5f, 192, TestName = "AtASlantOfSixtyDegrees")]
+    public void DrawMesh_WithALitMaterial_ShadesTheSurfaceByHowSquarelyItFacesTheSun(
+        float x, float y, float z, int expected)
+    {
+        TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}, device: {_app.GpuDevice}");
+        var pixels = DrawTheQuad(new Vector3(x, y, z), MeshMaterial.Lit(White, opacity: 1), $"facing-{x}-{z}");
+
+        // The GPU computes the shading, so a channel may land either side of a half (progress.md, T4).
+        Assert.That(
+            Pixels.FurthestChannelFrom(
+                pixels, Side, new PixelBlock(0, 0, Side, Side), new Rgba((byte)expected, (byte)expected, (byte)expected, 255)),
+            Is.LessThanOrEqualTo(1));
+    }
+
+    // An instance's own transform turns the mesh's normals with it, so the same quad is lit differently
+    // depending on how it is turned. The sun stands at forty-five degrees in the world's x-y plane and the
+    // quad's normals point along +x in the mesh: a quarter turn takes them to +y, which still faces the sun,
+    // and a half turn takes them to -x, which does not. A rotation sent the other way round, or left out,
+    // gives the dark result for the quarter turn and the bright one for the half.
+    [TestCase(0f, 244, TestName = "NotTurned")]
+    [TestCase(float.Pi / 2f, 244, TestName = "TurnedAQuarterTowardsTheSun")]
+    [TestCase(float.Pi, 64, TestName = "TurnedHalfAwayFromTheSun")]
+    public void DrawMesh_WithALitMaterialOnATurnedInstance_ShadesByTheNormalTheTurnTakesItTo(
+        float turn, int expected)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, Vector3.UnitX);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, new SceneLight(new Vector3(1, 1, 0), White, Ambient));
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Matrix4x4.CreateRotationZ(turn) * Covering, White);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        Assert.That(
+            Pixels.FurthestChannelFrom(
+                pixels, Side, new PixelBlock(0, 0, Side, Side), new Rgba((byte)expected, (byte)expected, (byte)expected, 255)),
+            Is.LessThanOrEqualTo(1));
+    }
+
+    // The shading reads a normal of its own at every pixel, not one for the whole surface: a quad whose left
+    // corners face the sun and whose right corners point square to it is a gradient across the picture,
+    // which is what keeps a curved surface from showing the bands a per-corner shading leaves
+    // (progress.md, T4).
+    [Test]
+    public void DrawMesh_WithALitMaterialAndCornersFacingDifferentWays_ShadesEveryPixelByItsOwnNormal()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = renderer.CreateMesh(4, 6);
+        Vector3[] corners = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Vector3[] normals = [new(0, 0, -1), new(1, 0, 0), new(1, 0, 0), new(0, 0, -1)];
+        quad.UpdateAsync(corners, normals, new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
+            .GetAwaiter().GetResult();
+        WaitUntilItIsOnTheGpu(renderer, target, quad);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, MeshMaterial.Lit(White, opacity: 1), Covering, White);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+        using var writes = new PictureWrites();
+        writes.Save(target, Path.Combine(AppContext.BaseDirectory, "lit-mesh-across-a-gradient.png"));
+        writes.WaitForEveryPicture();
+
+        var greys = RedAcrossTheMiddleRow(pixels);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(greys[0], Is.EqualTo(255), "the left edge, whose corners face the sun");
+            Assert.That(greys[^1], Is.LessThan(128), "the right edge, which has turned away from the sun");
+            Assert.That(greys, Is.Ordered.Descending, "the shading from the lit edge to the dark one");
+            Assert.That(greys.Distinct().Count(), Is.GreaterThan(Side / 2), "shades across the middle row");
+        });
+    }
+
+    // The red channel of the picture's middle row, left to right, which on a white surface is its shading.
+    private static byte[] RedAcrossTheMiddleRow(byte[] pixels)
+    {
+        var row = Side / 2 * Side * OffscreenTarget.BytesPerPixel;
+        var reds = new byte[Side];
+        for (var column = 0; column < Side; column++)
+        {
+            reds[column] = pixels[row + (column * OffscreenTarget.BytesPerPixel)];
+        }
+
+        return reds;
+    }
+
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
     private static PerspectiveCamera Camera =>
@@ -216,6 +317,29 @@ public class LitMeshTests
 
     // Big enough that the quad covers every pixel of the target, so no pixel reads the clear colour.
     private static Matrix4x4 Covering => Matrix4x4.CreateScale(Across / 2f);
+
+    // One frame drawing a quad that covers the picture, facing the given way, and the pixels it left.
+    private byte[] DrawTheQuad(Vector3 normal, MeshMaterial material, string picture)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var quad = Quad(renderer, target, normal);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(quad, material, Covering, White);
+        renderer.EndFrame();
+
+        var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+
+        // The picture itself, so an agent can look at the shading (.claude/rules/visibility.md).
+        using var writes = new PictureWrites();
+        writes.Save(target, Path.Combine(AppContext.BaseDirectory, $"lit-mesh-{picture}.png"));
+        writes.WaitForEveryPicture();
+        return pixels;
+    }
 
     private Renderer NewRenderer() => new(
         _app,
@@ -231,6 +355,12 @@ public class LitMeshTests
         Vector3[] normals = [normal, normal, normal, normal];
         quad.UpdateAsync(corners, normals, new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
             .GetAwaiter().GetResult();
+        WaitUntilItIsOnTheGpu(renderer, target, quad);
+        return quad;
+    }
+
+    private static void WaitUntilItIsOnTheGpu(Renderer renderer, OffscreenTarget target, Mesh quad)
+    {
         for (var frame = 0; frame < 64 && !quad.IsReady; frame++)
         {
             renderer.BeginFrame(target, ClearColour, clears: 1);
@@ -239,6 +369,5 @@ public class LitMeshTests
         }
 
         Assert.That(quad.IsReady, Is.True, "the quad never reached the GPU");
-        return quad;
     }
 }

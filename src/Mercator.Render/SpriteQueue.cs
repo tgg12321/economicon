@@ -98,9 +98,11 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             _linePipeline = CreateLinePipeline(false);
             _sceneLines = CreateLinePipeline(true);
             CreateLineBuffers(lineSegmentsPerFrame);
-            _opaque = new MeshPipeline(app, depthFormat);
-            _transparent = new MeshPipeline(app, depthFormat, opaque: false);
-            _textured = new MeshPipeline(app, depthFormat, opaque: false, textured: true);
+            _opaque = new MeshPipeline(app, depthFormat, MeshShading.Solid, opaque: true);
+            _transparent = new MeshPipeline(app, depthFormat, MeshShading.Solid, opaque: false);
+            _textured = new MeshPipeline(app, depthFormat, MeshShading.Textured, opaque: false);
+            _litOpaque = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: true);
+            _litTransparent = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: false);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
             _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);
@@ -321,6 +323,8 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _opaque?.Dispose();
         _textured?.Dispose();
         _transparent?.Dispose();
+        _litOpaque?.Dispose();
+        _litTransparent?.Dispose();
         if (_scene is not null)
         {
             SDL_ReleaseGPUGraphicsPipeline(_app.Device, _scene);

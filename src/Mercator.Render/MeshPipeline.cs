@@ -11,21 +11,31 @@ internal sealed unsafe class MeshPipeline : IDisposable
 {
     private readonly App _app;
     private readonly SDL_GPUTextureFormat _depthFormat;
+    private readonly MeshShading _shading;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, bool opaque = true, bool textured = false)
+    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque)
     {
         _app = app;
         _depthFormat = depthFormat;
-        var name = textured ? "MeshTextured" : "Mesh";
+        _shading = shading;
+        var name = shading switch
+        {
+            MeshShading.Textured => "MeshTextured",
+            MeshShading.Lit => "MeshLit",
+            _ => "Mesh",
+        };
         var vertex = GpuCommands.CreateShader(app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         try
         {
+            // The lit shader takes the material's colour and the pass's light in two buffers of their own.
             var fragment = GpuCommands.CreateShader(app, name + ".frag",
-                SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, textured ? 1u : 0u, 1);
+                SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT,
+                shading == MeshShading.Textured ? 1u : 0u,
+                shading == MeshShading.Lit ? 2u : 1u);
             try
             {
-                _pipeline = Create(vertex, fragment, opaque, textured);
+                _pipeline = Create(vertex, fragment, opaque);
             }
             finally
             {
@@ -38,7 +48,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool textured)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -50,8 +60,8 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
             },
         };
-        var attributes = stackalloc SDL_GPUVertexAttribute[7];
-        DescribeAttributes(attributes);
+        var attributes = stackalloc SDL_GPUVertexAttribute[AttributesAtMost];
+        var described = DescribeAttributes(attributes, _shading);
         var target = SpriteQueue.PremultipliedAlphaTarget();
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
@@ -62,7 +72,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 vertex_buffer_descriptions = streams,
                 num_vertex_buffers = 2,
                 vertex_attributes = attributes,
-                num_vertex_attributes = textured ? 7u : 6u,
+                num_vertex_attributes = described,
             },
             primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             depth_stencil_state = new()
@@ -83,15 +93,13 @@ internal sealed unsafe class MeshPipeline : IDisposable
         return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the mesh pipeline");
     }
 
-    private static void DescribeAttributes(SDL_GPUVertexAttribute* attributes)
+    // The lit variant takes the most: position, the instance matrix and tint, the vertex normal and the
+    // three rows of the instance's model-to-world rotation.
+    private const int AttributesAtMost = 10;
+
+    /// <summary>Writes the attributes that variant's shaders read, and says how many that was.</summary>
+    private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading)
     {
-        // Only the textured variant consumes the last attribute, after position and normal.
-        attributes[6] = new()
-        {
-            location = 6,
-            offset = 2 * (uint)sizeof(Vector3),
-            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
-        };
         attributes[0] = new() { format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 };
         for (uint i = 0; i < 5; i++)
         {
@@ -103,12 +111,50 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
             };
         }
+
+        switch (shading)
+        {
+            case MeshShading.Textured:
+                // The vertex's texture coordinates, which follow its position and its normal.
+                attributes[6] = new()
+                {
+                    location = 6,
+                    offset = 2 * (uint)sizeof(Vector3),
+                    format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+                };
+                return 7;
+
+            case MeshShading.Lit:
+                // The vertex's own normal, which follows its position.
+                attributes[6] = new()
+                {
+                    location = 6,
+                    offset = (uint)sizeof(Vector3),
+                    format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+                };
+                for (uint row = 0; row < 3; row++)
+                {
+                    attributes[row + 7] = new()
+                    {
+                        buffer_slot = 1,
+                        location = row + 7,
+                        offset = (5 * (uint)sizeof(Vector4)) + (row * (uint)sizeof(Vector3)),
+                        format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+                    };
+                }
+
+                return AttributesAtMost;
+
+            default:
+                return 6;
+        }
     }
 
     internal void Draw(
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
         MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
-        uint first, uint count, Vector4 colour, Texture? texture = null, SDL_GPUSampler* sampler = null)
+        uint first, uint count, Vector4 colour, SceneLightConstants light, Texture? texture = null,
+        SDL_GPUSampler* sampler = null)
     {
         var streams = stackalloc SDL_GPUBufferBinding[]
         {
@@ -124,6 +170,11 @@ internal sealed unsafe class MeshPipeline : IDisposable
         }
 
         SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&colour), (uint)sizeof(Vector4));
+        if (_shading == MeshShading.Lit)
+        {
+            SDL_PushGPUFragmentUniformData(commands, 1, (nint)(&light), (uint)sizeof(SceneLightConstants));
+        }
+
         SDL_BindGPUVertexBuffers(pass, 0, streams, 2);
         SDL_BindGPUIndexBuffer(pass, &elements, SDL_GPUIndexElementSize.SDL_GPU_INDEXELEMENTSIZE_32BIT);
         SDL_DrawGPUIndexedPrimitives(pass, indices.Count, count, 0, 0, 0);

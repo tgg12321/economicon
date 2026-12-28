@@ -21,7 +21,7 @@ public class MeshUploadTests
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         using var renderer = new Renderer(app, new RendererSettings(2, 1, 16384), log);
         using var target = renderer.CreateOffscreenTarget(32, 32);
-        using var pipeline = new MeshPipeline(app, renderer.SceneDepthFormat);
+        using var pipeline = new MeshPipeline(app, renderer.SceneDepthFormat, MeshShading.Solid, opaque: true);
         using var instances = new MeshBuffer<MeshInstance>(app, 1);
         using var mesh = renderer.CreateMesh(4, 3);
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
@@ -68,9 +68,9 @@ public class MeshUploadTests
             var commands = renderer.FrameCommands;
             if (mesh.Current is { } version)
             {
-                instances.Upload(commands, [new(Matrix4x4.Identity, Vector4.One)]);
+                instances.Upload(commands, [new(Matrix4x4.Identity, Vector4.One, default)]);
                 var pass = target.BeginScene(commands);
-                pipeline.Draw(commands, pass, version.Vertices, version.Indices, instances, 0, 1, Vector4.One);
+                pipeline.Draw(commands, pass, version.Vertices, version.Indices, instances, 0, 1, Vector4.One, default);
                 SDL_EndGPURenderPass(pass);
             }
 

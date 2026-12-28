@@ -20,7 +20,7 @@ public class MeshPipelineTests
         using var renderer = new Renderer(app, new RendererSettings(2, 1, 65536), log);
         using var target = renderer.CreateOffscreenTarget(64, 32);
         renderer.BeginFrame(target, default, clears: 1);
-        using var pipeline = new MeshPipeline(app, renderer.SceneDepthFormat);
+        using var pipeline = new MeshPipeline(app, renderer.SceneDepthFormat, MeshShading.Solid, opaque: true);
         using var vertices = new MeshBuffer<MeshVertex>(app, 4);
         using var indices = new MeshBuffer<uint>(app, 6);
         using var instances = new MeshBuffer<MeshInstance>(app, 2);
@@ -35,11 +35,11 @@ public class MeshPipelineTests
         indices.Upload(commands, [0, 1, 2, 2, 3, 0]);
         instances.Upload(commands,
         [
-            new(Matrix4x4.CreateTranslation(-0.25f, 0, 0.25f), new(1, 0, 1, 1)),
-            new(Matrix4x4.CreateTranslation(0.25f, 0, 0.75f), new(0, 1, 1, 1)),
+            new(Matrix4x4.CreateTranslation(-0.25f, 0, 0.25f), new(1, 0, 1, 1), default),
+            new(Matrix4x4.CreateTranslation(0.25f, 0, 0.75f), new(0, 1, 1, 1), default),
         ]);
         var pass = target.BeginScene(commands);
-        pipeline.Draw(commands, pass, vertices, indices, instances, 0, 2, new(1, 1, 0, 1));
+        pipeline.Draw(commands, pass, vertices, indices, instances, 0, 2, new(1, 1, 0, 1), default);
         SDL_EndGPURenderPass(pass);
         renderer.EndFrame();
 

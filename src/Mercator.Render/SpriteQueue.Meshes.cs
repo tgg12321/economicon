@@ -18,6 +18,8 @@ internal sealed unsafe partial class SpriteQueue
     private readonly MeshPipeline _opaque;
     private readonly MeshPipeline _transparent;
     private readonly MeshPipeline _textured;
+    private readonly MeshPipeline _litOpaque;
+    private readonly MeshPipeline _litTransparent;
     private readonly MeshBuffer<MeshInstance> _meshBuffer;
     private SDL_GPUGraphicsPipeline* _scene;
     private int _meshCount;
@@ -28,7 +30,8 @@ internal sealed unsafe partial class SpriteQueue
     // No pipeline bound yet in this pass, which is no kind of item.
     private const int NoPipeline = -1;
 
-    internal void Add(MeshVersion version, MeshMaterial material, Matrix4x4 transform, Rgba tint, int key)
+    internal void Add(
+        MeshVersion version, MeshMaterial material, Matrix4x4 transform, NormalRotation normals, Rgba tint, int key)
     {
         if (_meshCount == _meshes.Length)
         {
@@ -37,7 +40,7 @@ internal sealed unsafe partial class SpriteQueue
 
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
-        _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, tint.Fractions));
+        _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, tint.Fractions, normals));
         _kinds[Items] = (byte)DrawnKind.Mesh;
         _slots[Items] = _meshCount;
         _keys[Items] = KeyOf(RenderPass.Scene, key);
@@ -46,7 +49,8 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     internal PassReport Draw(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip,
+        SceneLightConstants light)
     {
         var (first, end) = _order.Of(which);
         var drawn = _order.Drawn;
@@ -60,7 +64,7 @@ internal sealed unsafe partial class SpriteQueue
         {
             var after = (DrawnKind)_kinds[drawn[batch]] switch
             {
-                DrawnKind.Mesh => DrawMeshRun(pass, commands, drawn, batch, end, ref bound),
+                DrawnKind.Mesh => DrawMeshRun(pass, commands, drawn, batch, end, light, ref bound),
                 DrawnKind.Line => DrawLineRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
                 _ => DrawSpriteRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
             };
@@ -117,9 +121,9 @@ internal sealed unsafe partial class SpriteQueue
 
     private int DrawMeshRun(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<int> drawn, int batch, int end,
-        ref int bound)
+        SceneLightConstants light, ref int bound)
     {
-        var after = DrawMesh(commands, pass, drawn, batch, end, _places[batch]);
+        var after = DrawMesh(commands, pass, drawn, batch, end, _places[batch], light);
         bound = NoPipeline;
         return after;
     }
@@ -190,7 +194,7 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     private int DrawMesh(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, ReadOnlySpan<int> drawn,
-        int batch, int end, int meshes)
+        int batch, int end, int meshes, SceneLightConstants light)
     {
         var after = batch + 1;
         ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
@@ -200,10 +204,12 @@ internal sealed unsafe partial class SpriteQueue
         }
 
         var material = mesh.Material;
-        var pipeline = material.Texture is not null ? _textured : mesh.Opaque ? _opaque : _transparent;
+        var pipeline = material.Texture is not null ? _textured
+            : material.IsLit ? (mesh.Opaque ? _litOpaque : _litTransparent)
+            : mesh.Opaque ? _opaque : _transparent;
         var colour = material.Colour.Fractions * material.Opacity;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
-            (uint)meshes, (uint)(after - batch), colour, material.Texture, _nearest);
+            (uint)meshes, (uint)(after - batch), colour, light, material.Texture, _nearest);
         return after;
     }
 
