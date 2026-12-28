@@ -21,3 +21,17 @@ something once a surface is shaded.
 names the fault.
 **To change it later:** The lookup and the cell-number attribute added to the unlit shaders, and the
 refusal replaced by a test of the new behaviour. The record set's own layout and upload path would not change.
+
+## A3 (T6, 2026-12-28): Owner review: a surface's records are kept three times over on the graphics card
+**Question:** How many copies of a set of per-cell records does the engine keep on the GPU, so that a frame
+never draws a set that is part old and part new?
+**Options:** One copy, written in place and left to SDL's own cycling - SDL's documentation says a cycled
+resource's data is undefined until it is written again, so a replacement spread over several frames would be
+exactly the half-drawn frame this forbids. Two copies, swapped on arrival - the frames still in flight when
+one arrives are reading the copy it displaces, which is the very copy the next replacement would write. Three
+copies in rotation - the copy next in line was displaced one arrival earlier, and every frame that read it
+has retired by then, which the renderer's own fences already guarantee.
+**Chosen:** Three copies. For the goal's 400,002-cell planet that is 14.4 MB on the card instead of 4.8 MB,
+carried once and never resent, against a replacement stream the goal is built to keep flowing.
+**To change it later:** The rotation's length is one constant in the record set, with the ordering argument
+beside it. No caller, no shader and no part of the upload path would change.

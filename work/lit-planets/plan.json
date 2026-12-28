@@ -90,7 +90,7 @@
         "An allocation test proves 0 bytes allocated per frame while a full record set is replaced every frame after warm-up"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -720,3 +720,142 @@ because `CellRecord` itself holds an `Rgba` and two floats whatever the GPU form
 replacement needs a second so no frame can draw half of one. A mesh created with a cell count must be given a
 cell number for every vertex, which is what the planet does; a mesh that wanted cell numbers on some vertices
 only would need a number meaning "no record", and nothing in the repo asks for one.
+
+## 2026-12-28 - T6: the records are replaced and blended without the mesh moving
+
+**What the task built.** `CellRecords.Replace` swaps every record of a set for new ones while the mesh stays
+where it is on the GPU, and a lit draw can read two sets at once and stand between them
+(`IRenderer.DrawMesh(..., cells, blendedWith, blend)`). A set now holds three GPU buffers in rotation rather
+than one: the draws read one while a replacement is written into another, so no frame can see half a
+replacement. `CellRecords` packs into one array it owns and arms one upload object again, so a replacement
+allocates nothing. The lit vertex shader reads two storage buffers by the same cell number and interpolates
+the colour, the height and the glow between them by a fraction pushed as a vertex uniform.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 178.4s` (build 66.1s, fast tests 105.8s,
+guard scan 6.5s). The whole render project including its slow tier: `Failed: 0, Passed: 432`. The tests that
+carry the task's five acceptance items:
+
+- `Replace_WithOtherRecords_RedrawsTheSurfaceAndCarriesNoMeshBytes`: the two halves come back blue and
+  yellow where they were red and green, 0 pixels otherwise, while the frames that carried the replacement
+  reported 24 record bytes and 0 mesh bytes.
+- `Replace_WithMoreRecordsThanOneFrameCarries_SpreadsThemOverFramesInsideTheAllowance`: 1,366 cells
+  (16,392 bytes) against the 16,384-byte allowance, carried over more than one frame with no frame over the
+  allowance.
+- `Replace_WhileItIsStillBeingCarried_DrawsOnlyTheRecordsTheSetAlreadyHeld`: every frame of that spread
+  replacement reads the old colour on all 4,096 pixels, and the frame after it the new one on all 4,096.
+- `DrawMesh_BlendedBetweenTwoRecordSets_ShadesEachCellBetweenItsTwoRecords` at 0, a half and 1, and
+  `DrawMesh_BlendedBySuchAFraction_NamesTheFault` for a fraction that is not a number, one without end, one
+  over 1 and one below 0.
+- `Replace_FrameAfterFrame_AllocatesNothing`: 0 bytes over 32 frames; 19 of the 32 started a replacement on
+  this PC (the test requires at least 8, since a machine that starves the upload thread carries fewer).
+
+Two tests were run against a broken engine to show they are not passing by luck. With the buffers in rotation
+cut to one, `Replace_WhileItIsStillBeingCarried` fails on `mixed` - a frame drew part of the replacement. With
+the blend fraction forced to 0 in `MeshPipeline.Draw`, the half-way and the far-end blend cases fail and only
+the near-end one passes.
+
+**Looked at, not only tested.** The pictures the tests write beside their output were opened:
+`lit-mesh-replaced-cell-colours.png` is the one mesh flat blue on the left and flat yellow on the right, the
+colours that replaced red and green; `lit-mesh-blended-0.png` is red beside green, `lit-mesh-blended-1.png`
+the same two swapped, and `lit-mesh-blended-0.5.png` one flat olive over both halves, which is what each
+cell's two records meet at. Through the CLI, `econ bench presentation --json --only presentation:mesh-load`
+(Release, this PC) passes: median 996,000 ns against the baseline's 986,700 (+0.9 %), 99th percentile
+1,144,000 against 1,129,800 (+1.3 %), maximum 1,480,100, 0 bytes allocated, 0 hitches, against a budget of a
+3 ms median and a 6.9 ms 99th percentile. Its scene draws no lit mesh, so the report's `cellsInRecordSets` and
+`cellRecordBytesUploaded` are 0 beside `meshUploadedBytes` of 0, which is right; T8's planet is what measures
+the records under load. The baseline is left as it stands.
+
+**What the rotation costs.** A set of records holds three GPU buffers instead of one. The goal's 400,002-cell
+planet is 4.8 MB of records, so 14.4 MB on the card rather than 4.8, carried once at creation and never
+resent; the replacements themselves carry 4.8 MB each, which is what the goal exists to stream.
+
+### Decision: how a replacement avoids a frame drawing half of it (T6, 2026-12-28)
+**Question:** A replacement is carried over as many frames as the shared upload allowance needs. What keeps a
+frame in the middle of that from drawing a buffer that is part old records and part new?
+
+**Options:**
+- **One buffer and SDL's cycle flag.** SDL's own answer to writing a resource a pending command buffer is
+  using. Against it, and decisively: "Cycling will never undefine already bound data. When cycling, all data
+  in the resource is considered to be undefined for subsequent commands until that data is written again."
+  A replacement spread over several frames would leave every chunk it has not written yet undefined, which is
+  exactly the half-drawn frame this criterion forbids. The page also gives no bound on how many internal
+  copies a cycling buffer may hold.
+- **Two buffers.** Draws read one, the replacement is written into the other, and they swap when it arrives.
+  Not enough. A replacement arrives as the frame that carried its last bytes retires, and the frames
+  submitted after that one are still in flight reading the buffer the arrival displaces; the next replacement
+  would write exactly that buffer while they read it. SDL: "overwriting a section of data that has already
+  been referenced will produce unexpected results."
+- **Three buffers in rotation.** The buffer next in line was displaced one arrival earlier, and every frame
+  that read it was submitted before the frame whose retirement brought this arrival, so all of them have
+  retired - the renderer retires frames in submission order through their fences
+  (`Renderer.Frames.Retire`, which is where `CellRecords.Arrived` is reached). It costs one more buffer's
+  worth of GPU memory and no tracking at all.
+
+**Sources (opened in this session):**
+- https://wiki.libsdl.org/SDL3/CategoryGPU, "A Note On Cycling": "When a resource is used in a pending or
+  active command buffer, it is considered to be 'bound'"; "You must also take care not to overwrite a section
+  of data that has been referenced in a command without cycling first"; "Cycling will never undefine already
+  bound data. When cycling, all data in the resource is considered to be undefined for subsequent commands
+  until that data is written again."
+- https://wiki.libsdl.org/SDL3/SDL_UploadToGPUBuffer: `cycle` is "if true, cycles the buffer if it is already
+  bound, otherwise overwrites the data."
+- Measured here: with the rotation cut to one buffer,
+  `Replace_WhileItIsStillBeingCarried_DrawsOnlyTheRecordsTheSetAlreadyHeld` fails with pixels of both the old
+  and the new records in one frame; with three it passes over every frame of the spread replacement.
+
+**Chosen:** three buffers in rotation. It is the only one of the three that keeps a complete set drawable
+through a replacement that takes several frames, and it rests on an ordering the renderer already guarantees
+rather than on new bookkeeping. Changing it later means the rotation's length and the argument above; no
+caller, no shader and no upload code would change.
+
+### Decision: how a blend between two record sets reaches the picture (T6, 2026-12-28)
+**Question:** A lit surface stands between two sets of records by a fraction. Where is that interpolation
+done?
+
+**Options:**
+- **Two storage buffers and a fraction in a vertex uniform.** The lit vertex shader reads both sets by the
+  same cell number and interpolates the colour, the height and the glow. One shader serves both cases: a
+  draw that is not blending is bound one set as both sides with a fraction of 0, which `lerp` leaves
+  untouched. It costs a second storage-buffer read per vertex and one 16-byte uniform push per batch.
+- **A second lit shader without the blend,** chosen per draw. It saves the second read where nothing is
+  blending, at the price of a second compiled variant on every backend, a second pipeline pair (opaque and
+  transparent) and a second set of pixel tests - for a scene whose whole point is that it blends.
+- **Interpolating on the CPU into a third set.** It needs no shader change at all, and it is the opposite of
+  the goal: a fraction that changes every frame would repack and resend 400,002 records a frame, which is the
+  resending the goal exists to avoid.
+
+**Sources (opened in this session):** the repo's own lit pipeline and shader (`MeshPipeline`,
+`MeshLit.vert.hlsl`), which already bind one storage buffer in the vertex stage's `t` registers of space0 and
+push the pass's light as a fragment uniform; and measured here, `econ bench presentation --only
+presentation:mesh-load` at 10,000 instances with the second read and the push in place: median 996,000 ns
+against the baseline's 986,700 (+0.9 %), inside the noise of the +0.7 % T5 measured for the wider vertex, and
+far under the 3 ms the scenario allows.
+
+**Chosen:** two storage buffers and the fraction in a vertex uniform. One shader, one pipeline pair, and a
+cost the frame measurably carries.
+
+**Routine choices** (one option fitted and the rest of the repo already does it that way):
+- The blend is two optional parameters on `DrawMesh` (`blendedWith`, `blend`) rather than a new public type
+  holding a pair of sets: a draw from one set alone, which is every call site today, stays exactly as it was.
+- `Replace` is synchronous, where `Mesh.UpdateAsync` is not: preparing a mesh makes GPU buffers off the
+  renderer thread, while replacing records only packs them into an array that already exists.
+- A replacement must hold a record for each of the set's cells. A shorter one would leave the cells past it
+  reading what the buffer held before, and the GPU buffers are made once at the set's size.
+
+**Notes for review.**
+- `src/Mercator.Render/PublicAPI.Unshipped.txt` gained `CellRecords.Replace`, `CellRecords.IsReplacing` and
+  the two new parameters on `IRenderer.DrawMesh` and `Renderer.DrawMesh`, because the task's own acceptance
+  asks that a set be replaceable and that a draw blend two of them.
+- `tests/Mercator.Render.Tests/WindowTargetTests.cs` said a three-vertex mesh carries 96 bytes to the GPU.
+  T5 widened a vertex from 32 bytes to 36 and updated the four test files the fast tier runs, but this
+  fixture is `[Category("Slow")]`, so the fast check never ran it and the number stayed stale. It is now
+  `3 * BytesPerVertex` with that constant at 36, as `MeshHandoffTests` and `ManyThreadHandoffTests` already
+  do. Nothing it asserted was loosened. Committed on its own as `fix: count a mesh vertex's 36 bytes in the
+  window scene test`.
+- `tests/Mercator.UI.Rendering.Tests/RendererWatchingWrites.cs` passes the two new parameters through to the
+  renderer it wraps, as it already does for the rest of the interface.
+
+**Follow-ups (not this goal's):** a set whose cell count has to change needs a new set and a new mesh cell
+count; nothing in the repo asks for one. `Replace` refuses a second replacement while the first is on its
+way, so a caller that wants to replace every frame at a size larger than one frame's allowance has to pace
+itself by `IsReplacing`; the goal's own scene (T8) replaces a set that fits.
