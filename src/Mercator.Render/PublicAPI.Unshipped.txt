@@ -448,3 +448,19 @@ static Mercator.Render.PerspectiveCamera.operator !=(Mercator.Render.Perspective
 static Mercator.Render.PerspectiveCamera.operator ==(Mercator.Render.PerspectiveCamera left, Mercator.Render.PerspectiveCamera right) -> bool
 ~override Mercator.Render.PerspectiveCamera.Equals(object obj) -> bool
 ~override Mercator.Render.PerspectiveCamera.ToString() -> string
+Mercator.Render.SceneLight
+Mercator.Render.SceneLight.AmbientColour.get -> Mercator.Render.Rgba
+Mercator.Render.SceneLight.AmbientColour.init -> void
+Mercator.Render.SceneLight.Deconstruct(out System.Numerics.Vector3 ToTheSun, out Mercator.Render.Rgba SunColour, out Mercator.Render.Rgba AmbientColour) -> void
+Mercator.Render.SceneLight.Equals(Mercator.Render.SceneLight other) -> bool
+Mercator.Render.SceneLight.SceneLight() -> void
+Mercator.Render.SceneLight.SceneLight(System.Numerics.Vector3 ToTheSun, Mercator.Render.Rgba SunColour, Mercator.Render.Rgba AmbientColour) -> void
+Mercator.Render.SceneLight.SunColour.get -> Mercator.Render.Rgba
+Mercator.Render.SceneLight.SunColour.init -> void
+Mercator.Render.SceneLight.ToTheSun.get -> System.Numerics.Vector3
+Mercator.Render.SceneLight.ToTheSun.init -> void
+override Mercator.Render.SceneLight.GetHashCode() -> int
+static Mercator.Render.SceneLight.operator !=(Mercator.Render.SceneLight left, Mercator.Render.SceneLight right) -> bool
+static Mercator.Render.SceneLight.operator ==(Mercator.Render.SceneLight left, Mercator.Render.SceneLight right) -> bool
+~override Mercator.Render.SceneLight.Equals(object obj) -> bool
+~override Mercator.Render.SceneLight.ToString() -> string
