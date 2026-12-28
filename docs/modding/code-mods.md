@@ -436,6 +436,8 @@ takes for your mod to be moddable.
 
 ## Where to go next
 
+- `docs/modding/a-planet-of-cells.md` - drawing a world map on a sphere from a record per cell, and the
+  stitching that keeps holes from opening between cells at different heights.
 - `docs/formats/pack-code.md` - what a pack declares, what the loader does with it, and every reason it refuses.
 - `samples/SampleCodeMod` - the finished mod this page builds.
 - `samples/SampleCodeMod.Screens` - a second pack over that mod, giving it a screen of its own. A
