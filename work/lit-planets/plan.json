@@ -1,0 +1,124 @@
+{
+  "goal": "lit-planets",
+  "outcomes": [
+    "The scene pass can be given a perspective camera (position, target, up, field of view, near and far). Pixel tests prove that nearer things look larger, hide farther ones, and that sprites, overlays and the interface still draw as before.",
+    "Scene depth is precise enough that a planet's sea and land surfaces, 1/10,000 of its radius apart, don't flicker through each other from a distance of 4 radii; a pixel test proves it.",
+    "A lit material shades a mesh by its normals from one sun (direction, color) plus an ambient light. Pixel tests prove the lit side, the dark side and the unlit material unchanged.",
+    "A mesh can carry a cell number per vertex and read a small record per cell (a color, a height along the normal, a glow). Replacing the records changes the picture without sending the mesh again, is bounded per frame like every other upload, and never shows half of an update. Tests prove all three.",
+    "The picture can blend between two sets of records, so a world recorded in steps moves smoothly.",
+    "A test mod draws a lit mesh with per-cell values, and a data mod changes a lit material, through public APIs alone.",
+    "A bench scene of a 400,002-cell planet holds the budget below; its picture is opened and looks like a lit planet.",
+    "The full check is green on this PC and online."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Rebuild the shader compiler and prove a vertex shader can read a record per cell",
+      "acceptance": [
+        "progress.md holds a decision record for how per-cell records are laid out and bound: a graphics storage buffer read in the vertex shader, against a texture read there, against duplicating the values per vertex, judged against this project's constraints, with the sources opened in that session and the pixel or measured evidence behind the choice",
+        "The shader compiler is rebuilt from the pins and commands in work/m4-gpu-spike/progress.md (T9), both SHA-256 checks pass, and recompiling every committed shader leaves src/Mercator.Render/Shaders/Compiled byte-for-byte unchanged; the tool's path and the checks are recorded in progress.md",
+        "A pixel test in tests/Mercator.Render.Tests draws one mesh whose vertices carry a cell number and whose per-cell records give each cell its own colour, and reads back each cell's pixels at that colour; the test fails when the lookup is removed",
+        "progress.md names which graphics backends the test has been seen green on locally and says that the rest are the CI matrix's to confirm at finish"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Give the scene pass a perspective camera",
+      "acceptance": [
+        "progress.md holds a decision record for the camera's conventions (handedness, the depth range it projects into, row-vector order) set against the existing flat camera's and against what the mesh and sprite shaders already assume, with the sources opened in that session",
+        "IRenderer.UseCamera accepts a perspective camera of position, target, up, field of view, near and far; a camera whose numbers are not finite, whose field of view is not above 0 and below half a turn, whose up is parallel to its view direction, or whose near is not above 0 and below far, is refused with a reason that names the fault, each with a test",
+        "A pixel test draws two equal meshes at different distances under one perspective camera: the nearer covers more pixels than the farther one and hides it where they overlap",
+        "Pixel tests prove that under a flat scene camera the scene's meshes, sprites and lines, the overlay pass and the interface pass draw exactly the pixels they draw today, and that a scene sprite under a perspective camera is projected by it rather than refused or misplaced",
+        "src/Mercator.Render's declared public API file records the new camera type and the new overload; the reason is a line in progress.md"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Make scene depth precise enough for a planet's sea and land",
+      "acceptance": [
+        "progress.md holds a decision record for the depth format: what each of SDL's three backends guarantees, what this device reports, and the precision each candidate gives 1/10,000 of a radius apart at 4 radii, with the sources opened in that session",
+        "Every scene pipeline - solid mesh, transparent mesh, textured mesh, scene sprites and lines - draws against the chosen depth format, and every existing mesh and scene pixel test still passes unchanged",
+        "A pixel test draws two surfaces a ten-thousandth of a radius apart, seen from four radii through a perspective camera, and reads back only the nearer surface's colour over the whole picture; the same test fails on the format the engine used before",
+        "A device that does not offer the chosen format falls back to the one SDL guarantees everywhere and logs which it took, with a test that drives the fallback"
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Shade a mesh from one sun and an ambient light",
+      "acceptance": [
+        "progress.md holds a decision record for the light parameters and where a frame gives them (per pass per frame against per material against per instance), with the sources opened in that session",
+        "A lit mesh material shades by the vertex normal from one sun of direction and colour plus an ambient colour given to the scene pass; pixel tests prove a surface facing the sun, a surface facing away lit by the ambient alone, and a surface at a slant between them",
+        "The unlit solid and textured mesh materials draw exactly the pixels they draw today, with a test, and a frame that draws a lit mesh without having been given a sun is refused with a reason that names the fault",
+        "The engine's shader catalogue lists the lit shader with its typed parameters, a material def may name it, and the frame report carries the sun and ambient the scene drew with as JSON",
+        "src/Mercator.Render's declared public API file records the new light and material types; the reason is a line in progress.md"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Let a mesh carry a cell number and read a colour, a height and a glow per cell",
+      "acceptance": [
+        "A mesh replacement may carry a cell number per vertex, checked on the preparing thread the way indices already are, with tests for a count that does not match the positions and for a number past the end of the record set",
+        "A public per-cell record set holds a colour, a height along the normal and a glow for each cell; the lit shader offsets the vertex along its normal by the height, takes the colour as the surface colour and adds the glow after shading, with a pixel test for each of the three",
+        "A lit mesh drawn with no record set, or with one holding fewer cells than the mesh's highest cell number, is refused with a reason that names the fault rather than drawn wrongly, with a test",
+        "The frame report carries, as JSON, how many cells the scene's record sets held and how many record bytes the frame carried to the graphics card",
+        "src/Mercator.Render's declared public API file records the record set and the mesh overload; the reason is a line in progress.md"
+      ],
+      "depends": ["T1", "T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Replace and blend the records without sending the mesh again",
+      "acceptance": [
+        "Replacing a whole record set changes the drawn pixels while the frame report shows no mesh geometry bytes carried, with a pixel test that reads the new colours and the report in the same test",
+        "A replacement is carried inside the same per-frame upload allowance as textures and meshes, proven by a test at a small allowance where one replacement is spread over several frames and no frame exceeds it",
+        "No frame draws half a replacement: a pixel test over every frame of a spread replacement reads only the old values or only the new ones, never a mix",
+        "The scene can blend between two record sets by a factor from 0 to 1, with pixel tests at 0, a half and 1, and a test that a factor outside that range or not finite is refused with a reason that names the fault",
+        "An allocation test proves 0 bytes allocated per frame while a full record set is replaced every frame after warm-up"
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Reach lit planets from a mod with code and a mod with data alone",
+      "acceptance": [
+        "The test mod draws a lit mesh with its own per-cell records through the public renderer API alone, with a test over the pixels it draws, and no engine or sample source is changed to let it",
+        "A data mod patches a lit material in a pack and the drawn pixels change accordingly, with a test, through pack data alone",
+        "The mod SDK carries whatever a mod needs for the above, and a test proves a mod project referencing only the public packages compiles against it",
+        "Any declared public API file a mod project of this repo owns is updated with a reason in progress.md"
+      ],
+      "depends": ["T4", "T6"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure the 400,002-cell planet scene and open its picture",
+      "acceptance": [
+        "A bench scene builds a 400,002-cell hex planet mesh once and turns it while a full set of per-cell records is replaced every frame; it is declared in the drawn inventory econ bench judges an acceptance against, and is measured by that command",
+        "On this PC, Release, 2560x1440, at least 1,000 measured frames: median at most 3 ms, 99th percentile at most 6.9 ms, no frame over 13.9 ms, with the measured numbers written into progress.md",
+        "An allocation test proves 0 bytes allocated per frame in that scene after warm-up",
+        "The scene's first baseline is recorded in benchmarks/baselines.jsonl and the scene is listed in benchmarks/speed-scenes.md; the reason for both is a line in progress.md",
+        "The scene's picture is saved by econ bench --pictures, opened in that session, and progress.md says what it shows: a lit sphere with a day side, a night side and land raised above its sea"
+      ],
+      "depends": ["T2", "T3", "T6"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
