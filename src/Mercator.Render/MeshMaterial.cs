@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Mercator.Render;
 
-/// <summary>Unlit scene colour, premultiplied and multiplied by each instance tint.</summary>
+/// <summary>Scene colour, premultiplied and multiplied by each instance tint.</summary>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct MeshMaterial(Rgba Colour)
 {
@@ -12,18 +12,44 @@ public readonly record struct MeshMaterial(Rgba Colour)
     public MeshMaterial(Rgba colour, Texture? texture, float opacity)
         : this(colour)
     {
-        if (!(opacity >= 0 && opacity <= 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(opacity));
-        }
-
+        ThrowIfTheOpacityIsNotAFraction(opacity);
         Texture = texture;
         Opacity = opacity;
     }
+
+    private MeshMaterial(Rgba colour, float opacity, bool lit)
+        : this(colour)
+    {
+        ThrowIfTheOpacityIsNotAFraction(opacity);
+        Opacity = opacity;
+        IsLit = lit;
+    }
+
+    /// <summary>
+    /// Prepare a solid material shaded by the sun and the ambient light the pass was given
+    /// (<see cref="SceneLight"/>), which carries no texture: the engine has no lit textured shader
+    /// (questions.md, A1).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The opacity is not a fraction from zero to one.</exception>
+    public static MeshMaterial Lit(Rgba colour, float opacity) => new(colour, opacity, lit: true);
 
     /// <summary>Point sampled with clamped UVs. Textured surfaces test depth without writing it.</summary>
     public Texture? Texture { get; }
 
     /// <summary>Fraction of the material visible, zero through one.</summary>
     public float Opacity { get; } = 1;
+
+    /// <summary>
+    /// Whether the scene's own light shades this material by the mesh's normals. A frame that draws one of
+    /// these without having given the pass a light is refused.
+    /// </summary>
+    public bool IsLit { get; }
+
+    private static void ThrowIfTheOpacityIsNotAFraction(float opacity)
+    {
+        if (!(opacity >= 0 && opacity <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(opacity));
+        }
+    }
 }

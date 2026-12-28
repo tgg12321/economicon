@@ -464,3 +464,6 @@ static Mercator.Render.SceneLight.operator !=(Mercator.Render.SceneLight left, M
 static Mercator.Render.SceneLight.operator ==(Mercator.Render.SceneLight left, Mercator.Render.SceneLight right) -> bool
 ~override Mercator.Render.SceneLight.Equals(object obj) -> bool
 ~override Mercator.Render.SceneLight.ToString() -> string
+Mercator.Render.EngineShaders.LitMesh.get -> Mercator.Core.NamespacedId
+Mercator.Render.MeshMaterial.IsLit.get -> bool
+static Mercator.Render.MeshMaterial.Lit(Mercator.Render.Rgba colour, float opacity) -> Mercator.Render.MeshMaterial

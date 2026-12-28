@@ -17,6 +17,7 @@ public class PackMaterialTests : PackMaterialFixture
     [TestCase("""{ "shader":"engine:mesh-textured","colour":[1,2,3,255],"opacity":1 }""", "texture")]
     [TestCase("""{ "shader":"engine:mesh-textured","colour":[1,2,3,255],"opacity":1,"texture":"bad" }""", "texture")]
     [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,255],"opacity":1,"texture":"paint:a" }""", "texture")]
+    [TestCase("""{ "shader":"engine:mesh-lit","colour":[1,2,3,255],"opacity":1,"texture":"paint:a" }""", "texture")]
     public void InvalidMaterial_NamesItsSource(string fields, string parameter)
     {
         using var packs = Open(fields);

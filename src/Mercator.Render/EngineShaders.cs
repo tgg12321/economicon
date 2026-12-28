@@ -18,6 +18,9 @@ public sealed class EngineShaders
     /// <summary>Unlit mesh with a point-sampled texture.</summary>
     public NamespacedId TexturedMesh { get; } = new("engine:mesh-textured");
 
+    /// <summary>Solid mesh shaded by the pass's sun and ambient light (<see cref="SceneLight"/>).</summary>
+    public NamespacedId LitMesh { get; } = new("engine:mesh-lit");
+
     private readonly ShaderDescription[] _shaders;
 
     /// <summary>Build the catalogue once before submitting frames.</summary>
@@ -40,6 +43,11 @@ public sealed class EngineShaders
                 ["colour"] = ShaderParameter.Colour,
                 ["opacity"] = ShaderParameter.Number,
                 ["texture"] = ShaderParameter.Texture,
+            }),
+            new(LitMesh, new(StringComparer.Ordinal)
+            {
+                ["colour"] = ShaderParameter.Colour,
+                ["opacity"] = ShaderParameter.Number,
             }),
         ];
         All = Array.AsReadOnly(_shaders);
@@ -64,7 +72,7 @@ public sealed class EngineShaders
 
     /// <summary>Returns the compiled variant selected by a prepared material.</summary>
     public ShaderDescription ForMesh(MeshMaterial material) =>
-        Resolve(material.Texture is null ? Mesh : TexturedMesh)!;
+        Resolve(material.IsLit ? LitMesh : material.Texture is null ? Mesh : TexturedMesh)!;
 
     /// <summary>Lists every shader ID with its input names and types.</summary>
     public string ToJson()

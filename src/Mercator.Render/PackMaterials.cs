@@ -15,7 +15,7 @@ public sealed class PackMaterials
     private readonly EngineShaders _shaders = new();
     private readonly Dictionary<NamespacedId, MaterialDef> _defs = [];
 
-    private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art)> _prepared = [];
+    private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art, bool Lit)> _prepared = [];
 
     /// <summary>Register MaterialDef under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId DefType => new("engine:material");
@@ -55,7 +55,7 @@ public sealed class PackMaterials
             var art = def.Texture is null ? null : renderer.LoadTexture(new NamespacedId(def.Texture));
             var c = def.Colour;
             var colour = new Rgba(Channel(c[0]), Channel(c[1]), Channel(c[2]), (byte)c[3]);
-            _prepared.Add(id, (colour, (float)def.Opacity, art));
+            _prepared.Add(id, (colour, (float)def.Opacity, art, new NamespacedId(def.Shader) == _shaders.LitMesh));
 
             // Same nearest-byte premultiplication as the PNG decoder.
             byte Channel(long value) => (byte)(((value * c[3]) + 127) / 255);
@@ -71,7 +71,9 @@ public sealed class PackMaterials
             return false;
         }
 
-        material = new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity);
+        material = entry.Lit
+            ? MeshMaterial.Lit(entry.Colour, entry.Opacity)
+            : new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity);
         return true;
     }
 

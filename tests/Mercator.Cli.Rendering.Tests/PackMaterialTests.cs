@@ -84,6 +84,29 @@ public class PackMaterialTests : PackMaterialFixture
         }
     }
 
+    // A data mod names the lit shader as it names any other, and what the table resolves is a lit material:
+    // the engine then shades it from the scene's own light rather than drawing it flat.
+    [Test]
+    public void LitMaterialDef_ResolvesToALitMaterialOfTheLitShader()
+    {
+        using var packs = Open("""{"shader":"engine:mesh-lit","colour":[255,255,255,255],"opacity":1}""");
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log);
+        var materials = new PackMaterials();
+        var load = Load(packs, materials);
+        Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
+        materials.Prepare(renderer);
+
+        Assert.That(materials.TryResolve(new NamespacedId("paint:brick"), out var material), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(material.IsLit, Is.True);
+            Assert.That(
+                new EngineShaders().ForMesh(material).Id, Is.EqualTo(new NamespacedId("engine:mesh-lit")));
+        });
+    }
+
     private void WriteArt(bool valid)
     {
         var path = Path.Combine(Folder, "art", "paint");
