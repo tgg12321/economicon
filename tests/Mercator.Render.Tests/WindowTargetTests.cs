@@ -347,6 +347,9 @@ public class WindowTargetTests
         }
     }
 
+    // A mesh vertex is a position, a normal, texture coordinates and a cell number (MeshVertex).
+    private const int BytesPerVertex = 36;
+
     [Test]
     public void MeshScene_WindowClearsAndResizesDepth()
     {
@@ -358,7 +361,7 @@ public class WindowTargetTests
             {
                 _renderer.BeginFrame(_offscreen, default, 1);
                 return _renderer.EndFrame();
-            }, vertices: 96, indices: 12, skipped: 0);
+            }, vertices: 3 * BytesPerVertex, indices: 12, skipped: 0);
         using var window = new Window(_app, Title, WindowWidth, WindowHeight);
         using var target = _renderer.CreateWindowTarget(window);
         Check(.1f);
