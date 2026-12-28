@@ -107,6 +107,98 @@ public class PackMaterialTests : PackMaterialFixture
         });
     }
 
+    /// <summary>
+    /// What a data mod does to a lit surface: the pack ships the material, the mod ships a patch of its
+    /// colour, and nothing but pack data differs between the two pictures the same scene draws
+    /// (work/lit-planets/goal.md, *Moddability*). The surface is turned away from the sun, so what reaches
+    /// the picture is the material's colour under the ambient light alone: a draw that had resolved an
+    /// unlit material would show the colour in full instead.
+    /// </summary>
+    [Test]
+    public void LitMaterial_PatchedByAModPack_DrawsTheColourTheModPatchedIn()
+    {
+        var shipped = LitSurfaceDrawnFrom(patch: null);
+        var patched = LitSurfaceDrawnFrom("""{"colour":[32,96,224,255]}""");
+
+        Assert.Multiple(() =>
+        {
+            AssertTheSurfaceIs(shipped, ShippedColour, "the colour the pack ships");
+            AssertTheSurfaceIs(patched, PatchedColour, "the colour the mod patches in");
+        });
+    }
+
+    // The colour the pack's own lit material carries, and the one a mod pack patches over it.
+    private static Rgba ShippedColour => new(224, 96, 32, 255);
+
+    private static Rgba PatchedColour => new(32, 96, 224, 255);
+
+    // The ambient light the turned-away surface is left with, as a fraction of a channel.
+    private const float Ambient = 64f / 255f;
+
+    // The GPU computes the shading, so a channel may land either side of a half (work/lit-planets, T4).
+    private const int Tolerance = 1;
+
+    private static void AssertTheSurfaceIs(byte[] pixel, Rgba colour, string because) =>
+        Assert.That(
+            pixel,
+            Is.EqualTo(new[] { Shaded(colour.Red), Shaded(colour.Green), Shaded(colour.Blue), colour.Alpha })
+                .Within(Tolerance),
+            because);
+
+    private static byte Shaded(byte channel) => (byte)(channel * Ambient);
+
+    /// <summary>
+    /// Draws one lit surface whose material is the pack's, with <paramref name="patch"/> as a mod pack's
+    /// change to it, and hands back the pixel at the middle of it.
+    /// </summary>
+    private byte[] LitSurfaceDrawnFrom(string? patch)
+    {
+        using var packs = Open(
+            """{"shader":"engine:mesh-lit","colour":[224,96,32,255],"opacity":1}""", patch);
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log);
+        using var target = renderer.CreateOffscreenTarget(SurfaceSide, SurfaceSide);
+        using var facing = renderer.CreateMesh(4, 6);
+        Vector3[] corners = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Vector3[] normals = [.. Enumerable.Repeat(new Vector3(0, 0, -1), 4)];
+        facing.UpdateAsync(corners, normals, new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 })
+            .GetAwaiter().GetResult();
+        var materials = new PackMaterials();
+        var load = Load(packs, materials);
+        Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
+        materials.Prepare(renderer);
+        Assert.That(materials.TryResolve(new NamespacedId("paint:brick"), out var material), Is.True);
+        Assert.That(material.IsLit, Is.True, "the pack's material is not a lit one");
+
+        Assert.That(
+            SpinWait.SpinUntil(() => DrawTheSurface(renderer, target, facing, material) == 1,
+                TimeSpan.FromSeconds(60)),
+            Is.True,
+            "the surface never reached the GPU");
+
+        var pixels = new byte[SurfaceSide * SurfaceSide * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+        return [.. pixels.Skip(((SurfaceSide / 2 * SurfaceSide) + (SurfaceSide / 2)) * OffscreenTarget.BytesPerPixel).Take(OffscreenTarget.BytesPerPixel)];
+    }
+
+    private const int SurfaceSide = 8;
+
+    // The sun on the far side of the surface, whose normals point back at the camera: nothing of it reaches
+    // the surface, which is left with the ambient light alone.
+    private static int DrawTheSurface(Renderer renderer, OffscreenTarget target, Mesh facing, MeshMaterial material)
+    {
+        var white = new Rgba(255, 255, 255, 255);
+        renderer.BeginFrame(target, default, 1);
+        renderer.UseCamera(
+            RenderPass.Scene,
+            new PerspectiveCamera(new Vector3(0, 0, -4), Vector3.Zero, Vector3.UnitY, float.Pi / 2f, 0.2f, 100f));
+        renderer.UseLight(
+            RenderPass.Scene, new SceneLight(new Vector3(0, 0, 1), white, new Rgba(64, 64, 64, 255)));
+        renderer.DrawMesh(facing, material, Matrix4x4.CreateScale(5f), white);
+        return renderer.EndFrame().MeshDrawCalls;
+    }
+
     private void WriteArt(bool valid)
     {
         var path = Path.Combine(Folder, "art", "paint");
