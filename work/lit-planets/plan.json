@@ -21,7 +21,7 @@
         "progress.md names which graphics backends the test has been seen green on locally and says that the rest are the CI matrix's to confirm at finish"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
