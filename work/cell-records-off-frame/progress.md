@@ -698,3 +698,78 @@ lines for the stand-in mod's new hand-over members, which a mod test calls.
 
 **Follow-up noticed** (does not earn a task): the page's measured numbers are prose, so a later run that
 moves them will not turn anything red; only the example itself is held to the engine.
+
+## 2026-12-29 - Finish: the full check and Adversary round 1
+
+**The full check on this PC.** `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 1,164.6s** on
+commit 0598a744 (build 106.7s, tests (all) 1,051.2s, guard scan 6.7s). It was run locally as well as on CI
+because this goal changed what the graphics card draws (`src/Mercator.Render`, workflow doc, *Review once per
+goal*). Two "Notes for review", both with reasons already in progress.md: the declared public API of
+`src/Mercator.Render` (T2's three members, T4's one, T5's one) and of `testmods/TestMod.Presentation` (T7's
+four).
+
+**A first `-Full` run of this session went RED, and the cause was mine, not the work's.**
+`Mercator.Quality.Tests.BaseBuildCacheTests` resolves `HEAD` by running git while the test runs; I committed
+status.md (0598a744) while that run was in flight, so `HEAD` moved under it - the second `Of("HEAD")` built a
+new sha instead of reusing the cache, and `HEAD~1` became the f60da0c8 the fixture had already built, which
+is why `head.Sha != before.Sha` and `before.Built` failed. Nothing in the goal's own work is involved. The
+re-run with HEAD frozen is the green one above. **For the next session:** never commit on a branch while
+`check.ps1 -Full` is running on it.
+
+**Adversary round 1: SHIP.** No blocking findings. Its own gate run in a detached worktree at 0598a744 read
+GREEN in 256.6s (fast), with `tests/Mercator.Render.Tests` 26/26 and `tests/Mercator.Cli.Rendering.Tests`
+55/55 of the slow tier in Release.
+
+Its probes that held, as independent evidence: two buffers in rotation instead of three is caught by the
+rotation test; the lease broken (the preparing flag cleared before the pack) crashes the test host; counting
+every pack as the frame thread's is caught at both sizes. Two sets handed over at once both arrive
+pixel-exact with zero bytes allocated process-wide. At four times the measured size, 1,600,002 records, the
+frame thread packs none of them and the hand-over call itself is flat - 0.0003 ms at 1,600,002 records
+against 0.0021 ms at 2. Its own Release bench runs reproduce the tail: off the frame, 12 busy threads beside
+it, median 1.052 ms, 99th 1.390 ms, slowest 1.406 ms, 0 hitches, 0 bytes, against on the frame under the same
+load 1.061 / 2.790 / 3.185 ms - the tail falls by 50 % and 56 %, so the budget holds on a loaded PC and not
+only an idle one. `benchmarks/baselines.jsonl` is one insertion and zero deletions with the old
+`presentation:planet-load` row byte-identical, so A1's claim holds. No process file is in the diff, no test
+was removed, skipped or renamed, no suppression was added and no budget was loosened.
+
+**Fixed in this session, no second review (workflow doc: a note that takes a minute).** status.md's
+`**Health:**` read `on-track` while Q4 is parked and unanswered; `slowed` is what the workflow defines for a
+parked question, and `work/lit-planets` was corrected the same way at its own finish. It is `slowed` from
+here on, and the goal goes to the owner with Q4 still his to answer.
+
+**The adversary's remaining notes and risks, none of which earns a task** (workflow doc, *Keep the goal the
+size it was approved at*: none is a *Done when* item unmet, and the goal's own use reaches none of them):
+- `Refusal`'s text and `IsPreparing` reach no frame report; only the refusal count does. Agreed and already
+  this goal's own follow-up from T2 and T3; the T4 decision record argues it against the
+  `TexturesFailed`/`ArtTexture.Failure` precedent, which reports a count and not the reason either.
+- `src/Mercator.Cli/PlanetLoad.cs` never reads `SceneWorkThread.Failure` as `TextLoad` does, so a
+  record-writing pass that threw would leave the scene handing over stale records while reporting healthy
+  frames. Agreed, and worth doing; `WriteTheNextRecords` writes two floats and an int per cell into an array
+  it owns, so nothing in the repo reaches it.
+- `RecordsCheckedOnTheFrameThread` counts what `CellRecords.Pack` did, so it pins "the packing ran elsewhere"
+  rather than the broader "nothing the frame does grows with the number of cells": a per-cell loop added
+  elsewhere in `ReplaceOffTheFrame` would read 0. True, and T3's acceptance asked for the narrower claim; the
+  broader one is held by the allocation tests and by the measured flat hand-over above, not by the counter.
+- `CellRecords.cs:187-193` takes the caller's array into the packing before `Owner.TryStartPreparing()`, so a
+  hand-over refused in the shutdown window holds a 4.8 MB reference until the next `Take`. Benign: the work
+  item was never queued, so nothing reads it, and the renderer is going away.
+- `ReplaceOffTheFrame` queues onto the shared thread pool with no timeout anywhere, so a game that saturated
+  the pool would delay a hand-over and both disposals would wait on it. Nothing in the repo starves the pool
+  and `Mesh.UpdateAsync` carries the same exposure, which is the precedent T2 chose deliberately.
+- Two threads calling `ReplaceOffTheFrame` on one set at once would both pass the `IsReplacing` guard, which
+  is a read-then-set and not atomic. Pre-existing: `Replace` has had the same hole since before this goal, and
+  the type is documented as the renderer thread's.
+- `CellRecords.Dispose` and `Mesh.Dispose` repeat the same three-part disposal word for word. Already this
+  goal's own T5 follow-up.
+- The off-the-frame median equals the on-the-frame median because both shapes are GPU-bound at about 1.06 ms;
+  all of the gain is in the tail. Said plainly in T6 above and in the guide. Not a finding, a reminder.
+
+**Nothing disagreed with.** Every note above is accepted as true; what differs is only whether it earns a
+task, and none does.
+
+**Still parked for the owner:** Q4 (three fast-tier tests outside this goal over the 3 s limit: move them to
+the slow tier, speed them up, or leave them). The adversary could not reproduce the overruns because every
+run of its own loaded the PC past the 10 % share at which the limit stops being judged, but it accepted the
+mechanism: a comment-only change to `src/Mercator.Render/CellRecords.cs` pulls in the same 29 projects, so
+any change this goal could make reaches them. The fast check is reliably green only on a busy PC until the
+owner answers.
