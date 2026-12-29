@@ -202,6 +202,7 @@ public sealed class CellRecords : IDisposable
     // clear sees a replacement that has arrived, never one about to be armed.
     internal void PackAndArm(ReadOnlyMemory<CellRecord> records)
     {
+        var allocatedBeforeTheWork = GC.GetAllocatedBytesForCurrentThread();
         try
         {
             Owner.BeforeRecordPacking?.Invoke();
@@ -216,6 +217,9 @@ public sealed class CellRecords : IDisposable
         }
         finally
         {
+            // Said before the set stops preparing, so a frame that sees a hand-over finished sees what it
+            // cost the pool thread too (Renderer.BytesPackingRecordsAllocated).
+            Owner.PackingAllocated(GC.GetAllocatedBytesForCurrentThread() - allocatedBeforeTheWork);
             Volatile.Write(ref _preparing, false);
             Owner.FinishedPreparing();
         }

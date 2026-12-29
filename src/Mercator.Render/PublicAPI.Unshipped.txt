@@ -107,6 +107,7 @@ Mercator.Render.Renderer.BeginFrame(Mercator.Render.OffscreenTarget! target, Mer
 Mercator.Render.Renderer.BeginFrame(Mercator.Render.WindowTarget! target, Mercator.Render.Rgba clearColour, int clears) -> void
 Mercator.Render.Renderer.BytesTheUploadThreadAllocated.get -> long
 Mercator.Render.Renderer.BytesTheLoadingThreadAllocated.get -> long
+Mercator.Render.Renderer.BytesPackingRecordsAllocated.get -> long
 Mercator.Render.Renderer.CreateOffscreenTarget(int width, int height) -> Mercator.Render.OffscreenTarget!
 Mercator.Render.Renderer.CreateTexture(int width, int height, System.ReadOnlyMemory<byte> pixels) -> Mercator.Render.Texture!
 Mercator.Render.Renderer.CreateWindowTarget(Mercator.Platform.Window! window) -> Mercator.Render.WindowTarget!

@@ -278,6 +278,19 @@ public sealed unsafe partial class Renderer
     /// <summary>The managed id of the thread running frames, which a packing compares its own thread with.</summary>
     internal int FrameThread => _uploads.FrameThread;
 
+    // What the threads of the pool allocated checking and packing hand-overs of records. A sum of what each
+    // packing allocated rather than a thread's own running count, as the upload thread's is: a packing runs on
+    // whichever thread of the pool took it, and no thread can read another's count.
+    private long _allocatedPackingRecords;
+
+    /// <summary>
+    /// The bytes the threads that checked and packed this renderer's hand-overs of cell records allocated
+    /// doing it (<see cref="CellRecords.ReplaceOffTheFrame"/>). A measurement of a frame counts it beside
+    /// <see cref="BytesTheUploadThreadAllocated"/>, because work pushed off the frame is still work the scene
+    /// does. It only ever rises, and holds every packing that had finished when it was read.
+    /// </summary>
+    public long BytesPackingRecordsAllocated => Volatile.Read(ref _allocatedPackingRecords);
+
     // Told by a set of records, on whichever thread checked and packed them, what it has just done. Called
     // once a replacement, never per cell.
     internal void RecordsPacked(int records, int thread)
@@ -292,6 +305,10 @@ public sealed unsafe partial class Renderer
     // Told by a set of records, on the thread of the pool that found the bad record, that it has refused a
     // hand-over. The reason stays on the set, which names the cell; this is what a frame report says.
     internal void RecordsRefused() => Interlocked.Increment(ref _handOversRefused);
+
+    // Told by a set of records, as a packing ends, what that packing cost the pool thread in memory. Once a
+    // hand-over, never per cell, and interlocked because two sets may be packing on two threads at once.
+    internal void PackingAllocated(long bytes) => Interlocked.Add(ref _allocatedPackingRecords, bytes);
 
     private void ReportMeshes(Span<PassReport> passes)
     {
