@@ -16,8 +16,9 @@ internal sealed unsafe class CellRecordUpload(CellRecords owner) : BufferUpload
     private int _offset;
     private long _remaining;
 
-    // Points it at the records to carry and the buffer they belong in. Called on the renderer's thread while
-    // the upload thread holds nothing of it; the interlocked handoff that follows publishes these fields.
+    // Points it at the records to carry and the buffer they belong in. Called on the renderer's thread, or on
+    // the thread of the pool that packed a hand-over, while the upload thread holds nothing of it; the
+    // interlocked handoff that follows publishes these fields.
     internal void Carry(PackedCellRecord[] records, MeshBuffer<PackedCellRecord> into)
     {
         _source = records;

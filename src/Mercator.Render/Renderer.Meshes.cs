@@ -57,45 +57,47 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    // How many meshes are being prepared off this thread, and whether the renderer still takes more. Shutting
-    // down waits for them: a preparation makes GPU buffers, and one that outlived the device crashed the
-    // program inside SDL_CreateGPUBuffer (work/m4-frame-bench/progress.md, 2026-12-25).
+    // How many mesh shapes and sets of cell records are being prepared off this thread, and whether the
+    // renderer still takes more. Shutting down waits for them: a mesh preparation makes GPU buffers, and one
+    // that outlived the device crashed the program inside SDL_CreateGPUBuffer
+    // (work/m4-frame-bench/progress.md, 2026-12-25); a record packing hands the upload thread a buffer of a
+    // set, which must not be released while a thread is still on its way to queueing it (progress.md, T2).
     private readonly Lock _preparing = new();
     private readonly ManualResetEventSlim _noneIsPreparing = new(initialState: true);
-    private int _meshesPreparing;
-    private bool _takesNoMoreMeshes;
+    private int _beingPrepared;
+    private bool _takesNoMorePreparations;
 
-    internal bool TryStartPreparingAMesh()
+    internal bool TryStartPreparing()
     {
         lock (_preparing)
         {
-            if (_takesNoMoreMeshes)
+            if (_takesNoMorePreparations)
             {
                 return false;
             }
 
-            _meshesPreparing++;
+            _beingPrepared++;
             _noneIsPreparing.Reset();
             return true;
         }
     }
 
-    internal void FinishedPreparingAMesh()
+    internal void FinishedPreparing()
     {
         lock (_preparing)
         {
-            if (--_meshesPreparing == 0)
+            if (--_beingPrepared == 0)
             {
                 _noneIsPreparing.Set();
             }
         }
     }
 
-    private void WaitForTheMeshesBeingPrepared()
+    private void WaitForWhatIsBeingPrepared()
     {
         lock (_preparing)
         {
-            _takesNoMoreMeshes = true;
+            _takesNoMorePreparations = true;
         }
 
         _noneIsPreparing.Wait();
@@ -274,6 +276,8 @@ public sealed unsafe partial class Renderer
     internal Action? AfterBufferChunk { set => _uploads.AfterBufferChunk = value; }
 
     internal Action? BeforeMeshPreparation { get; set; }
+
+    internal Action? BeforeRecordPacking { get; set; }
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 

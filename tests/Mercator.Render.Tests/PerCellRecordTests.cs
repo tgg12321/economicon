@@ -634,6 +634,292 @@ public class PerCellRecordTests
         });
     }
 
+    // The whole point of the hand-over: a replacement whose checking and packing never touch the thread that
+    // draws still reaches the picture, cell for cell (goal.md, Done when).
+    [Test]
+    public void ReplaceOffTheFrame_WithOtherRecords_RedrawsTheSurfaceAndCarriesNoMeshBytes()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var blue = new Rgba(0, 0, 255, 255);
+        var yellow = new Rgba(255, 255, 0, 255);
+        using var records = Carry(
+            renderer, target, [Plain(new Rgba(255, 0, 0, 255)), Plain(new Rgba(0, 255, 0, 255))]);
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(blue), Plain(yellow) });
+        var carried = CarryTheReplacement(renderer, target, halves, records);
+        var pixels = DrawTheHalves(renderer, target, halves, records, "handed-over-cell-colours");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(0, 0, Side / 2, Side), blue),
+                Is.Zero,
+                "the half numbered as the first cell");
+            Assert.That(
+                Pixels.CountOtherThan(pixels, Side, new PixelBlock(Side / 2, 0, Side / 2, Side), yellow),
+                Is.Zero,
+                "the half numbered as the second cell");
+
+            // Two records of twelve bytes, and not one byte of the mesh's own shape sent a second time.
+            Assert.That(carried.RecordBytes, Is.EqualTo(24));
+            Assert.That(carried.MeshBytes, Is.Zero, "the mesh was sent again");
+        });
+    }
+
+    // What the API promises about the caller's own memory: once the set has stopped preparing, every record
+    // handed over has been read into the engine's own copy, so the caller may fill its array for the next
+    // world while this one is still being carried. A set that read the caller's array during the carry
+    // instead would draw the next world's colours here.
+    [Test]
+    public void ReplaceOffTheFrame_OncePreparingHasFinished_DrawsWhatWasHandedOverThoughTheCallerRefilledItsArray()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var blue = new Rgba(0, 0, 255, 255);
+        var red = new Rgba(255, 0, 0, 255);
+        using var records = Carry(renderer, target, SameColour(new Rgba(0, 255, 0, 255), CellsPastOneFrame));
+        var handedOver = SameColour(blue, CellsPastOneFrame);
+
+        records.ReplaceOffTheFrame(handedOver);
+        Assert.That(
+            SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+            Is.True,
+            "the hand-over never finished preparing");
+        Array.Fill(handedOver, Plain(red));
+        CarryTheReplacement(renderer, target, halves, records);
+        var pixels = DrawTheHalves(renderer, target, halves, records, "handed-over-and-refilled");
+
+        Assert.That(
+            Pixels.CountOtherThan(pixels, blue.Red, blue.Green, blue.Blue, blue.Alpha),
+            Is.Zero,
+            "the set read the caller's array after it had stopped preparing");
+    }
+
+    // The frame that hands a replacement over must allocate nothing: a garbage collection is a hitch, and
+    // this path exists to take hitches out of the frame (.claude/rules/performance.md). Both what the frame's
+    // own thread allocates and what the whole process allocates while the hand-overs run are measured, so a
+    // work item or a wrapper allocated per replacement on a thread of the pool is caught too.
+    [Test]
+    public void ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        CellRecord[] blue = [Plain(new Rgba(0, 0, 255, 255)), Plain(new Rgba(0, 0, 255, 255))];
+        CellRecord[] red = [Plain(new Rgba(255, 0, 0, 255)), Plain(new Rgba(255, 0, 0, 255))];
+        using var records = Carry(renderer, target, red);
+        DrawALitFrame(renderer, target, halves, records);
+        renderer.WaitForSubmittedFrames();
+
+        var beforeEverywhere = GC.GetTotalAllocatedBytes(precise: true);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var handedOver = 0;
+        for (var frame = 0; frame < FramesReplacingRecords; frame++)
+        {
+            if (!records.IsReplacing)
+            {
+                records.ReplaceOffTheFrame(frame % 2 == 0 ? blue : red);
+                handedOver++;
+            }
+
+            DrawALitFrame(renderer, target, halves, records);
+            renderer.WaitForSubmittedFrames();
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var everywhere = GC.GetTotalAllocatedBytes(precise: true) - beforeEverywhere;
+        CarryTheReplacement(renderer, target, halves, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero, "the thread that draws");
+            Assert.That(everywhere, Is.Zero, "every thread of the process");
+            Assert.That(
+                handedOver,
+                Is.GreaterThanOrEqualTo(FramesReplacingRecords / 4),
+                "too few of the frames handed a replacement over to have measured the path");
+        });
+    }
+
+    // A second hand-over while the first is still being checked and packed would have two threads writing the
+    // one packed copy, so the caller is told to run frames instead.
+    [Test]
+    public void ReplaceOffTheFrame_WhileAReplacementIsStillBeingPrepared_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White)]);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        renderer.BeforeRecordPacking = () =>
+        {
+            held.Set();
+            release.Wait(TimeSpan.FromSeconds(60));
+        };
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(White) });
+        InvalidOperationException? fault;
+        bool preparing;
+        try
+        {
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True, "the packing never started");
+            preparing = records.IsPreparing && records.IsReplacing;
+            fault = Assert.Throws<InvalidOperationException>(
+                () => records.ReplaceOffTheFrame(new CellRecord[] { Plain(White) }));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        CarryTheReplacement(renderer, target, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preparing, Is.True, "the set did not say it was preparing a replacement");
+            Assert.That(fault!.Message, Does.Contain("reached the GPU"));
+            Assert.That(records.IsPreparing, Is.False, "the set never stopped preparing");
+        });
+    }
+
+    // The two ways of replacing share the one packed copy and the one journey, so each refuses while the
+    // other is still under way.
+    [Test]
+    public void Replace_WhileAHandOverIsStillBeingPrepared_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White)]);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        renderer.BeforeRecordPacking = () =>
+        {
+            held.Set();
+            release.Wait(TimeSpan.FromSeconds(60));
+        };
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(White) });
+        InvalidOperationException? fault;
+        bool preparing;
+        try
+        {
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True, "the packing never started");
+            fault = Assert.Throws<InvalidOperationException>(() => records.Replace([Plain(White)]));
+            preparing = records.IsPreparing;
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        CarryTheReplacement(renderer, target, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preparing, Is.True, "the hand-over was no longer being prepared when it was refused");
+            Assert.That(fault!.Message, Does.Contain("reached the GPU"));
+        });
+    }
+
+    [Test]
+    public void ReplaceOffTheFrame_WhileAReplacementIsStillBeingCarried_NamesTheFault()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White)]);
+        records.Replace([Plain(White)]);
+
+        var fault = Assert.Throws<InvalidOperationException>(
+            () => records.ReplaceOffTheFrame(new CellRecord[] { Plain(White) }));
+        CarryTheReplacement(renderer, target, records);
+
+        Assert.That(fault!.Message, Does.Contain("reached the GPU"));
+    }
+
+    // The count is the one thing checked on the caller's own thread: a hand-over of the wrong size is the
+    // caller's mistake about this set rather than about a record, so nothing of it is queued at all.
+    [Test]
+    public void ReplaceOffTheFrame_WithADifferentNumberOfCells_NamesBothCounts()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+
+        var fault = Assert.Throws<ArgumentOutOfRangeException>(
+            () => records.ReplaceOffTheFrame(new CellRecord[] { Plain(White) }));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault!.Message, Does.Contain("2 cells").And.Contain("1"));
+            Assert.That(records.IsReplacing, Is.False, "the set took the hand-over anyway");
+        });
+    }
+
+    // A record no lit mesh can be drawn from is found off the frame's thread, where there is no call left to
+    // throw out of: the reason waits on the set, named by cell, and the set goes on drawing the records it
+    // holds rather than half a world (goal.md, Done when).
+    [TestCase(float.NaN, 0f, "finite", TestName = "AHeightThatIsNotANumber")]
+    [TestCase(0f, 1.5f, "fraction", TestName = "AGlowOverOne")]
+    public void ReplaceOffTheFrame_WithSuchARecord_NamesTheCellAndGoesOnDrawingWhatItHolds(
+        float height, float glow, string detail)
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var green = new Rgba(0, 255, 0, 255);
+        using var records = Carry(renderer, target, [Plain(green), Plain(green)]);
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(White), new(White, height, glow) });
+        Assert.That(
+            SpinWait.SpinUntil(() => records.Refusal is not null, LongestWaitForAChunk),
+            Is.True,
+            "the refusal never reached the set");
+        var pixels = DrawTheHalves(renderer, target, halves, records, $"refused-{detail}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Refusal, Does.Contain("Cell 1").And.Contain(detail));
+            Assert.That(records.IsReplacing, Is.False, "the set is still carrying a refused replacement");
+            Assert.That(
+                Pixels.CountOtherThan(pixels, green.Red, green.Green, green.Blue, green.Alpha),
+                Is.Zero,
+                "the frame drew some of the refused replacement");
+        });
+    }
+
+    // A refused hand-over leaves the set as it was, ready to take another: the reason stands only until the
+    // set takes a replacement, so a caller that fixed its records is not left reading a stale refusal.
+    [Test]
+    public void ReplaceOffTheFrame_AfterARefusedHandOver_TakesAnotherAndClearsTheRefusal()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var blue = new Rgba(0, 0, 255, 255);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(White), new(White, float.NaN, 0f) });
+        Assert.That(
+            SpinWait.SpinUntil(() => records.Refusal is not null, LongestWaitForAChunk),
+            Is.True,
+            "the refusal never reached the set");
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(blue), Plain(blue) });
+        CarryTheReplacement(renderer, target, halves, records);
+        var pixels = DrawTheHalves(renderer, target, halves, records, "handed-over-after-a-refusal");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Refusal, Is.Null);
+            Assert.That(
+                Pixels.CountOtherThan(pixels, blue.Red, blue.Green, blue.Blue, blue.Alpha),
+                Is.Zero,
+                "the replacement after the refused one");
+        });
+    }
+
     // A world recorded in steps stands between two of them: every cell is shaded between the record it holds
     // in one set and the record it holds in the other, by the same fraction (goal.md, Done when).
     [TestCase(0f, 255, 0, 0, 255, TestName = "AtTheSetItIsBlendedFrom")]

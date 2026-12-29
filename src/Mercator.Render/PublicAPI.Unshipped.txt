@@ -481,8 +481,11 @@ Mercator.Render.CellRecords.Cells.get -> int
 const Mercator.Render.CellRecords.BytesPerCell = 12 -> int
 Mercator.Render.CellRecords.Dispose() -> void
 Mercator.Render.CellRecords.IsReady.get -> bool
+Mercator.Render.CellRecords.IsPreparing.get -> bool
 Mercator.Render.CellRecords.IsReplacing.get -> bool
+Mercator.Render.CellRecords.Refusal.get -> string?
 Mercator.Render.CellRecords.Replace(System.ReadOnlySpan<Mercator.Render.CellRecord> records) -> void
+Mercator.Render.CellRecords.ReplaceOffTheFrame(System.ReadOnlyMemory<Mercator.Render.CellRecord> records) -> void
 Mercator.Render.FrameReport.CellRecordBytesUploaded.get -> int
 Mercator.Render.FrameReport.CellsInRecordSets.get -> int
 Mercator.Render.IRenderer.CreateCellRecords(System.ReadOnlySpan<Mercator.Render.CellRecord> records) -> Mercator.Render.CellRecords!

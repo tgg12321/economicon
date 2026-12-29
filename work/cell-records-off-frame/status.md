@@ -1,3 +1,3 @@
-**Now:** Measured a slow frame: most of it is the engine packing cells; 1 of 7 steps done
+**Now:** Planets can hand their cells over without the frame waiting; 2 of 7 steps done
 **Health:** on-track
-**Updated:** 2026-12-29T02:53:06Z
+**Updated:** 2026-12-29T03:15:47Z

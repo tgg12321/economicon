@@ -148,3 +148,126 @@ ignored there: the numbers above are the record.
 - The planet scene reports no wait: `FramePass.WaitedForFramesInFlight` reaches the report for the combined
   frame and the heaviest world, but not for this scene, so the GPU-bound steady state had to be read out of
   the last frame's JSON.
+
+## 2026-12-29 - T2: handing a full replacement over off the frame's thread
+
+**What changed.** `CellRecords.ReplaceOffTheFrame(ReadOnlyMemory<CellRecord>)` beside `Replace`: it checks
+only the count on the caller's thread, then queues one reusable work item that does the per-cell checking and
+packing on a thread of the pool and hands the one upload to the upload thread from there. Two new properties
+say what the caller needs to know: `IsPreparing`, true while the records handed over are still being read, so
+its memory is its own again the moment it clears; and `Refusal`, the reason a hand-over was refused, naming
+the cell, because off the frame's thread there is no call left to throw out of. `IsReplacing` now covers both
+the preparation and the journey, so `Replace` and `ReplaceOffTheFrame` refuse each other and no second
+replacement can write the one packed copy while the first is in it. `CreateCellRecords` and `Replace` are
+unchanged in behaviour; the renderer's shutdown wait for meshes being prepared now covers record packings too
+(`TryStartPreparingAMesh` -> `TryStartPreparing`, `WaitForTheMeshesBeingPrepared` -> `WaitForWhatIsBeingPrepared`),
+because a packing on its way to queueing an upload must not find the device gone.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 130.4s (29 of 41 test projects).
+Eleven new tests in `PerCellRecordTests`, every one of the sixteen that were there before passing unchanged:
+- `ReplaceOffTheFrame_WithOtherRecords_RedrawsTheSurfaceAndCarriesNoMeshBytes` - the pixel test: the two
+  halves come back blue and yellow, 24 record bytes carried, 0 mesh bytes.
+- `ReplaceOffTheFrame_OncePreparingHasFinished_DrawsWhatWasHandedOverThoughTheCallerRefilledItsArray` - the
+  caller overwrites its array with red the moment `IsPreparing` clears and the picture is still blue, which
+  is what makes the documented moment true.
+- `ReplaceOffTheFrame_WhileAReplacementIsStillBeingPrepared_NamesTheFault` and
+  `Replace_WhileAHandOverIsStillBeingPrepared_NamesTheFault` - both refusals while the packing is held on a
+  gate, each asserting the set was still preparing when it refused.
+- `ReplaceOffTheFrame_WhileAReplacementIsStillBeingCarried_NamesTheFault`,
+  `ReplaceOffTheFrame_WithADifferentNumberOfCells_NamesBothCounts`,
+  `ReplaceOffTheFrame_WithSuchARecord_NamesTheCellAndGoesOnDrawingWhatItHolds` (two cases),
+  `ReplaceOffTheFrame_AfterARefusedHandOver_TakesAnotherAndClearsTheRefusal`,
+  `ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing`.
+
+**Reverting it turns the tests red, run this session.** Packing on the calling thread (`_packing.Execute()`
+instead of queueing it) makes `ReplaceOffTheFrame_WhileAReplacementIsStillBeingPrepared_NamesTheFault` fail:
+with the gate held, the call never returns to be refused. Queueing with `Task.Run` instead of the work item
+makes `ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing` fail at 3,536 bytes over 8 hand-overs on the
+thread that draws.
+
+**What was looked at, not only the tests.** The pictures the pixel tests save
+(`tests/Mercator.Render.Tests/bin/Debug/net10.0/`): `lit-mesh-handed-over-cell-colours.png` shows the blue and
+yellow halves of a replacement that never touched the frame's thread, and `lit-mesh-refused-finite.png` is
+wholly green, the colour the set already held, with no part of the refused replacement in it.
+
+### Decision: where the checking and packing of a replacement run, and how the caller's memory is handed over (T2, 2026-12-29)
+
+**Options:**
+- *A thread of the pool prepares into the engine's own array*, the caller keeping its own memory and lending
+  it for the preparation, as `Mesh.UpdateAsync` already does for a shape (`src/Mercator.Render/Mesh.cs:63`:
+  "Keep inputs unchanged until the task finishes preparing a private copy"). The frame's thread then does one
+  count check and one queueing, both O(1). The hazard it carries is the lease: the caller must not write its
+  array until the preparation has finished, and nothing can detect that it did. Against it, the engine already
+  has every other piece - the packed array, the one upload and a lock-free hand-over to the upload thread that
+  a pool thread may use (`TextureUploads.Handoff.cs`, "Handing either over takes no lock at all") - so the
+  option adds one work item and one flag.
+- *Packing inside the upload thread's own staging copy*, the upload thread converting each record as it fills
+  a staging block. It needs no second thread at all and no extra array. Against it: goal.md's own risk list
+  says the upload thread also carries textures and meshes, and T1 measured the pack at 2.15-2.55 ms a
+  replacement on a quiet PC and up to 9.04 ms under load, which is that much of every texture's and mesh's
+  journey held up; the lease on the caller's memory stretches from one preparation to the whole carry, which
+  T1 measured at about five frames for 400,002 records; and the check would run block by block, so a bad
+  record is found only after earlier blocks have already been copied into a GPU buffer, which is the one
+  promise goal.md spells out as "refused with the cell named, before any of it is seen".
+- *The caller fills memory the engine lends it* - `BeginReplacement()` giving back a span of the engine's own
+  `CellRecord` array, `CommitReplacement()` queueing the pack - as Unity does for mesh data
+  (docs.unity.com, Mesh.AllocateWritableMeshData: "You can access the resulting MeshDataArray and MeshData
+  structs from any thread", applied and disposed in one call, "Use this to create new Meshes using the C# Job
+  System and Burst"). It removes the lease hazard outright, because there is no caller memory to reuse early,
+  and makes a wrong use (committing without beginning) detectable. Against it: a second engine-owned array of
+  4.8 MB for the measured planet on top of the packed one; it still needs the checking and packing off the
+  frame, so it is this option *plus* option A rather than instead of it; and it forces whatever produces a
+  game's records - a recording, a sim snapshot, a mod's own code - to write into the renderer's array, which
+  couples that producer to the renderer's lifetime and to one replacement at a time.
+
+**Sources:**
+- `dotnet/runtime`, release/10.0, `src/libraries/System.Private.CoreLib/src/System/Threading/ThreadPoolWorkQueue.cs`,
+  read this session: `UnsafeQueueUserWorkItem(IThreadPoolWorkItem callBack, bool preferLocal)` ends
+  `UnsafeQueueUserWorkItemInternal(callBack!, preferLocal)`, which is `s_workQueue.Enqueue(callBack, ...)` -
+  the caller's own object is what is queued. The `WaitCallback` overload beside it does
+  `object tpcallBack = new QueueUserWorkItemCallbackDefaultContext(callBack!, state);` first, and the
+  `Action<TState>` overload `new QueueUserWorkItemCallbackDefaultContext<TState>(callBack!, state)`.
+  https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Threading/ThreadPoolWorkQueue.cs
+- The API pages for `ThreadPool.UnsafeQueueUserWorkItem` and `IThreadPoolWorkItem` say nothing about
+  allocation either way; the only remark is "The thread pool will invoke the work item's Execute() method. It
+  is the responsibility of that work item to propagate ExecutionContext if it's needed; the thread pool will
+  not do so." https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadpool.unsafequeueuserworkitem
+  and https://learn.microsoft.com/en-us/dotnet/api/system.threading.ithreadpoolworkitem (read this session).
+- Unity's engine-lends-the-memory API, read this session:
+  https://docs.unity.com/en-us/engine/current/script-reference/unityengine/mesh/allocatewritablemeshdata and
+  .../applyanddisposewritablemeshdata. Worth noting what they do *not* say: neither page states who owns the
+  memory, when the caller must stop writing, or that the design avoids garbage - the one reason given is
+  "Creating a MeshDataArray has some overhead for memory tracking and safety reasons". So Unity is evidence
+  that lending memory for a job to fill is an established shape, not evidence about its cost.
+- T1's measurements above: the pack is 75-88 % of a slow frame's CPU on a quiet PC and the largest piece of
+  all but one captured frame under load, which is what has to leave the frame whichever option is taken.
+- **Measured this session**, with `ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing` over 32 frames
+  arming 8 hand-overs, counting both the drawing thread (`GC.GetAllocatedBytesForCurrentThread`) and the whole
+  process (`GC.GetTotalAllocatedBytes(precise: true)`): the reusable work item allocates **0 bytes** on either
+  count; `Task.Run(_packing.Execute)` in its place allocates **3,536 bytes**, about 442 a replacement, on the
+  thread that draws.
+
+**Chosen:** option A, with the queueing done by `ThreadPool.UnsafeQueueUserWorkItem` over one reusable
+`IThreadPoolWorkItem` the set owns for its whole life rather than by `Task.Run`. It is the only one of the
+three that leaves the upload thread alone, refuses a bad record before any of it is seen, and costs the frame
+nothing at all; it reuses the mesh path's shape, so there is one way in this engine to prepare something off
+the frame and one lock-free way to hand it to the upload thread; and the 4.8 MB and the producer coupling
+option C asks for buy only a hazard that the API can instead make plain, which is what `IsPreparing` and its
+test do. `Task.Run` was rejected on the measurement above: a Task per replacement is 442 bytes of garbage a
+frame on the one path whose reason for existing is to stop frames hitching. What it would cost to change
+later: option C can be added beside this one without touching it (it would hand `ReplaceOffTheFrame` the
+engine's own array), and option B is the only one that could not, because it would have to undo the three
+buffers in rotation as well.
+
+**Assumptions, each recorded in questions.md:** A2 (the method's name and the two properties), A3 (how a
+refusal off the frame's thread reaches the caller).
+
+**Notes for review.** `src/Mercator.Render/PublicAPI.Unshipped.txt`: the three new public members of
+`CellRecords` (`ReplaceOffTheFrame`, `IsPreparing`, `Refusal`), which is the API this task was asked to add.
+
+**Follow-ups noticed** (none earns a task):
+- `Refusal` and `IsPreparing` are readable on the set but reach no frame report, so an agent watching a run
+  through `econ` cannot see a refused hand-over. T3 is the task that lets an agent see this path; this belongs
+  with it.
+- The renderer's one preparation count now covers two different kinds of work. If a third ever joins them it
+  may be worth saying which kind shutdown is waiting for, in the log, rather than only that it waits.

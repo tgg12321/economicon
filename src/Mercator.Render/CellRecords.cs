@@ -30,10 +30,18 @@ public sealed class CellRecords : IDisposable
 
     private readonly MeshBuffer<PackedCellRecord>[] _buffers = new MeshBuffer<PackedCellRecord>[BuffersInRotation];
 
-    // The records as the GPU holds them and the one journey that carries them, both made once: a replacement
-    // packs into this array and arms this upload again, so replacing allocates nothing.
+    // The records as the GPU holds them, the one journey that carries them and the one piece of work that
+    // checks and packs a hand-over off the frame's thread, all made once: a replacement packs into this
+    // array and arms this upload again, so replacing allocates nothing.
     private readonly PackedCellRecord[] _packed;
     private readonly CellRecordUpload _upload;
+    private readonly CellRecordPacking _packing;
+
+    // Whether a hand-over is being checked and packed on a thread of the pool right now, and why the last
+    // one was refused. Both are written by that thread as it finishes and by the thread handing a
+    // replacement over, and read from either, so both are read and written through Volatile.
+    private bool _preparing;
+    private string? _refusal;
 
     // Which buffer the draws read and which the records on their way are written into. Nothing has arrived
     // yet, so no draw reads a buffer at all (IsReady is false) and the first records go into the first.
@@ -50,10 +58,27 @@ public sealed class CellRecords : IDisposable
     public bool IsReady { get; private set; }
 
     /// <summary>
-    /// True while records are on their way to the GPU: the set's own the first time, and every replacement
-    /// after it (<see cref="Replace"/>). The set keeps drawing the records it already holds meanwhile.
+    /// True while a replacement is being prepared or is on its way to the GPU: the set's own records the
+    /// first time, and every replacement after it (<see cref="Replace"/>,
+    /// <see cref="ReplaceOffTheFrame"/>). The set keeps drawing the records it already holds meanwhile, and
+    /// refuses another replacement until this clears.
     /// </summary>
-    public bool IsReplacing => Waiting is not null;
+    public bool IsReplacing => IsPreparing || Waiting is not null;
+
+    /// <summary>
+    /// True while a hand-over is being checked and packed off the thread that draws
+    /// (<see cref="ReplaceOffTheFrame"/>). The records handed over are read until this clears and are the
+    /// caller's own again once it has, while <see cref="IsReplacing"/> stays true for the journey after it.
+    /// </summary>
+    public bool IsPreparing => Volatile.Read(ref _preparing);
+
+    /// <summary>
+    /// Why the last hand-over was refused, naming the cell at fault, or null if none was
+    /// (<see cref="ReplaceOffTheFrame"/>). A record no lit mesh can be drawn from is found off the thread
+    /// that draws, where there is no call left to throw out of, so the reason waits here; the set goes on
+    /// drawing the records it already holds. Taking another replacement clears it.
+    /// </summary>
+    public string? Refusal => Volatile.Read(ref _refusal);
 
     internal MeshBuffer<PackedCellRecord> Buffer => _buffers[_drawFrom];
 
@@ -75,6 +100,7 @@ public sealed class CellRecords : IDisposable
 
             _packed = new PackedCellRecord[records.Length];
             _upload = new CellRecordUpload(this);
+            _packing = new CellRecordPacking(this);
             Pack(records, nameof(records));
         }
         catch
@@ -100,25 +126,77 @@ public sealed class CellRecords : IDisposable
     /// <exception cref="InvalidOperationException">Records are still on their way to the GPU.</exception>
     public void Replace(ReadOnlySpan<CellRecord> records)
     {
-        ThrowIfDisposed();
-        ObjectDisposedException.ThrowIf(Owner.UploadsStopped, this);
-        if (IsReplacing)
-        {
-            throw new InvalidOperationException(
-                "Run frames until these records have reached the GPU before replacing them again.");
-        }
-
-        if (records.Length != Cells)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(records),
-                records.Length,
-                $"A replacement holds a record for each of this set's {Cells} cells.");
-        }
-
+        ThrowIfItCannotTakeAReplacement(records.Length, nameof(records));
+        Volatile.Write(ref _refusal, null);
         Pack(records, nameof(records));
         Arm();
         Owner.QueueCellRecords(_upload);
+    }
+
+    /// <summary>
+    /// Replaces every record in the set with the checking and the packing done off the thread that draws, so
+    /// a frame handing a replacement over does no work that grows with the number of cells. It promises
+    /// everything <see cref="Replace"/> does - the records travel in the frames' shared upload allowance, the
+    /// set goes on drawing the records it already holds until every new one has arrived, and handing one over
+    /// allocates nothing - and differs in two ways.
+    /// <para>
+    /// First, the records handed over are read on another thread, so <paramref name="records"/> must stay
+    /// unchanged until <see cref="IsPreparing"/> clears. That is the moment the memory is the caller's own
+    /// again: the engine holds its own packed copy from then on, and the caller may fill its array for the
+    /// next replacement while this one is still being carried. Writing to it before then draws cells of two
+    /// different worlds at once.
+    /// </para>
+    /// <para>
+    /// Second, only the number of records is checked here. A record no lit mesh can be drawn from is found
+    /// where there is no call left to throw out of, so the hand-over is refused with the reason on
+    /// <see cref="Refusal"/>, naming the cell, and the set goes on drawing the records it already holds.
+    /// </para>
+    /// Run frames until <see cref="IsReplacing"/> clears before replacing again.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The replacement does not hold a record for each of this set's cells.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A replacement is still being prepared or is still on its way to the GPU.
+    /// </exception>
+    public void ReplaceOffTheFrame(ReadOnlyMemory<CellRecord> records)
+    {
+        ThrowIfItCannotTakeAReplacement(records.Length, nameof(records));
+        Volatile.Write(ref _refusal, null);
+        _packing.Take(records);
+        Volatile.Write(ref _preparing, true);
+        if (!Owner.TryStartPreparing())
+        {
+            Volatile.Write(ref _preparing, false);
+            throw new ObjectDisposedException(nameof(Renderer));
+        }
+
+        ThreadPool.UnsafeQueueUserWorkItem(_packing, preferLocal: false);
+    }
+
+    // Checks and packs a hand-over on a thread of the pool and gives the upload thread the one journey. A
+    // record no lit mesh can be drawn from leaves the set drawing what it holds with the reason on Refusal:
+    // nothing here can throw at the caller, and an exception leaving a pool thread takes the program with it.
+    // The set stops preparing only after the upload has been handed over, so a frame that sees IsReplacing
+    // clear sees a replacement that has arrived, never one about to be armed.
+    internal void PackAndArm(ReadOnlyMemory<CellRecord> records)
+    {
+        try
+        {
+            Owner.BeforeRecordPacking?.Invoke();
+            Pack(records.Span, nameof(records));
+            Arm();
+            Owner.QueueCellRecords(_upload);
+        }
+        catch (ArgumentOutOfRangeException refused)
+        {
+            Volatile.Write(ref _refusal, refused.Message);
+        }
+        finally
+        {
+            Volatile.Write(ref _preparing, false);
+            Owner.FinishedPreparing();
+        }
     }
 
     // The records still being carried to the GPU, or null once they have all arrived.
@@ -149,6 +227,26 @@ public sealed class CellRecords : IDisposable
         _disposed = true;
         Waiting = null;
         ReleaseTheBuffers();
+    }
+
+    // What both ways of replacing refuse before they take anything: a set that is gone or whose renderer has
+    // stopped, a replacement while one is still under way, and a count that is not this set's cells. The
+    // count is the one check of a hand-over cheap enough to make the caller's own thread pay for it.
+    private void ThrowIfItCannotTakeAReplacement(int cells, string name)
+    {
+        ThrowIfDisposed();
+        ObjectDisposedException.ThrowIf(Owner.UploadsStopped, this);
+        if (IsReplacing)
+        {
+            throw new InvalidOperationException(
+                "Run frames until these records have reached the GPU before replacing them again.");
+        }
+
+        if (cells != Cells)
+        {
+            throw new ArgumentOutOfRangeException(
+                name, cells, $"A replacement holds a record for each of this set's {Cells} cells.");
+        }
     }
 
     private void Pack(ReadOnlySpan<CellRecord> records, string name)

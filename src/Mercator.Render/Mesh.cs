@@ -69,7 +69,7 @@ public sealed class Mesh : IDisposable
             throw new InvalidOperationException("A mesh replacement is still pending.");
         }
 
-        if (!Owner.TryStartPreparingAMesh())
+        if (!Owner.TryStartPreparing())
         {
             Volatile.Write(ref _pending, false);
             throw new ObjectDisposedException(nameof(Renderer));
@@ -105,7 +105,7 @@ public sealed class Mesh : IDisposable
                     FinishReplacement();
                 }
 
-                Owner.FinishedPreparingAMesh();
+                Owner.FinishedPreparing();
             }
         });
     }
