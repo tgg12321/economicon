@@ -20,7 +20,7 @@
         "The scene still allocates nothing a frame with the zones in place: the existing allocation test over the small planet passes unchanged and the measured runs report 0 bytes a frame"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
