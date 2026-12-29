@@ -512,3 +512,136 @@ three tests alone at 7-9 % load. Everything this task touched is green on its ow
   second set and a signal the renderer does not publish.
 - `CellRecords` and `Mesh` now repeat the same three-part disposal (refuse while pending, refuse inside a
   frame, release), word for word in two places.
+
+## 2026-12-29, T6: the 400,002-cell planet measured with another thread preparing its records
+
+**What changed.** The lit planet scene now has two measured shapes, and the bench suite runs both:
+`presentation:planet-load` as it was, and `presentation:planet-load-off-the-frame`, the shape a game runs. In
+the new shape a thread of the scene's own writes the next full set of 400,002 records while the planet turns,
+the engine checks and packs the set on a thread of the pool, and the thread that draws only hands the finished
+set over (`CellRecords.ReplaceOffTheFrame`) and submits the frame. Nothing it does grows with the number of
+cells. `benchmarks/speed-scenes.md` carries the shape, its budget and the command that measures it on its own.
+
+**The numbers, Release `econ.exe`, 2560x1440, 2 frames in flight, direct3d12 on an RTX 3090, this PC.** Each
+pass is 60 warm-up and 1,001 measured frames. The budget: median at most 3 ms, 99th percentile at most 6.9 ms,
+no frame over 13.9 ms, 0 bytes a frame.
+
+| Run | Median | 99th | Slowest | Bytes a frame | Full replacements | Hitches |
+|-----|--------|------|---------|---------------|-------------------|---------|
+| judged 1 | 1.0637 ms | 1.4063 ms | 1.4301 ms | 0 | 221 of 4,800,024 bytes | 0 |
+| judged 2 | 1.0614 ms | 1.4047 ms | 1.5462 ms | 0 | 223 | 0 |
+| judged 3 | 1.0636 ms | 1.4064 ms | 1.4618 ms | 0 | 218 | 0 |
+
+All three passed every limit, and with room: the median is about a third of its 3 ms, the 99th percentile a
+fifth of its 6.9 ms and the slowest frame a ninth of its 13.9 ms. **What else was running:** the owner was not gaming - no game process - and this agent session
+was the only other load; the whole PC read 0.4 %, 1.2 % and 4.6 % busy in the moment before each run, and the
+session itself runs on processors 16-31 under `agent-job.ps1`. The bytes a frame count the upload thread, the
+pool threads that packed and the scene's own writing thread, all three (`PlanetLoad.BytesAllocatedOffTheFrame`).
+
+**Its first baseline** was recorded from five Release launcher runs with `--record`: medians 1.0623, 1.0638,
+1.0589, 1.0565 and 1.0575 ms, and the stored row is median 1.0589 ms, 99th 1.2576 ms, slowest 1.4104 ms. One
+line added to `benchmarks/baselines.jsonl`; nothing in it was changed (`git diff`: 1 insertion, 0 deletions).
+
+**The old row did not move, and was not re-recorded** (questions.md, A1). Three judged runs of
+`presentation:planet-load` beside the new ones read medians 1.0673, 1.0657 and 1.0642 ms - the same 1.069 ms
+T5 measured before this task touched anything - so the second shape costs the first nothing. Its stored
+baseline of 0.3803 ms is `work/lit-planets` T8's and still stands; the run reports the median as +180 % against
+it, as it did before this task, and a baseline difference does not fail this scenario.
+
+**What moving the work bought, the two shapes side by side.** Three runs each, same session:
+
+| | Median | 99th | Slowest |
+|-|--------|------|---------|
+| prepared on the frame | 1.0642 - 1.0673 ms | 1.9170 - 2.5720 ms | 2.2399 - 3.2191 ms |
+| prepared off the frame | 1.0614 - 1.0637 ms | 1.4047 - 1.4064 ms | 1.4301 - 1.5462 ms |
+
+The median is the same because it is not the packing's: the frame's own JSON shows
+`waitedForAFrameInFlightMilliseconds` 1.0233 of a 1.0793 ms frame, so a median frame of either shape is
+waiting on the pace of two frames in flight, not working. What the move bought is the tail, which is what the
+goal was given for: the 99th percentile falls by 27 to 45 % and the slowest frame by 33 to 54 %, and the
+slowest frame stops wandering with the load (2.24 to 3.22 ms on the frame, 1.43 to 1.55 ms off it). No frame
+of the new shape missed any limit, so the fourth acceptance item does not arise.
+
+**What was looked at, not only the tests.** The scene's picture was written by
+`econ bench presentation --only presentation:planet-load-off-the-frame --pictures tmp/planet-off-the-frame`
+and opened in this session: the lit planet still stands, green continents over a dark blue sea, the sun over
+the camera's left shoulder with a day side, a terminator and an ambient-lit night limb, and the coasts stepped
+cell by cell where the land stands over the sea. The same run's JSON says the shape really ran:
+`frameThread` 2 against `cellRecordsPackedOnThread` 14, `cellRecordsCheckedOnTheFrameThread` 0,
+`cellRecordHandOversRefused` 0, `cellsInRecordSets` 400002, `allocatedBytes` 0.
+
+**Tests.** `PlanetLoadOffTheFrameTests` (3, 45 ms, 642 cells) holds the fast-tier claims, and
+`PlanetLoadTestsFullSize` holds them at 400,002 cells.
+
+**Each test catches a bug; reverted this session.**
+- One allocation inside the pass that writes records: the allocation test fails with 704 bytes over the
+  measured frames, where the frame thread still reads zero - the scene's own writing thread really is counted.
+- `Replace` instead of `ReplaceOffTheFrame` in the hand-over: the frame-thread test fails on the thread that
+  packed (30 against the frame's own 30), and the full-size cases fail on the bench report's own line, which
+  then says 642 (or 400,002) records checked on the thread that draws instead of 0.
+- A capture that still named `planet:fill` would fail the zone test, whose whole assertion is that the only
+  zone inside the frame is `planet:hand-over`.
+
+### Decision: how the second shape is built and measured (T6, 2026-12-29)
+**Options:** A scene class of its own - the two shapes could then drift apart, and 300 lines of planet, surface
+and camera would be copied for a difference of three methods. One scene with the shape as a word of its
+construction, as `MeshLoad`'s two rows already are (`PresentationSuite.MeshLoad.cs:13`,
+`MeshLoadScenario(bool upload)`) - the planet, the surface, the camera, the light and the picture are one
+piece of code the two rows share, and only where the records are written and handed over differs. A setting
+read at run time - nothing would then pin which shape a baseline row belongs to.
+**Sources:** the repo, read this session: `MeshLoadScenario(bool upload)` and
+`DevToolsConsoleScenario(toolsOpen:)`, `ModDevModeScenario(modeIsOn:)`, `BindLoadTickScenario(watched:)` are
+four rows already built this way, each a scenario name of its own with a baseline of its own.
+**Chosen:** the second. `PlanetLoad(bool preparedOffTheFrame)` and `PlanetLoadScenario(bool offTheFrame)`, two
+scenario names, two baseline rows, one scene.
+
+### Decision: where the thread that writes the records comes from (T6, 2026-12-29)
+**Options:** The thread pool, a work item per set - the pool is already where the engine's own packing runs,
+but a scene asking the pool for a job every few frames pays for the request on the frame and the job object
+is an allocation unless it is pooled by hand. A thread of the scene's own, parked on a kernel event between
+passes - which is what every other scene of this suite that has heavy work already uses
+(`SceneWorkThread`, nine scenes), and its own comment records why a kernel event and not a
+`ManualResetEventSlim`: the slim one creates its lock object the first time a wait really blocks, 24 bytes
+landing inside a measured frame as readily as before one. A busy-waiting thread - a core burnt for nothing.
+**Sources:** the repo, read this session: `SceneWorkThread` and its test
+(`SceneWorkThreadTests.BytesAllocated_OverPassesThatAllocateNothing_StaysWhereTheFirstPassLeftIt`), and the
+nine scenes that take one. The measurement this task ran is the evidence it holds: 0 bytes a frame over three
+passes of 1,061 frames with the thread woken 218 to 223 times.
+**Chosen:** the scene's own thread, through the existing helper. The helper was the text scenes' by name only
+(`TextWorkThread`), so it is renamed `SceneWorkThread` and takes the thread's name, rather than a second copy
+of 60 lines of threading and allocation accounting being written beside it. It gained one member, `PassFinished`,
+which is how a frame asks whether the next set is ready without waiting for it.
+
+### Decision: how the scene's two arrays of records keep out of each other's way (T6, 2026-12-29)
+**Options:** One array, with the writing thread waiting for `IsPreparing` to clear before it refills - the
+caller's memory is its own again long before the set arrives, so this works, but the waiting would be a spin
+on another thread or a second signal, and a frame would have to wake the writer at a moment that is not the
+hand-over. Two arrays the frame swaps over as it hands one of them to the engine - the writer always has an
+array nobody is reading, because the frame only hands a set over when the last one has fully arrived, and the
+swap is two reference writes on the frame. Three or more - nothing to buy with the third, because a hand-over
+is never armed while the one before it is still out.
+**Sources:** `CellRecords.ReplaceOffTheFrame`'s own contract, read this session
+(`src/Mercator.Render/CellRecords.cs:157-196`): the records handed over are read on another thread and must
+stay unchanged until `IsPreparing` clears, and the set refuses a second hand-over while `IsReplacing` holds.
+**Chosen:** two arrays. One more array of records in setup, 4.8 MB at the measured size, and nothing waits.
+
+**Also in this change.** `PlanetLoad.Produced` now says how many of the last set's records the thread that
+draws checked and packed itself - 0 for the new shape, 400,002 for the old one - so a reader of the bench
+report alone can tell which shape ran, without opening the frame JSON. `PlanetLoad.cs` passed the 400-line
+guard limit once the second shape was in it, so the surface and the record paths moved to
+`PlanetLoad.Records.cs` as a partial, the way `FrameLoad` and `MomentReportLoad` are already split.
+
+**The new row is not in the acceptance's drawn inventory.** `presentation-acceptance:planet-load` goes on
+measuring the old shape beside the rest of the drawn inventory. The acceptance's rows are measured in one pass
+against baselines of their own, so adding a row there is a second five-run recording of the whole acceptance,
+which this goal did not ask for and A1 did not settle. One line in `PresentationAcceptance.TheDrawnInventory`
+to add it later.
+
+**Notes for review.** `src/Mercator.Render/PublicAPI.Unshipped.txt` is listed as changed; that is T4's and
+T5's two members, not this task's - this task added no public engine API and no new note.
+
+**Follow-ups noticed** (neither earns a task):
+- Nothing in a test proves the scene's two arrays never meet: the engine cannot see a caller writing into an
+  array it is packing, and the promise is held by the frame only handing a set over when the last has arrived.
+  The argument is in the code; a test would need the engine to publish when a packing reads.
+- The acceptance row above.
