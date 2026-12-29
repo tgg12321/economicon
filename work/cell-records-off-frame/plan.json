@@ -1,0 +1,119 @@
+{
+  "goal": "cell-records-off-frame",
+  "outcomes": [
+    "progress.md says, with numbers, where the time of a worst frame goes while 400,002 records are replaced again and again, on this PC while it is in use, and what part of it is the packing.",
+    "A game can hand over a full replacement of 400,002 records with the frame's thread doing no work that grows with the number of cells. A test holds that by counting or by where the work runs, not by a clock alone.",
+    "What `Replace` promises still holds: a record that cannot be drawn is refused with the cell named, before any of it is seen; no frame draws half a replacement; the upload allowance per frame is kept; steady replacing allocates nothing; disposing at any moment, a replacement under way included, neither crashes nor leaks. Each has a test.",
+    "The caller cannot corrupt a picture by reusing its own memory too early: the API makes the moment its memory is free again plain, and a wrong use is refused rather than drawn.",
+    "The bench scene of the 400,002-cell planet has a measured shape in which another thread prepares the records while the planet turns, as a game does, and it meets the budget below.",
+    "The guide for games shows how to use it, in an example that is compiled by a test.",
+    "The full check is green on this PC."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Measure where a worst frame's time goes while the planet replaces all 400,002 records",
+      "acceptance": [
+        "The planet scene closes a profiler zone of its own around the caller's filling of a replacement and another around the engine's Replace, so a captured hitch names the two apart; a fast test over a small planet captures a frame over the threshold and reads both zones out of its report",
+        "presentation:planet-load is run at least three times on this PC while it is in use, with hitch capture on, and progress.md reports each run's median, 99th percentile, slowest frame, replacements carried, bytes a frame and what else was running, judged against the stored baseline without re-recording it",
+        "progress.md says, with numbers, where the time of a worst frame goes - the part that is the engine's packing, the part that is the caller's own fill of the records, and the rest - and what the captured evidence cannot say",
+        "The scene still allocates nothing a frame with the zones in place: the existing allocation test over the small planet passes unchanged and the measured runs report 0 bytes a frame"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Decide where packing runs and hand a full replacement over off the frame's thread",
+      "acceptance": [
+        "progress.md holds a decision record for where the checking and packing of a replacement run and how the caller's memory is handed over: at least two real options (a worker thread that prepares into the engine's own array, as Mesh.UpdateAsync already prepares a mesh; packing inside the upload thread's own staging copy; the caller filling memory the engine lends it), judged against zero allocation, AOT, the other work the upload thread carries, moddability and readability, with the sources opened in that session, T1's numbers, and what each would cost to change later",
+        "A public way to replace every record of a set in which both the checking and the packing run off the thread that draws, with the moment the caller's memory is free again plain in the API and in its documentation; a pixel test proves the new records reach the picture",
+        "The existing CreateCellRecords and Replace still work with every one of their tests passing unchanged (goal.md, Decisions already made), and no SDL type appears in the public API",
+        "A replacement asked for while one is still being prepared or still being carried is refused with a reason, and the set goes on drawing the records it already holds; a test proves both",
+        "src/Mercator.Render/PublicAPI.Unshipped.txt records the new API, with a one-line reason in progress.md"
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Prove the frame's thread does no per-cell work, and let an agent see it",
+      "acceptance": [
+        "A set of records says how many of its records the thread that draws checked or packed, and which thread really packed the replacement the set last took",
+        "A test hands over a full replacement through the new way and asserts the frame's thread touched no record at all and that the packing ran on another thread; the test fails when the packing is put back on the frame's thread",
+        "A slow test does the same with the measured 400,002 records, so the size the goal names is the size that is proved",
+        "The count and the thread show up in the frame report's JSON, so an agent can read where the work ran without a window; a test reads them out of that JSON"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Keep what a replacement promises when it is prepared off the frame's thread",
+      "acceptance": [
+        "A replacement holding a record that cannot be drawn is refused with the cell and the part at fault named, before any of it is seen: the set draws exactly the records it already held and no byte of the refused set reaches the card; tests for a wrong count, a height that is not finite and a glow outside zero to one",
+        "No frame draws half a replacement: a test drives frames while a replacement is part-carried and reads back the records the set already held, and the three buffers in rotation still hold their argument (the comment in CellRecords.cs) with a test that walks the rotation",
+        "A wrong use of the caller's own memory is refused rather than drawn: a test drives the wrong use the chosen API can detect and reads back a picture that is whole",
+        "The frames' shared upload allowance is kept: a test replaces more bytes than one frame carries and sees them spread over frames with no frame over the allowance, while a texture and a mesh handed over beside the replacement still arrive",
+        "progress.md says, with numbers, that preparing the records off the frame's thread does not hold up the textures and meshes the upload thread also carries (goal.md, Risks and unknowns)"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Dispose at any moment and replace steadily without allocating",
+      "acceptance": [
+        "Disposing a set of records while a replacement is being prepared, while it is being carried and after it has arrived each neither crashes nor leaks, with a test for each moment",
+        "Disposing the renderer under a replacement that is still being prepared leaves the preparing thread with nothing to write into freed memory and nothing queued for a stopped upload thread; a test drives exactly that moment",
+        "Steady replacing allocates nothing: an allocation test over many full replacements after warm-up reads zero new bytes on the thread that draws, on the upload thread and on the thread that prepares",
+        "Creating, replacing and disposing a set over many rounds leaves no growth in what the renderer holds; a test asserts it"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Measure the 400,002-cell planet with another thread preparing its records",
+      "acceptance": [
+        "The bench has a measured shape of the 400,002-cell planet in which another thread prepares a full set of records while the planet turns, as a game does, and the thread that draws only arms the hand-over and submits the frame",
+        "The shape, its budget and the command that measures it on its own are in benchmarks/speed-scenes.md, and its first baseline is recorded from five runs through the Release econ.exe launcher; the presentation:planet-load baseline that exists is neither re-recorded nor read against the new shape (see questions.md A1)",
+        "progress.md reports at least three judged runs on this PC: median, 99th percentile, slowest frame, bytes a frame, full replacements carried and what else was running, against median at most 3 ms, 99th percentile at most 6.9 ms, no frame over 13.9 ms and 0 bytes a frame",
+        "If a worst frame still misses the budget with the packing gone from the frame's thread, progress.md says what caused it with evidence from the captured zones rather than a guess, and the budget is not loosened",
+        "The scene's picture is written and opened in that session, and progress.md says it still shows the lit planet with its land standing over its sea"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Show a game and a mod how to hand records over, in an example a test compiles",
+      "acceptance": [
+        "docs/modding/a-planet-of-cells.md shows the new way: where the records are prepared, when the caller's memory is free again, what is refused, and what it costs, with T6's measured numbers",
+        "The guide's example is compiled by a test, the way the mod guide's own blocks already are",
+        "The test mod's presentation module replaces a surface's records off the frame's thread through the public API alone, with a test that proves the picture changed"
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
