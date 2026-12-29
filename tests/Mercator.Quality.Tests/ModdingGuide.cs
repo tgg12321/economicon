@@ -31,11 +31,14 @@ internal sealed class ModdingGuide
 
     public static string Text => File.ReadAllText(Path);
 
-    public static ModdingGuide Read()
+    public static ModdingGuide Read() => ReadPage(Path);
+
+    /// <summary>The page at <paramref name="file"/> read the same way, for a guide that is not this one.</summary>
+    public static ModdingGuide ReadPage(string file)
     {
         var files = new List<(string, string)>();
         var commands = new List<string>();
-        var lines = Text.ReplaceLineEndings("\n").Split('\n');
+        var lines = File.ReadAllText(file).ReplaceLineEndings("\n").Split('\n');
 
         for (var at = 0; at < lines.Length; at++)
         {

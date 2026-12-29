@@ -80,3 +80,17 @@ them up, which is work in the idle-game, dev-tools and CLI-rendering projects th
 be possible for a first-time glyph raster. Either is a weakening of a check or a change to tests outside this
 goal, which is the owner's call, not an agent's.
 **Answer:** _(owner)_
+
+## A4 (T7, 2026-12-29): The page's example is a real file the gate builds, not a snippet compiled on its own
+**Question:** How is the planet page's example "compiled by a test", as the goal asks?
+**Options:** A test that pastes the page's block into a generated project and runs a build on it - literal,
+but a build of its own costs minutes of gate and CI time, and the code would be compiled and never run. A
+test that holds the page's block to a committed file the gate already builds, which is how the mod guide's
+own blocks are held (`tests/Mercator.Quality.Tests/ModdingGuideTests.cs`,
+`GuidesFiles_AreTheCommittedSampleAndThePackThatModsIt`) - milliseconds, and the file is not only compiled but
+drawn with by the stand-in mod's own tests.
+**Chosen:** the second. The page's example is `testmods/TestMod.Presentation/WidgetTower.OffTheFrame.cs`
+character for character, and `PlanetGuideTests` fails when either side moves. The reader of the page sees the
+real code the engine's tests draw a picture with, which is stronger evidence than compiling it alone.
+**To change it later:** a test that builds the block in a project of its own would be new work beside this
+one; nothing here would have to be undone.

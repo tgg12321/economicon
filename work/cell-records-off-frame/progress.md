@@ -645,3 +645,56 @@ T5's two members, not this task's - this task added no public engine API and no 
   array it is packing, and the promise is held by the frame only handing a set over when the last has arrived.
   The argument is in the code; a test would need the engine to publish when a packing reads.
 - The acceptance row above.
+
+## 2026-12-29 - T7: the guide and a mod show how to hand records over
+
+`docs/modding/a-planet-of-cells.md` gained **Prepare the records off the thread that draws**: where the
+checking and the packing run, that the handed-over array is the engine's until `IsPreparing` clears and the
+caller's own after it, that a record no lit mesh can be drawn from lands on `Refusal` instead of being thrown,
+the two arrays a caller keeps and why, and T6's measured numbers both ways (99th percentile 1.92 to 2.57 ms
+packing on the frame against 1.40 ms off it; worst frame 2.24 to 3.22 ms against 1.43 to 1.55 ms; budget 6.9
+and 13.9 ms; nothing allocated a frame). Its *What it costs* section gained the upload cost of a set: 12
+bytes a cell, 4,800,024 bytes at 400,002 cells, about 220 frames at the default allowance.
+
+**The page's example is a file the gate builds.** The block is
+`testmods/TestMod.Presentation/WidgetTower.OffTheFrame.cs` character for character, and
+`PlanetGuideTests.PlanetGuidesExamples_AreTheCommittedFilesTheGateCompiles` reads every titled block of the
+page and holds it to the committed file. That is how the mod guide's own blocks are held
+(`ModdingGuideTests.GuidesFiles_AreTheCommittedSampleAndThePackThatModsIt`); `ModdingGuide.Read()` gained a
+`ReadPage(file)` beside it rather than a second copy of the fence reader. The reasoning is in questions.md, A4.
+
+**The stand-in presentation mod hands a surface over off the frame's thread**, through the public render API
+alone: `WidgetTower.RecolourOffTheFrame`, with `IsPreparingTheRecolouring`, `RecolouringRefused` and
+`RecolouringPackedOnThread` beside it. The tower is now a partial class and the new path is its own file, so
+the page's example is a whole file a reader can follow. The mod's own count check was left out: the engine's
+own `ReplaceOffTheFrame` already refuses a set of the wrong size, and the example reads better without a
+second one.
+
+**Evidence.** `GREEN in 101.8s` (build 6.4s, fast tests 88.5s, guard scan 6.9s). New tests:
+`PlanetGuideTests.PlanetGuidesExamples_AreTheCommittedFilesTheGateCompiles`, and in `WidgetTowerTests`
+`RecolourOffTheFrame_WithTheWallsArrayRefilledOnceThePreparingClears_DrawsTheColoursHandedOver`,
+`RecolourOffTheFrame_OfEveryWall_ChecksAndPacksNoneOfThemOnTheThreadThatDraws` and
+`RecolourOffTheFrame_WithAWallNoMeshCanDraw_NamesTheWallAndGoesOnDrawingTheColoursItHolds`.
+`ModdingGuideTests` (6, slow) was run too, because this task changed the reader it uses: all passed.
+
+**Each test catches a bug.**
+- The page drifting from the file: changing one identifier in the page's block turned
+  `PlanetGuidesExamples_AreTheCommittedFilesTheGateCompiles` red; reverted.
+- `IsPreparing` clearing before the packed copy is taken: a mod that refills its array the moment the API
+  says it may would then draw the colour it wrote over, which the first tower test reads off the picture.
+- `Replace` instead of `ReplaceOffTheFrame` in the mod's hand-over: the second tower test fails on the frame's
+  own report, which then counts four walls checked on the thread that draws instead of none.
+- A refusal that threw, or one with no cell named: the third tower test fails on both, and on the walls still
+  showing the colours the tower holds.
+
+**What was looked at, not only the tests.** The picture the hand-over drew,
+`mod-lit-tower-handed-over-off-the-frame.png`, was opened in this session: the two walls facing the camera
+stand in the blue and the orange handed over, not the magenta the test wrote over its own array with after
+the preparing cleared, and the background is the tower's own blue.
+
+**Notes for review.** `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` is listed as changed: four
+lines for the stand-in mod's new hand-over members, which a mod test calls.
+`src/Mercator.Render/PublicAPI.Unshipped.txt` is T4's and T5's, not this task's.
+
+**Follow-up noticed** (does not earn a task): the page's measured numbers are prose, so a later run that
+moves them will not turn anything red; only the example itself is held to the engine.

@@ -1,3 +1,3 @@
-**Now:** The big planet now reaches 1.4 ms at its worst instead of 3.2; one step left
+**Now:** The guide shows the new hand-over and a mod draws with it; every step is done
 **Health:** on-track
-**Updated:** 2026-12-29T05:22:00Z
+**Updated:** 2026-12-29T05:42:00Z

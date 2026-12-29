@@ -39,7 +39,7 @@ public sealed partial class WidgetTower
 
     /// <summary>
     /// The thread that checked and packed the last hand-over, which beside <see cref="FrameReport.FrameThread"/>
-    /// says where the work per cell really ran (.claude/rules/visibility.md).
+    /// says where the work per cell really ran, without a window to look at.
     /// </summary>
     public int RecolouringPackedOnThread => _records.ThreadThatPacked;
 }
