@@ -172,7 +172,8 @@ gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInU
 reset
 
 echo "== gate: the fast-test time limit, judged directly and not when nested or when the PC is busy"
-# One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
+# One test over the limit, one over it only the first time it runs, and one that passes only when the gate marks
+# the tests it runs as nested.
 cat > tests/Mercator.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
 // SPDX-License-Identifier: AGPL-3.0-only
 
@@ -193,6 +194,19 @@ public class TimeLimitProbeTests
         Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(3)));
     }
 
+    [TestCase("a, b")]
+    public async Task Probe_OverTheTimeLimitTheFirstTimeOnly_StillPasses(string named)
+    {
+        var ranBefore = Path.Combine(AppContext.BaseDirectory, "time-limit-probe-ran");
+        if (!File.Exists(ranBefore))
+        {
+            await File.WriteAllTextAsync(ranBefore, named);
+            await Task.Delay(TimeSpan.FromSeconds(3.5));
+        }
+
+        Assert.That(File.Exists(ranBefore), Is.True);
+    }
+
     [Test]
     public void Probe_RunByTheGate_IsToldAGateItStartsIsNested() =>
         Assert.That(Environment.GetEnvironmentVariable("ECON_GATE_NESTED"), Is.EqualTo("1"));
@@ -201,7 +215,9 @@ EOF
 # The copy counts no load as busy, so this case holds whatever else the PC is doing.
 sed -i 's/^\$BusyPcShare = .*/$BusyPcShare = 1.0/' scripts/check.ps1
 gate RED "a direct fast check on a quiet PC fails a fast test over 3 s, and marks its tests as nested" \
-  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 3s" \
+  "Probe_OverTheTimeLimit_StillPasses: took" "s by itself; fast tests must take <= 3s" \
+  'Probe_OverTheTimeLimitTheFirstTimeOnly_StillPasses("a, b"): 3.' "s beside the other tests, 0." \
+  '!Probe_OverTheTimeLimitTheFirstTimeOnly_StillPasses("a, b"): took' \
   "time limit is judged: other programs used" "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
 git checkout -q -- scripts/check.ps1
 ECON_GATE_NESTED=1 gate GREEN "a nested fast check does not judge the time limit" \

@@ -37,6 +37,9 @@ $nested = [Environment]::GetEnvironmentVariable($NestedGateVariable) -eq '1'
 # limit. Owner decision, 2026-12-21. Where the load cannot be measured the limit is judged as always.
 $BusyPcShare = 0.10
 . (Join-Path $PSScriptRoot 'machine-load.ps1')
+# The gate starts every test program at once, so a test over the limit is run again by itself and that time is the
+# one judged. The limit is the same for both. Owner decision, 2026-12-29.
+. (Join-Path $PSScriptRoot 'timed-alone.ps1')
 . (Join-Path $PSScriptRoot 'affected-projects.ps1')
 $FastHangTimeout = '5m'
 # How many programs MSBuild may build with or run test projects in at once. Its default is one per processor, 32 on
@@ -152,6 +155,7 @@ function Test-Build {
 # ---------------------------------------------------------------------------------------------------------
 function Get-TestProblems([string]$ResultsDir, [bool]$JudgeTime) {
     $problems = @()
+    $slowInTheCrowd = @()
     $executed = 0
     foreach ($trx in Get-ChildItem -LiteralPath $ResultsDir -Filter *.trx -Recurse -ErrorAction SilentlyContinue) {
         [xml]$doc = Get-Content -LiteralPath $trx.FullName -Raw
@@ -161,7 +165,14 @@ function Get-TestProblems([string]$ResultsDir, [bool]$JudgeTime) {
                 'Passed' {
                     $executed++
                     if ($JudgeTime -and $seconds -gt $FastTestLimitSeconds) {
-                        $problems += "$($result.testName): took $($seconds.ToString('N1'))s; fast tests must take <= ${FastTestLimitSeconds}s. Speed it up or mark it [Category(`"Slow`")]."
+                        $alone = Measure-TestAlone $doc $result $FastHangTimeout
+                        if ($null -ne $alone.Seconds -and $alone.Seconds -le $FastTestLimitSeconds) {
+                            $slowInTheCrowd += "$($result.testName): $($seconds.ToString('N1'))s beside the other tests, $($alone.Seconds.ToString('N1'))s by itself."
+                        }
+                        else {
+                            $again = if ($null -ne $alone.Seconds) { "$($alone.Seconds.ToString('N1'))s by itself" } else { $alone.Problem }
+                            $problems += "$($result.testName): took $($seconds.ToString('N1'))s, and $again; fast tests must take <= ${FastTestLimitSeconds}s. Speed it up or mark it [Category(`"Slow`")]."
+                        }
                     }
                 }
                 'Failed' {
@@ -178,7 +189,7 @@ function Get-TestProblems([string]$ResultsDir, [bool]$JudgeTime) {
             }
         }
     }
-    @{ Problems = $problems; Executed = $executed }
+    @{ Problems = $problems; SlowInTheCrowd = $slowInTheCrowd; Executed = $executed }
 }
 
 function Test-Suite {
@@ -265,6 +276,7 @@ function Test-Suite {
         if ($pcBusy) { Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is not judged: $share." }
         else { Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is judged: $share." }
     }
+    $report.SlowInTheCrowd | ForEach-Object { Write-Host "  $_" }
     $problems | ForEach-Object { Write-Host "  $_" }
     $ok
 }
