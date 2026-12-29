@@ -96,6 +96,27 @@ econ bench presentation --only presentation:planet-load --pictures <folder>
 Its baseline is stored under the backend, the frame's size and the frames in flight, because all three move
 its numbers: the frames in flight are what pace how often a full set of records reaches the GPU.
 
+**The same planet with its records prepared off the frame** is a second measured shape beside it,
+`presentation:planet-load-off-the-frame`, and the shape a game runs: a thread of the scene's own writes the
+next full set of records while the planet turns, the engine checks and packs the set on a thread of the pool,
+and the thread that draws only hands the finished set over and submits the frame
+(`CellRecords.ReplaceOffTheFrame`). The planet, the cells, the size and the budget are the row above's,
+because moving the per-cell work off the frame is what that budget was written for: a median of 3 ms, a 99th
+percentile of 6.9 ms and no frame over 13.9 ms at 2560x1440. The two rows are read side by side, which is the
+evidence that moving the work helped, and the row above goes on watching the path existing callers still use
+(`work/cell-records-off-frame/questions.md`, A1). It is measured under this suite and not by the acceptance,
+whose drawn inventory keeps the row above. On its own:
+
+```
+econ bench presentation --only presentation:planet-load-off-the-frame --pictures <folder>
+```
+
+Its baseline is stored under the same three things as the row above, and the bytes it reports count the
+scene's own writing thread and the pool threads that packed beside the upload thread, because work pushed off
+the frame is still work the scene does. The report's `produced` line says which of the two shapes really ran:
+how many of the last set's records the thread that draws checked and packed itself, 0 for this row and every
+record for the row above.
+
 ## Why passes and not one scene at a time
 
 `presentation:devtools-console` may add only 0.05 ms to `presentation:devtools-console-closed`, and that limit

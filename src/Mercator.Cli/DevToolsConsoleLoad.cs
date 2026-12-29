@@ -110,7 +110,7 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
     private readonly GameHost _host = null!;
     private readonly ToolsScreen _screen = null!;
     private readonly DevelopmentTools _tools = null!;
-    private readonly TextWorkThread _work = null!;
+    private readonly SceneWorkThread _work = null!;
     private readonly LaidOutGlyph[] _everyCharacter = null!;
 
     // Made on the frame the host first hands a renderer over, because a renderer exists only inside a view's
@@ -163,7 +163,7 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
             _screen = ToolsOverAHost.Opened(_host, TheConsole(), NoTunableIsChanged);
             _tools = new DevelopmentTools(_screen, _host, face, ToolsPixelSize);
             _everyCharacter = EveryCharacterOf(face);
-            _work = new TextWorkThread(RunOneGlyphPass);
+            _work = new SceneWorkThread(SceneWorkThread.GlyphWork, RunOneGlyphPass);
             StartTheFrames(toolsOpen);
         }
         catch

@@ -12,8 +12,16 @@ namespace Mercator.Cli;
 /// A lit hex planet turning under one sun while a full set of per-cell records is replaced over and over: the
 /// shape is carried to the GPU once, before the first measured frame, and nothing but the records moves after
 /// that (goal.md, *Performance*). The benchmark uses 400,002 cells.
+/// <para>
+/// Two measured shapes, which differ only in where the records are prepared. On the frame
+/// (<c>preparedOffTheFrame: false</c>) the frame itself writes a record for every cell and hands the set to
+/// <see cref="CellRecords.Replace"/>, which checks and packs every one of them there too. Off the frame, the
+/// shape a game runs, a thread of the scene's own writes the next set while the planet turns and the frame
+/// only hands the finished set over (<see cref="CellRecords.ReplaceOffTheFrame"/>), so nothing the frame does
+/// grows with the number of cells (goal.md, *Done when*).
+/// </para>
 /// </summary>
-public sealed class PlanetLoad : IDisposable
+public sealed partial class PlanetLoad : IDisposable
 {
     /// <summary>How wide the planet's own target is, in pixels: the frame budget's own width.</summary>
     public const int SceneWidth = 2_560;
@@ -43,11 +51,21 @@ public sealed class PlanetLoad : IDisposable
     private const int SwellFrames = 64;
     private const int TurnFrames = 1_024;
 
-    // What the two per-cell stretches of this scene's frame are recorded under, so a captured hitch says how
-    // much of a slow frame the caller spent writing a record for every cell and how much the engine spent
-    // checking and packing them (goal.md, *Why*). Both run inside the pass's own frame zone (FramePass).
+    // What the two per-cell stretches of the on-the-frame shape's frame are recorded under, so a captured
+    // hitch says how much of a slow frame the caller spent writing a record for every cell and how much the
+    // engine spent checking and packing them (goal.md, *Why*). Both run inside the pass's own frame zone
+    // (FramePass).
     private const string FillZone = "planet:fill";
     private const string ReplaceZone = "planet:replace";
+
+    // What the off-the-frame shape's frame is recorded under instead: the hand-over alone, which is the whole
+    // of what that frame does about the records. A capture of that shape holding a fill or a pack would mean
+    // the per-cell work never left the frame at all.
+    private const string HandOverZone = "planet:hand-over";
+
+    // What the thread writing the next set of records is called, so a profiler and a captured thread id name
+    // it rather than leaving a scene's own work looking like the pool's.
+    private const string RecordWork = "Mercator planet records";
 
     private static readonly Rgba Space = new(6, 8, 14, 255);
     private static readonly Rgba Unshaded = new(255, 255, 255, 255);
@@ -61,30 +79,54 @@ public sealed class PlanetLoad : IDisposable
     private readonly CellRecords _records;
 
     // The surface the records describe, made once: each cell's colour and how far it rises at the swell's
-    // middle. A frame multiplies the rise by the swell and writes the pair into the replacement it arms.
+    // middle. Writing a replacement multiplies the rise by the swell and writes the pair into it.
     private readonly Rgba[] _colours;
     private readonly float[] _rise;
-    private readonly CellRecord[] _replacement;
+
+    // The thread writing the next set of records, in the off-the-frame shape only; null on the frame.
+    private readonly SceneWorkThread? _prepare;
+
+    // The two sets of records the shapes hand over. On the frame both names hold the one array the scene
+    // fills and hands over. Off the frame they are two, because the engine goes on reading the set it was
+    // handed until it has its own packed copy, so the next set has to be written somewhere else
+    // (CellRecords.ReplaceOffTheFrame): the frame swaps the names over as it hands one set to the engine and
+    // sets the other thread writing the one after it.
+    private CellRecord[] _written;
+    private CellRecord[] _beingWritten;
 
     private FrameReport? _last;
     private FramePass? _pass;
     private long _replacements;
 
-    /// <summary>Raises the measured planet, with its shape and first records already on the GPU.</summary>
+    // The frame the next set of records is written for, which is what moves its swell. Written by the frame
+    // before it wakes the thread that writes the set, and read by that thread.
+    private long _writeForFrame;
+
+    /// <summary>
+    /// Raises the measured planet with its records prepared on the frame, its shape and first records already
+    /// on the GPU.
+    /// </summary>
     public PlanetLoad() : this(Frequency) { }
+
+    /// <summary>
+    /// Raises the measured planet in whichever of the two shapes <paramref name="preparedOffTheFrame"/> names:
+    /// off the frame, a thread of the scene's own writes each set of records.
+    /// </summary>
+    public PlanetLoad(bool preparedOffTheFrame) : this(Frequency, preparedOffTheFrame) { }
 
     /// <summary>
     /// Raises a planet of <paramref name="frequency"/> subdivisions a side, for a test that cannot afford the
     /// measured one.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not make the device, the target or the buffers.</exception>
-    internal PlanetLoad(int frequency)
+    internal PlanetLoad(int frequency, bool preparedOffTheFrame = false)
     {
         // Before the App: a planet nothing can draw is refused with no GPU device made and SDL never started.
         _planet = new HexPlanet(frequency);
         _colours = new Rgba[_planet.Cells];
         _rise = new float[_planet.Cells];
-        _replacement = new CellRecord[_planet.Cells];
+        _written = new CellRecord[_planet.Cells];
+        _beingWritten = preparedOffTheFrame ? new CellRecord[_planet.Cells] : _written;
         LayOutTheSurface();
         _app = new App();
         try
@@ -106,10 +148,18 @@ public sealed class PlanetLoad : IDisposable
                 _log);
             _target = _renderer.CreateOffscreenTarget(SceneWidth, SceneHeight);
             _mesh = _renderer.CreateMesh(_planet.Vertices, _planet.Indices, _planet.Cells);
-            this.FillTheReplacement(0);
-            _records = _renderer.CreateCellRecords(_replacement);
+            this.WriteTheRecords(_written, 0);
+            _records = _renderer.CreateCellRecords(_written);
             _replacements++;
             this.CarryTheShapeToTheGpu();
+            if (preparedOffTheFrame)
+            {
+                // Started last, and the first set asked for and waited for here, so the first measured frame
+                // finds a set ready and hands it over as every frame after it does.
+                _prepare = new SceneWorkThread(RecordWork, this.WriteTheNextRecords);
+                _prepare.Wake();
+                _prepare.WaitForThePassAskedFor();
+            }
         }
         catch
         {
@@ -130,8 +180,12 @@ public sealed class PlanetLoad : IDisposable
     /// <summary>How many bytes of records one full replacement carries.</summary>
     internal int RecordBytes => _planet.Cells * CellRecords.BytesPerCell;
 
+    // Says the shape apart from the budget's own numbers: how many of the last set's records the thread that
+    // draws checked and packed itself, which is 0 for the shape a game runs and every record for the shape
+    // that prepares on the frame. A reader of the bench report alone can then tell the two apart
+    // (CellRecords.RecordsCheckedOnTheFrameThread).
     internal string Produced => FormattableString.Invariant(
-        $"{_planet.Cells} cells and {_planet.Indices / 3} triangles over {FramesRun} frames, {_replacements} full replacements of {this.RecordBytes} bytes, on {_app.GpuBackend}, {_app.GpuDevice}");
+        $"{_planet.Cells} cells and {_planet.Indices / 3} triangles over {FramesRun} frames, {_replacements} full replacements of {this.RecordBytes} bytes, {_records.RecordsCheckedOnTheFrameThread} records checked on the thread that draws, on {_app.GpuBackend}, {_app.GpuDevice}");
 
     internal string LastFrameJson => _last?.ToJson() ?? "null";
 
@@ -151,7 +205,9 @@ public sealed class PlanetLoad : IDisposable
     /// still work the scene does, so a scene that prepared its records elsewhere must still read zero.
     /// </summary>
     internal long BytesAllocatedOffTheFrame =>
-        _renderer.BytesTheUploadThreadAllocated + _renderer.BytesPackingRecordsAllocated;
+        _renderer.BytesTheUploadThreadAllocated
+        + _renderer.BytesPackingRecordsAllocated
+        + (_prepare?.BytesAllocated ?? 0);
 
     /// <summary>
     /// The pass driving the scene, once <see cref="FrameTick"/> has bound one: whose profiler the scene's own
@@ -166,25 +222,25 @@ public sealed class PlanetLoad : IDisposable
     }
 
     /// <summary>
-    /// Arms a replacement of every record whenever the last one has arrived, turns the planet and submits the
-    /// frame. Nothing here allocates.
+    /// Hands a replacement of every record over whenever the last one has arrived, turns the planet and
+    /// submits the frame. Nothing here allocates.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The frame did not draw the planet.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The frame did not draw the planet, or a hand-over was refused, which would leave the planet drawing
+    /// the set it already holds while the scene went on reporting healthy frames.
+    /// </exception>
     public void RunTick()
     {
         if (!_records.IsReplacing)
         {
-            using (this.OpenZone(FillZone))
+            if (_prepare is null)
             {
-                this.FillTheReplacement(FramesRun);
+                this.FillAndReplaceOnThisFrame();
             }
-
-            using (this.OpenZone(ReplaceZone))
+            else if (_prepare.PassFinished)
             {
-                _records.Replace(_replacement);
+                this.HandTheWrittenRecordsOver();
             }
-
-            _replacements++;
         }
 
         _renderer.BeginFrame(_target, Space, 1);
@@ -196,6 +252,14 @@ public sealed class PlanetLoad : IDisposable
         if (_last.MeshInstancesDrawn != 1)
         {
             throw new InvalidOperationException("The frame did not draw the planet.");
+        }
+
+        // A hand-over prepared off the frame is refused where there is no call to throw out of, so the reason
+        // lands on the set instead (CellRecords.Refusal). A measured run whose records stopped changing is
+        // not the scene the budget is about, so it ends here rather than reporting a healthy frame.
+        if (_records.Refusal is { } refused)
+        {
+            throw new InvalidOperationException(refused);
         }
 
         FramesRun++;
@@ -220,6 +284,9 @@ public sealed class PlanetLoad : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        // Before the records it writes into and before the renderer: a pass still running would write into an
+        // array a hand-over is reading, and a scene raised but never drawn has no thread to stop.
+        _prepare?.Dispose();
         this.DrainTheRecords();
         _records?.Dispose();
         _mesh?.Dispose();
@@ -253,47 +320,6 @@ public sealed class PlanetLoad : IDisposable
 
     private static Matrix4x4 Turned(long frame) =>
         Matrix4x4.CreateRotationY(frame % TurnFrames * (2f * float.Pi / TurnFrames));
-
-    // Which cells are land and what colour each cell is, from the cell's own direction alone: three waves
-    // across the sphere and three finer ones over them, which break the land into continents, coasts and
-    // islands without the surface repeating. Nothing about the pattern is the game's; it is a shape to
-    // measure the frame over and to look at.
-    private void LayOutTheSurface()
-    {
-        for (var cell = 0; cell < _planet.Cells; cell++)
-        {
-            var at = _planet.CellCentres[cell];
-            var ground = MathF.Sin((3f * at.X) + 1.3f)
-                + MathF.Sin((2.7f * at.Y) - 0.6f)
-                + MathF.Sin((2.2f * at.Z) + 2.1f)
-                + (0.7f * MathF.Sin((6.1f * at.X) - (4.3f * at.Z) + 0.9f))
-                + (0.5f * MathF.Sin((9.7f * at.Y) + (5.3f * at.X) - 2.4f))
-                + (0.4f * MathF.Sin(17f * at.X * at.Y * at.Z));
-            if (ground > 0f)
-            {
-                _rise[cell] = LandOverSea;
-
-                // Greener the higher the ground stands, which gives the continents an inside and a coast.
-                var green = (byte)(110 + (40 * MathF.Min(ground, 1f)));
-                _colours[cell] = new Rgba(70, green, 60, 255);
-            }
-            else
-            {
-                _colours[cell] = new Rgba(14, 42, 96, 255);
-            }
-        }
-    }
-
-    // The records as they stand on this frame: every cell's colour, and its land raised by the swell, which
-    // makes each replacement a set the GPU has not held before. Writes into the one array the scene owns.
-    private void FillTheReplacement(long frame)
-    {
-        var swell = 1f + (Swell * MathF.Sin(frame % SwellFrames * (2f * float.Pi / SwellFrames)));
-        for (var cell = 0; cell < _replacement.Length; cell++)
-        {
-            _replacement[cell] = new CellRecord(_colours[cell], _rise[cell] * swell, 0f);
-        }
-    }
 
     // A scene no measuring pass drives - a test calling RunTick itself - records nothing: the zone holds no
     // ring, so neither opening nor closing it reads the clock (Mercator.Core.Zone).

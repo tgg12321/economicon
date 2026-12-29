@@ -17,7 +17,7 @@ namespace Mercator.Cli;
 /// The scene's shape is the one goal.md's budget was measured at (work/m4-text/progress.md, T6). Every buffer
 /// is made at setup and the atlas is filled before the first measured frame, so a tick writes the counts,
 /// lays the text out, draws it and waits for the GPU. Reading a font and rasterizing glyphs run on
-/// <see cref="TextWorkThread"/>, which a frame wakes and never waits for (design section 4.2).
+/// <see cref="SceneWorkThread"/>, which a frame wakes and never waits for (design section 4.2).
 /// <see cref="Refilling"/> is the same scene over an atlas page too small to hold its glyphs, so the page is
 /// thrown out and filled again while frames draw, and its second font arrives part way through the run; it
 /// fills what that page holds before its first frame too, so the frame a pass measures first draws from an
@@ -61,7 +61,7 @@ public sealed partial class TextLoad : IDisposable
 
     private readonly TextScreen _screen;
     private readonly TextScene _scene;
-    private readonly TextWorkThread _work;
+    private readonly SceneWorkThread _work;
     private readonly ReadOnlyMemory<byte> _fontFile = TextScreen.ReadTheFontFile();
 
     private readonly int _width;
@@ -85,7 +85,7 @@ public sealed partial class TextLoad : IDisposable
         _refilling = refilling;
         _secondFontAtFrame = secondFontAtFrame;
         _scene = BuildTheScene(width, height, refilling, _fontFile);
-        _work = new TextWorkThread(RunOnePass);
+        _work = new SceneWorkThread(SceneWorkThread.GlyphWork, RunOnePass);
     }
 
     /// <summary>

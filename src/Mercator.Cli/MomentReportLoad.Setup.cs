@@ -77,7 +77,7 @@ internal sealed partial class MomentReportLoad
         // The first frame is what makes the content's GPU resources, so the thread that rasterizes glyphs
         // exists only once there is a drawer for it to feed.
         var first = DrawTheHostsFrame();
-        _work = new TextWorkThread(this.GlyphsToTheGpu);
+        _work = new SceneWorkThread(SceneWorkThread.GlyphWork, this.GlyphsToTheGpu);
         DrawUntilTheSceneIsReady(first);
 
         // Once the box is built, bound and laid out, and before any frame draws it: the first write of its

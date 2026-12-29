@@ -44,7 +44,7 @@ internal sealed partial class FrameLoad
         // The first frame is what makes the content's GPU resources, so the thread that rasterizes glyphs and
         // reads fonts exists only once there is a drawer for it to feed.
         var first = _host.NextFrame(Background);
-        _work = new TextWorkThread(RunOneGlyphPass);
+        _work = new SceneWorkThread(SceneWorkThread.GlyphWork, RunOneGlyphPass);
         DrawUntilTheSceneIsReady(first);
 
         // The tick the last setup frame drew, so what the scene says it is showing is true from the moment it

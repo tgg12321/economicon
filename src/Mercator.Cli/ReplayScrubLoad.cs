@@ -152,7 +152,7 @@ internal sealed partial class ReplayScrubLoad : IDisposable
     private readonly GameHost _host = null!;
     private readonly ToolsScreen _screen = null!;
     private readonly DevelopmentTools _tools = null!;
-    private readonly TextWorkThread _work = null!;
+    private readonly SceneWorkThread _work = null!;
 
     // Made on the frame the host first hands a renderer over, because a renderer exists only inside a view's
     // own frame, and kept from then on: a measured frame makes nothing.
@@ -201,7 +201,7 @@ internal sealed partial class ReplayScrubLoad : IDisposable
             _screen = ToolsOverAHost.Opened(
                 _host, NoLineIsRun, NoTunableIsChanged, _controls, this.TheScrubbing());
             _tools = new DevelopmentTools(_screen, _host, TheFaceOf(_fonts), PanelPixelSize);
-            _work = new TextWorkThread(this.RunOneGlyphPass);
+            _work = new SceneWorkThread(SceneWorkThread.GlyphWork, this.RunOneGlyphPass);
             this.StartTheFrames();
         }
         catch

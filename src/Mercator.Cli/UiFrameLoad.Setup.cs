@@ -43,7 +43,7 @@ internal sealed partial class UiFrameLoad
         // rasterizes them exists only once there is one.
         _ = _host.NextFrame(Background);
         _host.WaitForFrame();
-        _work = new TextWorkThread(this.RunOneGlyphPass);
+        _work = new SceneWorkThread(SceneWorkThread.GlyphWork, this.RunOneGlyphPass);
         this.DrawUntilTheScreenIsReady();
         this.SortByEveryColumnOnce();
         this.Restart();

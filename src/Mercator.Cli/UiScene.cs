@@ -55,7 +55,7 @@ public sealed class UiScene : IDisposable
     private readonly Renderer _renderer;
     private readonly OffscreenTarget _target;
     private readonly TextDrawer _text;
-    private readonly TextWorkThread _work;
+    private readonly SceneWorkThread _work;
     private readonly int _width;
     private readonly int _height;
 
@@ -74,7 +74,7 @@ public sealed class UiScene : IDisposable
         _app = new App();
         (_log, _renderer, _target, _text, Drawer, Face, Fonts, Glyphs) =
             BuildTheScene(_app, name, width, height, sprites, lineSegments);
-        _work = new TextWorkThread(() => _text.SendGlyphsToTheGpu());
+        _work = new SceneWorkThread(SceneWorkThread.GlyphWork, () => _text.SendGlyphsToTheGpu());
         Keyboard = new EventPump(_app);
         Injection = new InjectedInput(_app);
     }

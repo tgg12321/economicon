@@ -95,7 +95,7 @@ internal sealed partial class UiFrameLoad : IDisposable
 
     private TextDrawer? _text;
     private UiDrawer? _drawer;
-    private TextWorkThread? _work;
+    private SceneWorkThread? _work;
 
     private long _frame;
     private long _sortsRun;

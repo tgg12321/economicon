@@ -3,10 +3,11 @@
 namespace Mercator.Cli;
 
 /// <summary>
-/// The thread a text scene's heavy work runs on: rasterizing glyphs, expanding atlas pages into colours,
-/// carrying them to the GPU and reading a font file, none of which may happen on the thread that draws the
-/// frames (design section 4.2). The frame asks for a pass with <see cref="Wake"/> and does not wait for it,
-/// so a frame costs what it draws and never what a glyph costs.
+/// The thread a scene's heavy work runs on: rasterizing glyphs, expanding atlas pages into colours, carrying
+/// them to the GPU, reading a font file, writing a record for every cell of a planet, none of which may
+/// happen on the thread that draws the frames (design section 4.2). The frame asks for a pass with
+/// <see cref="Wake"/> and does not wait for it, so a frame costs what it draws and never what a glyph or a
+/// cell costs.
 /// </summary>
 /// <remarks>
 /// A thread of its own and not the thread pool, for the same reason
@@ -14,8 +15,11 @@ namespace Mercator.Cli;
 /// thread asks for passes; <see cref="WaitForThePassAskedFor"/> waits for the pass that thread last asked
 /// for, which setup uses to fill an atlas before the first frame is measured.
 /// </remarks>
-internal sealed class TextWorkThread : IDisposable
+internal sealed class SceneWorkThread : IDisposable
 {
+    /// <summary>What the thread of a scene rasterizing and uploading glyphs is called.</summary>
+    public const string GlyphWork = "Mercator glyph work";
+
     // A kernel event and not a ManualResetEventSlim, because this thread's own waiting is on the count the
     // scenes' allocation tests read: the slim event spins before it blocks and creates its lock object the
     // first time a wait has to block for real, which is 24 bytes on this thread at whatever moment the PC is
@@ -29,14 +33,14 @@ internal sealed class TextWorkThread : IDisposable
     private bool _wanted;
     private long _bytesAllocated;
 
-    public TextWorkThread(Action pass)
+    public SceneWorkThread(string name, Action pass)
     {
         _pass = pass;
         _thread = new Thread(RunPassesUntilStopped)
         {
             // A scene that forgets to dispose this must still be able to exit, as the job pool's workers are.
             IsBackground = true,
-            Name = "Mercator glyph work",
+            Name = name,
         };
         _thread.Start();
     }
@@ -61,6 +65,13 @@ internal sealed class TextWorkThread : IDisposable
         Volatile.Write(ref _wanted, true);
         _asked.Set();
     }
+
+    /// <summary>
+    /// Whether the pass last asked for has finished, read without waiting for it: what a frame asks when it
+    /// wants the work only if it is ready, as the planet's frame does before it hands a set of records over
+    /// (<see cref="PlanetLoad"/>). Allocates nothing.
+    /// </summary>
+    public bool PassFinished => _idle.IsSet;
 
     /// <summary>Waits until the pass asked for has run. For setup, never for a frame.</summary>
     public void WaitForThePassAskedFor() => _idle.Wait();

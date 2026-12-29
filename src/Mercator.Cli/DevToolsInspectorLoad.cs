@@ -157,7 +157,7 @@ internal sealed partial class DevToolsInspectorLoad : IDisposable
     private readonly GameHost _host = null!;
     private readonly ToolsScreen _screen = null!;
     private readonly DevelopmentTools _tools = null!;
-    private readonly TextWorkThread _work = null!;
+    private readonly SceneWorkThread _work = null!;
 
     // The world the tools inspect, kept for the counts a report reads off it: how many systems it runs is
     // settled when it is built and never moves, so reading that needs no tick boundary.
@@ -226,7 +226,7 @@ internal sealed partial class DevToolsInspectorLoad : IDisposable
                 size.AreaHeight);
             _screen = ToolsOverAHost.Opened(_host, AnswerEveryLine, NoTunableIsChanged);
             _tools = new DevelopmentTools(_screen, _host, face, ToolsPixelSize);
-            _work = new TextWorkThread(RunOneGlyphPass);
+            _work = new SceneWorkThread(SceneWorkThread.GlyphWork, RunOneGlyphPass);
             StartTheFrames();
         }
         catch

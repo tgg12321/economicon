@@ -67,7 +67,7 @@ internal sealed partial class IdleGameFrameLoad : IDisposable
     private WorkshopsView _workshops = null!;
     private GameReadings _readings = null!;
     private GameScreens _screens = null!;
-    private TextWorkThread? _glyphs;
+    private SceneWorkThread? _glyphs;
     private FramePass? _pass;
     private FrameReport _render = null!;
 
@@ -121,7 +121,7 @@ internal sealed partial class IdleGameFrameLoad : IDisposable
 
         // The thread the glyphs are rasterized and carried to the GPU on, as the game's own program gives
         // them one: a frame asks for a pass and waits for none of it.
-        _glyphs = new TextWorkThread(() => _screens.SendGlyphsToTheGpu());
+        _glyphs = new SceneWorkThread(SceneWorkThread.GlyphWork, () => _screens.SendGlyphsToTheGpu());
         DrawUntilTheGameIsOnScreen();
         _pass = new FramePass(
             Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);

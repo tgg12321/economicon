@@ -26,7 +26,7 @@ public class PresentationSuiteTests
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
             Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload",
-                PresentationSuite.PlanetLoadName,
+                PresentationSuite.PlanetLoadName, PresentationSuite.PlanetLoadOffTheFrameName,
                 PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
                 "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused",
                 PresentationSuite.HeaviestWorldName, PresentationSuite.FrameLoadName,

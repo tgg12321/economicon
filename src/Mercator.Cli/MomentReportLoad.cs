@@ -114,7 +114,7 @@ internal sealed partial class MomentReportLoad : IDisposable
     private readonly MomentsOverAHost _moments = null!;
     private readonly ContentFingerprint _content;
 
-    private TextWorkThread? _work;
+    private SceneWorkThread? _work;
     private FramePass? _pass;
     private FrameReport _render = null!;
     private World _world = null!;

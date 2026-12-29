@@ -105,7 +105,7 @@ internal sealed partial class FrameLoad : IDisposable
     private readonly SceneView _view;
     private readonly GameHost _host;
 
-    private TextWorkThread? _work;
+    private SceneWorkThread? _work;
     private TextDrawer? _text;
     private UploadRun? _meshUpload;
     private IRenderer? _theRenderer;

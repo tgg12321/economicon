@@ -77,7 +77,8 @@ public sealed partial class PresentationSuite : IDisposable
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), PlanetLoadScenario(),
+        [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true),
+         PlanetLoadScenario(offTheFrame: false), PlanetLoadScenario(offTheFrame: true),
          TextLoadScenario(), TextLoadRefillScenario(),
          HostScenario(10), HostScenario(20), HostScenario(40), HostScenario(0), HeaviestWorldScenario(),
          FrameLoadScenario(), LayoutLoadScenario(), LayoutLoadFrameScenario(), TableLoadScenario(), ThemeSwitchScenario(),
