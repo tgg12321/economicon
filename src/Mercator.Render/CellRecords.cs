@@ -212,6 +212,7 @@ public sealed class CellRecords : IDisposable
         catch (ArgumentOutOfRangeException refused)
         {
             Volatile.Write(ref _refusal, refused.Message);
+            Owner.RecordsRefused();
         }
         finally
         {

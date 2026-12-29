@@ -208,6 +208,16 @@ public sealed partial class FrameReport
     /// </summary>
     public int TexturesFailed { get; private set; }
 
+    /// <summary>
+    /// How many hand-overs of per-cell records this renderer's sets have refused since it was made, because a
+    /// record no lit mesh can be drawn from was found off the thread that draws
+    /// (<see cref="CellRecords.ReplaceOffTheFrame"/>). The sets go on drawing the records they already held,
+    /// so a frame report is all an agent watching a run has to see it by;
+    /// <see cref="CellRecords.Refusal"/> names the cell for each set, as <see cref="ArtTexture.Failure"/> does
+    /// for a texture behind <see cref="TexturesFailed"/>.
+    /// </summary>
+    public int CellRecordHandOversRefused { get; private set; }
+
     /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
     internal void Fill(
         TimeSpan cpuTimeToSubmit,
@@ -221,6 +231,7 @@ public sealed partial class FrameReport
         int texturesPending,
         int texturesLoaded,
         int texturesFailed,
+        int cellRecordHandOversRefused,
         SceneLight? sceneLight,
         ReadOnlySpan<PassReport> passes)
     {
@@ -235,6 +246,7 @@ public sealed partial class FrameReport
         TexturesPending = texturesPending;
         TexturesLoaded = texturesLoaded;
         TexturesFailed = texturesFailed;
+        CellRecordHandOversRefused = cellRecordHandOversRefused;
         SceneLight = sceneLight;
 
         // Whoever fills the report is the frame's own thread: the frame ends where it began.

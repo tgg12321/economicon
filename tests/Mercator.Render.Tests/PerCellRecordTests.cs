@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -862,7 +863,9 @@ public class PerCellRecordTests
     // throw out of: the reason waits on the set, named by cell, and the set goes on drawing the records it
     // holds rather than half a world (goal.md, Done when).
     [TestCase(float.NaN, 0f, "finite", TestName = "AHeightThatIsNotANumber")]
+    [TestCase(float.PositiveInfinity, 0f, "finite", TestName = "AHeightWithoutEnd")]
     [TestCase(0f, 1.5f, "fraction", TestName = "AGlowOverOne")]
+    [TestCase(0f, -0.5f, "fraction", TestName = "AGlowBelowZero")]
     public void ReplaceOffTheFrame_WithSuchARecord_NamesTheCellAndGoesOnDrawingWhatItHolds(
         float height, float glow, string detail)
     {
@@ -877,16 +880,51 @@ public class PerCellRecordTests
             SpinWait.SpinUntil(() => records.Refusal is not null, LongestWaitForAChunk),
             Is.True,
             "the refusal never reached the set");
+        var carrying = records.IsReplacing;
+        var bytes = RecordBytesOverFrames(renderer, target, halves, records, FramesAfterARefusal);
         var pixels = DrawTheHalves(renderer, target, halves, records, $"refused-{detail}");
 
         Assert.Multiple(() =>
         {
             Assert.That(records.Refusal, Does.Contain("Cell 1").And.Contain(detail));
-            Assert.That(records.IsReplacing, Is.False, "the set is still carrying a refused replacement");
+            Assert.That(carrying, Is.False, "the set took a refused replacement on its way to the GPU");
             Assert.That(
                 Pixels.CountOtherThan(pixels, green.Red, green.Green, green.Blue, green.Alpha),
                 Is.Zero,
                 "the frame drew some of the refused replacement");
+            Assert.That(bytes, Is.Zero, "bytes of the refused hand-over the frames after it carried");
+        });
+    }
+
+    // A refused hand-over leaves the picture as it was, so a frame report is all an agent watching a run has
+    // to see it by (.claude/rules/visibility.md): the report says how many this renderer's sets have refused,
+    // and the set names the cell.
+    [Test]
+    public void FrameReport_OfAFrameAfterARefusedHandOver_SaysOneWasRefused()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        var before = DrawALitFrame(renderer, target, halves, records).CellRecordHandOversRefused;
+
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(White), new(White, float.NaN, 0f) });
+        Assert.That(
+            SpinWait.SpinUntil(() => records.Refusal is not null, LongestWaitForAChunk),
+            Is.True,
+            "the refusal never reached the set");
+        var report = DrawALitFrame(renderer, target, halves, records);
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.Zero, "a frame before any hand-over was refused");
+            Assert.That(report.CellRecordHandOversRefused, Is.EqualTo(1));
+            Assert.That(
+                json.RootElement.GetProperty("cellRecordHandOversRefused").GetInt32(),
+                Is.EqualTo(1),
+                "the report's own JSON, which is all an agent reads");
+            Assert.That(records.Refusal, Does.Contain("Cell 1"));
         });
     }
 
@@ -917,6 +955,221 @@ public class PerCellRecordTests
                 Pixels.CountOtherThan(pixels, blue.Red, blue.Green, blue.Blue, blue.Alpha),
                 Is.Zero,
                 "the replacement after the refused one");
+        });
+    }
+
+    // While a hand-over is being prepared and carried, the set still draws the records it holds: a frame that
+    // read the buffer the replacement is being copied into would show cells of two different worlds at once.
+    [Test]
+    public void ReplaceOffTheFrame_WhileItIsStillBeingCarried_DrawsOnlyTheRecordsTheSetAlreadyHeld()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var red = new Rgba(255, 0, 0, 255);
+        var blue = new Rgba(0, 0, 255, 255);
+        using var records = Carry(renderer, target, SameColour(red, CellsPastOneFrame));
+        var mixed = 0;
+
+        records.ReplaceOffTheFrame(SameColour(blue, CellsPastOneFrame));
+        var carried = CarryTheReplacement(
+            renderer, target, halves, records,
+            pixels => mixed += Pixels.CountOtherThan(pixels, red.Red, red.Green, red.Blue, red.Alpha));
+        var after = DrawTheHalves(renderer, target, halves, records, "handed-over-and-carried");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(carried.Frames, Is.GreaterThan(1), "the hand-over fitted in one frame after all");
+            Assert.That(mixed, Is.Zero, "a frame drew some of the hand-over before all of it had arrived");
+            Assert.That(
+                Pixels.CountOtherThan(after, blue.Red, blue.Green, blue.Blue, blue.Alpha),
+                Is.Zero,
+                "the frame after the hand-over arrived");
+        });
+    }
+
+    // The rotation's own argument, walked (the comment in CellRecords.cs): three hand-overs in a row are
+    // written into three different buffers, and the fourth comes back round to the first. With two buffers
+    // the third would write the one the frames submitted before the second's arrival are still reading.
+    [Test]
+    public void ReplaceOffTheFrame_OneAfterAnother_WritesEachIntoTheNextBufferOfTheRotation()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, SameColour(White, CellsPastOneFrame));
+        Rgba[] worlds =
+            [new(255, 0, 0, 255), new(0, 255, 0, 255), new(0, 0, 255, 255), new(255, 255, 0, 255)];
+
+        var arrivals = HandOverEachWorld(renderer, target, halves, records, worlds);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Array.ConvertAll(arrivals, arrival => arrival.NotItsColour),
+                Is.All.EqualTo(0),
+                "pixels of a world that were not its colour once it had arrived");
+            Assert.That(
+                new[] { arrivals[0].DrawnFrom, arrivals[1].DrawnFrom, arrivals[2].DrawnFrom },
+                Is.Unique,
+                "three hand-overs in a row did not use the three buffers of the rotation");
+            Assert.That(
+                arrivals[3].DrawnFrom,
+                Is.SameAs(arrivals[0].DrawnFrom),
+                "the fourth hand-over did not come back round to the first buffer");
+        });
+    }
+
+    // The wrong use of the caller's own memory this API can catch: handing the same array over again while
+    // the first hand-over is still reading it. Were it taken, two threads would read one array into one
+    // packed copy and the picture would mix two worlds; refused, the first world arrives whole.
+    [Test]
+    public void ReplaceOffTheFrame_OfAnArrayStillBeingRead_RefusesItAndLeavesThePictureWhole()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        var blue = new Rgba(0, 0, 255, 255);
+        using var records = Carry(renderer, target, SameColour(White, CellsPastOneFrame));
+        var handedOver = SameColour(blue, CellsPastOneFrame);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        renderer.BeforeRecordPacking = () =>
+        {
+            held.Set();
+            release.Wait(TimeSpan.FromSeconds(60));
+        };
+
+        records.ReplaceOffTheFrame(handedOver);
+        InvalidOperationException? fault;
+        try
+        {
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True, "the packing never started");
+            fault = Assert.Throws<InvalidOperationException>(() => records.ReplaceOffTheFrame(handedOver));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        CarryTheReplacement(renderer, target, halves, records);
+        var pixels = DrawTheHalves(renderer, target, halves, records, "refused-a-second-hand-over");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault!.Message, Does.Contain("reached the GPU"));
+            Assert.That(
+                Pixels.CountOtherThan(pixels, blue.Red, blue.Green, blue.Blue, blue.Alpha),
+                Is.Zero,
+                "the picture after the second hand-over was refused");
+        });
+    }
+
+    // The frames' upload allowance is one budget for everything the upload thread carries: a hand-over larger
+    // than one frame's share is spread over frames beside a texture and a mesh handed over with it, no frame
+    // carries more than the allowance, and the texture and the mesh still arrive (goal.md, Risks and unknowns).
+    [Test]
+    public void ReplaceOffTheFrame_BesideATextureAndAMesh_KeepsEveryFrameInsideTheSharedAllowance()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, SameColour(White, CellsPastOneFrame));
+
+        var carried = CarryATextureAndAMeshBeside(
+            renderer, target, halves, records, handedOver => records.ReplaceOffTheFrame(handedOver)).Carried;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(carried.RecordBytes, Is.EqualTo(CellsPastOneFrame * BytesPerRecord));
+            Assert.That(carried.MeshBytes, Is.GreaterThan(0), "the mesh travelled beside the hand-over");
+            Assert.That(carried.Frames, Is.GreaterThan(1), "it all fitted in one frame after all");
+            Assert.That(carried.Most, Is.LessThanOrEqualTo(UploadBytesPerFrame));
+        });
+    }
+
+    // The upload thread carries textures and meshes beside the records (goal.md, Risks and unknowns), and the
+    // checking and packing of a hand-over runs on a thread of the pool, never on that one. So a texture and a
+    // mesh take the same frames to arrive whichever way the records were packed: the same bytes travel in the
+    // same allowance, and nothing of the packing stands in the upload thread's way. Were the packing done on
+    // the upload thread, a frame of the hand-over's run would find nothing staged and carry nothing.
+    [Test]
+    public void ReplaceOffTheFrame_BesideATextureAndAMesh_HoldsThemUpNoLongerThanReplacingOnTheFrameDoes()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, SameColour(White, CellsPastOneFrame));
+
+        // One round first, whose time is the staging path's warm-up rather than either way of replacing: a
+        // first round costs about seven times a warm one, whichever way it replaces.
+        CarryATextureAndAMeshBeside(
+            renderer, target, halves, records, handedOver => records.Replace(handedOver));
+        var onTheFrame = CarryATextureAndAMeshBeside(
+            renderer, target, halves, records, handedOver => records.Replace(handedOver));
+        var offTheFrame = CarryATextureAndAMeshBeside(
+            renderer, target, halves, records, handedOver => records.ReplaceOffTheFrame(handedOver));
+
+        // The numbers themselves, for the measurement the goal asks progress.md to report.
+        TestContext.Out.WriteLine(
+            $"on the frame's thread: {onTheFrame.Carried.Frames} frames, {onTheFrame.Took.TotalMilliseconds:F1} ms; "
+            + $"off it: {offTheFrame.Carried.Frames} frames, {offTheFrame.Took.TotalMilliseconds:F1} ms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                offTheFrame.Carried.Frames,
+                Is.EqualTo(onTheFrame.Carried.Frames),
+                "frames the texture, the mesh and the records took to arrive");
+            Assert.That(offTheFrame.Carried.Most, Is.LessThanOrEqualTo(UploadBytesPerFrame));
+            Assert.That(
+                offTheFrame.Carried.MeshBytes,
+                Is.EqualTo(onTheFrame.Carried.MeshBytes),
+                "bytes of the mesh that arrived");
+        });
+    }
+
+    // The size the goal measures, where the checking and packing of a hand-over is tens of milliseconds of
+    // work: while it runs on its thread of the pool, the upload thread goes on carrying the texture and the
+    // mesh handed over beside it, and not one byte of the records themselves travels before all of them are
+    // packed (goal.md, Risks and unknowns). Slow: 4.8 MB of records make the GPU buffers and travel to the card.
+    [Test]
+    [Category("Slow")]
+    public void ReplaceOffTheFrame_OfTheMeasuredPlanetsRecords_CarriesATextureAndAMeshWhileTheyArePrepared()
+    {
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.DefaultFramesInFlight, SpritesPerFrame: 1, BytesPerFrameForThePlanet),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, SameColour(White, CellsOfTheMeasuredPlanet));
+        using var texture = renderer.CreateTexture(
+            TextureSide, TextureSide, new byte[TextureSide * TextureSide * OffscreenTarget.BytesPerPixel]);
+        using var quad = renderer.CreateMesh(4, 6);
+        quad.UpdateAsync(Corners, Facing(4), new Vector2[4], Triangles).GetAwaiter().GetResult();
+
+        records.ReplaceOffTheFrame(SameColour(new Rgba(0, 0, 255, 255), CellsOfTheMeasuredPlanet));
+        var whilePreparing = CarryWhileItIsPrepared(renderer, target, records);
+        CarryTheReplacement(renderer, target, records);
+        Uploads.Finish(renderer, target, texture);
+
+        // The numbers themselves, for the measurement the goal asks progress.md to report.
+        TestContext.Out.WriteLine(
+            $"preparing {CellsOfTheMeasuredPlanet} records took {whilePreparing.Took.TotalMilliseconds:F1} ms "
+            + $"over {whilePreparing.Frames} frames, which carried {whilePreparing.OtherBytes} bytes of the "
+            + $"texture and the mesh and {whilePreparing.RecordBytes} of the records");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                whilePreparing.OtherBytes,
+                Is.GreaterThan(0),
+                "bytes of the texture and the mesh the upload thread carried while the records were packed");
+            Assert.That(
+                whilePreparing.RecordBytes,
+                Is.Zero,
+                "bytes of a replacement that travelled before all of it was packed");
+            Assert.That(records.Refusal, Is.Null);
+            Assert.That(quad.IsReady && !quad.IsPending, Is.True, "the mesh never arrived");
         });
     }
 
@@ -1199,10 +1452,127 @@ public class PerCellRecordTests
     // A bound on an upload thread that never runs, so a test fails rather than hangs.
     private const int MostFramesForAReplacement = 256;
 
+    // A texture of several frames' worth of bytes, so the records and it share the allowance over frames.
+    private const int TextureSide = 128;
+
+    // A frame's share of the allowance for the measured planet's 4.8 MB of records: enough that they are
+    // carried in the frames a test runs (37 of them), and little enough that they still take many.
+    private const int BytesPerFrameForThePlanet = UploadBytesPerFrame * 8;
+
+    // A bound on a packing that never finishes, so a test fails rather than hangs. Empty frames run in tens
+    // of microseconds, so this is far more than the tens of milliseconds a planet's packing takes.
+    private const int MostFramesWhileAPlanetIsPacked = 20_000;
+
+    // Frames run after a refused hand-over to show that none of it reaches the card: more than the frames in
+    // flight, so a frame that had queued some of it would have carried it by the last of them.
+    private const int FramesAfterARefusal = 8;
+
     private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
 
     private static CellRecord[] SameColour(Rgba colour, int cells) =>
         [.. Enumerable.Repeat(Plain(colour), cells)];
+
+    // How many bytes of records a run of frames drawing the set carried, for a test that nothing of a refused
+    // hand-over reaches the card.
+    private static int RecordBytesOverFrames(
+        Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records, int frames)
+    {
+        var carried = 0;
+        for (var frame = 0; frame < frames; frame++)
+        {
+            carried += DrawALitFrame(renderer, target, mesh, records).CellRecordBytesUploaded;
+            renderer.WaitForSubmittedFrames();
+        }
+
+        return carried;
+    }
+
+    // Hands each world's records over in turn and carries every one to the GPU, saying for each which buffer
+    // the draws read once it had arrived and how many pixels of the frame after it were not that world's
+    // colour.
+    private static (MeshBuffer<PackedCellRecord> DrawnFrom, int NotItsColour)[] HandOverEachWorld(
+        Renderer renderer, OffscreenTarget target, Mesh halves, CellRecords records, Rgba[] worlds)
+    {
+        var arrivals = new (MeshBuffer<PackedCellRecord> DrawnFrom, int NotItsColour)[worlds.Length];
+        for (var world = 0; world < worlds.Length; world++)
+        {
+            var colour = worlds[world];
+            records.ReplaceOffTheFrame(SameColour(colour, records.Cells));
+            CarryTheReplacement(renderer, target, halves, records);
+            var pixels = DrawTheHalves(renderer, target, halves, records, $"rotation-{world}");
+            arrivals[world] = (
+                records.Buffer,
+                Pixels.CountOtherThan(pixels, colour.Red, colour.Green, colour.Blue, colour.Alpha));
+        }
+
+        return arrivals;
+    }
+
+    // Runs frames while a hand-over is still being checked and packed, saying what those frames carried of
+    // the texture and the mesh travelling beside it and of the records themselves.
+    private static (int Frames, int OtherBytes, int RecordBytes, TimeSpan Took) CarryWhileItIsPrepared(
+        Renderer renderer, OffscreenTarget target, CellRecords records)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var frames = 0;
+        var other = 0;
+        var ofTheRecords = 0;
+        while (records.IsPreparing && frames < MostFramesWhileAPlanetIsPacked)
+        {
+            renderer.BeginFrame(target, ClearColour, clears: 1);
+            var report = renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            frames++;
+            other += report.UploadedBytes - report.CellRecordBytesUploaded;
+            ofTheRecords += report.CellRecordBytesUploaded;
+        }
+
+        Assert.That(records.IsPreparing, Is.False, "the hand-over never finished being prepared");
+        return (frames, other, ofTheRecords, Stopwatch.GetElapsedTime(started));
+    }
+
+    // Hands a texture, a mesh and a replacement over together and runs frames until all three have reached
+    // the GPU, saying what the frames carried and how long they took. The replacement is handed over the way
+    // the caller chooses, so the two ways of replacing are measured against each other.
+    private static (Carried Carried, TimeSpan Took) CarryATextureAndAMeshBeside(
+        Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records, Action<CellRecord[]> replace)
+    {
+        using var texture = renderer.CreateTexture(
+            TextureSide, TextureSide, new byte[TextureSide * TextureSide * OffscreenTarget.BytesPerPixel]);
+        using var quad = renderer.CreateMesh(4, 6);
+        quad.UpdateAsync(Corners, Facing(4), new Vector2[4], Triangles).GetAwaiter().GetResult();
+
+        var started = Stopwatch.GetTimestamp();
+        replace(SameColour(new Rgba(0, 0, 255, 255), records.Cells));
+        var carried = CarryEverything(renderer, target, mesh, records, texture, quad);
+        return (carried, Stopwatch.GetElapsedTime(started));
+    }
+
+    // Runs frames drawing the mesh from the set until the hand-over, the texture and the updated mesh beside
+    // it have all reached the GPU, saying what those frames carried in all.
+    private static Carried CarryEverything(
+        Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records, Texture texture, Mesh updated)
+    {
+        var carried = default(Carried);
+        for (var frame = 0; frame < MostFramesForAReplacement && StillOnItsWay(records, texture, updated); frame++)
+        {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
+            carried = carried.And(DrawALitFrame(renderer, target, mesh, records));
+            renderer.WaitForSubmittedFrames();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.IsReplacing, Is.False, "the hand-over never reached the GPU");
+            Assert.That(texture.IsReady && !texture.IsCarryingAWrite, Is.True, "the texture never arrived");
+            Assert.That(updated.IsReady && !updated.IsPending, Is.True, "the mesh never arrived");
+        });
+        return carried;
+    }
+
+    private static bool StillOnItsWay(CellRecords records, Texture texture, Mesh updated) =>
+        records.IsReplacing || !texture.IsReady || texture.IsCarryingAWrite || !updated.IsReady
+        || updated.IsPending;
 
     // What a run of frames carried to the GPU, so a test can show a replacement arrived whole and stayed
     // inside the frames' shared allowance.
@@ -1275,13 +1645,14 @@ public class PerCellRecordTests
         return pixels;
     }
 
-    private static void DrawALitFrame(Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records)
+    private static FrameReport DrawALitFrame(
+        Renderer renderer, OffscreenTarget target, Mesh mesh, CellRecords records)
     {
         renderer.BeginFrame(target, ClearColour, clears: 1);
         renderer.UseCamera(RenderPass.Scene, Camera);
         renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
         renderer.DrawMesh(mesh, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
-        renderer.EndFrame();
+        return renderer.EndFrame();
     }
 
     // How many pixels of the picture's middle row the surface covers, which is anything that is not the

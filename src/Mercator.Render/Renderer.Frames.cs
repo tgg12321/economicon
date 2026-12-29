@@ -265,6 +265,7 @@ public sealed unsafe partial class Renderer
             _loads?.TexturesPending ?? 0,
             _loads?.TexturesLoaded ?? 0,
             _loads?.TexturesFailed ?? 0,
+            HandOversRefused,
             _lights.Of(RenderPass.Scene),
             passes);
         return _report;

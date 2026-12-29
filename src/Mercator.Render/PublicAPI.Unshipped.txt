@@ -492,6 +492,7 @@ Mercator.Render.FrameReport.CellRecordBytesUploaded.get -> int
 Mercator.Render.FrameReport.CellsInRecordSets.get -> int
 Mercator.Render.FrameReport.CellRecordsCheckedOnTheFrameThread.get -> int
 Mercator.Render.FrameReport.CellRecordsPackedOnThread.get -> int
+Mercator.Render.FrameReport.CellRecordHandOversRefused.get -> int
 Mercator.Render.FrameReport.FrameThread.get -> int
 Mercator.Render.IRenderer.CreateCellRecords(System.ReadOnlySpan<Mercator.Render.CellRecord> records) -> Mercator.Render.CellRecords!
 Mercator.Render.IRenderer.CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) -> Mercator.Render.Mesh!

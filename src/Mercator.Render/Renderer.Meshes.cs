@@ -267,6 +267,14 @@ public sealed unsafe partial class Renderer
     private int _recordsCheckedOnTheFrameThread;
     private int _threadThatPackedRecords;
 
+    // How many hand-overs this renderer's sets have refused since it was made. A running total, as the
+    // textures that failed to load are: a refusal is found on a thread of the pool, so counting it from a
+    // frame's start would mean a refusal landing mid-frame belonging to no frame at all.
+    private int _handOversRefused;
+
+    /// <summary>How many hand-overs of records this renderer's sets have refused (<see cref="FrameReport.CellRecordHandOversRefused"/>).</summary>
+    internal int HandOversRefused => Volatile.Read(ref _handOversRefused);
+
     /// <summary>The managed id of the thread running frames, which a packing compares its own thread with.</summary>
     internal int FrameThread => _uploads.FrameThread;
 
@@ -280,6 +288,10 @@ public sealed unsafe partial class Renderer
             _recordsCheckedOnTheFrameThread += records;
         }
     }
+
+    // Told by a set of records, on the thread of the pool that found the bad record, that it has refused a
+    // hand-over. The reason stays on the set, which names the cell; this is what a frame report says.
+    internal void RecordsRefused() => Interlocked.Increment(ref _handOversRefused);
 
     private void ReportMeshes(Span<PassReport> passes)
     {

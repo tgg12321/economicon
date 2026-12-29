@@ -55,6 +55,7 @@ public sealed partial class FrameReport
             json.WriteNumber("texturesPending", TexturesPending);
             json.WriteNumber("texturesLoaded", TexturesLoaded);
             json.WriteNumber("texturesFailed", TexturesFailed);
+            json.WriteNumber("cellRecordHandOversRefused", CellRecordHandOversRefused);
             WriteThePasses(json);
             json.WriteEndObject();
         }

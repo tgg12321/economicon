@@ -331,3 +331,93 @@ left `FrameReport.cs` for `FrameReport.Json.cs`. Both moves are verbatim; no beh
 - A frame report read on its own cannot tell a frame that packed nothing because the work ran elsewhere from
   one that packed nothing because no replacement was due. The count of replacements a run made would say
   which, and `econ bench` already reports that for the planet scene.
+
+## 2026-12-29, T4: what a hand-over promises, held and proved
+
+**What changed.** Nothing about how a hand-over works; what it already promised is now held by tests, and a
+refused one is visible to an agent. Thirteen behaviours of `ReplaceOffTheFrame` are now pinned:
+
+- A record no lit mesh can be drawn from is refused with the cell and the part at fault named, and no byte of
+  the refused set reaches the card: the four cases (a height that is not a number, a height without end, a
+  glow over one, a glow below zero) all leave the set drawing what it held, with the set not carrying
+  anything, and the eight frames after the refusal carry zero record bytes. The wrong count keeps its own
+  test.
+- No frame draws half a hand-over, and the three buffers in rotation still hold their argument: one test
+  drives frames while a hand-over is part-carried and counts every pixel that is not the colour the set
+  already held, and another walks the rotation - four hand-overs in a row, each drawn whole, the first three
+  drawn from three different buffers and the fourth back round to the first.
+- The wrong use of the caller's memory the API can detect - handing the same array over again while the first
+  hand-over is still reading it - is refused, and the picture after it is whole.
+- The frames' shared allowance is kept with a texture and a mesh travelling beside the records, and the
+  texture and the mesh still arrive.
+- A refused hand-over now reaches the frame report as `CellRecordHandOversRefused` (see the decision below).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 171.1s (29 of 41 test projects; the only note
+is the declared public API file, for the one member added below). Eight new tests and two new cases in
+`PerCellRecordTests`: `WhileItIsStillBeingCarried_DrawsOnlyTheRecordsTheSetAlreadyHeld`,
+`OneAfterAnother_WritesEachIntoTheNextBufferOfTheRotation`,
+`OfAnArrayStillBeingRead_RefusesItAndLeavesThePictureWhole`,
+`BesideATextureAndAMesh_KeepsEveryFrameInsideTheSharedAllowance`,
+`BesideATextureAndAMesh_HoldsThemUpNoLongerThanReplacingOnTheFrameDoes`,
+`FrameReport_OfAFrameAfterARefusedHandOver_SaysOneWasRefused`, and `[Category("Slow")]`
+`OfTheMeasuredPlanetsRecords_CarriesATextureAndAMeshWhileTheyArePrepared`.
+
+**Reverting it turns the tests red, run this session.**
+- Two buffers in rotation instead of three: the rotation walk fails on both its assertions (the three are no
+  longer three, and the fourth no longer comes back round to the first).
+- Drawing from the buffer a replacement is being written into (`_drawFrom = _writeTo` in `Arm`):
+  `WhileItIsStillBeingCarried` fails with "a frame drew some of the hand-over before all of it had arrived".
+- Arming and queueing a refused hand-over anyway: all four refusal cases fail on all three counts - the set
+  was carrying a refused replacement, the frame drew some of it, and the frames after it carried its bytes.
+  (The first shape of that assertion missed it, because the refused 24 bytes were carried by the frame that
+  drew the picture rather than by the frames counted after it; the test now counts frames first and draws the
+  picture after, and the refusal is read the moment it arrives rather than at the end.)
+- Letting a second hand-over through while the first is still being prepared (the `IsReplacing` check): the
+  test host crashes outright - `ArgumentOutOfRangeException` in `CellRecordUpload.Stage` on the upload thread,
+  two hand-overs sharing the one packed copy and the one journey. That refusal is load-bearing.
+
+**The upload thread is not held up by packing off the frame (goal.md, Risks and unknowns).** Two
+measurements, this PC, Debug, the fast tier's 16 KB-a-frame allowance unless said otherwise:
+- A 128 x 128 texture (65,536 bytes), a mesh and a 16,392-byte replacement handed over together take **8
+  frames** to all arrive, and **8 frames** when the same records are packed on the frame's thread by
+  `Replace` instead: the same bytes in the same allowance, and nothing of the packing in the upload thread's
+  way. Warm, both ways take 1.1-1.4 ms (6 runs each). Measured first, a round costs about 10 ms whichever way
+  it replaces, so the test warms the staging path once before it measures; with the two rounds swapped the
+  10 ms follows the first round, not the way of replacing (5 runs).
+- At the size the goal names, with a 131,072-byte allowance: preparing 400,002 records took **9.3 to 9.5 ms**
+  (3 runs), during which **185 to 199 frames** ran and carried all **65,704 bytes** of the texture and the
+  mesh beside it, and **0 bytes** of the records themselves - nothing of a replacement travels before all of
+  it is packed.
+
+**What was looked at, not only the tests.** `econ bench presentation --only presentation:planet-load --json`,
+Release, on this PC: the last frame's JSON carries `"cellRecordHandOversRefused":0` beside
+`"cellRecordsCheckedOnTheFrameThread":0` and `"cellRecordsPackedOnThread":2`, so an agent watching a run sees
+whether any hand-over was turned away without reading code. The run itself is T1's and T3's ground unchanged
+(400,002 cells in record sets, 4,800,024 record bytes in the frame that carries one).
+
+### Decision: how an agent sees a refused hand-over (T4, 2026-12-29)
+**Options:** Leave it on the set alone, as T2 built it - `Refusal` names the cell, but a refused hand-over
+leaves the picture exactly as it was, so a run watched through `econ bench` or the control API looks healthy
+while the planet silently stops changing; the visibility rule calls such a feature unfinished. Carry the
+reason itself in the frame report as a string - an agent reads the message without touching the set, but it
+puts a per-set string on a per-frame report two sets could disagree about. Count them on the renderer and
+leave the reason on the set, which is exactly how `TexturesFailed` and `ArtTexture.Failure` already divide
+the same job (`FrameReport.cs:196-209`).
+**Sources:** the repo itself, read this session: `FrameReport.TexturesFailed` is a running total of textures
+whose file could not be read, with "`ArtTexture.Failure` says why for each"; `Renderer.Frames.cs:265` fills it
+straight from the loader. No research beyond the repo: this is the pattern the engine already uses for the
+same shape of problem, and one line either way to change.
+**Chosen:** the third. `FrameReport.CellRecordHandOversRefused` is a running total since the renderer was
+made, incremented with one interlocked add on the pool thread that found the bad record, and `Refusal` goes on
+naming the cell per set. A running total rather than a count from the frame's start, because a refusal is
+found off the frame's thread: counting from a frame's start would leave one that lands mid-frame belonging to
+no frame at all. It costs a frame one volatile int read.
+
+**Notes for review.** `src/Mercator.Render/PublicAPI.Unshipped.txt`: one new public member,
+`FrameReport.CellRecordHandOversRefused`, the visibility this task added (the decision above).
+
+**Follow-ups noticed** (neither earns a task):
+- The refusal count is per renderer, so a game with two renderers reads two counts. Nothing in the repo makes
+  more than one.
+- `CarryATextureAndAMeshBeside` warms the staging path by running a whole round. If more tests come to need
+  warm numbers, that warm-up belongs in a fixture rather than in each test.
