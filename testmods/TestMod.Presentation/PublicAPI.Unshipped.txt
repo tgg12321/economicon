@@ -230,10 +230,14 @@ static TestMod.Presentation.WidgetSign.Background.get -> Mercator.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
 TestMod.Presentation.WidgetTower
 TestMod.Presentation.WidgetTower.Dispose() -> void
+TestMod.Presentation.WidgetTower.IsPreparingTheRecolouring.get -> bool
 TestMod.Presentation.WidgetTower.IsReady.get -> bool
 TestMod.Presentation.WidgetTower.IsRecolouring.get -> bool
 TestMod.Presentation.WidgetTower.Paint(in Mercator.Render.SceneLight light, System.Span<byte> pixels) -> Mercator.Render.FrameReport!
 TestMod.Presentation.WidgetTower.Recolour(System.ReadOnlySpan<Mercator.Render.CellRecord> walls) -> void
+TestMod.Presentation.WidgetTower.RecolourOffTheFrame(System.ReadOnlyMemory<Mercator.Render.CellRecord> walls) -> void
+TestMod.Presentation.WidgetTower.RecolouringPackedOnThread.get -> int
+TestMod.Presentation.WidgetTower.RecolouringRefused.get -> string?
 TestMod.Presentation.WidgetTower.WidgetTower(Mercator.Platform.App! app, Mercator.Core.JsonLinesLog! log, System.ReadOnlySpan<Mercator.Render.CellRecord> walls) -> void
 const TestMod.Presentation.WidgetTower.Side = 64 -> int
 const TestMod.Presentation.WidgetTower.WallOnTheLeft = 3 -> int

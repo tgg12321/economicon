@@ -14,7 +14,7 @@ namespace TestMod.Presentation;
 /// holds a lit side and a dark side. Nothing here reaches past the engine's public render API, which is the
 /// path the engine's own code takes.
 /// </summary>
-public sealed class WidgetTower : IDisposable
+public sealed partial class WidgetTower : IDisposable
 {
     /// <summary>The side of the square picture the tower is painted into, in pixels.</summary>
     public const int Side = 64;

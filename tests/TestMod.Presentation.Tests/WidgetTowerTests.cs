@@ -68,6 +68,10 @@ public class WidgetTowerTests
     // A wall the sun is behind takes the ambient light alone.
     private static Rgba Shaded => new(64, 64, 64, 255);
 
+    // What a mod writes over its own array with once the engine has let go of it: a colour no wall was handed
+    // over in, so a picture holding it is a picture drawn from memory the mod had taken back.
+    private static Rgba WrittenOverAfterwards => new(255, 0, 255, 255);
+
     [SetUp]
     public void RaiseTheTowerAndCarryItToTheGpu()
     {
@@ -159,6 +163,82 @@ public class WidgetTowerTests
         });
     }
 
+    // The hand-over a game reaching 400,002 cells takes (docs/modding/a-planet-of-cells.md): the colours are
+    // the mod's own array until the preparing clears, and from then on the engine draws its own copy of them -
+    // so a mod that refills its array the moment the API says it may still sees the walls it handed over.
+    [Test]
+    public void RecolourOffTheFrame_WithTheWallsArrayRefilledOnceThePreparingClears_DrawsTheColoursHandedOver()
+    {
+        var left = new Rgba(0, 160, 240, 255);
+        var right = new Rgba(240, 160, 0, 255);
+        var walls = GlowingWalls(left, right);
+
+        _tower.RecolourOffTheFrame(walls);
+        PaintUntilTheWallsAreTheModsAgain();
+        Array.Fill(walls, new CellRecord(WrittenOverAfterwards, 0f, 1f));
+        CarryTheRecolouring();
+        SaveThePicture("mod-lit-tower-handed-over-off-the-frame");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, WidgetTower.Side, LeftWall, left),
+                Is.Zero,
+                "the wall the camera sees on the left");
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, WidgetTower.Side, RightWall, right),
+                Is.Zero,
+                "the wall the camera sees on the right");
+        });
+    }
+
+    // The point of the hand-over: the thread that draws checks and packs none of the cells itself
+    // (work/cell-records-off-frame/goal.md, *Done when*). Held by where the work ran, not by a clock.
+    [Test]
+    public void RecolourOffTheFrame_OfEveryWall_ChecksAndPacksNoneOfThemOnTheThreadThatDraws()
+    {
+        _tower.RecolourOffTheFrame(GlowingWalls(new Rgba(0, 160, 240, 255), new Rgba(240, 160, 0, 255)));
+        var carried = CarryTheRecolouring();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(carried.CellRecordsCheckedOnTheFrameThread, Is.Zero, "walls checked on the frame");
+            Assert.That(
+                _tower.RecolouringPackedOnThread,
+                Is.Not.EqualTo(carried.FrameThread),
+                "the walls were packed on the thread that draws");
+            Assert.That(_tower.RecolouringRefused, Is.Null);
+        });
+    }
+
+    // A record no lit mesh can be drawn from is found where there is no call left to throw out of, so a mod
+    // reads why off the tower instead and the picture it was drawing stands.
+    [Test]
+    public void RecolourOffTheFrame_WithAWallNoMeshCanDraw_NamesTheWallAndGoesOnDrawingTheColoursItHolds()
+    {
+        var left = new Rgba(0, 160, 240, 255);
+        var right = new Rgba(240, 160, 0, 255);
+        _tower.RecolourOffTheFrame(GlowingWalls(left, right));
+        CarryTheRecolouring();
+        var impossible = GlowingWalls(left, right);
+        impossible[WidgetTower.WallOnTheLeft] = new CellRecord(left, float.NaN, 1f);
+
+        _tower.RecolourOffTheFrame(impossible);
+        CarryTheRecolouring();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _tower.RecolouringRefused,
+                Does.Contain(FormattableString.Invariant($"Cell {WidgetTower.WallOnTheLeft}")),
+                "the refusal names no wall");
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, WidgetTower.Side, LeftWall, left),
+                Is.Zero,
+                "the wall the camera sees on the left");
+        });
+    }
+
     // What the mod drew is readable from the frame's own report, as the engine's own scenes are
     // (.claude/rules/visibility.md).
     [Test]
@@ -196,6 +276,19 @@ public class WidgetTowerTests
         walls[WidgetTower.WallOnTheLeft] = new CellRecord(left, 0f, 1f);
         walls[WidgetTower.WallOnTheRight] = new CellRecord(right, 0f, 1f);
         return walls;
+    }
+
+    // Paints until a hand-over has been checked and packed, which is the moment the array the mod handed
+    // over is the mod's own again (CellRecords.IsPreparing).
+    private void PaintUntilTheWallsAreTheModsAgain()
+    {
+        var waited = Stopwatch.StartNew();
+        while (_tower.IsPreparingTheRecolouring)
+        {
+            _tower.Paint(SunBehindTheCamera, _pixels);
+            Assert.That(
+                waited.Elapsed, Is.LessThan(LongestUploadWait), "the new records were never checked and packed");
+        }
     }
 
     // Paints until the replacement has reached the GPU, leaving the last frame's picture in _pixels.
