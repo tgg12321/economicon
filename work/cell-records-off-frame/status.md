@@ -1,3 +1,3 @@
-**Now:** The guide shows the new hand-over and a mod draws with it; every step is done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-29T05:42:00Z
+**Updated:** 2026-12-29T06:05:00Z
