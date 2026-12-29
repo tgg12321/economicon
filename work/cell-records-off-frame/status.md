@@ -1,3 +1,3 @@
-**Now:** A bad or late set of cell records is turned away, not drawn; 4 of 7 steps done
-**Health:** on-track
-**Updated:** 2026-12-29T04:02:00Z
+**Now:** Records hold up at every moment and cost no memory; 5 of 7 steps done, one question for you
+**Health:** slowed
+**Updated:** 2026-12-29T04:45:00Z

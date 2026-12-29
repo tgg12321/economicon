@@ -144,7 +144,14 @@ public sealed class PlanetLoad : IDisposable
     internal string MeasuredUnder() =>
         DrawnUnder.Line(_app.GpuBackend, SceneWidth, SceneHeight, RendererSettings.DefaultFramesInFlight);
 
-    internal long UploadBytesAllocated => _renderer.BytesTheUploadThreadAllocated;
+    /// <summary>
+    /// What the scene allocated away from the thread that draws, which a measurement counts beside the frame
+    /// thread's own bytes: the upload thread carrying records, and the threads of the pool that check and
+    /// pack a hand-over of them (<see cref="CellRecords.ReplaceOffTheFrame"/>). Work pushed off the frame is
+    /// still work the scene does, so a scene that prepared its records elsewhere must still read zero.
+    /// </summary>
+    internal long BytesAllocatedOffTheFrame =>
+        _renderer.BytesTheUploadThreadAllocated + _renderer.BytesPackingRecordsAllocated;
 
     /// <summary>
     /// The pass driving the scene, once <see cref="FrameTick"/> has bound one: whose profiler the scene's own

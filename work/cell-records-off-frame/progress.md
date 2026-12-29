@@ -421,3 +421,91 @@ no frame at all. It costs a frame one volatile int read.
   more than one.
 - `CarryATextureAndAMeshBeside` warms the staging path by running a whole round. If more tests come to need
   warm numbers, that warm-up belongs in a fixture rather than in each test.
+
+## 2026-12-29, T5: letting a set go at any moment, and what steady replacing costs
+
+**What changed.** A new fixture holds the whole life of a set of records, and the renderer gained one reading
+an agent and the bench can use. `CellRecordLifetimeTests` (6 tests, 384 ms) pins:
+
+- Letting a **set** go at each of the three moments of a hand-over. While it is being prepared and while it is
+  still being carried, the set refuses with "Run frames until the records have reached the GPU before disposing
+  them.", goes on holding its buffers, and takes the hand-over to the end; once the hand-over has arrived it
+  lets go, refuses everything asked of it afterwards as disposed, and a second disposal changes nothing. This
+  is the pattern `Mesh.Dispose` already uses for a pending mesh (`Mesh.cs:135`).
+- Shutting the **renderer** down under a hand-over still being prepared: the disposal does not return while
+  the packing is held, so that thread never writes into a buffer the shutdown freed and never hands the upload
+  thread work after it stopped; once it returns, a hand-over is refused as disposed and the set lets go.
+- **Steady replacing allocates nothing on any of the three threads it runs on**, read one at a time: 12 full
+  replacements of 1,366 cells after 3 warm-up ones read 0 bytes on the thread that draws, 0 on the upload
+  thread and 0 on the thread that prepares.
+- **Making, replacing and disposing a set leaves the renderer holding nothing**: 16 rounds of 4,096 cells
+  grew the managed heap by 0 bytes (bound: one round's 49,152 bytes of records) and left nothing waiting for
+  the upload thread.
+
+**Each test catches a bug; reverted this session.**
+- Dropping the `IsReplacing` guard from `CellRecords.Dispose`: both disposal-moment tests fail (nothing was
+  thrown), and the preparing one then sits out the hook's whole 30 s patience with its buffers already freed.
+- `_disposed = false` instead of `true` in `Dispose`: the arrived-and-let-go test fails on both counts - the
+  set took a hand-over after it had been disposed.
+- Dropping `WaitForWhatIsBeingPrepared()` from `Renderer.Dispose`: the shutdown test fails with "the disposal
+  did not wait for the thread packing the records" in 69 ms.
+- One allocation inside `PackAndArm`: the three-thread test fails on "the thread that prepares" with 1,152
+  bytes over the 12 measured replacements, while the other two threads still read zero - the reading really is
+  per thread.
+- The renderer keeping every record upload it is queued: the growth test fails with 792,856 bytes over the 16
+  rounds against its 49,152-byte bound, a 16-fold margin.
+
+**What was looked at, not only the tests.** `econ bench presentation --only presentation:planet-load --json`,
+Release, on this PC: `"allocatedBytes":0` with the thread that packs now counted into the scene's bytes, over
+214 full replacements of 4,800,024 bytes in 1,061 frames; median 1.069 ms, 99th 1.892 ms, slowest 1.969 ms, 0
+hitches. The planet still packs on the frame's thread before T6 (`"cellRecordsPackedOnThread":2`, the frame's
+own), so the new term reads zero there - which is what it should read, and it proves the new term does not
+disturb the measurement T6 will take with it.
+
+### Decision: how the bytes a packing allocates are counted (T5, 2026-12-29)
+**Options:** Leave the test to read the whole process (`GC.GetTotalAllocatedBytes(precise: true)`), as
+`ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing` does - strictly stronger than three per-thread readings,
+but it names no thread, so a byte allocated by the packing cannot be told from one allocated anywhere else,
+and `econ bench` cannot use it at all because a scenario's own threads are read one at a time
+(`ScenarioMeasurement`, `AllocatedOnOtherThreads`). Keep a running count of the packing thread's own
+`GC.GetAllocatedBytesForCurrentThread()`, as the upload thread does
+(`TextureUploads.Staging.cs:79`) - but a packing runs on whichever thread of the pool took it, so a running
+count of one thread's total would jump by whatever that thread had allocated elsewhere. Sum what each packing
+itself allocated: read the thread's count at both ends of `PackAndArm` and add the difference.
+**Sources:** the repo, read this session: `Renderer.BytesTheUploadThreadAllocated` and
+`BytesTheLoadingThreadAllocated` are the two existing readings of this shape, and
+`src/Mercator.Cli/PresentationSuite.PlanetLoad.cs:25` is where a scene's other threads reach a measurement.
+`Mercator.Testing.Allocation.MeasureEveryThread`'s own remarks require that the reading count only the
+threads the runs use.
+**Chosen:** the third. `Renderer.BytesPackingRecordsAllocated` is the sum of what every finished packing
+allocated, added once a hand-over with one interlocked add, and read before the set stops preparing so a
+caller that waits for a hand-over sees its cost too. It costs a hand-over two reads of a thread-local counter,
+never per cell. T6 needs it: the planet scene's bytes a frame are the frame thread's plus
+`AllocatedOnOtherThreads`, so without it a scene preparing its records on the pool would report 0 bytes a
+frame while a pool thread allocated.
+
+**Also in this change.** `PlanetLoad.UploadBytesAllocated` is now `BytesAllocatedOffTheFrame` and sums the
+upload thread's bytes with the packing's, so the planet's bench counts the thread that prepares from the
+moment T6 moves the work there. `PlanetLoadTests` reads the new name.
+
+**Notes for review.** `src/Mercator.Render/PublicAPI.Unshipped.txt`: one new public member,
+`Renderer.BytesPackingRecordsAllocated`, the reading the decision above adds.
+
+**The fast check cannot be green on this PC until the owner answers Q4.** Three fast-tier tests exceed
+`check.ps1`'s 3 s limit whenever a change to `src/Mercator.Render` pulls its 29 test projects into the check
+and external load is under the 10 % share above which the limit is not judged: 11.6 s, 4.5 s and 3.7 s, in
+`IdleGame.Rendering.Tests`, `Mercator.Cli.Rendering.Tests` and `Mercator.DevTools.Tests`. Each passes on its
+own in 2-3 s. **Not this goal's doing:** with every source change of this session reverted and only a comment
+line added to `CellRecords.cs`, enough to pull the same 29 projects in, the same three failed at the same
+times. `check.ps1 -Whole` on the pre-session tree was green only because load happened to be 14 %, which
+switches the limit off. Moving a test to the slow tier is a weakening of a check, so it is parked as Q4 rather
+than done. Everything this task touched is green: `CellRecordLifetimeTests` 6/6 in 384 ms,
+`Mercator.Render.Tests` and `Mercator.Cli.Rendering.Tests` whole, build and guard scan `[ok]`.
+
+**Follow-ups noticed** (neither earns a task):
+- The moment in the middle of `Renderer.Dispose` where it has stopped taking preparations but has not yet
+  stopped the upload thread is covered by code (`TryStartPreparing`) and by the shutdown test's
+  after-the-disposal assertion, but no test drives a hand-over arriving inside that window. Driving it needs a
+  second set and a signal the renderer does not publish.
+- `CellRecords` and `Mesh` now repeat the same three-part disposal (refuse while pending, refuse inside a
+  frame, release), word for word in two places.

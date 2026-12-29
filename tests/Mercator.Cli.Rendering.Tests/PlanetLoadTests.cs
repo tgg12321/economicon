@@ -35,7 +35,7 @@ public class PlanetLoadTests
     {
         var frames = _load.FramesRun;
         var replacements = _load.Replacements;
-        var onTheUploadThread = _load.UploadBytesAllocated;
+        var offTheFrame = _load.BytesAllocatedOffTheFrame;
 
         var bytes = Allocation.Measure(5, 20, _ => _load.RunTick());
 
@@ -44,7 +44,9 @@ public class PlanetLoadTests
             Assert.That(bytes, Is.Zero);
             Assert.That(_load.FramesRun - frames, Is.EqualTo(25), "frames the measurement ran");
             Assert.That(
-                _load.UploadBytesAllocated - onTheUploadThread, Is.Zero, "bytes the upload thread allocated");
+                _load.BytesAllocatedOffTheFrame - offTheFrame,
+                Is.Zero,
+                "bytes the upload thread and the threads that pack records allocated");
             Assert.That(
                 _load.Replacements, Is.GreaterThan(replacements), "full replacements the measured frames armed");
         });

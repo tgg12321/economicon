@@ -43,3 +43,40 @@ exactly as `Replace` names it, because it is the same check that produces the me
 two ways of replacing refuse the same records with the same words.
 **To change it later:** Were this to become a callback or an event instead, the property would stay as the
 thing the callback carries; what would be redone is the waiting the tests do on it.
+
+## Q4 (T5, 2026-12-29): Three quick tests now take longer than quick tests may; what should happen?
+**Decision:** Should three tests that run too long for the quick set be moved to the slow set, or sped up?
+**Why it matters:** Until one of the two happens, the quick check this PC runs after every piece of work
+reports a failure that has nothing to do with the work, so no session can show you a clean run.
+**Choices:**
+- **Move the three to the slow set** (recommended): they run on the build service and before a goal is
+  handed to you, just not after every small step. Nothing stops being tested.
+- **Have an agent make them quicker first**: the quick check stays honest about them, but it is a piece of
+  work of its own in parts of the engine this goal does not touch, and it may not be possible.
+- **Leave them as they are**: every session on this goal and on anything else that touches drawing ends with
+  a failing quick check, and a real failure could hide among the three.
+**Recommendation:** The three are a first-time text drawing test, a test that opens every developer tool at
+once and a screen-size test; all three do a lot of real work once, which is what the slow set is for.
+**Question:** Three fast-tier tests exceed `check.ps1`'s 3 s fast-test limit on this PC whenever the check
+runs the 29 test projects that a change to `src/Mercator.Render` pulls in and external load is under 10 %
+(the share above which the limit is not judged, `scripts/check.ps1:38`). Should they be marked
+`[Category("Slow")]`, sped up, or left failing?
+**Context:** Measured this session, four runs:
+- `Start_AtAnInterfaceSize_DrawsEveryButtonsWholeLabelInsideIt("idle.screens:workshops",50)`: 11.6-11.7 s
+  (`tests/IdleGame.Rendering.Tests/ButtonsHoldTheirLabelsTests.cs`, seen in 2 of 4 runs)
+- `RunTick_ThroughEverySortOfTheTable_DrawsNoCharacterForTheFirstTime`: 4.5-4.7 s
+  (`tests/Mercator.Cli.Rendering.Tests/DevToolsConsoleGlyphTests.cs`)
+- `AFrameWithEveryToolOpen_AfterItIsWarm_AllocatesNothingOnEitherThreadOfTheFrame`: 3.7-4.0 s
+  (`tests/Mercator.DevTools.Tests/EveryToolOpenAllocationTests.cs`)
+
+Each passes on its own in 2-3 s; they go over only under the check's own eight-way parallelism. **Not caused
+by this goal:** with every one of this session's source changes reverted and only a comment line added to
+`src/Mercator.Render/CellRecords.cs` - enough to pull the same 29 projects into the check - the same three
+failed at the same times (run 4). `check.ps1 -Whole` on the pre-session tree was green only because external
+load happened to be 14 %, which switches the time limit off.
+**Options:** Mark the three `[Category("Slow")]`, which `.claude/rules/tests.md` names as the home for tests
+that do a lot of real work; they then run in `check.ps1 -Full` and on CI, where they already run. Or speed
+them up, which is work in the idle-game, dev-tools and CLI-rendering projects this goal does not touch and may not
+be possible for a first-time glyph raster. Either is a weakening of a check or a change to tests outside this
+goal, which is the owner's call, not an agent's.
+**Answer:** _(owner)_
