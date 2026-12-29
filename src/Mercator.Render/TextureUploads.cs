@@ -146,6 +146,12 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     /// <summary>Tells the handoff which thread is running frames, as each frame begins.</summary>
     internal void FramesRunOn(int thread) => Volatile.Write(ref _frameThread, thread);
 
+    /// <summary>
+    /// The managed id of the thread running frames, which whatever was told to stay off it compares its own
+    /// thread with (<see cref="CellRecords.RecordsCheckedOnTheFrameThread"/>).
+    /// </summary>
+    internal int FrameThread => Volatile.Read(ref _frameThread);
+
     // Lets a test hold the worker's lock across a whole frame.
     internal object WorkerGate => _gate;
 

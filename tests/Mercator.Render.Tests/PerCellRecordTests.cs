@@ -920,6 +920,147 @@ public class PerCellRecordTests
         });
     }
 
+    // The promise the whole goal rests on: the thread that draws does no work that grows with the number of
+    // cells (goal.md, Done when). The set says how many of its records that thread checked and packed and
+    // which thread really did it, so a test holds the promise by where the work ran and not by a clock.
+    [Test]
+    public void ReplaceOffTheFrame_OfEveryRecord_LeavesEveryOneOfThemToAnotherThread()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, SameColour(White, CellsPastOneFrame));
+
+        records.ReplaceOffTheFrame(SameColour(new Rgba(0, 0, 255, 255), CellsPastOneFrame));
+        Assert.That(
+            SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+            Is.True,
+            "the hand-over never finished preparing");
+        CarryTheReplacement(renderer, target, halves, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                records.RecordsCheckedOnTheFrameThread,
+                Is.Zero,
+                "records the thread that draws checked and packed itself");
+            Assert.That(
+                records.ThreadThatPacked,
+                Is.Not.EqualTo(Environment.CurrentManagedThreadId),
+                "the thread that draws packed the hand-over");
+        });
+    }
+
+    // The size the goal names, so the size that is proved is the size that was measured (goal.md,
+    // Performance): 400,002 records checked and packed for one hand-over, and not one of them on the thread
+    // that draws. Slow: 4.8 MB of records make the GPU buffers and travel to the card.
+    [Test]
+    [Category("Slow")]
+    public void ReplaceOffTheFrame_OfTheMeasuredPlanetsRecords_LeavesAllOfThemToAnotherThread()
+    {
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.DefaultFramesInFlight,
+                SpritesPerFrame: 1,
+                CellsOfTheMeasuredPlanet * BytesPerRecord),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var records = Carry(renderer, target, SameColour(White, CellsOfTheMeasuredPlanet));
+
+        records.ReplaceOffTheFrame(SameColour(new Rgba(0, 0, 255, 255), CellsOfTheMeasuredPlanet));
+        Assert.That(
+            SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+            Is.True,
+            "the hand-over never finished preparing");
+        CarryTheReplacement(renderer, target, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Cells, Is.EqualTo(CellsOfTheMeasuredPlanet));
+            Assert.That(records.Refusal, Is.Null);
+            Assert.That(
+                records.RecordsCheckedOnTheFrameThread,
+                Is.Zero,
+                "records the thread that draws checked and packed itself");
+            Assert.That(
+                records.ThreadThatPacked,
+                Is.Not.EqualTo(Environment.CurrentManagedThreadId),
+                "the thread that draws packed the hand-over");
+        });
+    }
+
+    // The same two numbers for the way that packs where it is called, which is what makes the test above mean
+    // something: a set that always said nobody checked anything would pass it.
+    [Test]
+    public void Replace_OnTheThreadThatDraws_ChecksAndPacksEveryRecordThere()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        var blue = new Rgba(0, 0, 255, 255);
+
+        records.Replace([Plain(blue), Plain(blue)]);
+        CarryTheReplacement(renderer, target, halves, records);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.RecordsCheckedOnTheFrameThread, Is.EqualTo(records.Cells));
+            Assert.That(records.ThreadThatPacked, Is.EqualTo(Environment.CurrentManagedThreadId));
+        });
+    }
+
+    // Where the per-cell work ran has to be readable without a window, so an agent watching a run can see a
+    // frame hand a replacement over and do none of it (.claude/rules/visibility.md). The frame that hands one
+    // over says it checked no record; the frame after the packing has finished names the thread that did.
+    [Test]
+    public void FrameReport_OfAFrameHandingRecordsOverOffTheFrame_SaysWhereTheirPackingRan()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        var blue = new Rgba(0, 0, 255, 255);
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
+        records.ReplaceOffTheFrame(new CellRecord[] { Plain(blue), Plain(blue) });
+        using var handedOver = JsonDocument.Parse(renderer.EndFrame().ToJson());
+        renderer.WaitForSubmittedFrames();
+
+        Assert.That(
+            SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+            Is.True,
+            "the hand-over never finished preparing");
+        CarryTheReplacement(renderer, target, halves, records);
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        renderer.UseCamera(RenderPass.Scene, Camera);
+        renderer.UseLight(RenderPass.Scene, SunBehindTheCamera);
+        renderer.DrawMesh(halves, MeshMaterial.Lit(White, opacity: 1), Covering, White, cells: records);
+        using var afterwards = JsonDocument.Parse(renderer.EndFrame().ToJson());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                handedOver.RootElement.GetProperty("frameThread").GetInt32(),
+                Is.EqualTo(Environment.CurrentManagedThreadId));
+            Assert.That(
+                handedOver.RootElement.GetProperty("cellRecordsCheckedOnTheFrameThread").GetInt32(),
+                Is.Zero,
+                "records the frame that handed them over checked itself");
+            Assert.That(
+                afterwards.RootElement.GetProperty("cellRecordsPackedOnThread").GetInt32(),
+                Is.EqualTo(records.ThreadThatPacked));
+            Assert.That(
+                records.ThreadThatPacked,
+                Is.Not.EqualTo(afterwards.RootElement.GetProperty("frameThread").GetInt32()),
+                "the thread that draws packed the hand-over");
+        });
+    }
+
     // A world recorded in steps stands between two of them: every cell is shaded between the record it holds
     // in one set and the record it holds in the other, by the same fraction (goal.md, Done when).
     [TestCase(0f, 255, 0, 0, 255, TestName = "AtTheSetItIsBlendedFrom")]
@@ -1047,6 +1188,9 @@ public class PerCellRecordTests
 
     // How many cells it takes for a replacement not to fit in one frame's share of the shared allowance.
     private const int CellsPastOneFrame = (UploadBytesPerFrame / BytesPerRecord) + 1;
+
+    // The cells of the planet the goal measures, 10 x 200 x 200 + 2 (goal.md, Performance).
+    private const int CellsOfTheMeasuredPlanet = 400_002;
 
     // Enough frames that a machine which starves the upload thread for some of them still carries several
     // replacements, and few enough that the test stays in the fast tier.

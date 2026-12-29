@@ -260,6 +260,27 @@ public sealed unsafe partial class Renderer
         }
     }
 
+    // How many records this frame's own thread checked and packed, counted from the frame's start, and the
+    // thread that did the last packing of any of this renderer's sets. The count is the frame's share of the
+    // per-cell work the goal exists to take off it: a replacement handed over between two frames falls to the
+    // frame after it, which is the frame whose thread did the work (goal.md, Done when).
+    private int _recordsCheckedOnTheFrameThread;
+    private int _threadThatPackedRecords;
+
+    /// <summary>The managed id of the thread running frames, which a packing compares its own thread with.</summary>
+    internal int FrameThread => _uploads.FrameThread;
+
+    // Told by a set of records, on whichever thread checked and packed them, what it has just done. Called
+    // once a replacement, never per cell.
+    internal void RecordsPacked(int records, int thread)
+    {
+        Volatile.Write(ref _threadThatPackedRecords, thread);
+        if (thread == FrameThread)
+        {
+            _recordsCheckedOnTheFrameThread += records;
+        }
+    }
+
     private void ReportMeshes(Span<PassReport> passes)
     {
         ref var scene = ref passes[(int)RenderPass.Scene];
@@ -270,6 +291,8 @@ public sealed unsafe partial class Renderer
             MeshesPending = Volatile.Read(ref PendingMeshes),
             CellsInRecordSets = _cellsInRecordSets,
             CellRecordBytesUploaded = _uploads.CellRecordBytesUploaded,
+            CellRecordsCheckedOnTheFrameThread = _recordsCheckedOnTheFrameThread,
+            CellRecordsPackedOnThread = Volatile.Read(ref _threadThatPackedRecords),
         };
     }
 

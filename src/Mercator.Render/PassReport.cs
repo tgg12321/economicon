@@ -39,6 +39,22 @@ public readonly record struct PassReport(RenderPass Pass, int DrawCalls, int Bat
     /// </summary>
     public int CellRecordBytesUploaded { get; init; }
 
+    /// <summary>
+    /// How many per-cell records the thread running frames checked and packed itself during this frame,
+    /// counted from the frame's start, so a replacement handed over between two frames falls to the frame
+    /// after it (<see cref="CellRecords.ReplaceOffTheFrame"/>). Zero is a frame that did no work growing with
+    /// the number of cells.
+    /// </summary>
+    public int CellRecordsCheckedOnTheFrameThread { get; init; }
+
+    /// <summary>
+    /// The managed id of the thread that checked and packed the last replacement any of this renderer's
+    /// record sets took, or 0 before any records have been packed. Read beside
+    /// <see cref="FrameReport.FrameThread"/>, it says whether the per-cell work ran on the thread that draws
+    /// (<see cref="CellRecords.ThreadThatPacked"/> says it for one set).
+    /// </summary>
+    public int CellRecordsPackedOnThread { get; init; }
+
     /// <summary>How many line segments the pass drew (<see cref="IRenderer.DrawLine"/>).</summary>
     public int LineSegmentsDrawn { get; init; }
 

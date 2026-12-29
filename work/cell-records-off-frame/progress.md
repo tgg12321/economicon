@@ -271,3 +271,63 @@ refusal off the frame's thread reaches the caller).
   with it.
 - The renderer's one preparation count now covers two different kinds of work. If a third ever joins them it
   may be worth saying which kind shutdown is waiting for, in the log, rather than only that it waits.
+## 2026-12-29, T3: the frame's thread says how many records it packed, and which thread really did
+
+**What changed.** A set of records now says where the per-cell work of the replacement it last took ran:
+`RecordsCheckedOnTheFrameThread` (all of them for `Replace` and for the set's first records, none at all for
+`ReplaceOffTheFrame`) and `ThreadThatPacked` (the managed id of the thread that checked and packed it). One
+`Pack` writes both, once a replacement and never per cell, and tells the renderer. The renderer counts, from
+each frame's start, how many records its own thread checked and packed, and keeps the thread of the last
+packing of any of its sets; both reach the frame report as `CellRecordsCheckedOnTheFrameThread` and
+`CellRecordsPackedOnThread`, beside the new `FrameReport.FrameThread`, so the JSON alone says whether the
+per-cell work ran on the thread that draws. The renderer now also tells the handoff its thread when it is
+created, not only as each frame begins, because a set made before the first frame is packed on that thread.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 167.7s (29 of 41 test projects).
+Four new tests in `PerCellRecordTests`:
+- `ReplaceOffTheFrame_OfEveryRecord_LeavesEveryOneOfThemToAnotherThread` - no record checked on the thread
+  that draws, and the packing on a thread that is not it.
+- `Replace_OnTheThreadThatDraws_ChecksAndPacksEveryRecordThere` - the contrast that makes the first mean
+  something: every record counted, on the frame's own thread.
+- `FrameReport_OfAFrameHandingRecordsOverOffTheFrame_SaysWhereTheirPackingRan` - reads `frameThread`,
+  `cellRecordsCheckedOnTheFrameThread` and `cellRecordsPackedOnThread` out of the report's JSON.
+- `ReplaceOffTheFrame_OfTheMeasuredPlanetsRecords_LeavesAllOfThemToAnotherThread`, `[Category("Slow")]`, the
+  400,002 records the goal names (88 ms on this PC, with the whole 4,800,024-byte replacement allowed in one
+  frame so the carry is short).
+
+**Reverting it turns the tests red, run this session.** Packing on the calling thread (`_packing.Execute()`
+in place of the queueing) fails three of the four: both `LeavesEveryOneOfThemToAnotherThread` tests and the
+report's JSON test (`cellRecordsCheckedOnTheFrameThread` reads the cell count, and the thread that packed is
+the thread that draws, 30 in that run). `Replace_OnTheThreadThatDraws_ChecksAndPacksEveryRecordThere` goes on
+passing, which is what it is for.
+
+**What was looked at, not only the tests.** `econ bench presentation --only presentation:planet-load --json`,
+Release, on this PC: the scene's last frame reads `"frameThread":2`, `"cellsInRecordSets":400002`,
+`"cellRecordsCheckedOnTheFrameThread":0` and `"cellRecordsPackedOnThread":2`. That is the planet as it stands
+before T6: it still replaces on the frame's thread (thread 2 is the frame's own), and the last measured frame
+is one of the four in five that carry a replacement without packing one, so its own count is zero. Median
+1.065 ms, 99th 1.996 ms, slowest 2.811 ms, 0 bytes, 215 full replacements over 1,061 frames - the same ground
+T1 measured, and the baseline difference T1 recorded stands unchanged.
+
+**Decisions made.** The frame report counts what *the frame's thread* did since the frame began, rather than
+summing what the sets it drew were last packed by, so a frame that draws a set replaced ten frames ago does
+not read as a frame that packed it; a replacement handed over between two frames falls to the frame after it,
+which is the frame whose thread did the work. The thread in the report is the last packing of any of the
+renderer's sets, as `ThreadThatStagedTheLastTexture` already does for textures, rather than a per-set id the
+report would have to choose between when a frame blends two sets; each set still says its own. Both are one
+line to change and needed no research.
+
+**Notes for review.** `src/Mercator.Render/PublicAPI.Unshipped.txt`: the two new members of `CellRecords`, the
+three of `FrameReport` and the two of `PassReport`, which are the visibility this task was asked to add.
+
+**Also in this change.** `Renderer.cs` and `FrameReport.cs` both sat at the guard's 400-line limit, so the
+additions made the check red until each was split: the sprite, rectangle and line draws left `Renderer.cs` for
+`Renderer.Sprites.cs` (beside the `Renderer.Meshes.cs` that was already there), and the report's JSON writing
+left `FrameReport.cs` for `FrameReport.Json.cs`. Both moves are verbatim; no behaviour changed.
+
+**Follow-ups noticed** (neither earns a task):
+- `Refusal` and `IsPreparing` still reach no frame report, so a refused hand-over is invisible to an agent
+  watching a run. T4 is the task that holds the refusal's promise; it belongs there if anywhere.
+- A frame report read on its own cannot tell a frame that packed nothing because the work ran elsewhere from
+  one that packed nothing because no replacement was due. The count of replacements a run made would say
+  which, and `econ bench` already reports that for the planet scene.

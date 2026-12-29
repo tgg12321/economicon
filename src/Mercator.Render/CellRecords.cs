@@ -43,6 +43,12 @@ public sealed class CellRecords : IDisposable
     private bool _preparing;
     private string? _refusal;
 
+    // Where the per-cell work of the replacement this set last took really ran: how many records the thread
+    // running frames checked and packed itself, and the thread that did the checking and the packing. Written
+    // by whichever thread packed and read from any, so both go through Volatile.
+    private int _recordsCheckedOnTheFrameThread;
+    private int _threadThatPacked;
+
     // Which buffer the draws read and which the records on their way are written into. Nothing has arrived
     // yet, so no draw reads a buffer at all (IsReady is false) and the first records go into the first.
     private int _drawFrom = BuffersInRotation - 1;
@@ -79,6 +85,21 @@ public sealed class CellRecords : IDisposable
     /// drawing the records it already holds. Taking another replacement clears it.
     /// </summary>
     public string? Refusal => Volatile.Read(ref _refusal);
+
+    /// <summary>
+    /// How many of this set's records the thread running frames checked and packed itself for the replacement
+    /// the set last took: all of them for <see cref="Replace"/> and for the set's own first records, and none
+    /// at all for <see cref="ReplaceOffTheFrame"/>, which leaves that thread one count check and one queueing
+    /// however many cells there are. A hand-over refused part way counts the records read before the refusal.
+    /// </summary>
+    public int RecordsCheckedOnTheFrameThread => Volatile.Read(ref _recordsCheckedOnTheFrameThread);
+
+    /// <summary>
+    /// The managed id of the thread that checked and packed the replacement this set last took, which a test
+    /// or an agent compares with the thread running frames
+    /// (<see cref="FrameReport.FrameThread"/>).
+    /// </summary>
+    public int ThreadThatPacked => Volatile.Read(ref _threadThatPacked);
 
     internal MeshBuffer<PackedCellRecord> Buffer => _buffers[_drawFrom];
 
@@ -251,10 +272,23 @@ public sealed class CellRecords : IDisposable
 
     private void Pack(ReadOnlySpan<CellRecord> records, string name)
     {
-        for (var cell = 0; cell < records.Length; cell++)
+        var cell = 0;
+        try
         {
-            records[cell].ThrowIfACellCannotBeDrawnFromIt(name, cell);
-            _packed[cell] = PackedCellRecord.Of(records[cell]);
+            for (; cell < records.Length; cell++)
+            {
+                records[cell].ThrowIfACellCannotBeDrawnFromIt(name, cell);
+                _packed[cell] = PackedCellRecord.Of(records[cell]);
+            }
+        }
+        finally
+        {
+            // Said from here, once, rather than per cell: the records read before a refusal are per-cell work
+            // the thread really did, and which thread did it is what the goal is measured by.
+            var thread = Environment.CurrentManagedThreadId;
+            Volatile.Write(ref _threadThatPacked, thread);
+            Volatile.Write(ref _recordsCheckedOnTheFrameThread, thread == Owner.FrameThread ? cell : 0);
+            Owner.RecordsPacked(cell, thread);
         }
     }
 
