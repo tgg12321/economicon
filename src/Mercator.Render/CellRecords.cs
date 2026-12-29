@@ -82,9 +82,10 @@ public sealed class CellRecords : IDisposable
     /// Why the last hand-over was refused, naming the cell at fault, or null if none was
     /// (<see cref="ReplaceOffTheFrame"/>). A record no lit mesh can be drawn from is found off the thread
     /// that draws, where there is no call left to throw out of, so the reason waits here; the set goes on
-    /// drawing the records it already holds. Taking another replacement clears it.
+    /// drawing the records it already holds. It is null while a hand-over is still being prepared, so a set
+    /// that gives a reason is one that can take another replacement, which clears it.
     /// </summary>
-    public string? Refusal => Volatile.Read(ref _refusal);
+    public string? Refusal => IsPreparing ? null : Volatile.Read(ref _refusal);
 
     /// <summary>
     /// How many of this set's records the thread running frames checked and packed itself for the replacement

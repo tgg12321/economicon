@@ -958,6 +958,35 @@ public class PerCellRecordTests
         });
     }
 
+    // The reason is written on a thread of the pool a moment before that thread is done with the hand-over. A set
+    // that showed it in between would refuse the replacement its caller answers the refusal with, so many
+    // refusals are read here the instant they appear.
+    [Test]
+    public void Refusal_TheMomentItCanBeRead_LeavesTheSetReadyForAnotherReplacement()
+    {
+        using var renderer = NewRenderer();
+        using var target = renderer.CreateOffscreenTarget(Side, Side);
+        using var halves = TwoHalves(renderer, target);
+        using var records = Carry(renderer, target, [Plain(White), Plain(White)]);
+        var refused = new CellRecord[] { Plain(White), new(White, float.NaN, 0f) };
+        var stillReplacing = 0;
+
+        for (var time = 0; time < RefusalsReadAtOnce; time++)
+        {
+            records.ReplaceOffTheFrame(refused);
+            var clock = Stopwatch.StartNew();
+            while (records.Refusal is null)
+            {
+                Assert.That(clock.Elapsed, Is.LessThan(LongestWaitForAChunk), "the refusal never reached the set");
+            }
+
+            stillReplacing += records.IsReplacing ? 1 : 0;
+            SpinWait.SpinUntil(() => !records.IsReplacing, LongestWaitForAChunk);
+        }
+
+        Assert.That(stillReplacing, Is.Zero, "refusals read while the set would still refuse a replacement");
+    }
+
     // While a hand-over is being prepared and carried, the set still draws the records it holds: a frame that
     // read the buffer the replacement is being copied into would show cells of two different worlds at once.
     [Test]
@@ -1467,6 +1496,7 @@ public class PerCellRecordTests
     // flight, so a frame that had queued some of it would have carried it by the last of them.
     private const int FramesAfterARefusal = 8;
 
+    private const int RefusalsReadAtOnce = 500;
     private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
 
     private static CellRecord[] SameColour(Rgba colour, int cells) =>
