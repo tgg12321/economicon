@@ -16,6 +16,10 @@ public class PlanetLoadTests
     // sea, built in well under a second.
     private const int Frequency = 8;
 
+    // Frames the zone capture is read over: the first of them arms a replacement, because the set of records
+    // the scene was raised with has arrived by then, and the capture holds the first frames it sees.
+    private const int FramesCaptured = 4;
+
     private PlanetLoad _load = null!;
 
     [OneTimeSetUp]
@@ -44,6 +48,37 @@ public class PlanetLoadTests
             Assert.That(
                 _load.Replacements, Is.GreaterThan(replacements), "full replacements the measured frames armed");
         });
+    }
+
+    // The hitch this goal was given to chase names its parts or it says nothing: a planet's frame does two
+    // stretches of per-cell work - the caller writing a record for every cell and the engine checking and
+    // packing every one of them - and a capture that lumps them together cannot say which of the two a slow
+    // frame went on (goal.md, *Why*).
+    [Test]
+    public void CapturedFrame_OfThePlanetArmingAReplacement_NamesTheCallersFillAndTheEnginesPackApart()
+    {
+        var tick = _load.FrameTick(TimeProvider.System);
+        var pass = _load.Frames!;
+        pass.CaptureHitchesOver(TimeSpan.Zero);
+        var times = new long[FramesCaptured];
+
+        for (var frame = 0; frame < FramesCaptured; frame++)
+        {
+            tick(frame);
+            pass.Collect(times, frame + 1, final: false);
+        }
+
+        pass.Collect(times, FramesCaptured, final: true);
+
+        var hitch = pass.Hitches!.Report().Frames[0];
+        var zones = hitch.CpuZones;
+        Assert.That(
+            string.Join(", ", zones.Select(zone => $"{zone.Name}@{zone.Depth}")),
+            Is.EqualTo("frame@0, planet:fill@1, planet:replace@1"));
+        Assert.That(
+            zones[1].DurationNanoseconds + zones[2].DurationNanoseconds,
+            Is.LessThanOrEqualTo(zones[0].DurationNanoseconds),
+            "the fill and the pack inside the frame they ran in");
     }
 
     [Test]

@@ -64,7 +64,7 @@ public sealed class MeshLoad : IDisposable
 
     internal long UploadBytesAllocated => _renderer.BytesTheUploadThreadAllocated;
 
-    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _last!, _renderer, time);
+    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _last!, _renderer, time).Tick;
 
     internal string SavePicture(string path)
     {

@@ -208,7 +208,7 @@ public sealed class UiScene : IDisposable
     /// intervals between its frames' completions on the GPU (<see cref="FramePass"/>).
     /// </summary>
     internal Action<long> FrameTick(Action draw, TimeProvider time) =>
-        FramePass.Bind(draw, () => _lastFrame!, _renderer, time);
+        FramePass.Bind(draw, () => _lastFrame!, _renderer, time).Tick;
 
     /// <summary>Saves the last frame drawn as a picture at <paramref name="path"/> and answers that path.</summary>
     internal string SavePicture(string path)

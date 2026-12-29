@@ -43,6 +43,12 @@ public sealed class PlanetLoad : IDisposable
     private const int SwellFrames = 64;
     private const int TurnFrames = 1_024;
 
+    // What the two per-cell stretches of this scene's frame are recorded under, so a captured hitch says how
+    // much of a slow frame the caller spent writing a record for every cell and how much the engine spent
+    // checking and packing them (goal.md, *Why*). Both run inside the pass's own frame zone (FramePass).
+    private const string FillZone = "planet:fill";
+    private const string ReplaceZone = "planet:replace";
+
     private static readonly Rgba Space = new(6, 8, 14, 255);
     private static readonly Rgba Unshaded = new(255, 255, 255, 255);
 
@@ -61,6 +67,7 @@ public sealed class PlanetLoad : IDisposable
     private readonly CellRecord[] _replacement;
 
     private FrameReport? _last;
+    private FramePass? _pass;
     private long _replacements;
 
     /// <summary>Raises the measured planet, with its shape and first records already on the GPU.</summary>
@@ -99,7 +106,8 @@ public sealed class PlanetLoad : IDisposable
                 _log);
             _target = _renderer.CreateOffscreenTarget(SceneWidth, SceneHeight);
             _mesh = _renderer.CreateMesh(_planet.Vertices, _planet.Indices, _planet.Cells);
-            _records = _renderer.CreateCellRecords(this.RecordsAt(0));
+            this.FillTheReplacement(0);
+            _records = _renderer.CreateCellRecords(_replacement);
             _replacements++;
             this.CarryTheShapeToTheGpu();
         }
@@ -138,7 +146,17 @@ public sealed class PlanetLoad : IDisposable
 
     internal long UploadBytesAllocated => _renderer.BytesTheUploadThreadAllocated;
 
-    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(this.RunTick, () => _last!, _renderer, time);
+    /// <summary>
+    /// The pass driving the scene, once <see cref="FrameTick"/> has bound one: whose profiler the scene's own
+    /// zones are opened in, and whose capture holds them for the frames that went over its threshold.
+    /// </summary>
+    internal FramePass? Frames => _pass;
+
+    internal Action<long> FrameTick(TimeProvider time)
+    {
+        _pass = FramePass.Bind(this.RunTick, () => _last!, _renderer, time);
+        return _pass.Tick;
+    }
 
     /// <summary>
     /// Arms a replacement of every record whenever the last one has arrived, turns the planet and submits the
@@ -149,7 +167,16 @@ public sealed class PlanetLoad : IDisposable
     {
         if (!_records.IsReplacing)
         {
-            _records.Replace(this.RecordsAt(FramesRun));
+            using (this.OpenZone(FillZone))
+            {
+                this.FillTheReplacement(FramesRun);
+            }
+
+            using (this.OpenZone(ReplaceZone))
+            {
+                _records.Replace(_replacement);
+            }
+
             _replacements++;
         }
 
@@ -252,16 +279,18 @@ public sealed class PlanetLoad : IDisposable
 
     // The records as they stand on this frame: every cell's colour, and its land raised by the swell, which
     // makes each replacement a set the GPU has not held before. Writes into the one array the scene owns.
-    private ReadOnlySpan<CellRecord> RecordsAt(long frame)
+    private void FillTheReplacement(long frame)
     {
         var swell = 1f + (Swell * MathF.Sin(frame % SwellFrames * (2f * float.Pi / SwellFrames)));
         for (var cell = 0; cell < _replacement.Length; cell++)
         {
             _replacement[cell] = new CellRecord(_colours[cell], _rise[cell] * swell, 0f);
         }
-
-        return _replacement;
     }
+
+    // A scene no measuring pass drives - a test calling RunTick itself - records nothing: the zone holds no
+    // ring, so neither opening nor closing it reads the clock (Mercator.Core.Zone).
+    private Zone OpenZone(string name) => _pass is null ? default : _pass.Zones.OpenZone(name);
 
     // The shape and the first records, carried over frames of their own before the first measured one: a mesh
     // or a record set that has not arrived is skipped, so a measured frame would draw nothing.

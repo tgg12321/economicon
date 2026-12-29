@@ -69,7 +69,7 @@ public sealed partial class TextLoad : IDisposable
     private readonly bool _refilling;
     private readonly int _secondFontAtFrame;
 
-    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _lastFrame!, _scene.Renderer, time);
+    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _lastFrame!, _scene.Renderer, time).Tick;
 
     private FrameReport? _lastFrame;
     private TextFrameReport _lastText;

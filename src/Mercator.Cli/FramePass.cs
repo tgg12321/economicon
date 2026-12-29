@@ -32,15 +32,17 @@ internal sealed class FramePass(
     private FrameHitches? _hitches;
     private long[]? _gpuIntervals;
 
-    internal static Action<long> Bind(Action draw, Func<FrameReport> report, Renderer renderer, TimeProvider time) =>
-        new FramePass(
+    // The pass itself and not only its tick: a scene opens its own zones in the pass's profiler, as a scene
+    // with a host of its own hands that profiler to the host (FrameLoad.Setup).
+    internal static FramePass Bind(Action draw, Func<FrameReport> report, Renderer renderer, TimeProvider time) =>
+        new(
             draw,
             // A scene with no session of its own shows no publication tick; the renderer's report holds the rest.
             () => FrameEvidence.Of(report(), shownTick: null),
             () => report().CompletedFrame,
             renderer.CompletedFrameTime,
             renderer.WaitForSubmittedFrames,
-            time).Tick;
+            time);
 
     /// <summary>
     /// The measured frame whose GPU-inclusive interval was the longest, as that frame itself was submitted:
