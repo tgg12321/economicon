@@ -1,340 +1,58 @@
 name: nightly
-
-# Design section 9's nightly benchmark job. It judges the head commit against a commit of the main line a
-# day old, so it runs once a night and can be started by hand. 09:20 UTC and not on the hour: "The schedule
-# event can be delayed during periods of high loads of GitHub Actions workflow runs. High load times include
-# the start of every hour. ... To decrease the chance of delay, schedule your workflow to run at a different
-# time of the hour" (GitHub, events that trigger workflows).
+# TEMPORARY, reverted in the next commit: measures where two hosted failures come from.
 on:
-  schedule:
-    - cron: '20 9 * * *'
   workflow_dispatch:
-    inputs:
-      # The one way a runner's presentation baselines are initialised. A scheduled run and a push never pass
-      # it, so an ordinary nightly can neither write a baseline nor replace a failing one: `econ bench
-      # --record` refuses to write over a stored entry and refuses to store a failed run at all
-      # (work/m4-frame-bench/goal.md, "initialization is a recorded first-baseline operation").
-      record-presentation-baselines:
-        description: Record a run towards this runner's presentation baselines (five runs make one)
-        type: boolean
-        default: false
-  # Until this file is on the default branch neither of those fires: "Scheduled workflows will only run on
-  # the default branch" and "This event will only trigger a workflow run if the workflow file exists on the
-  # default branch" (the same page, for both events). A branch pattern is how the job is seen before then -
-  # and this pattern alone, because a benchmark of minutes must not run on every push of every branch. No
-  # paths filter beside it: "If you use both the branches filter and the paths filter, the workflow will only
-  # run when both filters are satisfied", so a filter on this file would stop the job running on the try
-  # branch that proves it goes red, whose change is to engine code.
-  #
-  # presentation-try/** is the same door for the presentation jobs below, with the engine comparison left out:
-  # that comparison builds and measures two commits and takes over an hour, and a branch proving a drawn scene
-  # measures on three hosted drivers has nothing to learn from it. A run's logs are readable only once every
-  # job of it has finished, so a branch that drags the comparison along cannot be read for an hour either.
-  push:
-    branches: ['nightly-try/**', 'presentation-try/**']
-
 jobs:
-  bench:
-    # Everywhere but a branch pushed to try the presentation jobs alone (see the push trigger above), and
-    # not in a dispatch asked for a runner's presentation baselines: that one measures the drawn inventory
-    # several times over and a reader waits on its logs, which an hour of comparing two commits only delays.
-    if: >-
-      ${{ !startsWith(github.ref, 'refs/heads/presentation-try/')
-      && !inputs.record-presentation-baselines }}
-    runs-on: ubuntu-latest
-    # Builds and measures two commits; the limit only stops a run that hangs.
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # --against builds the comparison commit in a worktree of this checkout, so its history has to be
-          # here: a shallow checkout knows no commit of the main line a day old.
-          fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      # Before the build, so a scheduled run of a main line that has gained nothing in a day costs a
-      # checkout and nothing else.
-      - name: Which commit to judge against
-        id: against
-        shell: pwsh
-        run: >
-          ./.github/comparison-commit.ps1
-          -Repository . -Branch origin/main -HoursOld 24 -Head "${{ github.sha }}"
-          ${{ github.event_name == 'schedule' && '-SkipWhenItIsTheHead' || '' }}
-      # econ refuses to measure a build the JIT did not optimise, so the head commit is built the way a game
-      # ships it. The comparison builds the other commit itself, in a worktree of its own.
-      - name: Build econ for the head commit
-        if: steps.against.outputs.skip != 'true'
-        run: dotnet build src/Mercator.Cli -c Release --nologo
-      # No pipe after econ: the step fails on the verb's own exit code - a byte allocated on the tick's thread,
-      # or a crash. --nightly makes a slowdown a note, which the next step puts on the run's page: speed is
-      # judged on the owner's PC (the owner, 2026-12-27). No --record and no --baselines: a comparison reads
-      # no stored baseline, and this job never writes one (goal.md, *Decisions already made*).
-      - name: Judge the engine suite against ${{ steps.against.outputs.against }}
-        if: steps.against.outputs.skip != 'true'
-        env:
-          AGAINST: ${{ steps.against.outputs.against }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly"
-          echo "$AGAINST" > "$RUNNER_TEMP/nightly/against.txt"
-          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll bench engine --against "$AGAINST" --nightly --json > "$RUNNER_TEMP/nightly/report.json"
-      # The report in the log of the run as well, whether the benchmark passed or failed: an artifact is no
-      # use to whoever opens a red run to see which scenario moved.
-      - name: The report
-        if: ${{ !cancelled() && steps.against.outputs.skip != 'true' }}
-        run: cat "$RUNNER_TEMP/nightly/report.json"
-      - name: The notes about speed
-        if: ${{ !cancelled() && steps.against.outputs.skip != 'true' }}
-        shell: pwsh
-        run: ./.github/speed-notes.ps1 -Reports "$env:RUNNER_TEMP/nightly/report.json" -Title 'engine suite'
-      - name: Upload the report
-        if: ${{ !cancelled() && steps.against.outputs.skip != 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: nightly-bench
-          # against.txt beside the report names the commit the build was judged against, so the artifact
-          # says so even on a run where econ failed before it could write a report.
-          path: ${{ runner.temp }}/nightly
-          if-no-files-found: error
-
-  # Every drawn scene the epic covers, on the three rendering arrangements the check workflow established
-  # (.github/ci-machines.ps1): Windows x64 on Direct3D 12 over the Microsoft Basic Render Driver, Linux x64
-  # on Vulkan over llvmpipe and macOS ARM64 on Metal over Apple's paravirtual device. None of the three has a
-  # GPU, so the interval between a frame's completions measures the driver and not the engine: the run is
-  # measured and judged by the nightly timing policy instead (`econ bench --nightly`), which times the CPU
-  # frame from its start to its submission less the wait a frame in flight put in it, reports the
-  # GPU-inclusive frames beside it and judges them by nothing, leaves the scenes' absolute budgets - the
-  # owner's own GPU's - reported and unjudged, and reads every row against this runner's own stored baseline by
-  # a looser pair of shares, noting what is missing or beyond them. A hosted runner is another processor from
-  # one night to the next, so speed fails nothing here; a crash, a byte on the frame thread and a scene's own
-  # faults do (the owner, 2026-12-27; work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a
-  # separate timing policy"). The every-push sample comparisons stay in the check workflow, untouched.
-  presentation:
+  allocation:
     strategy:
-      # Every platform is measured whatever another platform did: a red Linux must not hide what the Mac saw.
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
-    # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
-    # that hangs, and the step below has a tighter one of its own so its reports still upload. A recording
-    # dispatch measures the inventory once per run of a baseline, so it is given room for all of them.
-    # The inventory doubled when the interface scenes joined it, so both limits grew with it; a recording
-    # dispatch is held just under the six hours a hosted job may run at all
-    # (work/m5-acceptance/progress.md, T3).
-    timeout-minutes: ${{ inputs.record-presentation-baselines && 355 || 210 }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      # The Linux runner has no GPU and no Vulkan driver, and no display at all. Mesa's software driver lets
-      # SDL create a device and Xvfb gives the host's window an X server to belong to, exactly as the check
-      # workflow's gate action prepares the same runner (.github/actions/gate). Without the two, every drawn
-      # scene here fails before it has measured a frame.
-      - name: Install Mesa's software Vulkan driver (Linux)
-        if: runner.os == 'Linux'
+        with: { global-json-file: global.json }
+      - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
-          dpkg-query --show mesa-vulkan-drivers libvulkan1
-      - name: Start a virtual display (Linux)
-        if: runner.os == 'Linux'
+      - name: The runtime's own pool, with nothing of the engine in it
+        shell: bash
         run: |
-          Xvfb :99 -screen 0 5120x1440x24 &
-          echo "DISPLAY=:99" >> "$GITHUB_ENV"
-          for _ in $(seq 1 30); do
-            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
-            sleep 1
+          mkdir -p "$RUNNER_TEMP/pool" && cp tools-diag/* "$RUNNER_TEMP/pool/" && cd "$RUNNER_TEMP/pool"
+          dotnet build -c Release --nologo -v q && dotnet bin/Release/net10.0/pool.dll
+      - run: dotnet build tests/Mercator.Render.Tests -c Release --nologo -v q
+      - name: The test alone, then its class, then everything
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          for filter in "Name~Diagnosis" "Name~ReplaceOffTheFrame_FrameAfterFrame" "FullyQualifiedName~PerCellRecordTests" "FullyQualifiedName~Mercator"; do
+            echo "== $filter"
+            dotnet test tests/Mercator.Render.Tests -c Release --no-build --nologo --logger "console;verbosity=detailed" --filter "$filter" 2>&1 | grep -E "DIAG|But was|every thread|Failed |Total tests|Passed!|Failed!" || true
           done
-          ls -l /tmp/.X11-unix/
-      # econ refuses to measure a build the JIT did not optimise, so it is built the way a game ships it.
-      - name: Build econ
-        run: dotnet build src/Mercator.Cli -c Release --nologo
-      # econ owns the process's starting thread (Program.Main calls Run on it), which is where macOS allows a
-      # GPU device to be made at all; nothing here moves the pass to another thread.
-      #
-      # No --record and no --only: a scheduled run never writes a baseline, and the acceptance suite refuses
-      # a line that would leave a scene of its inventory out. The runner baselines are a file of their own, so
-      # the owner's 65 entries are not read here and cannot be written.
-      - name: Measure every drawn scene under the nightly policy
-        id: measure
-        # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind. A recording
-        # dispatch measures the inventory as many times as a baseline takes, so it is given room for them.
-        timeout-minutes: ${{ inputs.record-presentation-baselines && 345 || 180 }}
-        shell: pwsh
-        env:
-          RECORD: ${{ inputs.record-presentation-baselines }}
-        run: |
-          $directory = "$env:RUNNER_TEMP/nightly-presentation"
-          New-Item -ItemType Directory -Force $directory | Out-Null
-          $record = if ($env:RECORD -eq 'true') { '--record' } else { $null }
-          $recording = $null -ne $record
-          # A baseline is the median of several runs, each run has to be its own process, and the file that
-          # gathers them until the last one arrives is transient and never committed (BaselineRecording,
-          # .gitignore). So every run of a baseline happens here, in this one job: two dispatches would each
-          # start again from no runs at all. How many runs a baseline takes is the engine's to say and is read
-          # back from the first run's own report, so this file holds no second copy of that number.
-          $run = 1
-          while ($true) {
-            dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
-            $measured = $LASTEXITCODE
-            # A pass whose program died mid-frame leaves a report that is not an object yet. The run is over
-            # either way and its exit code is the verdict; the step below prints whatever the file does hold.
-            $report = try { Get-Content "$directory/report-$run.json" -Raw | ConvertFrom-Json } catch { $null }
-            if (-not $recording -or $null -eq $report) { break }
-            $takes = ($report.scenarios | ForEach-Object { $_.recorded.ofRuns } | Measure-Object -Maximum).Maximum
-            Write-Host "recorded run $run of $takes"
-            if ($run -ge $takes) { break }
-            $run++
-          }
-          # Beside the reports, so a recording dispatch hands back the file its runs wrote and the owner
-          # commits that one. Copied whether or not this run recorded: an artifact that is sometimes there is
-          # one a reader cannot tell apart from a step that failed.
-          Copy-Item benchmarks/runner-baselines.jsonl $directory -ErrorAction SilentlyContinue
-          # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
-          # scene of the inventory came out of it with a baseline written: each of its passes reports the
-          # baseline it is recording as still missing, so their exit codes say nothing about recording. A
-          # scene this machine already had a baseline for is not recorded again and is not missing one.
-          if (-not $recording -or $null -eq $report) { exit $measured }
-          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline -and $null -eq $_.baseline })
-          if ($unrecorded.Count -gt 0) {
-            Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
-            exit 1
-          }
-      # Every pass's report in the log as well as in an artifact, whether the measurement passed or failed:
-      # whoever opens a red run came to see which scene moved. One line a scene, because the object itself is
-      # thousands of lines once every captured frame's zones are in it.
-      - name: The report
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          foreach ($file in Get-ChildItem "$env:RUNNER_TEMP/nightly-presentation/report-*.json" | Sort-Object Name) {
-            Write-Host $file.Name
-            # A pass the runner killed, or one whose program died mid-frame, leaves a report that is not an
-            # object yet. Whatever it does hold is printed as it stands: it is the only thing left of a
-            # measurement that cost the whole job.
-            $text = Get-Content $file -Raw
-            $report = try { $text | ConvertFrom-Json } catch { $null }
-            if ($null -eq $report) {
-              Write-Host 'this report is not readable as one object; what it holds follows'
-              Write-Host $text
-              continue
-            }
-            foreach ($scenario in $report.scenarios) {
-              $gpu = if ($scenario.gpuInclusiveFrames) { $scenario.gpuInclusiveFrames.medianNanoseconds } else { 'none' }
-              Write-Host ("{0,-8}{1}: median {2} ns, 99th {3} ns, maximum {4} ns, bytes {5}, GPU-inclusive median {6} ns" -f `
-                $(if ($scenario.passes) { 'ok' } else { 'FAILED' }), $scenario.scenario,
-                $scenario.medianNanoseconds, $scenario.percentile99Nanoseconds, $scenario.maximumNanoseconds,
-                $scenario.allocatedBytes, $gpu)
-              foreach ($failure in $scenario.failures) { Write-Host ('        ' + $failure) }
-              foreach ($note in $scenario.notes) { Write-Host ('        note, fails nothing: ' + $note) }
-              Write-Host ('        ' + $scenario.judged.baselineIdentity)
-            }
-            Write-Host "$($report.passed) passed, $($report.failed) failed"
-          }
-      - name: The notes about speed
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: >
-          ./.github/speed-notes.ps1 -Reports "$env:RUNNER_TEMP/nightly-presentation/report-*.json"
-          -Title 'drawn scenes on ${{ matrix.os }}'
-      - name: Upload the measurements
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: nightly-presentation-${{ matrix.os }}
-          path: ${{ runner.temp }}/nightly-presentation
-          if-no-files-found: error
-
-  # The idle game soaked for a million ticks a seed, over the sixteen seeds the epic asks for, with every
-  # rule the world holds itself to checked on every tick (work/m7-acceptance/goal.md, *Done when*, "The
-  # nightly run exists"). It plays the game's two bots in a world of its own per seed and draws nothing, so
-  # it costs a hosted runner the ticks it plays and no more.
-  #
-  # Split four ways by seed range, four seeds a shard, so one shard's red says which seeds to look at and no
-  # shard's play comes near the limit its step is given: the measurements in work/m7-acceptance/progress.md
-  # (T4) put 8,000,000 ticks at about 20 seconds on the owner's PC, and the decision record for this job
-  # holds what a shard really took here. The ranges are the job's one piece of arithmetic, so a shard that
-  # missed a seed or played one twice would soak fifteen worlds and stay green: NightlySoakJobTests reads
-  # these ranges with the soak's own command line and fails on either.
-  #
-  # Skipped where the engine comparison is skipped, and for the same reasons: a branch pushed to try the
-  # presentation jobs alone, and a dispatch asked for a runner's presentation baselines.
-  soak:
-    if: >-
-      ${{ !startsWith(github.ref, 'refs/heads/presentation-try/')
-      && !inputs.record-presentation-baselines }}
+  scenes:
     strategy:
-      # Every shard is soaked whatever another shard did: a seed that breaks must not hide the twelve seeds
-      # the other shards would have played.
       fail-fast: false
       matrix:
-        seeds: ['0-3', '4-7', '8-11', '12-15']
-    runs-on: ubuntu-latest
-    # Plays 8,000,000 ticks after a build of under a minute; the limit only stops a shard that hangs, and the
-    # step below has a tighter one of its own so its report is still printed and uploaded.
-    timeout-minutes: 30
+        os: [windows-latest, ubuntu-latest]
+        scene: ['art-load', 'frame-load']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      # The way a game ships: a million ticks a seed through a build the JIT did not optimise would cost the
-      # night several times what it costs here (progress.md, T4: about 110,000 ticks a second unoptimised
-      # against about 310,000 optimised).
-      - name: Build the soak
-        run: dotnet build samples/IdleGame.Soak -c Release --nologo
-      # No --ticks and no --bots: the soak's own defaults are the nightly run (SoakArguments), so the number
-      # of ticks and the bots that play them are said in one place and a line here cannot quietly shrink
-      # either. --reports gives it the folder the job uploads, and a seed that breaks a rule leaves its
-      # failure bundle there beside the report. The step is the program's own exit code: no pipe after it, so
-      # a broken rule reddens the shard.
-      - name: Soak seeds ${{ matrix.seeds }}
-        # Tighter than the job's, so a shard that hangs still leaves behind whatever its soak had written.
-        timeout-minutes: 20
-        run: >
-          dotnet samples/IdleGame.Soak/bin/Release/net10.0/IdleGame.Soak.dll
-          --seeds ${{ matrix.seeds }} --reports "${{ runner.temp }}/nightly-soak"
-      # One line a seed and bot in the log as well as in the download, whether the shard passed or failed:
-      # whoever opens a red night came to see which seed broke and on which tick, and whoever opens a green
-      # one came to judge what the sixteen worlds actually did.
-      - name: What each seed came to
-        if: ${{ !cancelled() }}
-        shell: pwsh
+        with: { global-json-file: global.json }
+      - if: runner.os == 'Linux'
         run: |
-          $file = "$env:RUNNER_TEMP/nightly-soak/report.json"
-          if (-not (Test-Path $file)) {
-            Write-Host 'the soak wrote no report; it was killed or died before it could'
-            exit 0
-          }
-          # A soak killed mid-write leaves a file that is not an object yet. Whatever it holds is printed as
-          # it stands: it is the only thing left of a shard that cost the whole job.
-          $text = Get-Content $file -Raw
-          $report = try { $text | ConvertFrom-Json } catch { $null }
-          if ($null -eq $report) {
-            Write-Host 'this report is not readable as one object; what it holds follows'
-            Write-Host $text
-            exit 0
-          }
-          foreach ($row in $report.seeds) {
-            Write-Host ("{0,-8}seed {1} by the {2,-6} bot: {3} ticks, {4} restarts, {5} commands refused, {6} rule checks, peak {7} coins and {8} of one good, ending on {9}" -f `
-              $(if ($null -eq $row.brokenRule) { 'ok' } else { 'BROKE' }), $row.seed, $row.bot,
-              $row.ticksPlayed, $row.restarts, $row.commandsRefused, $row.invariantChecks,
-              $row.peakCoins, $row.peakStock, $row.finalStateHash)
-            if ($null -ne $row.brokenRule) {
-              Write-Host ("        broke '{0}' from {1} in {2} on tick {3}: {4}" -f `
-                $row.brokenRule.invariant, $row.brokenRule.source, $row.brokenRule.module,
-                $row.brokenRule.tick, $row.brokenRule.message)
-            }
-          }
-          Write-Host "$($report.seeds.Count) passes of seeds $($report.firstSeed) to $($report.lastSeed), $($report.broke) of them broke a rule"
-      - name: Upload what the seeds came to
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: nightly-soak-${{ matrix.seeds }}
-          # The folder the soak wrote into: the report, and the failure bundle of any seed that broke a rule.
-          path: ${{ runner.temp }}/nightly-soak
-          if-no-files-found: error
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          Xvfb :99 -screen 0 5120x1440x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - run: dotnet build src/Mercator.Cli -c Release --nologo -v q
+      - name: One scene as the nightly measures it
+        shell: bash
+        run: |
+          dotnet src/Mercator.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --json --for-a-suite-run --nightly --only presentation-acceptance:${{ matrix.scene }} > "$RUNNER_TEMP/report.json" || true
+          grep -E '"(presentation-acceptance:.*|artTexturesOnTheGpu|framesWhile.*|allocatedOnTheTickThread)"|presentation-acceptance:' "$RUNNER_TEMP/report.json" | cut -c1-400 | head -40
