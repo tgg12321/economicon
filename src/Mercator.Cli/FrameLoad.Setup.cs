@@ -25,6 +25,12 @@ internal sealed partial class FrameLoad
     internal long PublicationWaits => _view.Handover.ReaderWaits + _view.Handover.SimWaits;
 
     /// <summary>
+    /// How many meshes the setup replaced once the scene was whole: the first release of a buffer of the GPU's
+    /// is the runtime's to pay for once, and no measured frame's.
+    /// </summary>
+    internal int MeshesReplacedInSetup { get; private set; }
+
+    /// <summary>
     /// Builds the sample's world and session, opens both views, and draws until every resource the combined
     /// frame needs is on the GPU and the session has published a tick. Answers with the frame the pass runs.
     /// </summary>
@@ -46,6 +52,7 @@ internal sealed partial class FrameLoad
         var first = _host.NextFrame(Background);
         _work = new SceneWorkThread(SceneWorkThread.GlyphWork, RunOneGlyphPass);
         DrawUntilTheSceneIsReady(first);
+        ReplaceTheGeometryOnce();
 
         // The tick the last setup frame drew, so what the scene says it is showing is true from the moment it
         // is ready and not only once a measured frame has run.
@@ -229,6 +236,28 @@ internal sealed partial class FrameLoad
         throw new InvalidOperationException(
             $"The combined frame was not ready after {MostSetupFrames} frames: "
             + WhatTheSceneIsMissing(report));
+    }
+
+    // The field's own geometry sent again, exactly as the measured window will send it, so that the version it
+    // displaces is the first buffer of the GPU's this process releases. The runtime charges the thread that
+    // makes that first call 32 bytes. The window still displaces a version of its own, so a replacement that
+    // allocated every time would still break the zero-byte rule there.
+    private void ReplaceTheGeometryOnce()
+    {
+        _mesh.SendTheGeometry();
+        for (var frame = 0; frame < MostSetupFrames && _mesh.Pending; frame++)
+        {
+            _host.NextFrame(Background);
+        }
+
+        _mesh.ThrowIfTheGeometryFailed();
+        if (_mesh.Pending)
+        {
+            throw new InvalidOperationException(
+                $"The combined frame's geometry was not replaced after {MostSetupFrames} frames.");
+        }
+
+        MeshesReplacedInSetup++;
     }
 
     // What a setup frame is still waiting for, in the words its failure prints. Empty once the frame holds

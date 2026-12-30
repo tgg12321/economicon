@@ -280,6 +280,27 @@ public class FrameLoadScenarioTests
     }
 
     /// <summary>
+    /// A mesh has been replaced and the version it displaced released before any frame is measured. The
+    /// runtime charges 32 bytes to the thread that first releases a buffer of the GPU's, and the replacement
+    /// inside the measured window was that first one: every pass of the scene broke the zero-byte rule once,
+    /// and was measured all over again.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_OnceStarted_HasReplacedAMeshBeforeAnyMeasuredFrame()
+    {
+        using var load = SmallFrameLoad(modded: false);
+
+        load.Start(TimeProvider.System);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.MeshesReplacedInSetup, Is.EqualTo(1));
+            Assert.That(load.MeasuredFrames, Is.Zero);
+        });
+    }
+
+    /// <summary>
     /// The views draw what the session completed and published: while the world runs, the publication tick
     /// the frames draw moves on with it, and every frame draws one. A static fixture beside a running world
     /// draws the same tick for ever and fails this.
