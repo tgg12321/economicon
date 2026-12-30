@@ -18,7 +18,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)][string]$Goal,
-    [ValidateSet('auto', 'acceptEdits', 'bypassPermissions')][string]$PermissionMode = 'auto'
+    [ValidateSet('auto', 'acceptEdits', 'bypassPermissions')][string]$PermissionMode = 'auto',
+    # How large a session may grow before it is summed up and goes on from the summary. Every step reads the whole
+    # session again, so its size is most of what a goal costs: summed up at 367,000 a step read about 170,000 tokens,
+    # at 128,000 about 90,000. Raise it for a goal whose sessions repeat work or forget decisions.
+    [ValidateRange(100000, 400000)][int]$SessionTokens = 120000,
+    # High for a goal of hard physics or engine work; medium is worth trying where the way to do it is known.
+    # The owner leaves both defaults to the agents (2026-12-30).
+    [ValidateSet('low', 'medium', 'high', 'xhigh', 'max')][string]$Effort = 'high'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,12 +66,9 @@ $engineRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $extraDirs = @()
 if ([System.IO.Path]::GetFullPath($worktree) -ne $engineRoot) { $extraDirs = @('--add-dir', $engineRoot) }
 
-# How large a session may grow before it is summed up and goes on from the summary. Every step reads the whole session
-# again, so its size is most of what a goal costs: at 400,000 a step read about 170,000 tokens where it read 90,000
-# before. Owner decision, 2026-12-30.
-# About 33,000 of the window is held back for the summing up, so this window is summed up at about 120,000. Given as
-# settings because the owner's own settings carry a window, and those win over the --autocompact option.
-$SessionSettings = '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"155000"}}'
+# About 33,000 tokens of the window are held back for the summing up. Given as settings because the owner's own settings
+# carry a window, and those win over the --autocompact option.
+$SessionSettings = @{ env = @{ CLAUDE_CODE_AUTO_COMPACT_WINDOW = "$($SessionTokens + 35000)" } } | ConvertTo-Json -Compress
 
 function Invoke-Session([string]$Prompt) {
     $log = Join-Path $stateDir ('{0:yyyyMMdd-HHmmss-fff}.log' -f (Get-Date))
@@ -72,7 +76,7 @@ function Invoke-Session([string]$Prompt) {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     Push-Location $worktree
     try {
-        claude -p $Prompt --permission-mode $PermissionMode --output-format json --settings $SessionSettings @extraDirs *> $log
+        claude -p $Prompt --permission-mode $PermissionMode --output-format json --settings $SessionSettings --effort $Effort @extraDirs *> $log
         if ($LASTEXITCODE -ne 0) { Write-Status "session exited with code $LASTEXITCODE; see the log" }
     }
     finally {
