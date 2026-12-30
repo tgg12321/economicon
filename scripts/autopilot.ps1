@@ -59,13 +59,20 @@ $engineRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $extraDirs = @()
 if ([System.IO.Path]::GetFullPath($worktree) -ne $engineRoot) { $extraDirs = @('--add-dir', $engineRoot) }
 
+# How large a session may grow before it is summed up and goes on from the summary. Every step reads the whole session
+# again, so its size is most of what a goal costs: at 400,000 a step read about 170,000 tokens where it read 90,000
+# before. Owner decision, 2026-12-30.
+# About 33,000 of the window is held back for the summing up, so this window is summed up at about 120,000. Given as
+# settings because the owner's own settings carry a window, and those win over the --autocompact option.
+$SessionSettings = '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"155000"}}'
+
 function Invoke-Session([string]$Prompt) {
     $log = Join-Path $stateDir ('{0:yyyyMMdd-HHmmss-fff}.log' -f (Get-Date))
     Write-Status "session: $Prompt (log: $log)"
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     Push-Location $worktree
     try {
-        claude -p $Prompt --permission-mode $PermissionMode --output-format json @extraDirs *> $log
+        claude -p $Prompt --permission-mode $PermissionMode --output-format json --settings $SessionSettings @extraDirs *> $log
         if ($LASTEXITCODE -ne 0) { Write-Status "session exited with code $LASTEXITCODE; see the log" }
     }
     finally {
