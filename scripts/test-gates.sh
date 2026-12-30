@@ -40,7 +40,7 @@ git add -A && git commit -q -m "docs: goal demo"
 pass=0; fail=0
 gate() { # gate <expect GREEN|RED> <label> [needle] [needle]...  (a needle starting with ! must be absent)
   local expect="$1" label="$2"; shift 2
-  local out; out=$(pwsh -NoProfile -File scripts/check.ps1 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+  local out; out=$(pwsh -NoProfile -File scripts/check.ps1 ${GATE_ARGS:-} 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
   local got; got=$(echo "$out" | grep -o -E "^(GREEN|RED)" | tail -1)
   local ok=1 why=""
   [ "$got" = "$expect" ] || { ok=0; why="got $got"; }
@@ -233,6 +233,50 @@ if [ "${OS:-}" = Windows_NT ]; then
   kill "${busy[@]}" 2>/dev/null; wait "${busy[@]}" 2>/dev/null
 fi
 reset
+
+echo "== gate: the full check runs the timed tests last, one at a time"
+order="$T/../timed-order.txt"; rm -f "$order"
+timed_probe() { # timed_probe <test project> <class> <category> <seconds>: a test that writes down when it ran
+  cat > "tests/$1/$2.cs" <<EOF
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using NUnit.Framework;
+
+namespace $1;
+
+/// <summary>Scenario probe for when the gate runs a test.</summary>
+[Category("Slow")]
+[Category("$3")]
+public class $2
+{
+    [Test]
+    public async Task Probe_WhenTheGateRunsIt_WritesDownWhen()
+    {
+        var began = Stopwatch.GetTimestamp();
+        await Task.Delay(TimeSpan.FromSeconds($4));
+        using var turn = new Mutex(false, "Mercator.TimedOrderProbe");
+        turn.WaitOne();
+        File.AppendAllText(@"$order", FormattableString.Invariant(\$"{began} {Stopwatch.GetTimestamp()} $3\n"));
+        turn.ReleaseMutex();
+    }
+}
+EOF
+}
+timed_probe Mercator.DevTools.Tests TimedProbeOneTests Timed 1
+timed_probe Mercator.DevTools.Tests TimedProbeTwoTests Timed 1
+timed_probe Mercator.FloatMath.Tests TimedProbeThreeTests Timed 1
+timed_probe Mercator.FloatMath.Tests UntimedProbeTests Crowd 8
+cat > timed-probe.slnf <<EOF
+{ "solution": { "path": "$(ls *.slnx)", "projects": [
+  "tests/Mercator.DevTools.Tests/Mercator.DevTools.Tests.csproj", "tests/Mercator.FloatMath.Tests/Mercator.FloatMath.Tests.csproj" ] } }
+EOF
+GATE_ARGS="-Full -Solution $T/timed-probe.slnf" gate GREEN "a full check with timed tests"
+# Four lines, the untimed one ended before any timed one began, and no two timed ones at the same time.
+if sort -n "$order" | awk '$1 < end { bad = 1 } { end = $2; n++; if (n == 1 && $3 != "Crowd") bad = 1 } END { exit bad || n != 4 }'; then
+  pass=$((pass+1)); echo "ok    the timed tests ran once each, after the rest and one at a time"
+else fail=$((fail+1)); echo "FAIL  the timed tests' order:"; sort -n "$order"; fi
+rm -f timed-probe.slnf; reset
 
 echo "== gate: the fast check covers what changed"
 green_tree="$(git rev-parse --git-path econ-green-tree)"; rm -f "$green_tree"
