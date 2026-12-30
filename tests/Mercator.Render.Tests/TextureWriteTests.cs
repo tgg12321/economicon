@@ -32,6 +32,21 @@ public class TextureWriteTests
     private const int SplitWidth = 64;
     private const int SplitHeight = 256;
 
+    // Textures of four frames each, all asked for before the write that must not wait for them; and textures
+    // enough that one is always being written, however soon each write lands.
+    private const int TexturesArriving = 12;
+    private const int TexturesWrittenWithoutPause = 4;
+
+    // What the upload thread had already staged when the write was given, one block for each frame in flight
+    // and one more, then the write's own frame and the one that finds it done.
+    private const int MostFramesAWriteWaits = RendererSettings.DefaultFramesInFlight + 1 + 2;
+
+    // The same start, and then four frames of the texture's own with a frame of a write between each two.
+    private const int MostFramesATextureWaitsBesideWrites = MostFramesAWriteWaits + (2 * 4);
+
+    // More frames than everything a test here asks for takes, so an upload that never lands fails.
+    private const int FramesOfAnUploadThatNeverLands = 256;
+
     private const int SpritesPerFrame = 2;
 
     // Enough measured frames that an allocation of a few bytes a frame could not be missed.
@@ -236,6 +251,49 @@ public class TextureWriteTests
         texture.Dispose();
     }
 
+    // A texture already on screen is written to because what it shows has changed: a glyph atlas that starts
+    // over leaves its text undrawn until the write lands. Art asked for a moment before must not hold that up
+    // for as long as all of it takes: a hundred textures left the readouts short of their glyphs for 237 frames
+    // on the machines that draw in software, where every one of them is decoded within a frame.
+    [Test]
+    public void WriteTexture_BehindTexturesArrivingForTheFirstTime_LandsWithoutWaitingForThemAll()
+    {
+        using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
+        using var onScreen = Ready(renderer, Numbered(from: 0));
+        var arriving = ArrivingForTheFirstTime(renderer, TexturesArriving);
+
+        renderer.WriteTexture(
+            onScreen, FirstRowWritten, RowsWritten, Rows(Numbered(from: 100), FirstRowWritten, RowsWritten));
+        var frames = FramesUntil(renderer, () => !onScreen.IsCarryingAWrite);
+
+        Uploads.Finish(renderer, _target, arriving);
+        Array.ForEach(arriving, texture => texture.Dispose());
+        Assert.That(frames, Is.LessThanOrEqualTo(MostFramesAWriteWaits));
+    }
+
+    // And the other way round: textures written again as soon as each write lands, as a page of text that
+    // changes every frame is, leave the frames room for a texture on its way for the first time.
+    [Test]
+    public void CreateTexture_WhileOthersAreWrittenWithoutPause_StillArrives()
+    {
+        using var renderer = new Renderer(_app, Settings with { UploadBytesPerFrame = SmallestUploadBytesPerFrame }, _log);
+        var written = ArrivingForTheFirstTime(renderer, TexturesWrittenWithoutPause);
+        Uploads.Finish(renderer, _target, written);
+        var pixels = RowAndColumnNumbered();
+        WriteEachThatIsCarryingNothing(renderer, written, pixels);
+
+        var arriving = ArrivingForTheFirstTime(renderer, 1);
+        var frames = FramesUntil(renderer, () =>
+        {
+            WriteEachThatIsCarryingNothing(renderer, written, pixels);
+            return arriving[0].IsReady;
+        });
+
+        Uploads.Finish(renderer, _target, [.. written, .. arriving]);
+        Array.ForEach([.. written, .. arriving], texture => texture.Dispose());
+        Assert.That(frames, Is.LessThanOrEqualTo(MostFramesATextureWaitsBesideWrites));
+    }
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
@@ -272,6 +330,45 @@ public class TextureWriteTests
         var texture = renderer.CreateTexture(TextureWidth, TextureHeight, pixels);
         Uploads.Finish(renderer, _target, texture);
         return texture;
+    }
+
+    // Textures of four frames each, handed over with none of their pixels on the GPU yet.
+    private static Texture[] ArrivingForTheFirstTime(Renderer renderer, int textures)
+    {
+        var arriving = new Texture[textures];
+        for (var texture = 0; texture < textures; texture++)
+        {
+            arriving[texture] = renderer.CreateTexture(SplitWidth, SplitHeight, RowAndColumnNumbered());
+        }
+
+        return arriving;
+    }
+
+    private static void WriteEachThatIsCarryingNothing(Renderer renderer, Texture[] textures, byte[] pixels)
+    {
+        foreach (var texture in textures)
+        {
+            if (!texture.IsCarryingAWrite)
+            {
+                renderer.WriteTexture(texture, firstRow: 0, SplitHeight, pixels);
+            }
+        }
+    }
+
+    // Frames that each carry whatever is staged, until what the test waits for has landed.
+    private int FramesUntil(Renderer renderer, Func<bool> landed)
+    {
+        var frames = 0;
+        while (!landed() && frames < FramesOfAnUploadThatNeverLands)
+        {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(30)), Is.True);
+            renderer.BeginFrame(_target, ClearColour, clears: 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            frames++;
+        }
+
+        return frames;
     }
 
     // Every texel a colour of its own, so a write that landed on the wrong rows cannot pass.
