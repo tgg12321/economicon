@@ -731,7 +731,10 @@ public class PerCellRecordTests
             var everywhereBefore = GC.GetTotalAllocatedBytes(precise: true);
             var drawingBefore = GC.GetAllocatedBytesForCurrentThread();
             var handedOver = 0;
-            for (var frame = 0; frame < FramesReplacingRecords; frame++)
+            for (var frame = 0;
+                frame < FramesReplacingRecords
+                    || (handedOver < LeastHandedOverInAWindow && frame < MostFramesInAWindow);
+                frame++)
             {
                 if (!records.IsReplacing)
                 {
@@ -760,7 +763,7 @@ public class PerCellRecordTests
             Assert.That(quietest, Is.Zero, "every thread of the process, in the quietest window");
             Assert.That(
                 fewestHandedOver,
-                Is.GreaterThanOrEqualTo(FramesReplacingRecords / 4),
+                Is.GreaterThanOrEqualTo(LeastHandedOverInAWindow),
                 "too few of the frames handed a replacement over to have measured the path");
         });
     }
@@ -1498,6 +1501,12 @@ public class PerCellRecordTests
     // replacements, and few enough that the test stays in the fast tier.
     private const int FramesReplacingRecords = 32;
 
+    // The hand-overs every window has to hold to have measured the path. A machine slow to start a thread of
+    // the pool takes more frames over each of them, so a window goes on until it holds them, up to a bound
+    // that only a path which hands nothing over reaches.
+    private const int LeastHandedOverInAWindow = FramesReplacingRecords / 4;
+    private const int MostFramesInAWindow = 4_096;
+
     // How many windows of that many frames a run may take to find one the runtime allocated nothing in. The
     // first is nearly always it; a path that allocates per replacement goes through all of them and fails.
     private const int MostWindowsToFindAQuietOne = 32;
@@ -1610,6 +1619,17 @@ public class PerCellRecordTests
         var carried = default(Carried);
         for (var frame = 0; frame < MostFramesForAReplacement && StillOnItsWay(records, texture, updated); frame++)
         {
+            // Once the texture and the mesh are there and the pool has not yet packed the records, there is
+            // nothing any frame could carry and nobody left to hold up: frames run then would count how late
+            // the machine started a thread. While either is still on its way every frame counts.
+            if (!StillOnTheirWay(texture, updated))
+            {
+                Assert.That(
+                    SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+                    Is.True,
+                    "the hand-over never finished preparing");
+            }
+
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             carried = carried.And(DrawALitFrame(renderer, target, mesh, records));
             renderer.WaitForSubmittedFrames();
@@ -1625,8 +1645,10 @@ public class PerCellRecordTests
     }
 
     private static bool StillOnItsWay(CellRecords records, Texture texture, Mesh updated) =>
-        records.IsReplacing || !texture.IsReady || texture.IsCarryingAWrite || !updated.IsReady
-        || updated.IsPending;
+        records.IsReplacing || StillOnTheirWay(texture, updated);
+
+    private static bool StillOnTheirWay(Texture texture, Mesh updated) =>
+        !texture.IsReady || texture.IsCarryingAWrite || !updated.IsReady || updated.IsPending;
 
     // What a run of frames carried to the GPU, so a test can show a replacement arrived whole and stayed
     // inside the frames' shared allowance.
