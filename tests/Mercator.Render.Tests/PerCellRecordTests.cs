@@ -14,7 +14,7 @@ namespace Mercator.Render.Tests;
 
 // One App at a time in a process, so this fixture never runs beside another.
 [NonParallelizable]
-public partial class PerCellRecordTests
+public class PerCellRecordTests
 {
     // A square target, so the camera's field of view spans the same world angle both ways.
     private const int Side = 64;

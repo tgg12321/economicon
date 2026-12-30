@@ -224,9 +224,7 @@ internal sealed partial class TextureLoads : IDisposable
             Premultiply(picture.Pixels.Span);
             var decoded = Stopwatch.GetElapsedTime(started);
 
-            var diagCreating = Stopwatch.GetTimestamp();
             var texture = new Texture(_app, picture.Width, picture.Height, picture.Pixels);
-            Console.Error.WriteLine($"DIAG {art.Id}: decoded in {decoded.TotalMilliseconds:F1} ms, GPU texture made in {Stopwatch.GetElapsedTime(diagCreating).TotalMilliseconds:F1} ms");
             art.FinishedLoading(texture, decoded);
             _uploads.Add(texture);
             TextureLoaded(

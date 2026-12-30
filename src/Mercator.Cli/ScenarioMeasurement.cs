@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Mercator.Core;
-#pragma warning disable MA0051
 
 namespace Mercator.Cli;
 
@@ -111,7 +110,6 @@ public sealed record ScenarioMeasurement(
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
         // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
         // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
-        Console.Error.WriteLine($"DIAG {scenario.Name}: the first pass allocated {pass.AllocatedOnTheTickThread} bytes on the tick's thread, so a second pass runs");
         var second = PassOf(scenario, time, keepFramesOver, theCpuFrame);
         return pass with
         {
@@ -120,15 +118,10 @@ public sealed record ScenarioMeasurement(
         };
     }
 
-    private static readonly long[] DiagBytes = new long[4096];
-    private static readonly int[] DiagCollections = new int[4096];
-
     private static ScenarioMeasurement PassOf(
         BenchmarkScenario scenario, TimeProvider time, TimeSpan hitchThreshold, bool theCpuFrame)
     {
-        var diagStarted = System.Diagnostics.Stopwatch.StartNew();
         var runTick = scenario.Start(time);
-        Console.Error.WriteLine($"DIAG {scenario.Name}: started in {diagStarted.Elapsed}");
 
         // Made before the warm-up: between the two readings of the byte counter nothing allocates but the
         // ticks, so the count is theirs alone. Room for the longest window the scenario may extend to, which
@@ -155,14 +148,6 @@ public sealed record ScenarioMeasurement(
         var measured = MeasureTheWindow(scenario, time, runTick, frames, tickTimes);
         onTheTickThread = GC.GetAllocatedBytesForCurrentThread() - onTheTickThread;
         onOtherThreads = (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
-        Console.Error.WriteLine($"DIAG {scenario.Name}: pass over at {diagStarted.Elapsed}, {onTheTickThread} bytes on the tick's thread, collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
-        for (var tick = 0; tick < measured; tick++)
-        {
-            if (DiagBytes[tick] != 0)
-            {
-                Console.Error.WriteLine($"DIAG {scenario.Name}: measured tick {tick} allocated {DiagBytes[tick]} bytes, collections by then {DiagCollections[tick]}");
-            }
-        }
 
         var frequency = frames is null ? time.TimestampFrequency : TimeSpan.TicksPerSecond;
 
@@ -237,7 +222,6 @@ public sealed record ScenarioMeasurement(
         var measured = 0;
         while (measured < tickTimes.Length && KeepMeasuring(scenario, measured))
         {
-            var diagBefore = GC.GetAllocatedBytesForCurrentThread();
             // Outside the two readings: what the tick is handed to work through is not the work its budget is
             // a promise about (BenchmarkScenario.BeforeEachTick).
             beforeEachTick?.Invoke(scenario.WarmUpTicks + measured);
@@ -252,12 +236,6 @@ public sealed record ScenarioMeasurement(
             {
                 runTick(scenario.WarmUpTicks + measured);
                 frames.Collect(tickTimes, measured + 1, final: false);
-            }
-
-            if (measured < DiagBytes.Length)
-            {
-                DiagBytes[measured] = GC.GetAllocatedBytesForCurrentThread() - diagBefore;
-                DiagCollections[measured] = GC.CollectionCount(2);
             }
 
             measured++;
