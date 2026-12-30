@@ -700,9 +700,15 @@ public class PerCellRecordTests
     }
 
     // The frame that hands a replacement over must allocate nothing: a garbage collection is a hitch, and
-    // this path exists to take hitches out of the frame (.claude/rules/performance.md). Both what the frame's
-    // own thread allocates and what the whole process allocates while the hand-overs run are measured, so a
-    // work item or a wrapper allocated per replacement on a thread of the pool is caught too.
+    // this path exists to take hitches out of the frame (.claude/rules/performance.md). The thread that draws,
+    // the pool thread that packs and the upload thread are each held to zero over every frame. The whole
+    // process is read too, so a work item or a wrapper allocated per replacement anywhere else is caught.
+    //
+    // That last count holds what the runtime does on threads of its own: on the hosted Linux machines it
+    // allocates 168 bytes now and then, in frames that hand nothing over as well, which is what its pool pays
+    // to start a thread. A count only ever rises, and every window hands several replacements over, so an
+    // allocation per replacement is in every window while the runtime's own misses some: one window at zero
+    // is proof.
     [Test]
     public void ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing()
     {
@@ -715,31 +721,45 @@ public class PerCellRecordTests
         DrawALitFrame(renderer, target, halves, records);
         renderer.WaitForSubmittedFrames();
 
-        var beforeEverywhere = GC.GetTotalAllocatedBytes(precise: true);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var handedOver = 0;
-        for (var frame = 0; frame < FramesReplacingRecords; frame++)
+        var uploading = renderer.BytesTheUploadThreadAllocated;
+        var packing = renderer.BytesPackingRecordsAllocated;
+        var drawing = 0L;
+        var quietest = long.MaxValue;
+        var fewestHandedOver = int.MaxValue;
+        for (var window = 0; window < MostWindowsToFindAQuietOne && quietest > 0; window++)
         {
-            if (!records.IsReplacing)
+            var everywhereBefore = GC.GetTotalAllocatedBytes(precise: true);
+            var drawingBefore = GC.GetAllocatedBytesForCurrentThread();
+            var handedOver = 0;
+            for (var frame = 0; frame < FramesReplacingRecords; frame++)
             {
-                records.ReplaceOffTheFrame(frame % 2 == 0 ? blue : red);
-                handedOver++;
+                if (!records.IsReplacing)
+                {
+                    records.ReplaceOffTheFrame(frame % 2 == 0 ? blue : red);
+                    handedOver++;
+                }
+
+                DrawALitFrame(renderer, target, halves, records);
+                renderer.WaitForSubmittedFrames();
             }
 
-            DrawALitFrame(renderer, target, halves, records);
-            renderer.WaitForSubmittedFrames();
+            drawing += GC.GetAllocatedBytesForCurrentThread() - drawingBefore;
+            quietest = Math.Min(quietest, GC.GetTotalAllocatedBytes(precise: true) - everywhereBefore);
+            fewestHandedOver = Math.Min(fewestHandedOver, handedOver);
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        var everywhere = GC.GetTotalAllocatedBytes(precise: true) - beforeEverywhere;
         CarryTheReplacement(renderer, target, halves, records);
+        packing = renderer.BytesPackingRecordsAllocated - packing;
+        uploading = renderer.BytesTheUploadThreadAllocated - uploading;
 
         Assert.Multiple(() =>
         {
-            Assert.That(allocated, Is.Zero, "the thread that draws");
-            Assert.That(everywhere, Is.Zero, "every thread of the process");
+            Assert.That(drawing, Is.Zero, "the thread that draws");
+            Assert.That(packing, Is.Zero, "the thread that packs");
+            Assert.That(uploading, Is.Zero, "the upload thread");
+            Assert.That(quietest, Is.Zero, "every thread of the process, in the quietest window");
             Assert.That(
-                handedOver,
+                fewestHandedOver,
                 Is.GreaterThanOrEqualTo(FramesReplacingRecords / 4),
                 "too few of the frames handed a replacement over to have measured the path");
         });
@@ -1477,6 +1497,10 @@ public class PerCellRecordTests
     // Enough frames that a machine which starves the upload thread for some of them still carries several
     // replacements, and few enough that the test stays in the fast tier.
     private const int FramesReplacingRecords = 32;
+
+    // How many windows of that many frames a run may take to find one the runtime allocated nothing in. The
+    // first is nearly always it; a path that allocates per replacement goes through all of them and fails.
+    private const int MostWindowsToFindAQuietOne = 32;
 
     // A bound on an upload thread that never runs, so a test fails rather than hangs.
     private const int MostFramesForAReplacement = 256;
