@@ -280,6 +280,30 @@ public class FrameLoadScenarioTests
     }
 
     /// <summary>
+    /// The window waits for the art and for nothing else: it is wanted longer from the frame the textures are
+    /// asked for until the GPU holds the last of them.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_UntilTheGpuHoldsEveryTexture_AsksForMoreFrames()
+    {
+        using var load = SmallFrameLoad(modded: false);
+        var run = load.Start(TimeProvider.System);
+        DriveFrames(run, WarmupDrivenByHand + FrameLoad.ResourceWorkAtMeasuredFrame);
+        DriveFramesUntil(run, () => load.FramesWhileTheArtArrived > 0);
+        var whileItArrived = load.MoreFramesNeeded;
+
+        DriveFramesUntil(run, () => !load.MoreFramesNeeded);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileItArrived, Is.True);
+            Assert.That(load.MeasuredFrames, Is.LessThan(FrameLoad.MostFramesTheArtMayTake));
+            Assert.That(load.ArtTexturesOnTheGpu, Is.EqualTo(load.ArtTextures));
+        });
+    }
+
+    /// <summary>
     /// A mesh has been replaced and the version it displaced released before any frame is measured. The
     /// runtime charges 32 bytes to the thread that first releases a buffer of the GPU's, and the replacement
     /// inside the measured window was that first one: every pass of the scene broke the zero-byte rule once,

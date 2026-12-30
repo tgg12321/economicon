@@ -70,6 +70,12 @@ public sealed partial class SpritesLoad
     /// </summary>
     public long FramesAfterTheArtArrived => _framesAfterTheArtArrived;
 
+    /// <summary>
+    /// Whether the last frame skipped a sprite because its texture was still on its way to the GPU. It
+    /// allocates nothing, so a pass may ask between two of its frames.
+    /// </summary>
+    internal bool ArtIsStillArriving => _lastFrame is { SpritesSkipped: > 0 };
+
     // Every load asked for at once, so they queue on the renderer's loading thread and arrive over the frames
     // that follow rather than all before the first.
     private static ArtField AskForTheArt(Renderer renderer, IReadOnlyList<NamespacedId> ids)

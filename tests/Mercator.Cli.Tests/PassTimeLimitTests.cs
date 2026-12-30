@@ -107,6 +107,51 @@ public class PassTimeLimitTests
         });
     }
 
+    // A scenario that keeps measuring until an event of its own has happened may take every tick it allows
+    // itself, so that is what its limit is read off and not the ticks it hopes to need.
+    [Test]
+    public void OfAPassOf_AScenarioThatMayExtendItsWindow_AllowsTheLongestWindowItMayTake()
+    {
+        var extended = new BenchmarkScenario(
+            "test:extended", 0, ManyTicks, ATenthOfASecondATick, static _ => static _ => { })
+        {
+            MostMeasuredTicks = ManyTicks + (ManyTicks / 2),
+            MoreMeasuredTicksNeeded = static () => true,
+        };
+        var declared = extended.MostMeasuredTicks * ATenthOfASecondATick.Maximum;
+
+        Assert.That(PassTimeLimit.OfAPassOf([extended]), Is.GreaterThan(declared));
+        Assert.That(
+            PassTimeLimit.OfAPassOf([extended]),
+            Is.GreaterThan(PassTimeLimit.OfAPassOf([Scenario("test:plain", 0, ManyTicks, ATenthOfASecondATick)])));
+    }
+
+    // The combined scene was stopped at 53 minutes in four nightly jobs, and the report said it "measured
+    // nothing". A frame of it took 1.27 s on the slowest hosted machine that finished it; the slowest that did
+    // not is put at 1.52 s, by how much longer it took over art-load.
+    [Test]
+    public void OfAPassOf_TheNightlysCombinedScene_OutlastsItsLongestWindowOnTheSlowestMachineSeen()
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+        var scene = acceptance.Scenarios().Single(
+            scenario => scenario.Name.EndsWith(":frame-load", StringComparison.Ordinal));
+        var aFrame = TimeSpan.FromMilliseconds(1_520);
+
+        Assert.That(
+            PassTimeLimit.OfAPassOf([scene], nightly: true),
+            Is.GreaterThan((scene.WarmUpTicks + FrameLoad.MostFramesTheArtMayTake) * aFrame));
+    }
+
+    // And a detector still: whatever a nightly pass declares, it is stopped inside the 180 minutes the whole
+    // step has, with room for the other scenes.
+    [Test]
+    public void OfAPassOf_ANightlyPassDeclaringMoreThanADetectorCouldWaitFor_IsStoppedWithinTheStepsTime()
+    {
+        var limit = PassTimeLimit.OfAPassOf([Scenario("test:absurd", 0, 1_000, ADayATick)], nightly: true);
+
+        Assert.That(limit, Is.EqualTo(TimeSpan.FromMinutes(90)));
+    }
+
     // The regression itself: the engine's own suite is allowed more than the two minutes that stopped a
     // healthy pass of it twice on a hosted runner.
     [Test]

@@ -54,6 +54,13 @@ public static class PassTimeLimit
     private static readonly TimeSpan Longest = TimeSpan.FromHours(1);
 
     /// <summary>
+    /// The same on a nightly pass, whose longest scene may take 2,560 frames. The slowest hosted machine so
+    /// far would need about 1.52 s for each, scaled from what it took over art-load beside a machine that
+    /// finished both: 65 minutes of healthy drawing, where the step has 180 for every scene.
+    /// </summary>
+    private static readonly TimeSpan LongestOfANightlyPass = TimeSpan.FromMinutes(90);
+
+    /// <summary>
     /// The least a tick is allowed on a nightly pass (<c>econ bench --nightly</c>), whose machines have no GPU:
     /// the processor draws the frame there, and a frame no budget can speak for takes 0.5 to 1.44 s at the
     /// median (GPU-inclusive medians of CI run 51970097027). Read off the budgets alone, the limit was
@@ -82,10 +89,11 @@ public static class PassTimeLimit
                 tick = AFrameDrawnWithoutAGpu;
             }
 
-            declared += ((double)scenario.WarmUpTicks + scenario.MeasuredTicks) * tick.TotalSeconds;
+            declared += ((double)scenario.WarmUpTicks + scenario.MostMeasuredTicks) * tick.TotalSeconds;
         }
 
         var allowed = ColdStartAndSetUp.TotalSeconds + (declared * TimesOverForASlowerMachine);
-        return allowed < Longest.TotalSeconds ? TimeSpan.FromSeconds(allowed) : Longest;
+        var longest = nightly ? LongestOfANightlyPass : Longest;
+        return allowed < longest.TotalSeconds ? TimeSpan.FromSeconds(allowed) : longest;
     }
 }

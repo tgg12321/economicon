@@ -63,6 +63,12 @@ public sealed partial class EngineSuite
     private BenchmarkScenario ArtLoadScenario() =>
         new(ArtLoadName, ArtLoadWarmUpFrames, ArtLoadMeasuredFrames, ArtLoadBudget, StartArtLoad)
         {
+            // A suite may measure this scene over fewer frames than its own, as the nightly does where there is
+            // no GPU: it then goes on until the art it is measured under has all arrived, and never for longer
+            // than the scene's own window.
+            MoreMeasuredTicksNeeded = () => _artLoad!.ArtIsStillArriving,
+            MostMeasuredTicks = ArtLoadMeasuredFrames,
+
             // What the pass drew, what it drew it on and where its files are, so a reader can look at the art
             // the numbers beside them were measured over (goal.md, *Visibility*).
             Produced = () => FormattableString.Invariant(

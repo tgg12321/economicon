@@ -38,6 +38,22 @@ internal sealed partial class FrameLoad
     /// </summary>
     internal const int MostFramesARefillMayCost = 64;
 
+    /// <summary>
+    /// The most measured frames a pass goes on for while the textures are still arriving, which is the nightly's
+    /// alone: its window is 512 frames, where the scene's own is long past the last of them. The software
+    /// driver of the hosted Linux machines makes a texture only between two of its frames, and had 41 of the
+    /// hundred after 512 (nightly runs 52375495075 and 52573731950), so all of them take about 1,250; the rest
+    /// is room for a slower machine.
+    /// </summary>
+    internal const int MostFramesTheArtMayTake = 2_048;
+
+    /// <summary>
+    /// Whether the window has to go on because a texture asked for is still on its way
+    /// (<see cref="BenchmarkScenario.MoreMeasuredTicksNeeded"/>). Reads two numbers and allocates nothing.
+    /// </summary>
+    internal bool MoreFramesNeeded =>
+        _render.SpritesSkipped > 0 && _measuredFrames < MostFramesTheArtMayTake;
+
     /// <summary>The textures the measured frames load, one sprite of each drawn in every frame.</summary>
     internal int ArtTextures => _art.Textures;
 

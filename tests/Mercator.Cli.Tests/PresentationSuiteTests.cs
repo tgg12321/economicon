@@ -262,6 +262,26 @@ public class PresentationSuiteTests
         });
     }
 
+    // Both scenes exist to be measured while a hundred textures arrive, and on a machine without a GPU of its
+    // own the nightly's 512 frames ended with 41 to 73 of them there. They go on until all have arrived, and
+    // fail by their own fault if that never happens; the owner's pass, whose window is the scene's own, is
+    // over long after the last of them.
+    [TestCase("presentation-acceptance:art-load")]
+    [TestCase("presentation-acceptance:frame-load")]
+    public void ASceneMeasuredUnderAnArtLoad_OnANightlyPass_MayWaitForAllOfItsArt(string name)
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+
+        var scenario = acceptance.Scenarios().Single(
+            scene => string.Equals(scene.Name, name, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.MeasuredTicks, Is.EqualTo(512));
+            Assert.That(scenario.MostMeasuredTicks, Is.GreaterThan(2 * scenario.MeasuredTicks));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is null, Is.False);
+        });
+    }
+
     // The eight simulation workers the goal names, counted the way the scheduler counts them, and the frame
     // thread among none of them: the host's earlier rows run two workers, and inheriting that silently is
     // what the goal's *Heaviest tick* forbids.
