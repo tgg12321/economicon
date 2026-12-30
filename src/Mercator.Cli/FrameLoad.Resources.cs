@@ -44,6 +44,12 @@ internal sealed partial class FrameLoad
     /// <summary>How many of those textures have reached the GPU.</summary>
     internal int ArtTexturesOnTheGpu => _art.OnTheGpu;
 
+    /// <summary>
+    /// How many of those textures have been read and decoded, whether or not the GPU holds them yet: beside
+    /// <see cref="ArtTexturesOnTheGpu"/>, it says which half of a load a machine is slow at.
+    /// </summary>
+    internal int ArtTexturesDecoded => _art.Decoded;
+
     /// <summary>Measured frames drawn while a texture was still being read, decoded or carried to the GPU.</summary>
     internal int FramesWhileTheArtArrived => _framesWhileTheArtArrived;
 
@@ -184,7 +190,10 @@ internal sealed partial class FrameLoad
     // the frame carried, and how many times the atlas has been emptied.
     private void ObserveTheResourceWorkThisFrameSaw()
     {
-        if (_render.TexturesPending > 0)
+        // Skipped for want of its pixels is what a texture on its way is, whether its file is still waiting to be
+        // decoded or its rows to be carried. Every sprite a whole frame skips is an art texture's
+        // (ObserveWhatThisFrameDrew).
+        if (_render.SpritesSkipped > 0)
         {
             _framesWhileTheArtArrived++;
         }

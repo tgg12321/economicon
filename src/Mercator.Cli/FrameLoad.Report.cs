@@ -183,6 +183,7 @@ internal sealed partial class FrameLoad
         json.WriteNumber("askedAtMeasuredFrame", ResourceWorkAtMeasuredFrame);
         json.WriteNumber("artTextures", this.ArtTextures);
         json.WriteNumber("artTextureSide", EngineSuite.ArtLoadTextureSide);
+        json.WriteNumber("artTexturesDecoded", this.ArtTexturesDecoded);
         json.WriteNumber("artTexturesOnTheGpu", this.ArtTexturesOnTheGpu);
         json.WriteNumber("artTexturesFailed", this.ArtTexturesThatFailed);
         json.WriteNumber("framesWhileTheArtArrived", _framesWhileTheArtArrived);

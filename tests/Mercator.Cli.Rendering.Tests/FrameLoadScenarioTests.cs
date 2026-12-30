@@ -231,6 +231,31 @@ public class FrameLoadScenarioTests
     }
 
     /// <summary>
+    /// A texture is on its way until the GPU holds it, not until its file is decoded. On a machine that draws
+    /// in software a frame lasts long enough for every file to be decoded inside one, and the hosted Windows
+    /// run said that no frame at all was drawn under the load it had carried for 200 of them (nightly run
+    /// 52573731950).
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_WhoseArtIsAllDecodedWithinAFrame_CountsTheFramesThatStillCarryIt()
+    {
+        using var load = SmallFrameLoad(modded: false);
+        var run = load.Start(TimeProvider.System);
+        DriveFrames(run, WarmupDrivenByHand + FrameLoad.ResourceWorkAtMeasuredFrame);
+        Assert.That(
+            SpinWait.SpinUntil(() => load.ArtTexturesDecoded == load.ArtTextures, GiveUpWaitingAfter),
+            Is.True,
+            "the art was never decoded");
+
+        DriveFramesUntil(run, () => load.ArtTexturesOnTheGpu == load.ArtTextures);
+
+        // Each of them is two frames' whole allowance of upload, so they are on their way for more frames than
+        // there are textures.
+        Assert.That(load.FramesWhileTheArtArrived, Is.GreaterThan(load.ArtTextures));
+    }
+
+    /// <summary>
     /// A measured frame of the composition allocates nothing on the thread that draws it: the scene, the
     /// three load shapes and the publication read are all over caller-owned buffers (goal.md,
     /// <c>Performance</c>). Over the small scene, because what allocates does so whatever the frame's size.
