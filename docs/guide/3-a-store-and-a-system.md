@@ -147,6 +147,7 @@ So what there is to prove now is that the world grew a store of the right shape 
 ```csharp file=tests/Game.Tests/BoostingSystemTests.cs
 using Mercator.Core;
 using Mercator.Sim;
+using Mercator.Testing;
 using NUnit.Framework;
 
 namespace Game.Tests;
@@ -156,6 +157,7 @@ namespace Game.Tests;
 /// world nobody has acted on gains exactly what it gained before boosts existed - and a boosting system that
 /// ran when no boost was on would show up here and nowhere else.
 /// </summary>
+[NonParallelizable]
 public class BoostingSystemTests
 {
     /// <summary>The thing the game's own pack declares.</summary>
@@ -186,12 +188,10 @@ public class BoostingSystemTests
     public void AdvancingTheWorld_WithASecondSystemInIt_AllocatesNothing()
     {
         using var game = GameUnderTest.Create();
-        game.Advance(ticks: 50);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        game.Advance(ticks: 100);
+        var allocated = Allocation.Measure(warmUpRuns: 50, measuredRuns: 100, _ => game.Advance(ticks: 1));
 
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(allocated, Is.Zero);
     }
 
     // Two systems now write one store, so the order they run in decides the numbers. The engine works that
