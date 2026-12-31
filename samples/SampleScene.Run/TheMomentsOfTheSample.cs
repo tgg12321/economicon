@@ -67,6 +67,7 @@ internal sealed class TheMomentsOfTheSample : IDisposable
 
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+    private bool _drewItsLastFrame;
 
     private TheMomentsOfTheSample(
         GameHost host,
@@ -227,13 +228,22 @@ internal sealed class TheMomentsOfTheSample : IDisposable
     internal int SendGlyphsToTheGpu() => _text?.SendGlyphsToTheGpu() ?? 0;
 
     /// <summary>
+    /// Says that no frame follows and the pages have landed, so disposing this may let them go. A run that
+    /// failed never says it, and its pages are left to the host's own shutdown.
+    /// </summary>
+    internal void TheRunDrewItsLastFrame() => _drewItsLastFrame = true;
+
+    /// <summary>
     /// Lets the outstanding requests and the atlas pages the box drew from go. The pages are the host's
     /// renderer's textures, so this happens before the host that owns it is disposed.
     /// </summary>
     public void Dispose()
     {
         _requests.Dispose();
-        _text?.Dispose();
+        if (_drewItsLastFrame)
+        {
+            _text?.Dispose();
+        }
     }
 
     // The copy of the world a report carries, taken on the simulation thread between two ticks: the snapshot
