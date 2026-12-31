@@ -243,6 +243,10 @@ public class FrameLoadScenarioTests
         using var load = SmallFrameLoad(modded: false);
         var run = load.Start(TimeProvider.System);
         DriveFrames(run, WarmupDrivenByHand + FrameLoad.ResourceWorkAtMeasuredFrame);
+
+        // The art is asked for by the thread a frame wakes, which may look before that frame is counted and
+        // then waits for the next: frames are drawn until one has seen it on its way, and none after that.
+        DriveFramesUntil(run, () => load.FramesWhileTheArtArrived > 0);
         Assert.That(
             SpinWait.SpinUntil(() => load.ArtTexturesDecoded == load.ArtTextures, GiveUpWaitingAfter),
             Is.True,
