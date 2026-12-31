@@ -14,8 +14,7 @@ namespace Mercator.Quality.Tests;
 /// </summary>
 /// <remarks>
 /// Against an optimised econ, because econ refuses to measure a build that was not optimised and these tests
-/// run in Debug too: this repository's own HEAD, built in Release by the cache that builds a base build
-/// (<see cref="BaseBuildCache"/>). Run as a process rather than through <see cref="BenchPass"/>, because a
+/// run in Debug too: this repository's own HEAD, built in Release (<see cref="OptimisedEcon"/>). Run as a process rather than through <see cref="BenchPass"/>, because a
 /// pass inherits the folder econ was run in and only a process of its own can be given another.
 /// <para>
 /// The econ measured here is built from the <c>HEAD</c> commit and not from the working tree, so what these
@@ -35,12 +34,6 @@ public class PassBaselinesTests
     private const int EngineError = 3;
 
     /// <summary>
-    /// A cold base build measured 4.0 s on the owner's PC inside the agent job (work/bench-ab/progress.md,
-    /// T5). Two minutes is for a machine that has to restore packages first.
-    /// </summary>
-    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
-
-    /// <summary>
     /// Long enough for the build to start the runtime cold and measure the whole <c>engine</c> suite, read
     /// off that suite itself, as <c>BenchComparison</c> reads it in production
     /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of this very test three
@@ -49,21 +42,10 @@ public class PassBaselinesTests
     /// </summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(EngineSuitePass.Limit);
 
-    private string _builds = null!;
     private string _econ = null!;
 
     [OneTimeSetUp]
-    public void BuildAnOptimisedEcon()
-    {
-        _builds = Directory.CreateDirectory(
-                Path.Combine(
-                    Path.GetTempPath(), "mercator-pass-baseline-tests", Guid.NewGuid().ToString("N")))
-            .FullName;
-        _econ = new BaseBuildCache(Worktree.Root, _builds, BuildTimeout).Of("HEAD").Econ;
-    }
-
-    [OneTimeTearDown]
-    public void RemoveTheBuild() => FolderRemoval.Delete(_builds);
+    public async Task BuildAnOptimisedEcon() => _econ = await OptimisedEcon.OfHeadAsync();
 
     [Test]
     public async Task APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures()

@@ -6,7 +6,8 @@ namespace Mercator.Quality.Tests;
 
 /// <summary>
 /// Runs <c>dotnet build</c> on a project or a solution, as a developer or CI would, and reports what it
-/// printed. <c>arguments</c> are passed on as typed, for the configuration and any property.
+/// printed. <c>arguments</c> are passed on as typed, for the configuration and any property. It runs when its
+/// turn comes (<see cref="BuildTurns"/>), and its time starts then.
 /// </summary>
 internal static partial class DotnetBuild
 {
@@ -26,6 +27,7 @@ internal static partial class DotnetBuild
     public static async Task<BuildResult> RunAsync(
         string projectFile, TimeSpan timeout, params string[] arguments)
     {
+        using var turn = await BuildTurns.ForABuild.TakeAsync();
         var build = await Command.RunAsync(
             Path.GetDirectoryName(projectFile) ?? "",
             timeout,

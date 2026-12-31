@@ -57,6 +57,8 @@ public class BaseBuildCacheTests
         _keptFolder = MakeACacheFolder();
         var before = await GitAsync("status", "--porcelain");
 
+        // Taken before the clock starts: what is timed is the build and not the wait for its turn.
+        using var turn = await BuildTurns.ForABuild.TakeAsync();
         var building = Stopwatch.StartNew();
         _kept = new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout).Of("HEAD");
         _building = building.Elapsed;
@@ -98,10 +100,11 @@ public class BaseBuildCacheTests
     }
 
     [Test]
-    public void Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
+    public async Task Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
     {
         var head = _kept;
-        var before = new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout).Of("HEAD~1");
+        var before = await BuiltInItsTurnAsync(
+            new BaseBuildCache(Worktree.Root, _keptFolder, BuildTimeout), "HEAD~1");
 
         Assert.Multiple(() =>
         {
@@ -134,7 +137,7 @@ public class BaseBuildCacheTests
         _link = await LinkedFolder.ToAsync(_folder);
         var cache = new BaseBuildCache(Worktree.Root, _link, BuildTimeout);
 
-        var built = cache.Of("HEAD");
+        var built = await BuiltInItsTurnAsync(cache, "HEAD");
 
         Assert.That(MeasuredBy(built), Is.Not.Empty.And.All.Positive);
     }
@@ -195,11 +198,12 @@ public class BaseBuildCacheTests
         var cannotBuild = await repository.CommitAsync("A commit that does not build");
         var cache = new BaseBuildCache(repository.Root, _folder, BuildTimeout);
 
-        var failed = Assert.Throws<InvalidOperationException>(() => cache.Of(cannotBuild));
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => BuiltInItsTurnAsync(cache, cannotBuild));
 
         Assert.Multiple(() =>
         {
-            Assert.That(failed.Message, Does.Contain(cannotBuild).And.Contain("EngineInfo.cs"));
+            Assert.That(failed!.Message, Does.Contain(cannotBuild).And.Contain("EngineInfo.cs"));
 
             // Once, not twice: MSBuild's console logger prints every error where it happened and again in its
             // summary, and a message that repeated each of them would be twice the length for nothing.
@@ -245,7 +249,8 @@ public class BaseBuildCacheTests
         await File.WriteAllTextAsync(Path.Combine(alreadyThere, "not-an-econ.txt"), "what the other run kept");
         var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
 
-        var failed = Assert.Throws<InvalidOperationException>(() => cache.Of(sha))!;
+        var failed = (await Assert.ThrowsAsync<InvalidOperationException>(
+            () => BuiltInItsTurnAsync(cache, sha)))!;
 
         var worktreesAfter = await GitAsync("worktree", "list", "--porcelain");
 
@@ -262,6 +267,12 @@ public class BaseBuildCacheTests
                 Is.EqualTo(new[] { alreadyThere }),
                 "The throwaway worktree the failed build ran in is still in the cache folder.");
         });
+    }
+
+    private static async Task<BaseBuild> BuiltInItsTurnAsync(BaseBuildCache cache, string commit)
+    {
+        using var turn = await BuildTurns.ForABuild.TakeAsync();
+        return cache.Of(commit);
     }
 
     // The medians of what a build measured, which is what a pair is made of. One scenario says all these tests ask

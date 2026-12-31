@@ -266,6 +266,10 @@ internal sealed class GuideWalk
                     $"{block.Where}: this guide runs '{TheEnginesTool}', and the guide test was given no "
                     + "econ to run it with.")
                 : null;
+
+            // Of what the guide has a reader run, these two build the game or check it whole.
+            var builds = program is null && words[0] is "dotnet" or "pwsh";
+            using var turn = builds ? await BuildTurns.ForALongRun.TakeAsync() : null;
             var ran = await RanAsync(
                 program is null ? words[0] : "dotnet",
                 program is null ? words[1..] : [program, .. words[1..]]);

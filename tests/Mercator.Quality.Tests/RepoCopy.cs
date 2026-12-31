@@ -91,12 +91,16 @@ internal sealed class RepoCopy : IDisposable
     /// part of the repo alone. The one the gate running these tests was told to check still comes first: it
     /// leaves out what this machine cannot build.
     /// </param>
-    public Task<CommandResult> CheckAsync(string? solution = null) =>
-        Command.RunAsync(
+    public async Task<CommandResult> CheckAsync(string? solution = null)
+    {
+        using var turn = await BuildTurns.ForALongRun.TakeAsync();
+        return await Command.RunWithAsync(
             Root,
             CheckTimeout,
+            (BuildTurns.FolderVariable, PathOf(Path.Combine("tmp", "build-turns"))),
             "pwsh",
             GateSolution.CheckArguments(Root, ToldToCheck ?? solution));
+    }
 
     private static string? ToldToCheck =>
         Environment.GetEnvironmentVariable(GateSolution.Variable) is { Length: > 0 } told ? told : null;

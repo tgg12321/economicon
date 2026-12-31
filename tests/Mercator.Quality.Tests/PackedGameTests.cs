@@ -442,6 +442,7 @@ public class PackedGameTests
         private async Task<CommandResult> InstallBothModsAsync()
         {
             var feed = await PackedFeed.OfThisCheckoutAsync();
+            using var turn = await BuildTurns.ForABuild.TakeAsync();
 
             // The feed folders and nothing else, so the mod's one package comes off no network and out of no
             // cache of this machine's (ModRestoreSettings).
@@ -504,6 +505,7 @@ public class PackedGameTests
             _folder = ScratchFolder.Create();
             _symbols = ScratchFolder.Create();
             FixtureGame.WriteOneToPack(_game, Worktree.Root);
+            using var turn = await BuildTurns.ForALongRun.TakeAsync();
 
             // From the game's own folder, naming its project as a line in that repo would: the step is
             // reached by the path of the engine beside it and nothing of this repository is the working
@@ -796,11 +798,12 @@ public class PackedGameTests
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))];
 
-    private static Task<CommandResult> PackAsync(
+    private static async Task<CommandResult> PackAsync(
         string folder, string system, TimeSpan timeout, string? project = null, string? symbols = null)
     {
         string[] whereTheSymbolsGo = symbols is null ? [] : [$"-p:MercatorPackSymbolsFolder={symbols}"];
-        return Command.RunAsync(
+        using var turn = await BuildTurns.ForALongRun.TakeAsync();
+        return await Command.RunAsync(
             Worktree.Root,
             timeout,
             "dotnet",

@@ -36,26 +36,6 @@ public class BenchChildPerScenarioProcessTests
     private static readonly EconLaunch TheBuild =
         new("dotnet", [Path.Combine(AppContext.BaseDirectory, "econ.dll")]);
 
-    /// <summary>A cold base build measured 4.0 s on the owner's PC (work/bench-ab/progress.md, T5).</summary>
-    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
-
-    private static string _builds = null!;
-
-    [OneTimeSetUp]
-    public void MakeAFolderForTheOptimisedBuild() =>
-        _builds = Directory.CreateDirectory(
-                Path.Combine(
-                    TempFolder.Path, "mercator-child-per-scenario-tests", Guid.NewGuid().ToString("N")))
-            .FullName;
-
-    [OneTimeTearDown]
-    public void RemoveTheOptimisedBuild() => FolderRemoval.Delete(_builds);
-
-    // An optimised econ of this commit, which is what a child has to be to measure anything: nothing is
-    // measured on a build the JIT did not optimise (BenchCommand.RunSuite).
-    private static string AnOptimisedEcon() =>
-        new BaseBuildCache(Worktree.Root, _builds, BuildTimeout).Of("HEAD").Econ;
-
     [Test]
     public void Run_ASuiteOfThreeScenarios_WritesEachChildsLinesAsItComesBack()
     {
@@ -133,11 +113,12 @@ public class BenchChildPerScenarioProcessTests
     /// measures no scenario at all, and the two that measure are the engine suite's two cheapest.
     /// </summary>
     [Test]
-    public void Run_ASuiteWhoseMiddleScenarioDies_ReportsThreeWithTheOtherTwoMeasured()
+    public async Task Run_ASuiteWhoseMiddleScenarioDies_ReportsThreeWithTheOtherTwoMeasured()
     {
         using var folder = ScratchFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
+        var econ = await OptimisedEcon.OfHeadAsync();
         string[] names = ["engine:entity-ids", "engine:no-such-scenario-5e7b93", "engine:fixed-math"];
 
         var exitCode = BenchCommand.Run(
@@ -147,7 +128,7 @@ public class BenchChildPerScenarioProcessTests
             TimeProvider.System,
             static () => new BenchmarkHost(AMachine, "0-3 (mask 0xF)", UnoptimisedAssembly: null),
             [.. names.Select(MeasuredNowhere)],
-            new EconLaunch("dotnet", [AnOptimisedEcon()]),
+            new EconLaunch("dotnet", [econ]),
             askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(1), error.ToString());
@@ -179,12 +160,13 @@ public class BenchChildPerScenarioProcessTests
     /// scenario to judge it - and in the engine both sides are the one declaration.
     /// </summary>
     [Test]
-    public void Run_AScenarioLimitedToAShareOfAnotherMeasuredInItsOwnChild_ReadsItAgainstWhatThatChildMeasured()
+    public async Task Run_AScenarioLimitedToAShareOfAnotherMeasuredInItsOwnChild_ReadsItAgainstWhatThatChildMeasured()
     {
         using var folder = ScratchFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
         var clock = TimeProvider.System;
+        var econ = await OptimisedEcon.OfHeadAsync();
 
         var exitCode = BenchCommand.Run(
             ["engine", "--baselines", folder.PathOf("baselines.jsonl"), "--json"],
@@ -196,7 +178,7 @@ public class BenchChildPerScenarioProcessTests
                 MeasuredNowhere(JobsLoadOnOneThread),
                 LimitedToAShareOf(JobsLoadOnEightThreads, JobsLoadOnOneThread),
             ],
-            new EconLaunch("dotnet", [AnOptimisedEcon()]),
+            new EconLaunch("dotnet", [econ]),
             askedForOneProcess: false);
 
         Assert.That(exitCode, Is.EqualTo(1), error.ToString());
