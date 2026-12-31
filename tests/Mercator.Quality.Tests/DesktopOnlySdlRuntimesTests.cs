@@ -17,7 +17,9 @@ namespace Mercator.Quality.Tests;
 /// The build goes to a scratch folder rather than to <see cref="WhereTheBuildNormallyLands"/>, because what
 /// is asserted is what this build copies and an incremental build into src/ would still be carrying whatever
 /// an earlier build left there. Every path is measured as the one it would have had in that normal folder,
-/// which is the longest the repo's own build reaches.
+/// which is the longest the repo's own build reaches. Its intermediate files go there too: every reference has
+/// another path in this build, so it compiles everything, and in src/ the next real build would have to again.
+/// It runs no analyzers, because it is read for the files it copies and the gate's own build ran them.
 /// </remarks>
 [Category("Slow")]
 public class DesktopOnlySdlRuntimesTests
@@ -45,26 +47,29 @@ public class DesktopOnlySdlRuntimesTests
     // A build takes about 15 s warm; two minutes means something is stuck.
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
-    private ScratchFolder _output = null!;
+    private ScratchFolder _scratch = null!;
     private string[] _files = null!;
 
     [OneTimeSetUp]
     public async Task BuildEconAsync()
     {
-        _output = ScratchFolder.Create();
+        _scratch = ScratchFolder.Create();
         var build = await DotnetBuild.RunAsync(
             Path.Combine(Worktree.Root, "src", "Mercator.Cli", "Mercator.Cli.csproj"),
             BuildTimeout,
             "--configuration", "Release",
-            "--output", _output.Root);
+            $"-p:ArtifactsPath={_scratch.Root}",
+            $"-p:MercatorAnalyzersAssembly={FixtureProject.RulesAssembly}",
+            "-p:RunAnalyzers=false");
 
         Assert.That(build.ExitCode, Is.Zero, build.Output);
-        _files = [.. Directory.EnumerateFiles(_output.Root, "*", SearchOption.AllDirectories)
-            .Select(file => Path.GetRelativePath(_output.Root, file).Replace('\\', '/'))];
+        var output = _scratch.PathOf(Path.Combine("bin", "Mercator.Cli", "release"));
+        _files = [.. Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(output, file).Replace('\\', '/'))];
     }
 
     [OneTimeTearDown]
-    public void RemoveTheBuild() => _output.Dispose();
+    public void RemoveTheBuild() => _scratch.Dispose();
 
     [Test]
     public void EconsReleaseBuild_CarriesNoNativeBuildForAPhoneOrATablet()

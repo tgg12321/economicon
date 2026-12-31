@@ -139,6 +139,10 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
     private static string AtMostEightHelpers =>
         FormattableString.Invariant($"-maxcpucount:{Math.Min(8, Environment.ProcessorCount)}");
 
+    // A base build is measured and thrown away, and its commit went through the analyzers when it was made. With
+    // them, and no compiler server to keep them warm, one took 151 s on a busy PC; without them it took 38 s.
+    private const string WithoutAnalyzers = "-p:RunAnalyzers=false";
+
     // The folder the build put its output in, which is the whole build and not only the assembly: econ reads
     // its runtime configuration and its dependencies from beside itself.
     private string BuiltIn(string worktree, string sha)
@@ -146,7 +150,10 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         var project = Path.Combine(worktree, "src", "Mercator.Cli", "Mercator.Cli.csproj");
         var build = new ChildProcess(
             "dotnet",
-            ["build", project, AtMostEightHelpers, "--configuration", Configuration, "--nologo", "--verbosity:quiet"])
+            [
+                "build", project, AtMostEightHelpers, WithoutAnalyzers, "--configuration", Configuration, "--nologo",
+                "--verbosity:quiet",
+            ])
         {
             In = worktree,
             WithoutMsBuildNodeReuse = true,
