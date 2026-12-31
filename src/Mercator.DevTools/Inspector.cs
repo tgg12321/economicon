@@ -50,7 +50,10 @@ internal sealed partial class Inspector
     // click that landed while a plot was being answered would be refused rather than answered; it stays here
     // until a frame finds the channel free, and goes first then (ToolsView.ReadWhatTheStateChannelAnswered).
     private string? _wanted;
-    private int _wantedFrom;
+
+    // Null means forward. Until the outstanding page arrives, Next still points at that very page.
+    // Resolve it when the channel comes free or two clicks can fetch the same rows twice.
+    private int? _wantedFrom;
 
     // The query that text was read as, and why it is none, read when the click is taken rather than when the
     // channel comes free. Reading a query off its text splits the text and so allocates
@@ -156,7 +159,7 @@ internal sealed partial class Inspector
     /// Asks for the next page of whatever is on show. A page that reached the end of what it is of is asked
     /// again rather than walked past, so clicking on at the end shows the same last page.
     /// </summary>
-    internal void PageForward() => Wants(_asked, Next ?? _from);
+    internal void PageForward() => Wants(_asked, from: null);
 
     /// <summary>Asks for the page before the one on show, stopping at the first.</summary>
     internal void PageBack() => Wants(_asked, int.Max(_from - StateQueries.RowsAPage, 0));
@@ -178,7 +181,7 @@ internal sealed partial class Inspector
 
         var wanted = _wanted!;
         _wanted = null;
-        AskedFor(wanted, _wantedFrom);
+        AskedFor(wanted, _wantedFrom ?? Next ?? _from);
     }
 
     /// <summary>
@@ -210,7 +213,7 @@ internal sealed partial class Inspector
         return true;
     }
 
-    private void Wants(string query, int from)
+    private void Wants(string query, int? from)
     {
         _wanted = query;
         _wantedFrom = from;
