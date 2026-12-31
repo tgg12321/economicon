@@ -140,10 +140,10 @@ internal sealed class RunningCommand : IDisposable
         };
         if (!OperatingSystem.IsWindows())
         {
-            // perl makes itself the leader of a new process group, then becomes the program (same process id).
-            startInfo.ArgumentList.Add("-e");
-            startInfo.ArgumentList.Add("setpgrp(0, 0); exec @ARGV; die qq(cannot start @ARGV: $!)");
-            startInfo.ArgumentList.Add(program);
+            foreach (var argument in ProgramsLeftRunning.AsLeaderOfItsOwnGroup(program))
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
         }
 
         foreach (var argument in arguments)
