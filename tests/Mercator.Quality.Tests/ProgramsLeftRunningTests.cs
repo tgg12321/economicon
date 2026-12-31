@@ -77,6 +77,28 @@ public class ProgramsLeftRunningTests
         });
     }
 
+    /// <summary>
+    /// A host can be killed at any moment, and the one right after a start is as good as another: on a hosted
+    /// Mac 2 kills of 150 fell between a program's start and the word of it reaching what ends it, and the
+    /// program ran on (run 52871553026). This host never gets any further than that moment.
+    /// </summary>
+    [Test]
+    public void Start_InATestHostKilledBeforeItDoesAnythingMore_EndsTheProgramAndWhatItStarted()
+    {
+        var host = Process.Start(new ProcessStartInfo("dotnet", [_fixture, "held-host", "held"]) { UseShellExecute = false });
+        _programs.Add(host!);
+        var program = TheProgramNamed("held-starter");
+        var startedByIt = TheProgramNamed("held");
+
+        host!.Kill();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(program.WaitForExit(UntilAStoppedProgramIsGone), Is.True, "the program ended");
+            Assert.That(startedByIt.WaitForExit(UntilAStoppedProgramIsGone), Is.True, "what it started ended");
+        });
+    }
+
     [Test]
     public async Task WaitAsync_OnAProgramThatEndedButLeftAnotherHoldingItsOutput_StopsTheOneItLeft()
     {
@@ -150,7 +172,7 @@ public class ProgramsLeftRunningTests
         /// <summary>
         /// <c>wait name</c> names itself and waits; <c>start name</c> starts one of those and waits too;
         /// <c>leave name</c> starts one and ends once it is told to; <c>host name</c> starts a <c>start</c>
-        /// as a test would.
+        /// as a test would, and <c>held-host name</c> does nothing more once it has started it.
         /// </summary>
         public static class Fixture
         {
@@ -164,6 +186,9 @@ public class ProgramsLeftRunningTests
                 var name = arguments[1];
                 switch (arguments[0])
                 {
+                    case "held-host":
+                        ProgramsLeftRunning.JustStarted = Wait;
+                        goto case "host";
                     case "host":
                         using (RunningCommand.Start(AppContext.BaseDirectory, "dotnet", [Program, "start", name]))
                         {

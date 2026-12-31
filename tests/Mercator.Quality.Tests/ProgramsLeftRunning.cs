@@ -45,6 +45,12 @@ internal static partial class ProgramsLeftRunning
     private static readonly nint Job = OperatingSystem.IsWindows() ? EnterAJobThatEndsWithThisProcess() : 0;
 
     /// <summary>
+    /// Runs as soon as a program has been started and before this process does anything else about it, for the
+    /// test that kills a host at that very moment.
+    /// </summary>
+    internal static Action? JustStarted { get; set; }
+
+    /// <summary>
     /// Starts <paramref name="program"/>. On Windows whatever this process starts from the first call on is
     /// tied to it, the programs started elsewhere included; on Unix a program is tied by its process group, so
     /// it has to lead one.
@@ -58,6 +64,7 @@ internal static partial class ProgramsLeftRunning
         }
 
         var process = Process.Start(program);
+        JustStarted?.Invoke();
         if (process is not null)
         {
             Tell("started", process.Id);
