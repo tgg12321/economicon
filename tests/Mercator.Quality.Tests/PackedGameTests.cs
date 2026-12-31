@@ -517,7 +517,8 @@ public class PackedGameTests
                  "-p:MercatorPackProject=Game.csproj",
                  $"-p:MercatorPackSystem={ThisMachine.PackedSystem}",
                  $"-p:MercatorPackFolder={_folder.Root}",
-                 $"-p:MercatorPackSymbolsFolder={_symbols.Root}"]);
+                 $"-p:MercatorPackSymbolsFolder={_symbols.Root}",
+                 RulesBuiltInto(_game.PathOf("rules"))]);
             var packed = await running.WaitAsync(PackTimeout);
 
             Assert.That(packed.ExitCode, Is.Zero, packed.Output);
@@ -798,10 +799,16 @@ public class PackedGameTests
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))];
 
+    // Packing builds the rules' assembly with settings of its own, so with other bytes. Left in the checkout's
+    // one place for it, that replaces the file the fixture builds beside this one are naming, and a compiler
+    // server that has read the first refuses the second and shuts down under all of them.
+    private static string RulesBuiltInto(string folder) => $"-p:MercatorAnalyzersDir={folder}/";
+
     private static async Task<CommandResult> PackAsync(
         string folder, string system, TimeSpan timeout, string? project = null, string? symbols = null)
     {
         string[] whereTheSymbolsGo = symbols is null ? [] : [$"-p:MercatorPackSymbolsFolder={symbols}"];
+        using var rules = ScratchFolder.Create();
         using var turn = await BuildTurns.ForALongRun.TakeAsync();
         return await Command.RunAsync(
             Worktree.Root,
@@ -809,7 +816,7 @@ public class PackedGameTests
             "dotnet",
             ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
              $"-p:MercatorPackProject={project ?? TheGameProject}", $"-p:MercatorPackSystem={system}",
-             $"-p:MercatorPackFolder={folder}", .. whereTheSymbolsGo]);
+             $"-p:MercatorPackFolder={folder}", RulesBuiltInto(rules.Root), .. whereTheSymbolsGo]);
     }
 
     private static Task<CommandResult> CheckAsync(

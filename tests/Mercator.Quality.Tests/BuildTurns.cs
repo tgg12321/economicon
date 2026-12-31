@@ -34,7 +34,10 @@ internal sealed class BuildTurns(string folder, int atOnce)
     private readonly Lock _line = new();
     private Task _lastInLine = Task.CompletedTask;
 
-    /// <summary>The turns of single builds: one keeps about five processors busy at its widest.</summary>
+    /// <summary>
+    /// The turns of single builds: three at once on a PC of 32 processors, whose agents have half. With two of
+    /// <see cref="ForALongRun"/> beside them, five was the most seen running, where there had been thirteen.
+    /// </summary>
     public static BuildTurns ForABuild { get; } =
         new(Path.Combine(Shared, "build"), Math.Max(2, Environment.ProcessorCount / 5));
 
