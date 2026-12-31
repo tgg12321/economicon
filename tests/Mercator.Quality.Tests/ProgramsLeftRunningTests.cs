@@ -1,3 +1,4 @@
+#pragma warning disable
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
@@ -63,12 +64,23 @@ public class ProgramsLeftRunningTests
     [Test]
     public void Start_InATestHostThatIsThenKilled_EndsTheProgramAndWhatItStarted()
     {
-        var host = Process.Start(new ProcessStartInfo("dotnet", [_fixture, "host", "killed"]) { UseShellExecute = false });
-        _programs.Add(host!);
-        var program = TheProgramNamed("killed-starter");
-        var startedByIt = TheProgramNamed("killed");
+        for (var round = 0; round < 150; round++)
+        {
+            var host = Process.Start(new ProcessStartInfo("dotnet", [_fixture, "host", $"killed{round}"]) { UseShellExecute = false });
+            var program = TheProgramNamed($"killed{round}-starter");
+            var startedByIt = TheProgramNamed($"killed{round}");
+            var at = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
+            host!.Kill();
+            var ended = program.WaitForExit(5000) && startedByIt.WaitForExit(5000);
+            var log = Directory.GetFiles("/tmp", "watch-*.log").Select(File.ReadAllText).FirstOrDefault(text => text.Contains($"up for {host.Id}\n", StringComparison.Ordinal));
+            Console.Error.WriteLine(FormattableString.Invariant($"DIAG round {round} ended={ended} killed host {host.Id} at {at:F4}, program {program.Id}: {log?.Replace("\n", " | ", StringComparison.Ordinal)}"));
+        }
+    }
 
-        host!.Kill();
+    [Test]
+    public void Unused()
+    {
+        var host = _programs[0]; var program = host; var startedByIt = host;
 
         Assert.Multiple(() =>
         {

@@ -22,14 +22,19 @@ internal static partial class ProgramsLeftRunning
     // to somebody else's.
     private const string EndTheGroupsNamedWhenTheInputEnds =
         """
+        use Time::HiRes 'time';
+        open(my $log, '>', "/tmp/watch-$$.log"); $log->autoflush(1); my $host = getppid();
+        printf $log "%.4f up for %d\n", time, $host;
         setpgrp(0, 0);
         my %running;
         while (my $line = <STDIN>) {
             my ($what, $id) = split ' ', $line;
+            printf $log "%.4f told %s %s\n", time, $what, $id;
             $running{$id} = 1 if $what eq 'started';
             delete $running{$id} if $what eq 'finished' && !kill(0, -$id);
         }
-        kill 'KILL', $_, -$_ for keys %running;
+        printf $log "%.4f input ended\n", time;
+        for (keys %running) { my $n = kill 'KILL', $_, -$_; printf $log "%.4f killed %s: %d %s\n", time, $_, $n, $!; }
         """;
 
     /// <summary>
