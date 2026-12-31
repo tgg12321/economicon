@@ -47,6 +47,7 @@ $FastHangTimeout = '5m'
 # memory. Owner decision, 2026-12-24.
 $BuildHelpers = [math]::Min(8, [Environment]::ProcessorCount)
 $MaxSourceFileLines = 400
+. (Join-Path $PSScriptRoot 'comment-limits.ps1')
 
 $repo = [System.IO.Path]::GetFullPath((git rev-parse --show-toplevel).Trim())
 $engineQuality = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'quality'))
@@ -477,11 +478,15 @@ function Test-GuardScan {
             }
         }
 
+    foreach ($problem in Get-NewCommentProblems $repo $base) {
+        Add-Violation $problem.File $problem.Key "line $($problem.Line): $($problem.Message)"
+    }
+
     $ok = $violations.Count -eq 0
     Write-Step 'guard scan' $ok $timer
     if (-not $ok) {
         $violations | ForEach-Object { Write-Host "  $_" }
-        Write-Host '  These need the owner. Revert them, or park the question in the goal''s questions.md.'
+        Write-Host '  Shorten what is too long. The rest need the owner: revert them, or park the question in questions.md.'
     }
     if ($notes.Count -gt 0) {
         Write-Host 'Notes for review (not failures): give each a one-line reason in progress.md; the adversary reads them.'
