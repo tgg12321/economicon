@@ -2,14 +2,17 @@
 
 namespace Mercator.Render;
 
-// What a thread other than the upload thread touches to hand it work: the two queues of waiting work, the
+// What a thread other than the upload thread touches to hand it work: the queues of waiting work, the
 // count of threads inside a hand-over that shutdown waits for, and the hand-over itself, which takes no lock
 // (work/frame-handoff/progress.md, T1, T2 and T4).
 internal sealed unsafe partial class TextureUploads
 {
-    // The two kinds of work waiting for the upload thread. Handing either over takes no lock at all, so no
-    // thread a frame can be put behind ever stands in the way (T1 and T2's decision records).
+    // The kinds of work waiting for the upload thread. Handing any of them over takes no lock at all, so no
+    // thread a frame can be put behind ever stands in the way (T1 and T2's decision records). Rows written to
+    // a texture already on screen wait apart from textures arriving for the first time, so a page of text that
+    // changed does not wait for all the art asked for before it.
     private readonly UploadHandoff<Texture> _textures = new();
+    private readonly UploadHandoff<Texture> _writes = new();
     private readonly UploadHandoff<BufferUpload> _buffers = new();
 
     // How many threads are inside a hand-over right now. Shutdown stops taking work and then waits for this
@@ -18,10 +21,11 @@ internal sealed unsafe partial class TextureUploads
     private int _handingOver;
 
     /// <summary>
-    /// Whether either handoff still holds something the upload thread has not finished with. Readable from
+    /// Whether any handoff still holds something the upload thread has not finished with. Readable from
     /// any thread: the queues themselves are the upload thread's own.
     /// </summary>
-    internal bool AnythingWaitingToStage => _textures.AnythingWaiting || _buffers.AnythingWaiting;
+    internal bool AnythingWaitingToStage =>
+        _textures.AnythingWaiting || _writes.AnythingWaiting || _buffers.AnythingWaiting;
 
     /// <summary>
     /// Takes a mesh's shape or a surface's per-cell records, whose bytes are to be carried to the GPU,
@@ -52,7 +56,15 @@ internal sealed unsafe partial class TextureUploads
     /// texture over here and is never put behind the upload thread or behind another thread adding one. Once
     /// the handoff is shutting down the texture is dropped, because nothing is left to stage it.
     /// </summary>
-    internal void Add(Texture texture)
+    internal void Add(Texture texture) => Add(texture, _textures);
+
+    /// <summary>
+    /// Takes rows written to a texture that is already on the GPU, on the same terms as a new texture, and
+    /// ahead of the textures still arriving for the first time.
+    /// </summary>
+    internal void AddWrite(Texture texture) => Add(texture, _writes);
+
+    private void Add(Texture texture, UploadHandoff<Texture> waiting)
     {
         if (!TakeTheHandoff())
         {
@@ -62,7 +74,7 @@ internal sealed unsafe partial class TextureUploads
         try
         {
             texture.QueuedToUpload();
-            _textures.Add(texture);
+            waiting.Add(texture);
             _wake.Set();
         }
         finally

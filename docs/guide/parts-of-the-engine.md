@@ -56,15 +56,15 @@ Parts you reach for while the game is being built, and leave out of what a playe
 
 ## What the starter references
 
-The game [the starter](1-your-first-game.md) writes references six of them: `Mercator.Core`,
-`Mercator.Content` and `Mercator.Sim` for the simulation, and `Mercator.Host`, `Mercator.Render` and
-`Mercator.UI` for the screen. A test holds this list to what the starter's own project files reference, so
-it cannot drift from the game you get.
+The game [the starter](1-your-first-game.md) writes references seven of them: `Mercator.Core`,
+`Mercator.Content` and `Mercator.Sim` for the simulation, `Mercator.Host`, `Mercator.Render` and
+`Mercator.UI` for the screen, and `Mercator.Testing` in its test project. A test holds this list to what the
+starter's own project files reference, so it cannot drift from the game you get.
 
 ## The ones a game adds later
 
 Add a part when you want what it does; a reference you do not use costs nothing but is one more thing to read.
-Three of them are never the game's own: `Mercator.Testing` belongs to your test projects,
+Three of them are never the game's own: `Mercator.Testing` stays in your test projects,
 `Mercator.DevTools` to a development build, and `Mercator.Authority` only to a game with land or weather
 to generate.
 

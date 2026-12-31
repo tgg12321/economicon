@@ -121,6 +121,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private TextDrawer? _text;
     private UiDrawer? _drawer;
     private PackReloads? _reloads;
+    private bool _drewItsLastFrame;
 
     private DevelopmentToolsOverTheScene(
         GameHost host,
@@ -380,6 +381,12 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     internal int SendGlyphsToTheGpu() => _text?.SendGlyphsToTheGpu() ?? 0;
 
     /// <summary>
+    /// Says that no frame follows and the pages have landed, so disposing this may let them go. A run that
+    /// failed never says it, and its pages are left to the host's own shutdown.
+    /// </summary>
+    internal void TheRunDrewItsLastFrame() => _drewItsLastFrame = true;
+
+    /// <summary>
     /// Lets the atlas pages the tools' text drew from go. They are the host's renderer's textures, so this
     /// happens before the host that owns it is disposed.
     /// </summary>
@@ -394,7 +401,10 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _reloads?.Dispose();
         _saves.Dispose();
         _reads.Dispose();
-        _text?.Dispose();
+        if (_drewItsLastFrame)
+        {
+            _text?.Dispose();
+        }
     }
 
     // How the panel drives the recording this run is scrubbing, which is the whole of what a game's own

@@ -36,6 +36,13 @@ public class DotnetBuildTests
         </Project>
         """;
 
+    private const string SaysWhetherItSharesACompiler = """
+        <Project DefaultTargets="Build">
+          <Target Name="Restore" />
+          <Target Name="Build"><Error Code="COMPILER" Text="shared: '$(UseSharedCompilation)'" /></Target>
+        </Project>
+        """;
+
     // Far longer than a build that compiles nothing takes, and reached only by one that hangs.
     private static readonly TimeSpan TimeToSayANumber = TimeSpan.FromMinutes(5);
 
@@ -67,6 +74,19 @@ public class DotnetBuildTests
             build.Errors[0].Message,
             Is.EqualTo($"{Math.Min(DotnetBuild.MostHelpers, Environment.ProcessorCount)}"),
             build.Output);
+    }
+
+    // An agent's session turns sharing off for its own builds, and with that a build here outlives its limit.
+    [Test]
+    public async Task Run_InAnySession_LetsTheBuildShareACompiler()
+    {
+        using var folder = ScratchFolder.Create();
+        var project = folder.Write("Compiler.proj", SaysWhetherItSharesACompiler);
+
+        var build = await DotnetBuild.RunAsync(project, TimeToSayANumber);
+
+        Assert.That(build.Errors, Has.Count.EqualTo(1), build.Output);
+        Assert.That(build.Errors[0].Message, Does.Not.Contain("false").IgnoreCase, build.Output);
     }
 
     private static bool IsRunning(int processId)

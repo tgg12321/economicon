@@ -85,6 +85,7 @@ internal sealed class PackedFeed : IDisposable
     {
         var copy = await RepoCopy.CreateAsync();
         var folder = Path.Combine(copy.Root, "packages");
+        using var turn = await BuildTurns.ForALongRun.TakeAsync();
         var pack = await Command.RunAsync(
             copy.Root,
             PackTimeout,

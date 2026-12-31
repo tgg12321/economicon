@@ -17,9 +17,6 @@ namespace Mercator.Quality.Tests;
 [Category("Slow")]
 public class ChildrenEndWithTheParentTests
 {
-    /// <summary>A cold base build measured 4.0 s on the owner's PC (work/bench-ab/progress.md, T5).</summary>
-    private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
-
     /// <summary>Long enough for a cold econ to start and begin measuring the first scenario of the pair.</summary>
     private static readonly TimeSpan UntilItHasAChild = ChildProcessTimeout.Of(TimeSpan.FromMinutes(2));
 
@@ -43,25 +40,14 @@ public class ChildrenEndWithTheParentTests
     private static readonly string[] APairWhoseFirstPassTakesSeconds =
         ["engine:sweep-load", "engine:core-load"];
 
-    private static string _builds = null!;
-
-    [OneTimeSetUp]
-    public void MakeAFolderForTheOptimisedBuild() =>
-        _builds = Directory.CreateDirectory(
-                Path.Combine(
-                    TempFolder.Path, "mercator-children-end-with-the-parent", Guid.NewGuid().ToString("N")))
-            .FullName;
-
-    [OneTimeTearDown]
-    public void RemoveTheOptimisedBuild() => FolderRemoval.Delete(_builds);
-
     [Test]
-    public void ARunStoppedWhileAChildMeasured_LeavesBehindOnlyWhatEconDidNotStart()
+    public async Task ARunStoppedWhileAChildMeasured_LeavesBehindOnlyWhatEconDidNotStart()
     {
         using var folder = ScratchFolder.Create();
         using var besideTheRun = SomethingEconDidNotStart();
 
-        var theChild = TheChildOfARunThatWasThenStopped(folder.PathOf("baselines.jsonl"));
+        var theChild = TheChildOfARunThatWasThenStopped(
+            await OptimisedEcon.OfHeadAsync(), folder.PathOf("baselines.jsonl"));
 
         Assert.That(
             TheChildIsGone(theChild),
@@ -77,9 +63,8 @@ public class ChildrenEndWithTheParentTests
 
     // An optimised econ of this commit measuring the pair, stopped itself - and not its tree - as soon as the
     // child measuring the first scenario exists. Answers that child.
-    private static Process TheChildOfARunThatWasThenStopped(string baselines)
+    private static Process TheChildOfARunThatWasThenStopped(string econ, string baselines)
     {
-        var econ = new BaseBuildCache(Worktree.Root, _builds, BuildTimeout).Of("HEAD").Econ;
         string[] asked =
         [
             econ, "bench", "engine", "--baselines", baselines, "--json",

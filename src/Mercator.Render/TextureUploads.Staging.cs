@@ -28,6 +28,7 @@ internal sealed unsafe partial class TextureUploads
         while (true)
         {
             _textures.Take();
+            _writes.Take();
             _buffers.Take();
 
             if (Volatile.Read(ref _stopping))
@@ -35,7 +36,7 @@ internal sealed unsafe partial class TextureUploads
                 return;
             }
 
-            var texture = _textures.Next;
+            var texture = NextTexture();
             var stream = _preferABuffer || texture is null ? _buffers.Next : null;
             var block = FirstFreeBlock();
             if ((texture is null && stream is null) || block < 0)
@@ -61,6 +62,12 @@ internal sealed unsafe partial class TextureUploads
             CountWhatThisThreadAllocated();
         }
     }
+
+    // The texture whose rows go next: one already on screen before one arriving for the first time, and the
+    // two in turn while both wait, so neither art still loading nor text that never stops changing can hold
+    // the other up.
+    private Texture? NextTexture() =>
+        _writes.Next is { } write && !(_preferAnArrival && _textures.Next is not null) ? write : _textures.Next;
 
     // Counted where the last of a texture's rows was copied, and only where the copying thread is not the one
     // the frames run on: a scenario reads this where it used to read the frames' waits, so it must say where
@@ -97,6 +104,11 @@ internal sealed unsafe partial class TextureUploads
         // Alternate whole blocks when both handoffs are busy. Neither a full-width texture row nor a large
         // mesh can exclude the other from the shared allowance.
         _preferABuffer = stream is null;
+        var written = stream is null && ReferenceEquals(texture, _writes.Next);
+        if (stream is null)
+        {
+            _preferAnArrival = written;
+        }
 
         lock (_gate)
         {
@@ -109,7 +121,7 @@ internal sealed unsafe partial class TextureUploads
             }
             else if (stream is null && texture!.RowsLeftToStage == 0)
             {
-                _textures.Finished(texture);
+                (written ? _writes : _textures).Finished(texture);
                 CountTheTextureCarried();
             }
 

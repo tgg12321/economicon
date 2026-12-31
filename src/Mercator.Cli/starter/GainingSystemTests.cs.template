@@ -1,4 +1,5 @@
 using Mercator.Core;
+using Mercator.Testing;
 using NUnit.Framework;
 
 namespace Game.Tests;
@@ -7,6 +8,7 @@ namespace Game.Tests;
 /// What this game's one system does: every tick, the world gains what each thing's def says. The numbers
 /// come from the pack, so this test would fail if the system stopped reading them or stopped running.
 /// </summary>
+[NonParallelizable]
 public class GainingSystemTests
 {
     /// <summary>The thing the game's own pack declares.</summary>
@@ -37,12 +39,10 @@ public class GainingSystemTests
     public void AdvancingTheWorld_OnceItHasWarmedUp_AllocatesNothing()
     {
         using var game = GameUnderTest.Create();
-        game.Advance(ticks: 50);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        game.Advance(ticks: 100);
+        var allocated = Allocation.Measure(warmUpRuns: 50, measuredRuns: 100, _ => game.Advance(ticks: 1));
 
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(allocated, Is.Zero);
     }
 
     // Two runs of the same seed over the same content are the same run: this is the property every

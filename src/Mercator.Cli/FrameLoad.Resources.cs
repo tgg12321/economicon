@@ -38,11 +38,33 @@ internal sealed partial class FrameLoad
     /// </summary>
     internal const int MostFramesARefillMayCost = 64;
 
+    /// <summary>
+    /// The most measured frames a pass goes on for while the textures are still arriving, which is the nightly's
+    /// alone: its window is 512 frames, where the scene's own is long past the last of them. The software
+    /// driver of the hosted Linux machines makes a texture only between two of its frames, and had 41 of the
+    /// hundred after 512 (nightly runs 52375495075 and 52573731950), so all of them take about 1,250; the rest
+    /// is room for a slower machine.
+    /// </summary>
+    internal const int MostFramesTheArtMayTake = 2_048;
+
+    /// <summary>
+    /// Whether the window has to go on because a texture asked for is still on its way
+    /// (<see cref="BenchmarkScenario.MoreMeasuredTicksNeeded"/>). Reads two numbers and allocates nothing.
+    /// </summary>
+    internal bool MoreFramesNeeded =>
+        _render.SpritesSkipped > 0 && _measuredFrames < MostFramesTheArtMayTake;
+
     /// <summary>The textures the measured frames load, one sprite of each drawn in every frame.</summary>
     internal int ArtTextures => _art.Textures;
 
     /// <summary>How many of those textures have reached the GPU.</summary>
     internal int ArtTexturesOnTheGpu => _art.OnTheGpu;
+
+    /// <summary>
+    /// How many of those textures have been read and decoded, whether or not the GPU holds them yet: beside
+    /// <see cref="ArtTexturesOnTheGpu"/>, it says which half of a load a machine is slow at.
+    /// </summary>
+    internal int ArtTexturesDecoded => _art.Decoded;
 
     /// <summary>Measured frames drawn while a texture was still being read, decoded or carried to the GPU.</summary>
     internal int FramesWhileTheArtArrived => _framesWhileTheArtArrived;
@@ -184,7 +206,10 @@ internal sealed partial class FrameLoad
     // the frame carried, and how many times the atlas has been emptied.
     private void ObserveTheResourceWorkThisFrameSaw()
     {
-        if (_render.TexturesPending > 0)
+        // Skipped for want of its pixels is what a texture on its way is, whether its file is still waiting to be
+        // decoded or its rows to be carried. Every sprite a whole frame skips is an art texture's
+        // (ObserveWhatThisFrameDrew).
+        if (_render.SpritesSkipped > 0)
         {
             _framesWhileTheArtArrived++;
         }

@@ -295,6 +295,7 @@ walks through it.
 
 ```xml change=tests/Game.Tests/Game.Tests.csproj
      <ProjectReference Include="../../src/Game.Run/Game.Run.csproj" />
+     <ProjectReference Include="$(EngineRoot)src/Mercator.Testing/Mercator.Testing.csproj" />
    </ItemGroup>
 +  <ItemGroup>
 +    <!-- The test packs travel beside the test binaries, so a test names one by folder and the load reads it

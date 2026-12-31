@@ -2,6 +2,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Mercator.Quality.Tests;
@@ -18,19 +19,43 @@ internal static partial class ProgramsLeftRunning
 
     // It leads a group of its own, so what ends this process does not end it first, and it learns that this
     // process has gone from the end of its input, which the operating system closes for a killed process too.
-    // A group is dropped once its program has finished and left nothing in it: its number may then be given
-    // to somebody else's.
+    // The programs are named in a file, each by itself before it runs (AsLeaderOfItsOwnGroup), so there is no
+    // moment at which one runs and this does not know of it. A group is dropped once its program has finished
+    // and left nothing in it: its number may then be given to somebody else's, so starts and ends are counted.
     private const string EndTheGroupsNamedWhenTheInputEnds =
         """
         setpgrp(0, 0);
         my %running;
-        while (my $line = <STDIN>) {
-            my ($what, $id) = split ' ', $line;
-            $running{$id} = 1 if $what eq 'started';
-            delete $running{$id} if $what eq 'finished' && !kill(0, -$id);
+        while (my $id = <STDIN>) {
+            chomp $id;
+            $running{$id}-- if !kill(0, -$id);
         }
-        kill 'KILL', $_, -$_ for keys %running;
+        open(my $started, '<', $ARGV[0]) or exit;
+        while (my $id = <$started>) {
+            chomp $id;
+            $running{$id}++;
+        }
+        unlink $ARGV[0];
+        for (keys %running) { kill 'KILL', $_, -$_ if $running{$_} > 0; }
         """;
+
+    // perl makes itself the leader of a new process group, names itself in the file, then becomes the program
+    // (same process id). Looked at last, a host that is gone means the file may have been read already, so the
+    // program never runs; one still there means it will be read after this name was written.
+    private const string BecomeTheProgramOnceNamed =
+        """
+        my ($host, $file) = splice(@ARGV, 0, 2);
+        setpgrp(0, 0);
+        open(my $started, '>>', $file) or die qq(cannot name @ARGV in $file: $!);
+        print $started qq($$\n);
+        close($started) or die qq(cannot name @ARGV in $file: $!);
+        exit 1 if getppid() != $host;
+        exec @ARGV;
+        die qq(cannot start @ARGV: $!);
+        """;
+
+    /// <summary>The file the programs started on Unix name themselves in; the watcher removes it.</summary>
+    private static readonly string Started = OperatingSystem.IsWindows() ? "" : Path.GetTempFileName();
 
     /// <summary>
     /// The perl that ends the programs on Unix; none on Windows, where everything this process starts is in
@@ -45,9 +70,15 @@ internal static partial class ProgramsLeftRunning
     private static readonly nint Job = OperatingSystem.IsWindows() ? EnterAJobThatEndsWithThisProcess() : 0;
 
     /// <summary>
+    /// Runs as soon as a program has been started and before this process does anything else about it, for the
+    /// test that kills a host at that very moment.
+    /// </summary>
+    internal static Action? JustStarted { get; set; }
+
+    /// <summary>
     /// Starts <paramref name="program"/>. On Windows whatever this process starts from the first call on is
     /// tied to it, the programs started elsewhere included; on Unix a program is tied by its process group, so
-    /// it has to lead one.
+    /// it has to lead one (<see cref="AsLeaderOfItsOwnGroup"/>).
     /// </summary>
     public static Process? Start(ProcessStartInfo program)
     {
@@ -58,18 +89,22 @@ internal static partial class ProgramsLeftRunning
         }
 
         var process = Process.Start(program);
-        if (process is not null)
-        {
-            Tell("started", process.Id);
-        }
-
+        JustStarted?.Invoke();
         return process;
     }
 
-    /// <summary>Says a program has finished or been stopped, so its number is not held against a later one.</summary>
-    public static void Finished(int processId) => Tell("finished", processId);
+    /// <summary>
+    /// What to give perl on Unix to have it start <paramref name="program"/> in a group of its own that ends
+    /// with this process: <see cref="Start"/> ends no other there.
+    /// </summary>
+    public static string[] AsLeaderOfItsOwnGroup(string program) =>
+    [
+        "-e", BecomeTheProgramOnceNamed,
+        Environment.ProcessId.ToString(CultureInfo.InvariantCulture), Started, program,
+    ];
 
-    private static void Tell(string what, int processId)
+    /// <summary>Says a program has finished or been stopped, so its number is not held against a later one.</summary>
+    public static void Finished(int processId)
     {
         if (Watcher is null)
         {
@@ -78,13 +113,13 @@ internal static partial class ProgramsLeftRunning
 
         lock (Watcher)
         {
-            Watcher.StandardInput.WriteLine(FormattableString.Invariant($"{what} {processId}"));
+            Watcher.StandardInput.WriteLine(processId.ToString(CultureInfo.InvariantCulture));
             Watcher.StandardInput.Flush();
         }
     }
 
     private static Process StartTheWatcher() =>
-        Process.Start(new ProcessStartInfo("perl", ["-e", EndTheGroupsNamedWhenTheInputEnds])
+        Process.Start(new ProcessStartInfo("perl", ["-e", EndTheGroupsNamedWhenTheInputEnds, Started])
         {
             UseShellExecute = false,
             RedirectStandardInput = true,

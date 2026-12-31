@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Mercator.Core;
 using Mercator.Platform;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,9 @@ public class CellRecordLifetimeTests
     private const int CellsPastOneFrame = (UploadBytesPerFrame / BytesPerRecord) + 1;
 
     // A bound on an upload thread that never runs, so a test fails rather than hangs.
+    // A bound on a thread that never runs, so a test fails rather than hangs.
+    private static readonly TimeSpan LongestWaitForAChunk = TimeSpan.FromSeconds(30);
+
     private const int MostFramesForAReplacement = 256;
 
     // Rounds of making, replacing and disposing a set, and the cells each holds. Enough rounds that a set
@@ -312,8 +316,17 @@ public class CellRecordLifetimeTests
     // replacing costs can run it between its two readings.
     private static bool CarryUntilItArrives(Renderer renderer, OffscreenTarget target, CellRecords records)
     {
-        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+        // Only frames that could have carried something are counted: one run while the pool is still packing,
+        // or before the upload thread has staged anything, says how late the machine ran those threads.
+        var started = Stopwatch.GetTimestamp();
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing;)
         {
+            frame += records.IsPreparing && Stopwatch.GetElapsedTime(started) < LongestWaitForAChunk ? 0 : 1;
+            if (!renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk))
+            {
+                return false;
+            }
+
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();

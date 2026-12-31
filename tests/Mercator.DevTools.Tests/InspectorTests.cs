@@ -99,6 +99,25 @@ public class InspectorTests
         });
     }
 
+    // A second click can arrive before the frame that reads the first answer. At that point the page
+    // on show still names the first click's destination as its next page.
+    [Test]
+    public void Inspector_ForwardWhileTheNextPageIsInFlight_TurnsTwoPages()
+    {
+        using var game = WorldUnderTheTools.Started();
+        game.TypeTheQuery(WorldUnderTheTools.Ledger);
+        game.ClickAndWaitForTheAnswer(Open);
+
+        game.Click(Forward);
+        game.HoldTheRunWithAQueryInFlight();
+        game.Click(Forward);
+        game.Frame();
+        game.LetTheRunAnswer();
+        game.FramesUntilTheRunHasAnswered();
+
+        Assert.That(game.WhatItShows(Page), Does.Contain("32 to 47"));
+    }
+
     // The bug this catches is an inspector that reads a store by holding its rows: a million-row store would
     // lay out and draw a million lines, and the frame it is opened on would hitch.
     [Test]

@@ -27,11 +27,26 @@ internal sealed class ControlledRun : IDisposable
     private ControlledRun(string[] line, string runFolder, string? content)
     {
         _runFolder = runFolder;
-        _thread = new Thread(() => _code = Program.Run(line, _printed, _complained, content))
+        _thread = new Thread(() => RunToItsEnd(line, content))
         {
             IsBackground = true,
             Name = "sample control run",
         };
+    }
+
+    // The root of the run's thread. A failure the program does not answer with a message, such as one its
+    // simulation thread handed over, ends a real run's process; here it would end the whole suite's and name
+    // no case, so it is kept as what the run complained of and fails the case that started it.
+    private void RunToItsEnd(string[] line, string? content)
+    {
+        try
+        {
+            _code = Program.Run(line, _printed, _complained, content);
+        }
+        catch (Exception failed)
+        {
+            _complained.WriteLine(failed);
+        }
     }
 
     /// <summary>Starts the run and waits until a client could find it through its run folder.</summary>

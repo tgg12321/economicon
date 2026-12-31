@@ -64,6 +64,10 @@ public sealed partial class PresentationSuite
             // The variant, the packs, every buffer the frame reserved, the whole inventory as one frame held
             // it and what the measured window loaded (goal.md, *Visibility*).
             LastTickJson = () => _frameLoad!.Report(),
+
+            // The nightly's shorter window goes on until its art has arrived, never past the scene's own.
+            MoreMeasuredTicksNeeded = () => _frameLoad!.MoreFramesNeeded,
+            MostMeasuredTicks = FrameLoad.Measured,
             Faults = () => _frameLoad!.Faults(),
 
             // The backend, the frame's size and the queue depth are the shape its baseline is stored under:

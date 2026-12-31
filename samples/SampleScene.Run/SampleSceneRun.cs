@@ -40,7 +40,8 @@ internal static class SampleSceneRun
     private readonly record struct ControlTheToolsAdd(
         Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? ScreenMethods,
         Action<IReadOnlyList<(string Name, ControlMethod Method)>>? ConsoleMethods,
-        Func<int>? PagesWaitingForTheGpu);
+        Func<int>? PagesWaitingForTheGpu,
+        Action? TheRunDrewItsLastFrame);
 
     /// <summary>Room for a font file of any size a pack beside this program ships.</summary>
     public const int LargestFontBytes = 1 << 20;
@@ -501,7 +502,7 @@ internal static class SampleSceneRun
                     host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press,
                     control.ScreenMethods, control.ConsoleMethods)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
-        return TheLastGlyphsLanded(host, moments, control.PagesWaitingForTheGpu, loading, frame);
+        return TheLastGlyphsLanded(host, moments, control, loading, frame);
     }
 
     // Draws on until every atlas page the text drawn last asked for has reached the GPU - the note box's
@@ -514,23 +515,31 @@ internal static class SampleSceneRun
     private static FrameReport TheLastGlyphsLanded(
         GameHost host,
         TheMomentsOfTheSample? moments,
-        Func<int>? toolsPagesWaiting,
+        ControlTheToolsAdd control,
         GlyphWorkThread loading,
         FrameReport frame)
     {
-        if (moments is null && toolsPagesWaiting is null)
+        if (moments is null && control.PagesWaitingForTheGpu is null)
         {
             return frame;
         }
 
-        for (var more = 0; more < MostFramesTheLastGlyphsTake && loading.Failure is null; more++)
+        var waiting = 1;
+        for (var more = 0; more < MostFramesTheLastGlyphsTake && waiting > 0 && loading.Failure is null; more++)
         {
             frame = host.NextFrame(Background);
             loading.WakeAndWait();
-            if ((moments?.PagesWaitingForTheGpu ?? 0) + (toolsPagesWaiting?.Invoke() ?? 0) == 0)
-            {
-                return frame;
-            }
+            waiting = (moments?.PagesWaitingForTheGpu ?? 0) + (control.PagesWaitingForTheGpu?.Invoke() ?? 0);
+        }
+
+        ThrowIfTheGlyphsFailed(loading);
+
+        // Only here, so a run that failed before this lets go of no page: one of them may still be read by the
+        // upload thread, and its refusal would be reported in place of what failed.
+        if (waiting == 0)
+        {
+            moments?.TheRunDrewItsLastFrame();
+            control.TheRunDrewItsLastFrame?.Invoke();
         }
 
         return frame;
@@ -1093,12 +1102,18 @@ internal static class SampleSceneRun
             && !host.StopRequested
             && waited.Elapsed < longestWait);
 
+        ThrowIfTheGlyphsFailed(loading);
+        return report;
+    }
+
+    // With what the pass threw in the sentence itself, because the sentence is all the program prints.
+    private static void ThrowIfTheGlyphsFailed(GlyphWorkThread loading)
+    {
         if (loading.Failure is { } failure)
         {
-            throw new InvalidOperationException("The sample's glyphs could not be sent to the GPU.", failure);
+            throw new InvalidOperationException(
+                $"The sample's glyphs could not be sent to the GPU: {failure.Message}", failure);
         }
-
-        return report;
     }
 
     // The steady frames a run draws before it keeps one: the scene is whole and nothing is left to load, so
@@ -1305,7 +1320,8 @@ internal static class SampleSceneRun
             : new ControlTheToolsAdd(
                 TheToolsScreenMethodsOf(tools),
                 tools.RunsTheseFromItsConsole,
-                () => tools.PagesWaitingForTheGpu);
+                () => tools.PagesWaitingForTheGpu,
+                tools.TheRunDrewItsLastFrame);
 
     // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
     // for a run that composed no tools.
@@ -1363,6 +1379,7 @@ internal static class SampleSceneRun
             loading.Wake();
         }
 
+        ThrowIfTheGlyphsFailed(loading);
         if (!tools.AreOpen)
         {
             throw new InvalidOperationException(
@@ -1372,7 +1389,9 @@ internal static class SampleSceneRun
         if (!tools.Ready)
         {
             throw new InvalidOperationException(
-                $"The tools were opened, but their text was not drawn within {longestWait}.");
+                host.StopRequested
+                    ? "The run was told to stop before the text of the tools it opened was drawn."
+                    : $"The tools were opened, but their text was not drawn within {longestWait}.");
         }
 
         return drawn;

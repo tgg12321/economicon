@@ -91,7 +91,8 @@ public class FrameLoadScenarioTests
         var frames = DriveFramesUntil(
             run,
             () => load.MeasuredFrames >= MeasuredFramesDrivenByHand
-                && load.AMeasuredFrameHasSeenTheWholeAtlas);
+                && load.AMeasuredFrameHasSeenTheWholeAtlas,
+            $"at least {MeasuredFramesDrivenByHand} measured frames and one that saw the whole atlas");
 
         using var json = JsonDocument.Parse(load.Report());
         var report = json.RootElement;
@@ -171,7 +172,8 @@ public class FrameLoadScenarioTests
             run,
             () => load.ArtTexturesOnTheGpu == load.ArtTextures
                 && load.FramesWhileTheGlyphsCameBack > 0
-                && !load.GlyphsAreComingBack);
+                && !load.GlyphsAreComingBack,
+            "all art textures to reach the GPU and the glyph refill to span measured frames and finish");
 
         using var json = JsonDocument.Parse(load.Report());
         var work = json.RootElement.GetProperty("resourceWorkInTheMeasuredWindow");
@@ -231,6 +233,36 @@ public class FrameLoadScenarioTests
     }
 
     /// <summary>
+    /// A texture is on its way until the GPU holds it, not until its file is decoded. On a machine that draws
+    /// in software a frame lasts long enough for every file to be decoded inside one, and the hosted Windows
+    /// run said that no frame at all was drawn under the load it had carried for 200 of them (nightly run
+    /// 52573731950).
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_WhoseArtIsAllDecodedWithinAFrame_CountsTheFramesThatStillCarryIt()
+    {
+        using var load = SmallFrameLoad(modded: false);
+        var run = load.Start(TimeProvider.System);
+        DriveFrames(run, WarmupDrivenByHand + FrameLoad.ResourceWorkAtMeasuredFrame);
+
+        // The art is asked for by the thread a frame wakes, which may look before that frame is counted and
+        // then waits for the next: frames are drawn until one has seen it on its way, and none after that.
+        DriveFramesUntil(run, () => load.FramesWhileTheArtArrived > 0, "a frame with art on its way");
+        Assert.That(
+            SpinWait.SpinUntil(() => load.ArtTexturesDecoded == load.ArtTextures, GiveUpWaitingAfter),
+            Is.True,
+            "the art was never decoded");
+
+        DriveFramesUntil(
+            run, () => load.ArtTexturesOnTheGpu == load.ArtTextures, "all art textures to reach the GPU");
+
+        // Each of them is two frames' whole allowance of upload, so they are on their way for more frames than
+        // there are textures.
+        Assert.That(load.FramesWhileTheArtArrived, Is.GreaterThan(load.ArtTextures));
+    }
+
+    /// <summary>
     /// A measured frame of the composition allocates nothing on the thread that draws it: the scene, the
     /// three load shapes and the publication read are all over caller-owned buffers (goal.md,
     /// <c>Performance</c>). Over the small scene, because what allocates does so whatever the frame's size.
@@ -255,6 +287,63 @@ public class FrameLoadScenarioTests
     }
 
     /// <summary>
+    /// The window waits for the art and for nothing else: it is wanted longer from the frame the textures are
+    /// asked for until the GPU holds the last of them.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_UntilTheGpuHoldsEveryTexture_AsksForMoreFrames()
+    {
+        using var load = SmallFrameLoad(modded: false);
+        var run = load.Start(TimeProvider.System);
+        DriveFrames(run, WarmupDrivenByHand + FrameLoad.ResourceWorkAtMeasuredFrame);
+        DriveFramesUntil(run, () => load.FramesWhileTheArtArrived > 0, "a frame with art on its way");
+        var whileItArrived = load.MoreFramesNeeded;
+
+        DriveFramesUntil(run, () => !load.MoreFramesNeeded, "the scene to stop asking for more frames");
+        var onTheGpuWhenItStopped = load.ArtTexturesOnTheGpu;
+        var framesWhenItStopped = load.MeasuredFrames;
+        DriveFramesUntil(
+            run, () => load.ArtTexturesOnTheGpu == load.ArtTextures, "all art textures to reach the GPU");
+        DriveFrames(run, 1);
+
+        // This small scene draws a frame in far less than a software driver takes to make a texture, so it can
+        // reach the bound there, which the full scene is nowhere near (635 frames, nightly run 52856607883).
+        // Nothing else may end the wait early.
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileItArrived, Is.True);
+            Assert.That(
+                onTheGpuWhenItStopped == load.ArtTextures
+                    || framesWhenItStopped == FrameLoad.MostFramesTheArtMayTake,
+                Is.True,
+                $"it stopped asking after {framesWhenItStopped} frames with {onTheGpuWhenItStopped} textures there");
+            Assert.That(load.MoreFramesNeeded, Is.False, "it still asks once every texture is there");
+        });
+    }
+
+    /// <summary>
+    /// A mesh has been replaced and the version it displaced released before any frame is measured. The
+    /// runtime charges 32 bytes to the thread that first releases a buffer of the GPU's, and the replacement
+    /// inside the measured window was that first one: every pass of the scene broke the zero-byte rule once,
+    /// and was measured all over again.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void FrameLoad_OnceStarted_HasReplacedAMeshBeforeAnyMeasuredFrame()
+    {
+        using var load = SmallFrameLoad(modded: false);
+
+        load.Start(TimeProvider.System);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.MeshesReplacedInSetup, Is.EqualTo(1));
+            Assert.That(load.MeasuredFrames, Is.Zero);
+        });
+    }
+
+    /// <summary>
     /// The views draw what the session completed and published: while the world runs, the publication tick
     /// the frames draw moves on with it, and every frame draws one. A static fixture beside a running world
     /// draws the same tick for ever and fails this.
@@ -267,7 +356,8 @@ public class FrameLoadScenarioTests
         var run = load.Start(TimeProvider.System);
         var first = load.LastShownTick;
 
-        var frames = DriveFramesUntil(run, () => load.LastShownTick > first);
+        var frames = DriveFramesUntil(
+            run, () => load.LastShownTick > first, $"a publication after tick {first}");
 
         Assert.Multiple(() =>
         {
@@ -420,12 +510,17 @@ public class FrameLoadScenarioTests
 
     // The same, stopping as soon as what the test waits for has happened: the frames after it are all alike,
     // and on a machine without a GPU each one of them costs real time.
-    private static int DriveFramesUntil(Action<long> run, Func<bool> happened)
+    private static int DriveFramesUntil(Action<long> run, Func<bool> happened, string waitingFor)
     {
         var frames = 0;
         var started = Stopwatch.GetTimestamp();
-        while (!happened() && Stopwatch.GetElapsedTime(started) < GiveUpWaitingAfter)
+        while (!happened())
         {
+            if (Stopwatch.GetElapsedTime(started) >= GiveUpWaitingAfter)
+            {
+                Assert.Fail($"Timed out after {frames} frames waiting for {waitingFor}.");
+            }
+
             run(frames);
             frames++;
         }

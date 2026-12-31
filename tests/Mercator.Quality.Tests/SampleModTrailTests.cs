@@ -167,6 +167,7 @@ public class SampleModTrailTests
     private static async Task<CommandResult> WriteAsync(string work, string file, string? sources = null)
     {
         var feed = await PackedFeed.OfThisCheckoutAsync();
+        using var turn = await BuildTurns.ForABuild.TakeAsync();
         return await Command.RunAsync(
             Worktree.Root,
             RunTimeout,

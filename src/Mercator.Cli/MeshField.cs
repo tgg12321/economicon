@@ -168,8 +168,15 @@ internal sealed class MeshField : IDisposable
 
         _mesh = renderer.CreateMesh(Vertices, Indices);
         _stripe = renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
-        _geometry = _mesh.UpdateAsync(_positions, _normals, _uv, _indices);
+        SendTheGeometry();
     }
+
+    /// <summary>
+    /// Asks for the field's geometry to be carried to the GPU, the first time or in place of the version there.
+    /// Frames drawn until <see cref="Pending"/> clears carry it, and nothing here waits for them.
+    /// </summary>
+    internal void SendTheGeometry() =>
+        _geometry = this.Mesh.UpdateAsync(_positions, _normals, _uv, _indices);
 
     /// <summary>
     /// Throws whatever the geometry's upload threw, once it has finished. A mesh the renderer refused would

@@ -700,9 +700,15 @@ public class PerCellRecordTests
     }
 
     // The frame that hands a replacement over must allocate nothing: a garbage collection is a hitch, and
-    // this path exists to take hitches out of the frame (.claude/rules/performance.md). Both what the frame's
-    // own thread allocates and what the whole process allocates while the hand-overs run are measured, so a
-    // work item or a wrapper allocated per replacement on a thread of the pool is caught too.
+    // this path exists to take hitches out of the frame (.claude/rules/performance.md). The thread that draws,
+    // the pool thread that packs and the upload thread are each held to zero over every frame. The whole
+    // process is read too, so a work item or a wrapper allocated per replacement anywhere else is caught.
+    //
+    // That last count holds what the runtime does on threads of its own: on the hosted Linux machines it
+    // allocates 168 bytes now and then, in frames that hand nothing over as well, which is what its pool pays
+    // to start a thread. A count only ever rises, and every window hands several replacements over, so an
+    // allocation per replacement is in every window while the runtime's own misses some: one window at zero
+    // is proof.
     [Test]
     public void ReplaceOffTheFrame_FrameAfterFrame_AllocatesNothing()
     {
@@ -715,32 +721,49 @@ public class PerCellRecordTests
         DrawALitFrame(renderer, target, halves, records);
         renderer.WaitForSubmittedFrames();
 
-        var beforeEverywhere = GC.GetTotalAllocatedBytes(precise: true);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var handedOver = 0;
-        for (var frame = 0; frame < FramesReplacingRecords; frame++)
+        var uploading = renderer.BytesTheUploadThreadAllocated;
+        var packing = renderer.BytesPackingRecordsAllocated;
+        var drawing = 0L;
+        var quietest = long.MaxValue;
+        var fewestHandedOver = int.MaxValue;
+        for (var window = 0; window < MostWindowsToFindAQuietOne && quietest > 0; window++)
         {
-            if (!records.IsReplacing)
+            var everywhereBefore = GC.GetTotalAllocatedBytes(precise: true);
+            var drawingBefore = GC.GetAllocatedBytesForCurrentThread();
+            var handedOver = 0;
+            for (var frame = 0;
+                frame < FramesReplacingRecords
+                    || (handedOver < LeastHandedOverInAWindow && frame < MostFramesInAWindow);
+                frame++)
             {
-                records.ReplaceOffTheFrame(frame % 2 == 0 ? blue : red);
-                handedOver++;
+                if (!records.IsReplacing)
+                {
+                    records.ReplaceOffTheFrame(frame % 2 == 0 ? blue : red);
+                    handedOver++;
+                }
+
+                DrawALitFrame(renderer, target, halves, records);
+                renderer.WaitForSubmittedFrames();
             }
 
-            DrawALitFrame(renderer, target, halves, records);
-            renderer.WaitForSubmittedFrames();
+            drawing += GC.GetAllocatedBytesForCurrentThread() - drawingBefore;
+            quietest = Math.Min(quietest, GC.GetTotalAllocatedBytes(precise: true) - everywhereBefore);
+            fewestHandedOver = Math.Min(fewestHandedOver, handedOver);
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        var everywhere = GC.GetTotalAllocatedBytes(precise: true) - beforeEverywhere;
         CarryTheReplacement(renderer, target, halves, records);
+        packing = renderer.BytesPackingRecordsAllocated - packing;
+        uploading = renderer.BytesTheUploadThreadAllocated - uploading;
 
         Assert.Multiple(() =>
         {
-            Assert.That(allocated, Is.Zero, "the thread that draws");
-            Assert.That(everywhere, Is.Zero, "every thread of the process");
+            Assert.That(drawing, Is.Zero, "the thread that draws");
+            Assert.That(packing, Is.Zero, "the thread that packs");
+            Assert.That(uploading, Is.Zero, "the upload thread");
+            Assert.That(quietest, Is.Zero, "every thread of the process, in the quietest window");
             Assert.That(
-                handedOver,
-                Is.GreaterThanOrEqualTo(FramesReplacingRecords / 4),
+                fewestHandedOver,
+                Is.GreaterThanOrEqualTo(LeastHandedOverInAWindow),
                 "too few of the frames handed a replacement over to have measured the path");
         });
     }
@@ -1478,6 +1501,16 @@ public class PerCellRecordTests
     // replacements, and few enough that the test stays in the fast tier.
     private const int FramesReplacingRecords = 32;
 
+    // The hand-overs every window has to hold to have measured the path. A machine slow to start a thread of
+    // the pool takes more frames over each of them, so a window goes on until it holds them, up to a bound
+    // that only a path which hands nothing over reaches.
+    private const int LeastHandedOverInAWindow = FramesReplacingRecords / 4;
+    private const int MostFramesInAWindow = 4_096;
+
+    // How many windows of that many frames a run may take to find one the runtime allocated nothing in. The
+    // first is nearly always it; a path that allocates per replacement goes through all of them and fails.
+    private const int MostWindowsToFindAQuietOne = 32;
+
     // A bound on an upload thread that never runs, so a test fails rather than hangs.
     private const int MostFramesForAReplacement = 256;
 
@@ -1551,10 +1584,20 @@ public class PerCellRecordTests
         {
             renderer.BeginFrame(target, ClearColour, clears: 1);
             var report = renderer.EndFrame();
+
+            // EndFrame picks up what the frame carries. The set names this thread, which made it, until the
+            // pool has packed the last record, so while it still does any byte was too early. Asked before the
+            // frame, a set packed in between would be blamed for a rightful byte; asked after the wait, packing
+            // that ended during it would hide an early one.
+            var stillPacking = records.ThreadThatPacked == Environment.CurrentManagedThreadId;
             renderer.WaitForSubmittedFrames();
             frames++;
             other += report.UploadedBytes - report.CellRecordBytesUploaded;
-            ofTheRecords += report.CellRecordBytesUploaded;
+
+            if (stillPacking)
+            {
+                ofTheRecords += report.CellRecordBytesUploaded;
+            }
         }
 
         Assert.That(records.IsPreparing, Is.False, "the hand-over never finished being prepared");
@@ -1586,6 +1629,17 @@ public class PerCellRecordTests
         var carried = default(Carried);
         for (var frame = 0; frame < MostFramesForAReplacement && StillOnItsWay(records, texture, updated); frame++)
         {
+            // Once the texture and the mesh are there and the pool has not yet packed the records, there is
+            // nothing any frame could carry and nobody left to hold up: frames run then would count how late
+            // the machine started a thread. While either is still on its way every frame counts.
+            if (!StillOnTheirWay(texture, updated))
+            {
+                Assert.That(
+                    SpinWait.SpinUntil(() => !records.IsPreparing, LongestWaitForAChunk),
+                    Is.True,
+                    "the hand-over never finished preparing");
+            }
+
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             carried = carried.And(DrawALitFrame(renderer, target, mesh, records));
             renderer.WaitForSubmittedFrames();
@@ -1601,8 +1655,10 @@ public class PerCellRecordTests
     }
 
     private static bool StillOnItsWay(CellRecords records, Texture texture, Mesh updated) =>
-        records.IsReplacing || !texture.IsReady || texture.IsCarryingAWrite || !updated.IsReady
-        || updated.IsPending;
+        records.IsReplacing || StillOnTheirWay(texture, updated);
+
+    private static bool StillOnTheirWay(Texture texture, Mesh updated) =>
+        !texture.IsReady || texture.IsCarryingAWrite || !updated.IsReady || updated.IsPending;
 
     // What a run of frames carried to the GPU, so a test can show a replacement arrived whole and stayed
     // inside the frames' shared allowance.
@@ -1624,8 +1680,13 @@ public class PerCellRecordTests
     {
         var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
         var carried = default(Carried);
-        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+
+        // Only frames that could have carried something are counted: one run while the pool is still packing,
+        // or before the upload thread has staged anything, says how late the machine ran those threads.
+        var started = Stopwatch.GetTimestamp();
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing;)
         {
+            frame += records.IsPreparing && Stopwatch.GetElapsedTime(started) < LongestWaitForAChunk ? 0 : 1;
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.UseCamera(RenderPass.Scene, Camera);
@@ -1644,8 +1705,13 @@ public class PerCellRecordTests
     // The same for a set no mesh is drawn from, which is all a test of the refusals needs.
     private static void CarryTheReplacement(Renderer renderer, OffscreenTarget target, CellRecords records)
     {
-        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+        // Only frames that could have carried something are counted: one run while the pool is still packing,
+        // or before the upload thread has staged anything, says how late the machine ran those threads.
+        var started = Stopwatch.GetTimestamp();
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing;)
         {
+            frame += records.IsPreparing && Stopwatch.GetElapsedTime(started) < LongestWaitForAChunk ? 0 : 1;
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();
@@ -1739,6 +1805,8 @@ public class PerCellRecordTests
     {
         for (var frame = 0; frame < 64 && !made.IsReady; frame++)
         {
+            // A frame run before the upload thread has staged anything only counts how late that thread is.
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             var bytes = renderer.EndFrame().CellRecordBytesUploaded;
             carried?.Invoke(bytes);
@@ -1794,6 +1862,7 @@ public class PerCellRecordTests
     {
         for (var frame = 0; frame < 64 && !mesh.IsReady; frame++)
         {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();

@@ -56,21 +56,23 @@ internal sealed class ArtField
     internal IReadOnlyList<ArtTexture> AskedFor => _textures[..Volatile.Read(ref _asked)]!;
 
     /// <summary>How many of the textures asked for have reached the GPU.</summary>
-    internal int OnTheGpu
-    {
-        get
-        {
-            var ready = 0;
-            foreach (var texture in this.AskedFor)
-            {
-                if (texture.IsReady)
-                {
-                    ready++;
-                }
-            }
+    internal int OnTheGpu => HowMany(static texture => texture.IsReady);
 
-            return ready;
+    /// <summary>How many of them have been read and decoded, whether or not the GPU holds them yet.</summary>
+    internal int Decoded => HowMany(static texture => texture.Loaded is not null);
+
+    private int HowMany(Func<ArtTexture, bool> are)
+    {
+        var many = 0;
+        foreach (var texture in this.AskedFor)
+        {
+            if (are(texture))
+            {
+                many++;
+            }
         }
+
+        return many;
     }
 
     /// <summary>

@@ -442,6 +442,7 @@ public class PackedGameTests
         private async Task<CommandResult> InstallBothModsAsync()
         {
             var feed = await PackedFeed.OfThisCheckoutAsync();
+            using var turn = await BuildTurns.ForABuild.TakeAsync();
 
             // The feed folders and nothing else, so the mod's one package comes off no network and out of no
             // cache of this machine's (ModRestoreSettings).
@@ -504,6 +505,7 @@ public class PackedGameTests
             _folder = ScratchFolder.Create();
             _symbols = ScratchFolder.Create();
             FixtureGame.WriteOneToPack(_game, Worktree.Root);
+            using var turn = await BuildTurns.ForALongRun.TakeAsync();
 
             // From the game's own folder, naming its project as a line in that repo would: the step is
             // reached by the path of the engine beside it and nothing of this repository is the working
@@ -515,7 +517,8 @@ public class PackedGameTests
                  "-p:MercatorPackProject=Game.csproj",
                  $"-p:MercatorPackSystem={ThisMachine.PackedSystem}",
                  $"-p:MercatorPackFolder={_folder.Root}",
-                 $"-p:MercatorPackSymbolsFolder={_symbols.Root}"]);
+                 $"-p:MercatorPackSymbolsFolder={_symbols.Root}",
+                 RulesBuiltInto(_game.PathOf("rules"))]);
             var packed = await running.WaitAsync(PackTimeout);
 
             Assert.That(packed.ExitCode, Is.Zero, packed.Output);
@@ -796,17 +799,24 @@ public class PackedGameTests
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))];
 
-    private static Task<CommandResult> PackAsync(
+    // Packing builds the rules' assembly with settings of its own, so with other bytes. Left in the checkout's
+    // one place for it, that replaces the file the fixture builds beside this one are naming, and a compiler
+    // server that has read the first refuses the second and shuts down under all of them.
+    private static string RulesBuiltInto(string folder) => $"-p:MercatorAnalyzersDir={folder}/";
+
+    private static async Task<CommandResult> PackAsync(
         string folder, string system, TimeSpan timeout, string? project = null, string? symbols = null)
     {
         string[] whereTheSymbolsGo = symbols is null ? [] : [$"-p:MercatorPackSymbolsFolder={symbols}"];
-        return Command.RunAsync(
+        using var rules = ScratchFolder.Create();
+        using var turn = await BuildTurns.ForALongRun.TakeAsync();
+        return await Command.RunAsync(
             Worktree.Root,
             timeout,
             "dotnet",
             ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
              $"-p:MercatorPackProject={project ?? TheGameProject}", $"-p:MercatorPackSystem={system}",
-             $"-p:MercatorPackFolder={folder}", .. whereTheSymbolsGo]);
+             $"-p:MercatorPackFolder={folder}", RulesBuiltInto(rules.Root), .. whereTheSymbolsGo]);
     }
 
     private static Task<CommandResult> CheckAsync(

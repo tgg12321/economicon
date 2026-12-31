@@ -150,6 +150,6 @@ public sealed unsafe partial class Renderer
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
         texture.Write(this, firstRow, rows, pixels);
-        _uploads.Add(texture);
+        _uploads.AddWrite(texture);
     }
 }

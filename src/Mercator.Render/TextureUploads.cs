@@ -46,6 +46,9 @@ internal sealed unsafe partial class TextureUploads : IDisposable
     // only there, so neither kind can take every block in a row.
     private bool _preferABuffer;
 
+    // The same between a texture written to and one arriving for the first time.
+    private bool _preferAnArrival;
+
     internal int MeshUploadedBytes { get; private set; }
 
     internal int CellRecordBytesUploaded { get; private set; }
