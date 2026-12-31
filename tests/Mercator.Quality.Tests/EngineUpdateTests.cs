@@ -105,7 +105,10 @@ public class EngineUpdateTests
         // already at the later commit, and the pin is what the game's CI reads to agree with it.
         await File.WriteAllTextAsync(Path.Combine(game, ThePinFile), laterEngine + "\n");
 
-        var afterTheMove = await BuiltTestedAndPlayedAsync(game, "the later engine");
+        // The later engine's rules are in the file the earlier one's were read from. The compiler server that
+        // read those refuses these and shuts down under every other build using it, so this one has its own.
+        var afterTheMove = await BuiltTestedAndPlayedAsync(
+            game, "the later engine", $"-p:SharedCompilationId=mercator-later-engine-{Environment.ProcessId}");
 
         Assert.Multiple(() =>
         {
@@ -130,9 +133,10 @@ public class EngineUpdateTests
 
     // Builds the game, runs its own tests and plays it, and answers the one line the run printed, so the
     // caller can hold two engines to the same world.
-    private static async Task<string> BuiltTestedAndPlayedAsync(string game, string against)
+    private static async Task<string> BuiltTestedAndPlayedAsync(
+        string game, string against, params string[] arguments)
     {
-        var built = await DotnetBuild.RunAsync(Path.Combine(game, "Game.slnx"), BuildTimeout);
+        var built = await DotnetBuild.RunAsync(Path.Combine(game, "Game.slnx"), BuildTimeout, arguments);
 
         Assert.That(built.ExitCode, Is.Zero, $"the game did not build against {against}.{built.Output}");
 

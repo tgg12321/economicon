@@ -82,8 +82,12 @@ public class NewGameBuildsTests
         // The created game's own gate, which is the whole of what the game asks of a build: it forwards
         // to the engine's, so this is the engine's build, tests and guard scan run over the game as its
         // author would run them. Full, because that is what the game's CI workflow runs.
-        var gate = await Command.RunAsync(
-            game, GateTimeout, "pwsh", "-NoProfile", "-File", Path.Combine("scripts", "check.ps1"), "-Full");
+        CommandResult gate;
+        using (await BuildTurns.ForALongRun.TakeAsync())
+        {
+            gate = await Command.RunAsync(
+                game, GateTimeout, "pwsh", "-NoProfile", "-File", Path.Combine("scripts", "check.ps1"), "-Full");
+        }
 
         Assert.That(gate.ExitCode, Is.Zero, gate.Output);
         Assert.That(

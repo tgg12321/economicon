@@ -30,7 +30,7 @@ public class ProgramsLeftRunningTests
         _folder = ScratchFolder.Create();
         var project = FixtureProject.Write(
             _folder, simTier: null, Source, referencesCore: false, executable: true);
-        foreach (var compiledIn in new[] { "RunningCommand.cs", "ProgramsLeftRunning.cs", "CommandResult.cs" })
+        foreach (var compiledIn in new[] { "RunningCommand.cs", "ProgramsLeftRunning.cs", "CommandResult.cs", "BuildTurns.cs", "TempFolder.cs" })
         {
             _folder.Write(
                 compiledIn,
@@ -121,6 +121,20 @@ public class ProgramsLeftRunningTests
         Assert.That(left.WaitForExit(UntilAStoppedProgramIsGone), Is.True);
     }
 
+    /// <summary>A test host killed while a build of its had a turn: the turn goes to the next build.</summary>
+    [Test]
+    public async Task TakeAsync_OfATurnWhoseHolderIsThenKilled_GetsIt()
+    {
+        Process.Start("dotnet", [_fixture, "turn", "holder"]).Dispose();
+        var holder = TheProgramNamed("holder");
+        var waiting = new BuildTurns(Beside("holder-turns"), atOnce: 1).TakeAsync();
+        Assert.That(waiting.IsCompleted, Is.False, "the holder has the one turn");
+
+        holder.Kill();
+
+        using var turn = await waiting.WaitAsync(UntilAStoppedProgramIsGone);
+    }
+
     private Process WhatIsLeftOnceTheProgramHasEnded(string name)
     {
         var left = TheProgramNamed(name);
@@ -172,7 +186,8 @@ public class ProgramsLeftRunningTests
         /// <summary>
         /// <c>wait name</c> names itself and waits; <c>start name</c> starts one of those and waits too;
         /// <c>leave name</c> starts one and ends once it is told to; <c>host name</c> starts a <c>start</c>
-        /// as a test would, and <c>held-host name</c> does nothing more once it has started it.
+        /// as a test would, and <c>held-host name</c> does nothing more once it has started it;
+        /// <c>turn name</c> takes the one turn of a folder, then names itself and waits.
         /// </summary>
         public static class Fixture
         {
@@ -208,6 +223,14 @@ public class ProgramsLeftRunningTests
                         NameThis(name + "-starter");
                         Process.Start("dotnet", [Program, "wait", name]).Dispose();
                         SpinWait.SpinUntil(() => File.Exists(Beside(name + ".end")), AtMost);
+                        break;
+                    case "turn":
+                        using (new BuildTurns(Beside(name + "-turns"), atOnce: 1).TakeAsync().GetAwaiter().GetResult())
+                        {
+                            NameThis(name);
+                            Wait();
+                        }
+
                         break;
                     default:
                         NameThis(name);

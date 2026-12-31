@@ -31,6 +31,7 @@
     <Compile Include="../Mercator.Quality.Tests/ModRestoreSettings.cs" Link="ModRestoreSettings.cs" />
     <Compile Include="../Mercator.Quality.Tests/ShippedPackageSettings.cs" Link="ShippedPackageSettings.cs" />
     <Compile Include="../Mercator.Quality.Tests/DotnetBuild.cs" Link="DotnetBuild.cs" />
+    <Compile Include="../Mercator.Quality.Tests/BuildTurns.cs" Link="BuildTurns.cs" />
     <Compile Include="../Mercator.Quality.Tests/BuildResult.cs" Link="BuildResult.cs" />
     <Compile Include="../Mercator.Quality.Tests/BuildError.cs" Link="BuildError.cs" />
     <Compile Include="../Mercator.Quality.Tests/Command.cs" Link="Command.cs" />

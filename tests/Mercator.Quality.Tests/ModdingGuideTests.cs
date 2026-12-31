@@ -294,6 +294,7 @@ public class ModdingGuideTests
         var isEcon = string.Equals(words[0], "econ", StringComparison.Ordinal);
         string[] arguments = isEcon ? [Econ, .. words[1..]] : [.. words[1..]];
 
+        using var turn = isEcon ? null : await BuildTurns.ForABuild.TakeAsync();
         return await Command.RunAsync(
             _folder.PathOf(ModFolder), StepTimeout, isEcon ? "dotnet" : words[0], arguments);
     }
