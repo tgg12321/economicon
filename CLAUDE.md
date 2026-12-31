@@ -25,7 +25,7 @@ Analyzers, formatting, naming, complexity and banned APIs are build errors. Read
 
 Path-scoped rules load automatically: `.claude/rules/code-quality.md` (all C#), `tests.md`, `determinism.md`,
 `performance.md`, `moddability.md`, `visibility.md`. The short version: human-readable, minimal, no speculative abstractions, no
-bloat, domain names, comments say why. Simulation assemblies (`<MercatorSimTier>`) are deterministic by
+bloat, domain names, sparse comments. Simulation assemblies (`<MercatorSimTier>`) are deterministic by
 construction.
 
 **Performance is part of done.** Games must hold 144 fps at 1440p with no hitches while the sim works: the

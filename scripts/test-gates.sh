@@ -317,6 +317,9 @@ echo "== gate: hard blocks"
 echo "# x" >> .claude/hooks/guard.py
 gate RED "a hook is never the goal's to change, whatever its goal.md says" ".claude/hooks/guard.py : owner-controlled"
 reset
+printf '// a\n// b\n// c\nnamespace Mercator.Core;\n' > src/Mercator.Core/Commented.cs
+gate RED "a comment longer than the limit" "src/Mercator.Core/Commented.cs : line 1: a comment of 3 lines"
+reset
 echo "x" >> docs/agents/workflow.md
 gate RED "agent guidance" "docs/agents/workflow.md : owner-controlled"
 reset
