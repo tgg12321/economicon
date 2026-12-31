@@ -1584,14 +1584,17 @@ public class PerCellRecordTests
         {
             renderer.BeginFrame(target, ClearColour, clears: 1);
             var report = renderer.EndFrame();
+
+            // EndFrame picks up what the frame carries. The set names this thread, which made it, until the
+            // pool has packed the last record, so while it still does any byte was too early. Asked before the
+            // frame, a set packed in between would be blamed for a rightful byte; asked after the wait, packing
+            // that ended during it would hide an early one.
+            var stillPacking = records.ThreadThatPacked == Environment.CurrentManagedThreadId;
             renderer.WaitForSubmittedFrames();
             frames++;
             other += report.UploadedBytes - report.CellRecordBytesUploaded;
 
-            // The pool hands the records over once all are packed and says so a moment after, so a frame
-            // begun in between rightly carries some. The set names the thread that packed it when the last
-            // record is done: until that is another than this one, which made the set, any byte is too early.
-            if (records.ThreadThatPacked == Environment.CurrentManagedThreadId)
+            if (stillPacking)
             {
                 ofTheRecords += report.CellRecordBytesUploaded;
             }
