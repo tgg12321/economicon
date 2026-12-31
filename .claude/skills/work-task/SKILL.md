@@ -105,6 +105,18 @@ task.)
 - Don't read the task's code or build anything in the orchestrating session.
 - Stop when no task is workable, and tell the owner what passed and what is parked in questions.md.
 
+## A realism mark that will not be met
+A realism mark compares what a simulated world came out like with a published figure of the real one: how much land,
+how much rain in a band, how round an orbit. Make two honest tries at one, by different causes, counting the tries of
+earlier sessions. If it is still missed (owner, 2026-12-30):
+- Keep the better try. Don't tune another number to hide the miss and don't move the mark.
+- Write the gap in progress.md under `### Marks missed`: the mark and its source, what was reached, the two tries, the
+  likely cause. Print the figure beside the published one in the test; assert only what holds from a source.
+- The task passes with that mark missed when everything else in it holds. Say the miss in the goal's summary, in
+  plain words. Open no new task for it.
+This is never for a crash, a number that breaks, a wrong equation, matter or energy lost, a run that does not repeat,
+a missing feature or a time budget. Those are bugs or the owner's to decide, as before.
+
 ## Decide, assume or park
 The workflow doc has the rules (*Decide with evidence*, *Log and continue*, *Stop for the owner*). In a task:
 

@@ -203,14 +203,25 @@ function Test-Suite {
     # makes it wait for a core instead: 7 ms and 86 ms there against 0.35 ms alone, on a 5 ms budget. It is a slow
     # test, so only the full gate has it to run, last and on its own. Owner decision, 2026-12-22.
     $roundTripTest = 'FullyQualifiedName~Mercator.Cli.Tests.ServedRoundTripTests.'
+    # Tests marked [Category("Timed")] hold work to a budget in milliseconds, and beside other tests they time the
+    # crowd: a step of 41 ms was seen to take 47 beside ten minutes of heavy tests. The full gate runs them last, one
+    # test program after another and one test at a time. The fast gate runs them with the rest, and a repo that marks
+    # none is not started a second time. Owner decision, 2026-12-30.
+    $timedTests = 'TestCategory=Timed'
+    $marked = @(git -C $repo grep --untracked -l -F '[Category("Timed")]' -- 'tests/*.cs')
+    $timedApart = $Full -and $Tests -ne 'Quality' -and $marked.Count -gt 0
     $passes = @()
     if ($Tests -ne 'Quality' -and $engineSolution) {
-        $passes += @{ In = $engineSolution; Filter = "FullyQualifiedName!~Mercator.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))" }
+        $rest = "FullyQualifiedName!~Mercator.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))"
+        $passes += @{ In = $engineSolution; Filter = $(if ($timedApart) { "$rest&$($timedTests.Replace('=', '!='))" } else { $rest }) }
     }
     if ($Tests -ne 'Engine' -and ($null -eq $checkedProjects -or $qualityProject -in $checkedProjects)) {
         $passes += @{ In = $(if ($qualityApart) { Join-Path $repo $qualityProject } else { $Solution }); Filter = $qualityTests }
     }
     if ($Full -and $Tests -ne 'Quality') { $passes += @{ In = $Solution; Filter = $roundTripTest } }
+    if ($timedApart) {
+        $passes += @{ In = $Solution; Filter = "$timedTests&FullyQualifiedName!~Mercator.Quality.Tests.&$($roundTripTest.Replace('~', '!~'))"; Alone = $true }
+    }
     # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
     $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     $nodeReuseBefore = $env:MSBUILDDISABLENODEREUSE
@@ -227,9 +238,11 @@ function Test-Suite {
         $runOk = $true
         foreach ($pass in $passes) {
             $filter = if ($Full) { $pass.Filter } else { "TestCategory!=Slow&$($pass.Filter)" }
-            $testArgs = @('test', $pass.In, "-m:$BuildHelpers", '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
+            $atOnce = if ($pass.Alone) { 1 } else { $BuildHelpers }
+            $testArgs = @('test', $pass.In, "-m:$atOnce", '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
                 '--logger', 'trx', '--results-directory', $resultsDir, '--filter', $filter)
             if (-not $Full) { $testArgs += @('--blame-hang-timeout', $FastHangTimeout) }
+            if ($pass.Alone) { $testArgs += @('--', 'NUnit.NumberOfTestWorkers=1') }
             $output += & dotnet @testArgs 2>&1
             $runOk = $runOk -and $LASTEXITCODE -eq 0
         }
