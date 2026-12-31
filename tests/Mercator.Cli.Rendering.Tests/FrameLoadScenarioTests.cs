@@ -294,12 +294,23 @@ public class FrameLoadScenarioTests
         var whileItArrived = load.MoreFramesNeeded;
 
         DriveFramesUntil(run, () => !load.MoreFramesNeeded);
+        var onTheGpuWhenItStopped = load.ArtTexturesOnTheGpu;
+        var framesWhenItStopped = load.MeasuredFrames;
+        DriveFramesUntil(run, () => load.ArtTexturesOnTheGpu == load.ArtTextures);
+        DriveFrames(run, 1);
 
+        // This small scene draws a frame in far less than a software driver takes to make a texture, so it can
+        // reach the bound there, which the full scene is nowhere near (635 frames, nightly run 52856607883).
+        // Nothing else may end the wait early.
         Assert.Multiple(() =>
         {
             Assert.That(whileItArrived, Is.True);
-            Assert.That(load.MeasuredFrames, Is.LessThan(FrameLoad.MostFramesTheArtMayTake));
-            Assert.That(load.ArtTexturesOnTheGpu, Is.EqualTo(load.ArtTextures));
+            Assert.That(
+                onTheGpuWhenItStopped == load.ArtTextures
+                    || framesWhenItStopped == FrameLoad.MostFramesTheArtMayTake,
+                Is.True,
+                $"it stopped asking after {framesWhenItStopped} frames with {onTheGpuWhenItStopped} textures there");
+            Assert.That(load.MoreFramesNeeded, Is.False, "it still asks once every texture is there");
         });
     }
 

@@ -1587,7 +1587,14 @@ public class PerCellRecordTests
             renderer.WaitForSubmittedFrames();
             frames++;
             other += report.UploadedBytes - report.CellRecordBytesUploaded;
-            ofTheRecords += report.CellRecordBytesUploaded;
+
+            // The pool hands the records over once all are packed and says so a moment after, so a frame
+            // begun in between rightly carries some. The set names the thread that packed it when the last
+            // record is done: until that is another than this one, which made the set, any byte is too early.
+            if (records.ThreadThatPacked == Environment.CurrentManagedThreadId)
+            {
+                ofTheRecords += report.CellRecordBytesUploaded;
+            }
         }
 
         Assert.That(records.IsPreparing, Is.False, "the hand-over never finished being prepared");
@@ -1670,8 +1677,13 @@ public class PerCellRecordTests
     {
         var pixels = new byte[Side * Side * OffscreenTarget.BytesPerPixel];
         var carried = default(Carried);
-        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+
+        // Only frames that could have carried something are counted: one run while the pool is still packing,
+        // or before the upload thread has staged anything, says how late the machine ran those threads.
+        var started = Stopwatch.GetTimestamp();
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing;)
         {
+            frame += records.IsPreparing && Stopwatch.GetElapsedTime(started) < LongestWaitForAChunk ? 0 : 1;
             Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.UseCamera(RenderPass.Scene, Camera);
@@ -1690,8 +1702,13 @@ public class PerCellRecordTests
     // The same for a set no mesh is drawn from, which is all a test of the refusals needs.
     private static void CarryTheReplacement(Renderer renderer, OffscreenTarget target, CellRecords records)
     {
-        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing; frame++)
+        // Only frames that could have carried something are counted: one run while the pool is still packing,
+        // or before the upload thread has staged anything, says how late the machine ran those threads.
+        var started = Stopwatch.GetTimestamp();
+        for (var frame = 0; frame < MostFramesForAReplacement && records.IsReplacing;)
         {
+            frame += records.IsPreparing && Stopwatch.GetElapsedTime(started) < LongestWaitForAChunk ? 0 : 1;
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();
@@ -1785,6 +1802,8 @@ public class PerCellRecordTests
     {
         for (var frame = 0; frame < 64 && !made.IsReady; frame++)
         {
+            // A frame run before the upload thread has staged anything only counts how late that thread is.
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             var bytes = renderer.EndFrame().CellRecordBytesUploaded;
             carried?.Invoke(bytes);
@@ -1840,6 +1859,7 @@ public class PerCellRecordTests
     {
         for (var frame = 0; frame < 64 && !mesh.IsReady; frame++)
         {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(LongestWaitForAChunk), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();
