@@ -73,7 +73,8 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// <exception cref="PlatformException">SDL could not create one of them.</exception>
     /// <exception cref="NotSupportedException">The sprite shaders have no compiled form for the App's GPU backend.</exception>
     internal SpriteQueue(
-        App app, SDL_GPUTextureFormat depthFormat, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1)
+        App app, SDL_GPUTextureFormat depthFormat, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1,
+        SDL_GPUSampleCount samples = default)
     {
         _app = app;
         _depthFormat = depthFormat;
@@ -96,7 +97,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         {
             _pipeline = CreatePipeline(app, OffscreenTarget.Format, depthFormat, scene: false);
             _linePipeline = CreateLinePipeline(app, OffscreenTarget.Format, depthFormat, scene: false);
-            _scene = new ScenePipelines(app, OffscreenTarget.Format, depthFormat);
+            _scene = new ScenePipelines(app, OffscreenTarget.Format, depthFormat, samples);
             _drawnThrough = _scene;
             CreateLineBuffers(lineSegmentsPerFrame);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);

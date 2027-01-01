@@ -16,18 +16,19 @@ internal sealed unsafe class ScenePipelines : IDisposable
     private readonly MeshPipeline _litOpaque;
     private readonly MeshPipeline _litTransparent;
 
-    internal ScenePipelines(App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth)
+    internal ScenePipelines(App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, SDL_GPUSampleCount samples)
     {
         _app = app;
+        Samples = samples;
         try
         {
-            Sprites = SpriteQueue.CreatePipeline(app, colour, depth, scene: true);
-            Lines = SpriteQueue.CreateLinePipeline(app, colour, depth, scene: true);
-            _opaque = new MeshPipeline(app, colour, depth, MeshShading.Solid, opaque: true);
-            _transparent = new MeshPipeline(app, colour, depth, MeshShading.Solid, opaque: false);
-            _textured = new MeshPipeline(app, colour, depth, MeshShading.Textured, opaque: false);
-            _litOpaque = new MeshPipeline(app, colour, depth, MeshShading.Lit, opaque: true);
-            _litTransparent = new MeshPipeline(app, colour, depth, MeshShading.Lit, opaque: false);
+            Sprites = SpriteQueue.CreatePipeline(app, colour, depth, scene: true, samples);
+            Lines = SpriteQueue.CreateLinePipeline(app, colour, depth, scene: true, samples);
+            _opaque = new MeshPipeline(app, colour, depth, MeshShading.Solid, opaque: true, samples);
+            _transparent = new MeshPipeline(app, colour, depth, MeshShading.Solid, opaque: false, samples);
+            _textured = new MeshPipeline(app, colour, depth, MeshShading.Textured, opaque: false, samples);
+            _litOpaque = new MeshPipeline(app, colour, depth, MeshShading.Lit, opaque: true, samples);
+            _litTransparent = new MeshPipeline(app, colour, depth, MeshShading.Lit, opaque: false, samples);
         }
         catch
         {
@@ -35,6 +36,8 @@ internal sealed unsafe class ScenePipelines : IDisposable
             throw;
         }
     }
+
+    internal SDL_GPUSampleCount Samples { get; }
 
     internal SDL_GPUGraphicsPipeline* Sprites { get; private set; }
 

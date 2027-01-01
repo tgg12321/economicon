@@ -25,6 +25,9 @@ namespace Mercator.Render;
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct RendererSettings(int FramesInFlight, int SpritesPerFrame, int UploadBytesPerFrame)
 {
+    /// <summary>Requested samples per scene pixel. Choose 1, 2, 4 (default) or 8.</summary>
+    public int SamplesPerPixel { get; init; } = 4;
+
     /// <summary>Maximum scene mesh instances per frame. Default covers the engine's 10,000-instance workload.</summary>
     public int MeshInstancesPerFrame { get; init; } = 10_000;
 

@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Mercator.Content;
 using Mercator.Platform;
+using SDL;
 
 namespace Mercator.Render;
 
@@ -15,23 +16,44 @@ internal sealed class PackShader(
     internal SamplerChoice[] Sampling { get; } = [.. (defaults.Textures ?? []).Select(SamplerChoice.Of)];
     internal Renderer? Owner { get; private set; }
 
-    private readonly MeshPipeline?[] _pipelines = new MeshPipeline?[4];
+    private MeshPipeline?[] _pipelines = [];
+    private MeshPipeline?[] _pending = [];
 
     internal void Create(Renderer owner, App app)
     {
         Owner = owner;
-        for (var at = 0; at < _pipelines.Length; at++)
+        PreparePipelines(owner, app, owner.SceneSamples);
+        ApplyPipelines();
+    }
+
+    internal void PreparePipelines(Renderer owner, App app, SDL_GPUSampleCount samples)
+    {
+        _pending = new MeshPipeline?[4];
+        for (var at = 0; at < _pending.Length; at++)
         {
             var format = IsBrightAt(at) ? owner.BrightFormat : OffscreenTarget.Format;
             if (format is { } colour)
             {
-                _pipelines[at] = new MeshPipeline(
-                    app, colour, owner.SceneDepthFormat, MeshShading.Pack, opaque: (at & 1) != 0, this);
+                _pending[at] = new MeshPipeline(
+                    app, colour, owner.SceneDepthFormat, MeshShading.Pack, opaque: (at & 1) != 0, samples, this);
             }
         }
+    }
 
-        Vertex = Vertex with { Bytes = [] };
-        Fragment = Fragment with { Bytes = [] };
+    internal void ApplyPipelines()
+    {
+        (_pipelines, _pending) = (_pending, _pipelines);
+        DiscardPending();
+    }
+
+    internal void DiscardPending()
+    {
+        foreach (var pipeline in _pending)
+        {
+            pipeline?.Dispose();
+        }
+
+        _pending = [];
     }
 
     private static bool IsBrightAt(int at) => (at & 2) != 0;
@@ -45,13 +67,14 @@ internal sealed class PackShader(
             pipeline?.Dispose();
         }
 
+        DiscardPending();
         Owner = null;
     }
 
     internal ShaderDescription Description => description;
     internal ShaderValues Defaults => defaults;
-    internal ShaderCode Vertex { get; private set; } = vertex;
-    internal ShaderCode Fragment { get; private set; } = fragment;
+    internal ShaderCode Vertex { get; } = vertex;
+    internal ShaderCode Fragment { get; } = fragment;
 
     internal static PackShader? Read(BoundDef def, ShaderDef shader, ShaderInputs inputs,
         ContentLookup lookup, ShaderForm form)

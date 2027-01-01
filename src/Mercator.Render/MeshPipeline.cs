@@ -17,7 +17,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
 
     internal MeshPipeline(
         App app, SDL_GPUTextureFormat colourFormat, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque,
-        PackShader? program = null)
+        SDL_GPUSampleCount samples = default, PackShader? program = null)
     {
         _app = app;
         _colourFormat = colourFormat;
@@ -46,7 +46,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
                 shading is MeshShading.Lit or MeshShading.Pack ? 2u : 1u, supplied: program?.Fragment);
             try
             {
-                _pipeline = Create(vertex, fragment, opaque, program?.Extra == true);
+                _pipeline = Create(vertex, fragment, opaque, program?.Extra == true, samples);
             }
             finally
             {
@@ -59,7 +59,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool extra)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool extra, SDL_GPUSampleCount samples)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -77,6 +77,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         var target = SpriteQueue.PremultipliedAlphaTarget(_colourFormat);
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
+            multisample_state = new() { sample_count = samples },
             vertex_shader = vertex,
             fragment_shader = fragment,
             vertex_input_state = new()

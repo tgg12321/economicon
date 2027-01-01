@@ -91,6 +91,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _logger = log.CreateLogger(LogCategory);
         SceneDepthFormat = SceneDepth.Choose(offered ?? SceneDepth.OfferedBy(app));
         _brightColour = SceneColour.Choose(brightOffered ?? SceneColour.OfferedBy(app));
+        SceneSamples = ChooseSamples(settings.SamplesPerPixel);
         var brightPicture = _brightColour is null ? null : SceneColour.SceneName;
         _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat), brightPicture);
 
@@ -100,7 +101,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(
-            app, SceneDepthFormat, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame);
+            app, SceneDepthFormat, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame, SceneSamples);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
 
         // A renderer is created on the thread that will run its frames, and a set of cell records is made on

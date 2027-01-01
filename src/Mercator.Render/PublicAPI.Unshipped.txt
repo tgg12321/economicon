@@ -629,3 +629,10 @@ Mercator.Render.ShaderTexture.Mipmaps.init -> void
 Mercator.Render.IRenderer.BeginView(in Mercator.Render.TexelRect view) -> void
 Mercator.Render.Renderer.BeginView(in Mercator.Render.TexelRect view) -> void
 const Mercator.Render.Renderer.MostViews = 16 -> int
+Mercator.Render.IRenderer.SamplesPerPixel.get -> int
+Mercator.Render.IRenderer.SetSamplesPerPixel(int samples) -> void
+Mercator.Render.Renderer.SamplesPerPixel.get -> int
+Mercator.Render.Renderer.SetSamplesPerPixel(int samples) -> void
+Mercator.Render.RendererSettings.SamplesPerPixel.get -> int
+Mercator.Render.RendererSettings.SamplesPerPixel.init -> void
+Mercator.Render.FrameReport.SamplesPerPixel.get -> int

@@ -104,11 +104,10 @@ public sealed unsafe partial class Renderer
     {
         if (_brightScene is not null)
         {
-            return target.BeginBrightScene(commands, _brightColour!.Value, _clearColour);
+            return target.BeginBrightScene(commands, _brightColour!.Value, _clearColour, SceneSamples, _sprites.ResolveLight);
         }
 
-        target.ReleaseTheBrightPicture();
-        return target.BeginScene(commands);
+        return target.BeginScene(commands, SceneSamples, _clearColour);
     }
 
     private bool IsBright(RenderPass pass) => pass == RenderPass.Scene && _brightScene is not null;

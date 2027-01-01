@@ -39,13 +39,13 @@
        an environment variable of that name: the compiled forms are committed, so a machine without the tool
        builds with them as they are (work/m4-gpu-spike/progress.md, T9, says how the tool is built). -->
   <Target Name="CompileShaders" BeforeTargets="BeforeBuild" Condition="'$(Shadercross)' != ''"
-          Inputs="@(ShaderSource)"
+          Inputs="@(ShaderSource);Shaders/BrightCurve.hlsli"
           Outputs="@(ShaderSource->'Shaders/Compiled/%(Filename).dxil');@(ShaderSource->'Shaders/Compiled/%(Filename).spv');@(ShaderSource->'Shaders/Compiled/%(Filename).msl')">
     <ItemGroup>
       <ShaderForm Include="dxil;spv;msl" />
       <CompiledShader Include="@(ShaderSource)" Form="%(ShaderForm.Identity)" />
     </ItemGroup>
     <MakeDir Directories="Shaders/Compiled" />
-    <Exec Command="&quot;$(Shadercross)&quot; &quot;%(CompiledShader.Identity)&quot; -o &quot;Shaders/Compiled/%(CompiledShader.Filename).%(CompiledShader.Form)&quot;" />
+    <Exec Command="&quot;$(Shadercross)&quot; &quot;%(CompiledShader.Identity)&quot; -I Shaders -o &quot;Shaders/Compiled/%(CompiledShader.Filename).%(CompiledShader.Form)&quot;" />
   </Target>
 </Project>
