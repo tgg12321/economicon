@@ -5,6 +5,7 @@ using Mercator.Core;
 using Mercator.Platform;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using static SDL.SDL3;
 
 namespace Mercator.Render.Tests;
 
@@ -71,6 +72,46 @@ public unsafe class FenceWatcherTests
             Assert.That(finished, Is.GreaterThanOrEqualTo(before), $"frame {frame}");
             before = finished;
         }
+    }
+
+    [Test]
+    public void AFence_TheWatcherIsStillAskingAbout_IsUsedForNoOtherFrame()
+    {
+        var submitted = new List<nint>();
+        var asking = new ManualResetEventSlim();
+        var askedAbout = (nint)0;
+        var watcher = (Thread?)null;
+        var query = _renderer.QueryFence;
+        _renderer.BeforeWatching = () => watcher = Thread.CurrentThread;
+        _renderer.QueryFence = (device, fence) =>
+        {
+            if (Thread.CurrentThread == watcher && !asking.IsSet)
+            {
+                askedAbout = (nint)fence;
+                asking.Set();
+                _released.Wait();
+            }
+
+            return query(device, fence);
+        };
+
+        for (var frame = 0; frame < 20; frame++)
+        {
+            _renderer.BeginFrame(_target, default, clears: 1);
+            _renderer.EndFrame(commands =>
+            {
+                var fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+                submitted.Add((nint)fence);
+                return fence;
+            });
+            Assert.That(asking.Wait(Patience), Is.True, "the watcher never asked");
+        }
+
+        Assert.That(_released.IsSet, Is.False, "the frames waited for the watcher");
+        Assert.That(submitted.Count(fence => fence == askedAbout), Is.EqualTo(1));
+        _released.Set();
+        _renderer.WaitForSubmittedFrames();
+        Assert.That(_renderer.RetiredFrame, Is.EqualTo(20));
     }
 
     [Test]

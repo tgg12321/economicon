@@ -610,7 +610,10 @@ public class PerCellRecordTests
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var replacements = 0;
-        for (var frame = 0; frame < FramesReplacingRecords; frame++)
+        var most = FramesReplacingRecords * 10;
+        for (var frame = 0;
+            frame < FramesReplacingRecords || (replacements < FramesReplacingRecords / 4 && frame < most);
+            frame++)
         {
             if (!records.IsReplacing)
             {

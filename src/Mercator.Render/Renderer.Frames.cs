@@ -22,14 +22,14 @@ public sealed unsafe partial class Renderer
     // alone releases the handle and returns its upload blocks. Neither thread polls under the gate.
     private readonly Slot[] _slots;
 
-    // The fences of frames that have finished and been retired, kept until this renderer's next submission.
-    // SDL's Direct3D 12 backend recognises a submitted command buffer as finished by reading its fence when
-    // the next buffer is submitted; a fence released before then is back in SDL's pool, and the next
-    // submission resets it to unsignalled, so that frame is never recognised and its command buffer and every
-    // resource it drew with are held for the life of the device (progress.md, T11). At most one frame per
-    // slot can be retired between two submissions, so the array is never outgrown and never reallocated.
+    // Held until the next submission, in which SDL's Direct3D 12 backend reads them to recognise finished frames.
+    // At most one a slot is retired between two submissions, and one more is held for the watcher.
     private readonly nint[] _finished;
     private int _finishedCount;
+
+    // The fence the watcher may be querying: released, the next submission could reset it during the query, and a
+    // driver may then read the next frame as finished while it is still drawn.
+    private nint _watched;
     private readonly object _gate = new();
     private readonly Thread _watcher;
     private bool _stopping;
@@ -63,17 +63,21 @@ public sealed unsafe partial class Renderer
             BeforeWatching?.Invoke();
             var fence = _slots[Index(frame)].Fence;
 
+            // A full barrier, paired with the one in ReleaseFinishedFences.
+            Interlocked.Exchange(ref _watched, (nint)fence);
+
             // Taken before each query, so the signal is never placed earlier than it happened, and a gap in which
             // this thread had no core shows in the frame's delay.
             var unsignalled = Stopwatch.GetTimestamp();
 
-            // The frame thread may observe the frame first and release its fence, which SDL's pool keeps alive.
+            // The frame thread may observe the frame first, and holds its fence while it is watched.
             while (Volatile.Read(ref _observed) == frame && !IsFinished(fence))
             {
                 Thread.SpinWait(32);
                 unsignalled = Stopwatch.GetTimestamp();
             }
 
+            Volatile.Write(ref _watched, 0);
             Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
             Observe(frame, unsignalled);
         }
@@ -167,17 +171,26 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    // Hands SDL back every fence this renderer was holding for its next submission. The frame thread owns
-    // them, so nothing else releases one.
+    // Hands SDL back the fences this renderer was holding for its next submission, but for one the watcher is
+    // still querying. The frame thread owns them, so nothing else releases one.
     private void ReleaseFinishedFences()
     {
+        Interlocked.MemoryBarrier();
+        var watched = Volatile.Read(ref _watched);
+        var kept = 0;
         for (var held = 0; held < _finishedCount; held++)
         {
-            SDL_ReleaseGPUFence(_app.Device, (SDL_GPUFence*)_finished[held]);
-            _finished[held] = 0;
+            var fence = _finished[held];
+            if (fence == watched)
+            {
+                _finished[kept++] = fence;
+                continue;
+            }
+
+            SDL_ReleaseGPUFence(_app.Device, (SDL_GPUFence*)fence);
         }
 
-        _finishedCount = 0;
+        _finishedCount = kept;
     }
 
     private void Retire(long finished)
