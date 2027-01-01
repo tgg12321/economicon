@@ -67,3 +67,7 @@ On the card: the noise and the blur, both presentation only. One seed still give
 
 - `SceneColour_WithoutTheSmallFormat_BloomsInTheScenesOwn` is removed with the small format it chose between.
 - `BrightShow.frag` was recompiled with the tool named in `docs/shader-compiler.md`; no other compiled form changed.
+- `PublicAPI.Unshipped.txt` changes only as the bright-scene branch declared it; the review added no public member.
+- The 18 interface pictures the mesh-buffers branch had redrawn on a laptop, 1 of 255 different, are `main`'s again.
+
+`scripts/check.ps1 -Full`, run once with nothing else of this work running: green in 1,487 s, no time limit failed.
