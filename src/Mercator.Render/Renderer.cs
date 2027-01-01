@@ -117,7 +117,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _uploads.CarryAtOnce(_rectangles);
         KeepAFinishedFence();
         _slots = new Slot[settings.FramesInFlight];
-        _finished = new nint[settings.FramesInFlight];
+        _finished = new nint[settings.FramesInFlight + 1];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
         _watcher.Start();
         RendererCreated(

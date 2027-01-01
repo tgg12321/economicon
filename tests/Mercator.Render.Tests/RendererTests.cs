@@ -103,6 +103,10 @@ public class RendererTests
     public void EndFrame_AfterTheFramesBeforeItFinished_ReleasesTheirFencesOnlyWithItsOwnSubmission()
     {
         using var target = _renderer.CreateOffscreenTarget(OddWidth, OddHeight);
+
+        // A fence the watcher is asking about is held longer (FenceWatcherTests), so here it asks about none.
+        var watcherMayGoOn = new ManualResetEventSlim();
+        _renderer.BeforeWatching = watcherMayGoOn.Wait;
         for (var frame = 0; frame < RendererSettings.DefaultFramesInFlight + 1; frame++)
         {
             _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
@@ -113,11 +117,13 @@ public class RendererTests
         var held = _renderer.HeldFinishedFences;
         _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
         _renderer.EndFrame();
+        var heldAfterwards = _renderer.HeldFinishedFences;
+        watcherMayGoOn.Set();
 
         Assert.Multiple(() =>
         {
             Assert.That(held, Is.GreaterThan(0), "a finished frame's fence is held for the next submission");
-            Assert.That(_renderer.HeldFinishedFences, Is.Zero, "the next submission releases what was held");
+            Assert.That(heldAfterwards, Is.Zero, "the next submission releases what was held");
         });
     }
 

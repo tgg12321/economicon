@@ -27,9 +27,14 @@ public sealed unsafe partial class Renderer
     // the next buffer is submitted; a fence released before then is back in SDL's pool, and the next
     // submission resets it to unsignalled, so that frame is never recognised and its command buffer and every
     // resource it drew with are held for the life of the device (progress.md, T11). At most one frame per
-    // slot can be retired between two submissions, so the array is never outgrown and never reallocated.
+    // slot can be retired between two submissions, and one more can be held for the watcher, so the array is
+    // never outgrown and never reallocated.
     private readonly nint[] _finished;
     private int _finishedCount;
+
+    // The fence the watcher may be querying. A release lets the next submission reset it, and Vulkan forbids that
+    // during a query: Mesa's software driver then reads the next frame as finished while it is still drawn.
+    private nint _watched;
     private readonly object _gate = new();
     private readonly Thread _watcher;
     private bool _stopping;
@@ -63,17 +68,21 @@ public sealed unsafe partial class Renderer
             BeforeWatching?.Invoke();
             var fence = _slots[Index(frame)].Fence;
 
+            // A full barrier, paired with the one in ReleaseFinishedFences.
+            Interlocked.Exchange(ref _watched, (nint)fence);
+
             // Taken before each query, so the signal is never placed earlier than it happened, and a gap in which
             // this thread had no core shows in the frame's delay.
             var unsignalled = Stopwatch.GetTimestamp();
 
-            // The frame thread may observe the frame first and release its fence, which SDL's pool keeps alive.
+            // The frame thread may observe the frame first, and holds its fence while it is watched.
             while (Volatile.Read(ref _observed) == frame && !IsFinished(fence))
             {
                 Thread.SpinWait(32);
                 unsignalled = Stopwatch.GetTimestamp();
             }
 
+            Volatile.Write(ref _watched, 0);
             Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
             Observe(frame, unsignalled);
         }
@@ -167,17 +176,26 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    // Hands SDL back every fence this renderer was holding for its next submission. The frame thread owns
-    // them, so nothing else releases one.
+    // Hands SDL back the fences this renderer was holding for its next submission, but for one the watcher is
+    // still querying. The frame thread owns them, so nothing else releases one.
     private void ReleaseFinishedFences()
     {
+        Interlocked.MemoryBarrier();
+        var watched = Volatile.Read(ref _watched);
+        var kept = 0;
         for (var held = 0; held < _finishedCount; held++)
         {
-            SDL_ReleaseGPUFence(_app.Device, (SDL_GPUFence*)_finished[held]);
-            _finished[held] = 0;
+            var fence = _finished[held];
+            if (fence == watched)
+            {
+                _finished[kept++] = fence;
+                continue;
+            }
+
+            SDL_ReleaseGPUFence(_app.Device, (SDL_GPUFence*)fence);
         }
 
-        _finishedCount = 0;
+        _finishedCount = kept;
     }
 
     private void Retire(long finished)
