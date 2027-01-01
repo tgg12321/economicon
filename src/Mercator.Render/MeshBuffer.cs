@@ -18,7 +18,7 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
 
     internal uint Count { get; private set; }
 
-    internal MeshBuffer(App app, int capacity, bool stagedExternally = false)
+    internal MeshBuffer(App app, int capacity, bool stagedExternally = false, MeshBufferPool? pool = null)
     {
         _app = app;
         _capacity = capacity;
@@ -32,13 +32,13 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
                 : typeof(T) == typeof(PackedCellRecord) ? SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
                 : SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX,
         };
-        Buffer = SDL_CreateGPUBuffer(app.Device, &info);
+        Buffer = pool is null ? SDL_CreateGPUBuffer(app.Device, &info) : pool.Take(info);
         if (Buffer is null)
         {
             throw GpuCommands.Failure("create a mesh buffer");
         }
 
-        if (stagedExternally)
+        if (stagedExternally || pool is not null)
         {
             Count = (uint)capacity;
             return;
@@ -55,6 +55,12 @@ internal sealed unsafe class MeshBuffer<T> : IDisposable
             Dispose();
             throw GpuCommands.Failure("create a mesh staging buffer");
         }
+    }
+
+    internal void Retire(MeshBufferPool pool, long lastFrame)
+    {
+        pool.Return(Buffer, (uint)(_capacity * sizeof(T)), lastFrame);
+        Buffer = null;
     }
 
     internal void Upload(SDL_GPUCommandBuffer* commands, ReadOnlySpan<T> records)

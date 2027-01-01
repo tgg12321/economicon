@@ -84,6 +84,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         CheckTheSettings(settings);
 
         _app = app;
+        VertexBuffers = new(app, this);
+        IndexBuffers = new(app, this);
         _logger = log.CreateLogger(LogCategory);
         SceneDepthFormat = SceneDepth.Choose(offered ?? SceneDepth.OfferedBy(app));
         _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat));
@@ -284,6 +286,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // with (Renderer.Frames.cs, ReleaseFinishedFences).
         ReleaseFinishedFences();
         _uploads.Dispose();
+        _spareGeometry = null;
+        VertexBuffers.Dispose();
+        IndexBuffers.Dispose();
         UploadsStopped = true;
         _rectangles.Dispose();
         _loads?.ReleaseEveryTexture();

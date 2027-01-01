@@ -82,8 +82,10 @@ public sealed class Mesh : IDisposable
             try
             {
                 Owner.BeforeMeshPreparation?.Invoke();
+                var start = Owner.StartTiming();
                 var geometry = MeshGeometry.Prepare(_maxVertices, _maxIndices, _maxCells,
-                    positions.Span, normals.Span, uvs.Span, indices.Span, cells.Span);
+                    positions.Span, normals.Span, uvs.Span, indices.Span, cells.Span, Owner.TakeGeometry());
+                Owner.Timed(MeshPhase.Pack, start);
                 _replacement = Owner.PrepareMesh(this, geometry);
                 Owner.QueueMesh(_replacement);
                 queued = true;

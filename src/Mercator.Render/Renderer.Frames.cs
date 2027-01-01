@@ -109,8 +109,10 @@ public sealed unsafe partial class Renderer
 
         long finished;
         var waited = TimeSpan.Zero;
+        var start = StartTiming();
         lock (_gate)
         {
+            Timed(MeshPhase.Gate, start);
             if (_observed < required)
             {
                 var blocked = Stopwatch.GetTimestamp();
@@ -184,7 +186,7 @@ public sealed unsafe partial class Renderer
 
             _finished[_finishedCount++] = (nint)slot.Fence;
             _uploads.FrameFinished(index);
-            _retired++;
+            Volatile.Write(ref _retired, _retired + 1);
         }
     }
 
@@ -281,6 +283,7 @@ public sealed unsafe partial class Renderer
         var queued = Stopwatch.GetTimestamp();
         var uploadedBytes = UploadMeshes(commands);
         var uploaded = Stopwatch.GetTimestamp();
+        MeshTiming?.Invoke(MeshPhase.Record, queued, uploaded);
         _sprites.Upload(commands);
         var drawn = Stopwatch.GetTimestamp();
         var beginning = 0L;
@@ -355,6 +358,7 @@ public sealed unsafe partial class Renderer
         }
 
         var submitted = Stopwatch.GetTimestamp();
+        MeshTiming?.Invoke(MeshPhase.Submit, recorded, submitted);
 
         // This submission is where SDL read the fence of every frame still submitted, so the finished ones it
         // has now recognised can go back to its pool.
@@ -377,17 +381,21 @@ public sealed unsafe partial class Renderer
         }
 
         // Let the watcher start immediately, before the frame thread returns any older upload blocks.
-        long finished;
-        lock (_gate)
-        {
-            finished = _observed;
-            _submitted++;
-            Monitor.PulseAll(_gate);
-        }
-
-        Retire(finished);
+        Retire(PublishSubmission());
         _report.Submission(_submitted, unfinished);
         _report.Completion(_retired, _latestTime, _observation);
         return (Stopwatch.GetElapsedTime(_started, submitted), Stopwatch.GetElapsedTime(recorded, submitted));
+    }
+
+    private long PublishSubmission()
+    {
+        var start = StartTiming();
+        lock (_gate)
+        {
+            Timed(MeshPhase.Gate, start);
+            _submitted++;
+            Monitor.PulseAll(_gate);
+            return _observed;
+        }
     }
 }

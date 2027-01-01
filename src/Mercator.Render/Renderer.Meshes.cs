@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Numerics;
 using Mercator.Core;
 using Mercator.Platform;
@@ -10,6 +11,29 @@ namespace Mercator.Render;
 
 public sealed unsafe partial class Renderer
 {
+    internal MeshBufferPool VertexBuffers { get; }
+    internal MeshBufferPool IndexBuffers { get; }
+    internal long RetiredFrame => Volatile.Read(ref _retired);
+
+    private const int MaxSpareGeometryBytes = 32 * 1024 * 1024;
+    private MeshGeometry? _spareGeometry;
+
+    internal MeshGeometry? TakeGeometry() => Interlocked.Exchange(ref _spareGeometry, null);
+
+    internal void ReturnGeometry(MeshGeometry geometry)
+    {
+        if (geometry.CapacityBytes <= MaxSpareGeometryBytes)
+        {
+            Interlocked.Exchange(ref _spareGeometry, geometry);
+        }
+    }
+
+    internal Action<MeshPhase, long, long>? MeshTiming { get; set; }
+
+    internal long StartTiming() => MeshTiming is null ? 0 : Stopwatch.GetTimestamp();
+
+    internal void Timed(MeshPhase phase, long start) => MeshTiming?.Invoke(phase, start, Stopwatch.GetTimestamp());
+
     /// <inheritdoc/>
     public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0)
     {
@@ -39,7 +63,7 @@ public sealed unsafe partial class Renderer
     {
         if (!InFrame)
         {
-            version.Dispose();
+            ReleaseMesh(version);
             return;
         }
 
@@ -53,8 +77,16 @@ public sealed unsafe partial class Renderer
         {
             _retiredMeshes = version.NextToRelease;
             version.NextToRelease = null;
-            version.Dispose();
+            ReleaseMesh(version);
         }
+    }
+
+    private void ReleaseMesh(MeshVersion version)
+    {
+        var start = StartTiming();
+        version.Vertices.Retire(VertexBuffers, _submitted);
+        version.Indices.Retire(IndexBuffers, _submitted);
+        Timed(MeshPhase.Retire, start);
     }
 
     // How many mesh shapes and sets of cell records are being prepared off this thread, and whether the
@@ -69,8 +101,10 @@ public sealed unsafe partial class Renderer
 
     internal bool TryStartPreparing()
     {
+        var start = StartTiming();
         lock (_preparing)
         {
+            Timed(MeshPhase.Gate, start);
             if (_takesNoMorePreparations)
             {
                 return false;
