@@ -10,54 +10,66 @@ namespace Mercator.Render;
 public sealed partial class PackMaterials
 {
     private const int MaxShaders = 32;
-    private readonly Dictionary<NamespacedId, PackShader> _programs = [];
+    private Dictionary<NamespacedId, PackShader> _programs = [];
 
-    /// <summary>Load on the loading thread before frames. The renderer must use this pack set's art.</summary>
+    /// <summary>
+    /// Load between frames, on the thread that runs them. The renderer must use this pack set's art. A refused load
+    /// leaves the shaders and materials of the last good one in use.
+    /// </summary>
     public ContentLoad LoadWithShaders(PackSet packs, DefTypeRegistry defTypes, RuleValueCatalogue values,
         Renderer renderer, params ReadOnlySpan<ContentCheck> later)
     {
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(renderer);
         renderer.CheckShaderLoad();
-        _programs.Clear();
-        _prepared.Clear();
-        _defs.Clear();
-        var load = ContentLoad.Of(packs, defTypes, values, [.. later, Check]);
-        if (!load.Ok)
+        var candidate = new PackMaterials();
+        var isUsed = false;
+        try
         {
-            foreach (var program in _programs.Values)
+            var load = ContentLoad.Of(packs, defTypes, values, [.. later, candidate.ChecksOf(packs.Lookup, renderer)]);
+            renderer.ReportRefusals(load.Errors);
+            if (load.Ok)
             {
-                program.Dispose();
+                isUsed = true;
+                (_programs, _defs) = (candidate._programs, candidate._defs);
+                _prepared.Clear();
+                renderer.UseShaders([.. _programs.Values]);
             }
 
-            _programs.Clear();
-            _defs.Clear();
+            return load;
         }
-
-        renderer.ReportShaders([.. _programs.Values], load.Errors);
-        return load;
-
-        void Check(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
+        finally
         {
-            foreach (var def in defs)
+            if (!isUsed)
             {
-                if (def.Value is ShaderDef shader)
+                foreach (var program in candidate._programs.Values)
                 {
-                    ReadShader(def, shader, packs.Lookup, renderer, faults);
+                    program.Dispose();
                 }
-            }
-
-            if (faults.Count == 0)
-            {
-                LoadMaterials(defs, faults, packs.Lookup);
-            }
-
-            if (faults.Count == 0)
-            {
-                CreatePipelines(renderer, defs, packs.Lookup, faults);
             }
         }
     }
+
+    private ContentCheck ChecksOf(ContentLookup lookup, Renderer renderer) => (defs, faults) =>
+    {
+        foreach (var def in defs)
+        {
+            if (def.Value is ShaderDef shader)
+            {
+                ReadShader(def, shader, lookup, renderer, faults);
+            }
+        }
+
+        if (faults.Count == 0)
+        {
+            LoadMaterials(defs, faults, lookup);
+        }
+
+        if (faults.Count == 0)
+        {
+            CreatePipelines(renderer, defs, lookup, faults);
+        }
+    };
 
     private void CreatePipelines(Renderer renderer, ImmutableArray<BoundDef> defs, ContentLookup lookup,
         ICollection<ContentError> faults)
@@ -95,7 +107,7 @@ public sealed partial class PackMaterials
 
         if (PackShader.Read(def, shader, inputs, lookup, renderer.Form) is { } program)
         {
-            if (program.Samplers > 0 && !renderer.HasArt)
+            if (program.Sampling.Length > 0 && !renderer.HasArt)
             {
                 inputs.Refuse("defaults.textures", "The renderer needs an art source for texture inputs.");
             }

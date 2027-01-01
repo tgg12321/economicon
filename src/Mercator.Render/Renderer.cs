@@ -206,6 +206,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _presentTo = null;
         _started = started;
         _acquired = acquired;
+        StartWithOneView(target);
         StartCountingWhatThisFrameDraws();
     }
 
@@ -231,7 +232,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         var target = ThrowIfNoFrameIsRunning();
         ThrowIfThePassDrawsNothing(pass);
-        _cameras.Give(pass, camera, target.Width, target.Height);
+        var area = AreaOf(pass, target);
+        _cameras.Give(pass, camera, area.Width, area.Height);
     }
 
     /// <inheritdoc/>
@@ -239,7 +241,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     {
         var target = ThrowIfNoFrameIsRunning();
         ThrowIfThePassDrawsNothing(pass);
-        _cameras.Give(pass, camera, target.Width, target.Height);
+        var area = AreaOf(pass, target);
+        _cameras.Give(pass, camera, area.Width, area.Height);
     }
 
     /// <inheritdoc/>

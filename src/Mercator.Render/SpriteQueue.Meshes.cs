@@ -24,10 +24,11 @@ internal sealed unsafe partial class SpriteQueue
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct MeshDraw(
-        MeshVersion Version, MeshMaterial Material, CellSets Cells, bool Opaque, MeshInstance Instance);
+        MeshVersion Version, MeshMaterial Material, CellSets Cells, bool Opaque, MeshInstance Instance, int Values);
 
-    // No pipeline bound yet in this pass, which is no kind of item.
-    private const int NoPipeline = -1;
+    // What is bound when it is no kind of item: nothing yet, or a pack's pipeline.
+    private const int NothingBound = -1;
+    private const int PackBound = -2;
 
     // One record, once: a white cell at no height with no glow, which the lit shader reads for every vertex
     // of a mesh that carries no cell numbers of its own, so the lit shaders need no second form without the
@@ -63,55 +64,51 @@ internal sealed unsafe partial class SpriteQueue
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
         var colour = tint.Fractions;
+        var values = NoValues;
         if (material.Parameters is { } parameters)
         {
-            parameters.Capture(ref _shaderDraws[_meshCount], model);
-            _drawsShaders = true;
-            opaque &= parameters.IsOpaque;
-            colour *= material.Colour.Fractions * material.Opacity;
+            values = Hold(parameters);
+            opaque &= parameters.Program.IsSolid;
+            colour *= material.Light;
         }
 
         _meshes[_meshCount] = new MeshDraw(
-            version, material, cells, opaque, new MeshInstance(transform, colour, NormalRotation.Of(model)));
+            version, material, cells, opaque, new MeshInstance(transform, colour, ModelToWorld.Of(model)), values);
         _kinds[Items] = (byte)DrawnKind.Mesh;
         _slots[Items] = _meshCount;
-        _keys[Items] = KeyOf(RenderPass.Scene, key);
+        _keys[Items] = KeyOf((int)RenderPass.Scene, key);
         _itemsPerPass[(int)RenderPass.Scene]++;
         _meshCount++;
     }
 
     internal PassReport Draw(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip,
-        SceneLightConstants light, bool bright = false)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 flatToClip)
     {
-        _drawnThrough = bright ? _brightScene! : _scene;
         var (first, end) = _order.Of(which);
-        var drawn = _order.Drawn;
         var counted = new Counted();
-        if (which == RenderPass.Scene && _sky.Parameters is not null)
-        {
-            DrawSky(commands, pass);
-            counted.AddSky();
-        }
+        _wholePass.FlatToClip = flatToClip;
+        DrawItems(pass, commands, which, first, end, _wholePass, NothingBound, ref counted);
+        return counted.Report(which);
+    }
 
-        // Which pipeline is bound, as the kind of item that bound it, or none: a mesh binds one of its own, so
-        // the sprites or lines after it bind again.
-        var bound = NoPipeline;
+    private void DrawItems(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, int first, int end, SceneView view,
+        int bound, ref Counted counted)
+    {
+        var drawn = _order.Drawn;
         var batch = first;
         while (batch < end)
         {
             var after = (DrawnKind)_kinds[drawn[batch]] switch
             {
-                DrawnKind.Mesh => DrawMeshRun(pass, commands, drawn, batch, end, light, ref bound),
-                DrawnKind.Line => DrawLineRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
-                _ => DrawSpriteRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
+                DrawnKind.Mesh => DrawMeshRun(pass, commands, drawn, batch, end, view, ref bound),
+                DrawnKind.Line => DrawLineRun(pass, commands, which, view.FlatToClip, drawn, batch, end, ref bound),
+                _ => DrawSpriteRun(pass, commands, which, view.FlatToClip, drawn, batch, end, ref bound),
             };
             var kind = (DrawnKind)_kinds[drawn[batch]];
             counted.Add(kind, kind == DrawnKind.Line ? SegmentsOf(drawn[batch..after]) : after - batch);
             batch = after;
         }
-
-        return counted.Report(which);
     }
 
     // What one pass drew, counted as its batches are drawn, so the three kinds are summed in one place.
@@ -161,10 +158,29 @@ internal sealed unsafe partial class SpriteQueue
 
     private int DrawMeshRun(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<int> drawn, int batch, int end,
-        SceneLightConstants light, ref int bound)
+        SceneView view, ref int bound)
     {
-        var after = DrawMesh(commands, pass, drawn, batch, end, _places[batch], light);
-        bound = NoPipeline;
+        ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
+        var after = batch + 1;
+        while (after < end && SameMesh(drawn[after], mesh))
+        {
+            after++;
+        }
+
+        var first = (uint)_places[batch];
+        var count = (uint)(after - batch);
+        if (mesh.Material.Parameters is { Program: var shader })
+        {
+            BindPack(
+                commands, pass, shader.Pipeline(mesh.Opaque, _isBright), shader, mesh.Values, view.Shader, bound != PackBound);
+            MeshPipeline.DrawPack(pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer, first, count,
+                shader.Extra ? mesh.Version.Extra : null);
+            bound = PackBound;
+            return after;
+        }
+
+        DrawEngineMesh(commands, pass, mesh, first, count, view.LightConstants);
+        bound = NothingBound;
         return after;
     }
 
@@ -233,40 +249,20 @@ internal sealed unsafe partial class SpriteQueue
         return Stopwatch.GetTimestamp() - binding;
     }
 
-    private int DrawMesh(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, ReadOnlySpan<int> drawn,
-        int batch, int end, int meshes, SceneLightConstants light)
+    private void DrawEngineMesh(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, in MeshDraw mesh,
+        uint first, uint count, SceneLightConstants light)
     {
-        var after = batch + 1;
-        ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
-        if (mesh.Material.Parameters is { Program: var shader })
-        {
-            shader.Pipeline(mesh.Opaque).DrawPack(commands, pass, mesh.Version.Vertices, mesh.Version.Indices,
-                _meshBuffer, (uint)meshes, ref _shaderDraws[_slots[drawn[batch]]], _view, mesh.Instance.Tint,
-                shader.Samplers, _nearest, shader.Extra ? mesh.Version.Extra : null);
-            return after;
-        }
-
-        while (after < end && SameMesh(drawn[after], mesh))
-        {
-            after++;
-        }
-
         var material = mesh.Material;
         var pipeline = _drawnThrough.Of(material, mesh.Opaque);
-        var colour = material.Colour.Fractions * material.Opacity;
-        if (!material.IsLit)
-        {
-            colour *= new Vector4(material.Glow, material.Glow, material.Glow, 1);
-        }
+        var colour = material.IsLit ? material.Colour.Fractions * material.Opacity : material.Light;
 
         // A draw that is not blending reads one set as both sides of it, at a fraction of zero: the lit
         // shader then needs no second form without the blend, and a draw with no records of its own reads
         // the engine's one identity record as both.
         var from = mesh.Cells.Cells?.Buffer ?? _oneIdentityCell;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
-            (uint)meshes, (uint)(after - batch), colour, light, from,
+            first, count, colour, light, from,
             mesh.Cells.BlendedWith?.Buffer ?? from, mesh.Cells.Blend, material.Glow, material.Texture, _nearest);
-        return after;
     }
 
     private bool SameMesh(int item, in MeshDraw first)
@@ -278,6 +274,6 @@ internal sealed unsafe partial class SpriteQueue
 
         ref readonly var next = ref _meshes[_slots[item]];
         return next.Version == first.Version && next.Material == first.Material
-            && next.Cells == first.Cells && next.Opaque == first.Opaque;
+            && next.Cells == first.Cells && next.Opaque == first.Opaque && next.Values == first.Values;
     }
 }

@@ -52,7 +52,8 @@ public sealed partial class FrameReport
             json.WriteString("brightPicture", BrightPicture);
             WriteTheBrightScene(json);
             json.WriteNumber("frameThread", FrameThread);
-            WriteTheSceneLight(json);
+            WriteLight(json, "sceneLight", SceneLight);
+            WriteTheViews(json);
             json.WriteNumber("submittedFrame", SubmittedFrame);
             json.WriteNumber("completedFrame", CompletedFrame);
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
@@ -114,15 +115,34 @@ public sealed partial class FrameReport
     }
 
     // The light the scene drew with, as the direction the shader was given and the two colours' own bytes.
-    private void WriteTheSceneLight(Utf8JsonWriter json)
+    private void WriteTheViews(Utf8JsonWriter json)
     {
-        if (SceneLight is not { } light)
+        json.WriteStartArray("sceneViews");
+        foreach (var (where, light, eye, sky) in _views.AsSpan(0, _viewCount))
         {
-            json.WriteNull("sceneLight");
+            json.WriteStartObject();
+            json.WriteNumber("left", where.Left);
+            json.WriteNumber("top", where.Top);
+            json.WriteNumber("width", where.Width);
+            json.WriteNumber("height", where.Height);
+            WriteDirection(json, "eye", eye);
+            WriteLight(json, "light", light);
+            json.WriteString("sky", sky?.ToString());
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+    }
+
+    private static void WriteLight(Utf8JsonWriter json, string name, SceneLight? given)
+    {
+        if (given is not { } light)
+        {
+            json.WriteNull(name);
             return;
         }
 
-        json.WriteStartObject("sceneLight");
+        json.WriteStartObject(name);
         WriteDirection(json, "toTheSun", light.UnitToTheSun);
         WriteColour(json, "sunColour", light.SunColour);
         WriteColour(json, "ambientColour", light.AmbientColour);

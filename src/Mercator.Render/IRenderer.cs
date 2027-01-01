@@ -16,8 +16,24 @@ public interface IRenderer
     /// <summary>Scene time in seconds for this frame. Defaults to zero.</summary>
     public void UseTime(float seconds);
 
-    /// <summary>Cover the scene before its sorted draws, using a pack material.</summary>
+    /// <summary>
+    /// Covers the view behind everything else drawn in it, using a material of a pack shader. Each view has one sky. A
+    /// sky whose pictures are still loading is counted in <see cref="FrameReport.MeshInstancesSkipped"/>.
+    /// </summary>
     public void DrawSky(MeshMaterial material);
+
+    /// <summary>
+    /// Starts the next view of the Scene pass: a part of the picture, in pixels, with a camera, a light and a sky of its
+    /// own. What is given to Scene until the next call belongs to it and never shows outside it. A frame that never calls
+    /// this has one view, the whole picture. A bright scene given no views of its own blooms in these.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The view is not inside the picture.</exception>
+    /// <exception cref="ArgumentException">The view overlaps another of this frame.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, Scene was given a camera or a light before the first view, or the frame has
+    /// <see cref="Renderer.MostViews"/> already.
+    /// </exception>
+    public void BeginView(in TexelRect view);
 
     /// <summary>
     /// The largest width or height a render target or a texture may have here: the device's where SDL names

@@ -134,11 +134,9 @@ public sealed partial class PackShaderTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log);
         var values = Prepare(packs, renderer).Parameters!;
-        var first = new ShaderDraw();
-        var next = new ShaderDraw();
-        values.Capture(ref first, Matrix4x4.Identity);
+        var first = values.Values;
         values.SetNumber("power", -8);
-        values.Capture(ref next, Matrix4x4.Identity);
+        var next = values.Values;
         Assert.That(first.Values[0], Is.EqualTo(Vector4.One));
         Assert.That(first.Values[8], Is.EqualTo(new Vector4(.25f, 0, 0, 0)));
         Assert.That(next.Values[8], Is.EqualTo(new Vector4(-8, 0, 0, 0)));

@@ -11,12 +11,14 @@ internal sealed record ShaderCode(string Pack, string Path, byte[] Bytes)
     internal const int MaxBytes = 1024 * 1024;
 
     internal static ShaderCode? Read(ContentLookup lookup, ShaderForm form, ShaderFiles files, bool vertex,
-        Action<string, string> refuse)
+        Action<string, string> refuse, out SpirVNeeds? needs)
     {
         ShaderCode? selected = null;
+        SpirVNeeds? found = null;
         Check("dxil", files.Dxil);
         Check("spv", files.Spv);
         Check("msl", files.Msl);
+        needs = found;
         return selected;
 
         void Check(string extension, string? path)
@@ -25,6 +27,11 @@ internal sealed record ShaderCode(string Pack, string Path, byte[] Bytes)
             if (active || path is not null)
             {
                 var code = ReadFile(lookup, extension, path, vertex, refuse);
+                if (code is not null && extension is "spv")
+                {
+                    found = SpirVNeeds.Of(code.Bytes);
+                }
+
                 if (active)
                 {
                     selected = code;

@@ -42,7 +42,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
             // The lit shader takes the material's colour and the pass's light in two buffers of their own.
             var fragment = GpuCommands.CreateShader(app, name + ".frag",
                 SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT,
-                program?.Samplers ?? (shading == MeshShading.Textured ? 1u : 0u),
+                (uint?)program?.Sampling.Length ?? (shading == MeshShading.Textured ? 1u : 0u),
                 shading is MeshShading.Lit or MeshShading.Pack ? 2u : 1u, supplied: program?.Fragment);
             try
             {
@@ -105,9 +105,8 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         return pipeline is not null ? pipeline : throw GpuCommands.Failure("create the mesh pipeline");
     }
 
-    // The lit variant takes the most: position, the instance matrix and tint, the vertex normal, the three
-    // rows of the instance's model-to-world rotation and the vertex's cell number.
-    private const int AttributesAtMost = 11;
+    private const int LitAttributes = 11;
+    private const int AttributesAtMost = 14;
 
     /// <summary>Writes the attributes that variant's shaders read, and says how many that was.</summary>
     private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading, bool extra)
@@ -164,13 +163,24 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
             offset = (2 * (uint)sizeof(Vector3)) + (uint)sizeof(Vector2),
             format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UINT,
         };
-        attributes[9] = new()
+        for (uint row = 0; row < 4; row++)
+        {
+            attributes[row + 9] = new()
+            {
+                buffer_slot = 1,
+                location = row + 10,
+                offset = (5 * (uint)sizeof(Vector4)) + (row * (uint)sizeof(Vector3)),
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+            };
+        }
+
+        attributes[13] = new()
         {
             location = 9,
             buffer_slot = 2,
             format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
         };
-        return extra ? 10u : 9u;
+        return extra ? 14u : 13u;
     }
 
     // What the lit variant reads beyond the position, the instance matrix and the tint: the vertex's own
@@ -200,7 +210,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
             offset = (2 * (uint)sizeof(Vector3)) + (uint)sizeof(Vector2),
             format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UINT,
         };
-        return AttributesAtMost;
+        return LitAttributes;
     }
 
     internal void Draw(

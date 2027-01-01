@@ -89,6 +89,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _sorted = new MeshInstance[meshesPerFrame];
         _lines = new LineInstance[lineSegmentsPerFrame];
         _lineRuns = new LineRun[lineSegmentsPerFrame];
+        StartWithOneView();
         ClipNothing();
 
         try
@@ -100,8 +101,8 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
             CreateLineBuffers(lineSegmentsPerFrame);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _oneIdentityCell = new MeshBuffer<PackedCellRecord>(app, 1);
-            _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
-            _linear = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR);
+            _nearest = CreateSampler(default);
+            _linear = CreateSampler(new SamplerChoice { Smooth = true });
             CreateInstanceBuffers(spritesPerFrame);
         }
         catch
@@ -163,7 +164,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _batchedBy[_count] = new Batched(texture, material);
         _kinds[Items] = (byte)DrawnKind.Sprite;
         _slots[Items] = _count;
-        _keys[Items] = KeyOf(pass, sprite.SortKey);
+        _keys[Items] = KeyOf(which, sprite.SortKey);
         _itemsPerPass[which]++;
         _count++;
     }
@@ -173,13 +174,12 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
 
     /// <summary>Whether the frame holds anything for this pass to draw.</summary>
     internal bool Draws(RenderPass pass) =>
-        _itemsPerPass[(int)pass] != 0 || (pass == RenderPass.Scene && _sky.Parameters is not null);
+        _itemsPerPass[(int)pass] != 0 || (pass == RenderPass.Scene && _viewsWithSkies != 0);
 
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
     // key's sign bit is flipped, so a negative key is drawn before a positive one rather than after it.
-    private static ulong KeyOf(RenderPass pass, int sortKey) =>
-        ((ulong)(uint)pass << 32) | ((uint)sortKey ^ 0x8000_0000u);
+    private ulong KeyOf(int pass, int sortKey) => _passKeys[pass] | ((uint)sortKey ^ 0x8000_0000u);
 
     /// <summary>Reads the SDL time this frame's draws spent and starts the next frame's count.</summary>
     internal (long Bind, long DrawCalls, long Primitives) TakeDrawTicks()
@@ -201,6 +201,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _order.Take(_keys.AsSpan(0, Items), _itemsPerPass);
         GatherEveryStream();
         SendTheIdentityCellOnce(commands);
+        UploadSkies(commands);
         if (_meshCount != 0)
         {
             _meshBuffer.Upload(commands, _sorted.AsSpan(0, _meshCount));
@@ -302,6 +303,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _lineRunCount = 0;
         _count = 0;
         _itemsPerPass.AsSpan().Clear();
+        StartWithOneView();
         ClipNothing();
     }
 
@@ -315,9 +317,17 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _clipBottom.AsSpan().Fill(float.MaxValue / 2);
     }
 
+    private void UnclipThe(RenderPass pass)
+    {
+        _clipLeft[(int)pass] = -float.MaxValue / 2;
+        _clipTop[(int)pass] = -float.MaxValue / 2;
+        _clipRight[(int)pass] = float.MaxValue / 2;
+        _clipBottom[(int)pass] = float.MaxValue / 2;
+    }
+
     public void Dispose()
     {
-        DisposeSky();
+        DisposeShaders();
         DisposeLines();
         _meshBuffer?.Dispose();
         _oneIdentityCell?.Dispose();

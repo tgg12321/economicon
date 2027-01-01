@@ -23,5 +23,4 @@ internal struct ShaderDraw
 
     internal Rows Values;
     internal Pictures Textures;
-    internal Matrix4x4 Model;
 }

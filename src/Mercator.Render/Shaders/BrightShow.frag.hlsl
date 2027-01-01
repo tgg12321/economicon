@@ -47,7 +47,7 @@ float3 ToScreen(float3 light)
 float4 main(float2 across : TEXCOORD0, float4 position : SV_Position) : SV_Target0
 {
     float4 scene = Scene.SampleLevel(Nearest, position.xy * SceneTexel, 0);
-    float3 light = min(scene.rgb * Exposure, MostLight);
+    float3 light = min(max(scene.rgb * Exposure, 0), MostLight);
     if (Strength > 0)
     {
         float2 inside = clamp(Corner + (across * Size), Corner + 0.5, Corner + Size - 0.5);

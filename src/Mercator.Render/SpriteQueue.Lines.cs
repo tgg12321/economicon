@@ -79,7 +79,7 @@ internal sealed unsafe partial class SpriteQueue
         _lineRuns[_lineRunCount] = new LineRun(_lineCount, taken - _lineCount);
         _kinds[Items] = (byte)DrawnKind.Line;
         _slots[Items] = _lineRunCount;
-        _keys[Items] = KeyOf(pass, sortKey);
+        _keys[Items] = KeyOf(which, sortKey);
         _itemsPerPass[which]++;
         _lineRunCount++;
         _lineCount = taken;

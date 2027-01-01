@@ -23,6 +23,8 @@ internal sealed class PassLights
 
     internal void Forget() => _given.AsSpan().Clear();
 
+    internal void Forget(RenderPass pass) => _given[(int)pass] = false;
+
     /// <summary>Gives the pass the light its lit meshes are shaded by for the rest of this frame.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The light is one <see cref="SceneLight"/> refuses.</exception>
     /// <exception cref="InvalidOperationException">The pass was already given a light this frame.</exception>

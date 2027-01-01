@@ -106,19 +106,27 @@ internal sealed unsafe partial class SpriteQueue
         },
     };
 
-    private SDL_GPUSampler* CreateSampler(SDL_GPUFilter filter)
+    private SDL_GPUSampler* CreateSampler(SamplerChoice choice)
     {
+        const float EveryLevel = 1000;
+        var filter = choice.Smooth ? SDL_GPUFilter.SDL_GPU_FILTER_LINEAR : SDL_GPUFilter.SDL_GPU_FILTER_NEAREST;
+        var edges = choice.Repeats
+            ? SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+            : SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         var sampler = new SDL_GPUSamplerCreateInfo
         {
             min_filter = filter,
             mag_filter = filter,
-            mipmap_mode = SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
-            address_mode_u = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            address_mode_v = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+            mipmap_mode = choice is { Smooth: true, Mipmaps: true }
+                ? SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
+                : SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
+            address_mode_u = edges,
+            address_mode_v = edges,
+            address_mode_w = edges,
+            max_lod = choice.Mipmaps ? EveryLevel : 0,
         };
         var created = SDL_CreateGPUSampler(_app.Device, &sampler);
-        return created is not null ? created : throw GpuCommands.Failure($"create the sprite sampler for {filter}");
+        return created is not null ? created : throw GpuCommands.Failure($"create the sampler {choice}");
     }
 
     // The staging buffer a frame's records are written into, and the vertex buffer the GPU reads them from.

@@ -2,7 +2,9 @@
 
 using System.Collections.Immutable;
 using Mercator.Content;
+using Mercator.Core;
 using Mercator.Platform;
+using SDL;
 
 namespace Mercator.Render;
 
@@ -13,6 +15,9 @@ public sealed unsafe partial class Renderer
     internal ShaderForm Form => ShaderForm.Of(_app.DeviceBackend)!;
     internal App DeviceOwner => _app;
     internal bool HasArt => _loads is not null;
+    internal SDL_GPUTextureFormat? BrightFormat => _brightColour;
+
+    internal ArtTexture LoadWithMipmaps(NamespacedId id) => _loads!.Load(id, mipmaps: true);
 
     internal void CheckShaderLoad()
     {
@@ -25,12 +30,14 @@ public sealed unsafe partial class Renderer
 
     internal void PrepareShaders() => _sprites.PrepareShaders();
 
-    internal void ReportShaders(PackShader[] shaders, ImmutableArray<ContentError> errors)
+    internal void UseShaders(PackShader[] shaders)
     {
         ReleaseShaders();
         _report.Shaders = shaders;
-        _report.ShaderRefusals = errors;
+        _report.ShaderRefusals = [];
     }
+
+    internal void ReportRefusals(ImmutableArray<ContentError> errors) => _report.ShaderRefusals = errors;
 
     private void ReleaseShaders()
     {
@@ -40,6 +47,7 @@ public sealed unsafe partial class Renderer
         }
     }
 
+    /// <inheritdoc/>
     public void UseTime(float seconds)
     {
         ThrowIfNoFrameIsRunning();
@@ -51,6 +59,7 @@ public sealed unsafe partial class Renderer
         _seconds = seconds;
     }
 
+    /// <inheritdoc/>
     public void DrawSky(MeshMaterial material)
     {
         ThrowIfNoFrameIsRunning();
@@ -64,10 +73,14 @@ public sealed unsafe partial class Renderer
             throw new ArgumentException("A sky requires a pack shader without extra vertex attributes.", nameof(material));
         }
 
-        if (Ready(material))
+        ThrowIfTheGlowIsOutOfRange(material);
+        if (!Ready(material))
         {
-            _sprites.Sky(material);
+            _meshesSkipped++;
+            return;
         }
+
+        _sprites.Sky(material);
     }
 
     private bool Ready(MeshMaterial material)

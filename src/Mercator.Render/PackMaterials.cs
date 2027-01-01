@@ -13,7 +13,7 @@ namespace Mercator.Render;
 public sealed partial class PackMaterials
 {
     private readonly EngineShaders _shaders = new();
-    private readonly Dictionary<NamespacedId, MaterialDef> _defs = [];
+    private Dictionary<NamespacedId, MaterialDef> _defs = [];
 
     private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art, bool Lit, ShaderParameters? Parameters)> _prepared = [];
 

@@ -35,6 +35,16 @@ public sealed partial class PackShaderTests
     [TearDown]
     public void RemovePack() => Directory.Delete(_root, recursive: true);
 
+    private void CopyProbe(string file)
+    {
+        foreach (var form in new[] { "dxil", "spv", "msl" })
+        {
+            using var compiled = typeof(PackShaderTests).Assembly.GetManifestResourceStream($"{file}.{form}")!;
+            using var copy = File.Create(Path.Combine(_folder, $"{file}.{form}"));
+            compiled.CopyTo(copy);
+        }
+    }
+
     private void CopyStages(string name)
     {
         foreach (var backend in new[] { "direct3d12", "vulkan", "metal" })

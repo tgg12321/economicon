@@ -30,7 +30,7 @@ internal sealed partial class TextureLoads : IDisposable
     // reads. Held for the handover alone, never while a file is read or decoded.
     private readonly object _gate = new();
     private readonly Queue<ArtTexture> _waiting = new();
-    private readonly Dictionary<NamespacedId, ArtTexture> _asked = [];
+    private readonly Dictionary<(NamespacedId Id, bool Mipmaps), ArtTexture> _asked = [];
     private readonly Thread _thread;
 
     private bool _started;
@@ -98,17 +98,17 @@ internal sealed partial class TextureLoads : IDisposable
     /// The handle for <paramref name="id"/>, queued to be loaded if this is the first time it is asked for and
     /// the same handle every time after, so a file is read once however many sprites use it.
     /// </summary>
-    internal ArtTexture Load(NamespacedId id)
+    internal ArtTexture Load(NamespacedId id, bool mipmaps = false)
     {
         lock (_gate)
         {
-            if (_asked.TryGetValue(id, out var already))
+            if (_asked.TryGetValue((id, mipmaps), out var already))
             {
                 return already;
             }
 
-            var art = new ArtTexture(id);
-            _asked.Add(id, art);
+            var art = new ArtTexture(id, mipmaps);
+            _asked.Add((id, mipmaps), art);
             _waiting.Enqueue(art);
             _pending = _waiting.Count + _loading;
             Monitor.Pulse(_gate);
@@ -224,7 +224,7 @@ internal sealed partial class TextureLoads : IDisposable
             Premultiply(picture.Pixels.Span);
             var decoded = Stopwatch.GetElapsedTime(started);
 
-            var texture = new Texture(_app, picture.Width, picture.Height, picture.Pixels);
+            var texture = new Texture(_app, picture.Width, picture.Height, picture.Pixels, mipmaps: art.Mipmaps);
             art.FinishedLoading(texture, decoded);
             _uploads.Add(texture);
             TextureLoaded(

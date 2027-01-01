@@ -9,6 +9,8 @@ internal sealed class ShaderInputs(BoundDef source, ContentLookup lookup, IColle
 {
     internal const int RowsPerType = 8;
     internal const int MaxTextures = 16;
+    internal const int BytesOfValues = RowsPerType * 2 * 16;
+    internal const int BytesOfAView = 21 * 16;
     private const int MaxName = 64;
 
     internal Dictionary<string, ShaderParameter> Check(ShaderValues values, ShaderDescription? declared = null)
@@ -18,6 +20,7 @@ internal sealed class ShaderInputs(BoundDef source, ContentLookup lookup, IColle
         CheckList(values.Colours ?? [], "colours", ShaderParameter.Colour, RowsPerType);
         CheckList(values.Numbers ?? [], "numbers", ShaderParameter.Number, RowsPerType);
         CheckList(values.Textures ?? [], "textures", ShaderParameter.Texture, MaxTextures);
+        CheckSampling(values.Textures ?? [], prefix, isShader: declared is null);
         return names;
 
         void CheckList<T>(ShaderValue<T>[] list, string group, ShaderParameter type, int limit)
@@ -44,6 +47,29 @@ internal sealed class ShaderInputs(BoundDef source, ContentLookup lookup, IColle
                 }
 
                 CheckValue(path + ".value", entry.Value);
+            }
+        }
+    }
+
+    private void CheckSampling(ShaderTexture[] textures, string prefix, bool isShader)
+    {
+        for (var at = 0; at < textures.Length; at++)
+        {
+            CheckWord(".filter", textures[at].Filter, "nearest", "smooth");
+            CheckWord(".edges", textures[at].Edges, "clamp", "repeat");
+            CheckWord(".mipmaps", textures[at].Mipmaps, "off", "on");
+
+            void CheckWord(string field, string? word, string usual, string other)
+            {
+                if (word is not null && !isShader)
+                {
+                    Refuse($"{prefix}.textures[{at}]{field}", "The shader says how its pictures are read, not the material.");
+                }
+                else if (word is not null && !string.Equals(word, usual, StringComparison.Ordinal)
+                    && !string.Equals(word, other, StringComparison.Ordinal))
+                {
+                    Refuse($"{prefix}.textures[{at}]{field}", $"Expected '{usual}' or '{other}', got '{word}'.");
+                }
             }
         }
     }

@@ -7,34 +7,44 @@ using Mercator.Platform;
 namespace Mercator.Render;
 
 internal sealed class PackShader(
-    ShaderDescription description, ContentLocation source, ShaderValues defaults, bool extra,
+    ShaderDescription description, ContentLocation source, ShaderValues defaults, bool extra, bool solid,
     ShaderCode vertex, ShaderCode fragment) : IDisposable
 {
     internal bool Extra => extra;
-    internal uint Samplers => (uint)(defaults.Textures?.Length ?? 0);
+    internal bool IsSolid => solid;
+    internal SamplerChoice[] Sampling { get; } = [.. (defaults.Textures ?? []).Select(SamplerChoice.Of)];
     internal Renderer? Owner { get; private set; }
-    private MeshPipeline? _opaque;
-    private MeshPipeline? _transparent;
+
+    private readonly MeshPipeline?[] _pipelines = new MeshPipeline?[4];
 
     internal void Create(Renderer owner, App app)
     {
         Owner = owner;
-        _transparent = new MeshPipeline(app, OffscreenTarget.Format, owner.SceneDepthFormat, MeshShading.Pack, false, this);
-        if (Samplers == 0)
+        for (var at = 0; at < _pipelines.Length; at++)
         {
-            _opaque = new MeshPipeline(app, OffscreenTarget.Format, owner.SceneDepthFormat, MeshShading.Pack, true, this);
+            var format = IsBrightAt(at) ? owner.BrightFormat : OffscreenTarget.Format;
+            if (format is { } colour)
+            {
+                _pipelines[at] = new MeshPipeline(
+                    app, colour, owner.SceneDepthFormat, MeshShading.Pack, opaque: (at & 1) != 0, this);
+            }
         }
 
         Vertex = Vertex with { Bytes = [] };
         Fragment = Fragment with { Bytes = [] };
     }
 
-    internal MeshPipeline Pipeline(bool opaque) => opaque ? _opaque! : _transparent!;
+    private static bool IsBrightAt(int at) => (at & 2) != 0;
+
+    internal MeshPipeline Pipeline(bool solid, bool isBright) => _pipelines[(solid ? 1 : 0) + (isBright ? 2 : 0)]!;
 
     public void Dispose()
     {
-        _opaque?.Dispose();
-        _transparent?.Dispose();
+        foreach (var pipeline in _pipelines)
+        {
+            pipeline?.Dispose();
+        }
+
         Owner = null;
     }
 
@@ -58,11 +68,23 @@ internal sealed class PackShader(
             return null;
         }
 
+        if (shader.Blend is not (null or "opaque" or "translucent"))
+        {
+            inputs.Refuse("blend", $"Expected 'opaque' or 'translucent', got '{shader.Blend}'.");
+            return null;
+        }
+
         var parameters = inputs.Check(shader.Defaults);
-        var vertex = ShaderCode.Read(lookup, form, shader.Vertex, true, inputs.Refuse);
-        var fragment = ShaderCode.Read(lookup, form, shader.Fragment, false, inputs.Refuse);
+        var extra = shader.Extra is not null;
+        var vertex = ShaderCode.Read(lookup, form, shader.Vertex, true, inputs.Refuse, out var vertexNeeds);
+        var fragment = ShaderCode.Read(lookup, form, shader.Fragment, false, inputs.Refuse, out var fragmentNeeds);
+        vertexNeeds?.CheckVertex(extra, reason => inputs.Refuse("vertex.spv", $"{shader.Vertex.Spv} {reason}"));
+        fragmentNeeds?.CheckFragment(
+            shader.Defaults.Textures?.Length ?? 0, vertexNeeds, reason => inputs.Refuse("fragment.spv", $"{shader.Fragment.Spv} {reason}"));
         return vertex is null || fragment is null ? null :
-            new PackShader(new ShaderDescription(def.Id, parameters), def.Where, shader.Defaults, shader.Extra is not null, vertex, fragment);
+            new PackShader(
+                new ShaderDescription(def.Id, parameters), def.Where, shader.Defaults, extra, shader.Blend is not "translucent",
+                vertex, fragment);
     }
 
     internal void WriteJson(Utf8JsonWriter json)
@@ -77,6 +99,7 @@ internal sealed class PackShader(
             json.WriteString("extra", "float4");
         }
 
+        json.WriteString("blend", solid ? "opaque" : "translucent");
         Stage("vertex", Vertex);
         Stage("fragment", Fragment);
         json.WriteStartObject("defaults");
@@ -106,6 +129,7 @@ internal sealed class PackShader(
             {
                 case string id:
                     json.WriteString("value", id);
+                    WriteSampling(json, item as ShaderTexture);
                     break;
                 case Mercator.Core.Fixed64 number:
                     json.WriteNumber("value", (float)number);
@@ -125,5 +149,12 @@ internal sealed class PackShader(
         }
 
         json.WriteEndArray();
+    }
+
+    private static void WriteSampling(Utf8JsonWriter json, ShaderTexture? texture)
+    {
+        json.WriteString("filter", texture?.Filter ?? "nearest");
+        json.WriteString("edges", texture?.Edges ?? "clamp");
+        json.WriteString("mipmaps", texture?.Mipmaps ?? "off");
     }
 }

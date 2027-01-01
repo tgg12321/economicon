@@ -20,7 +20,9 @@ public sealed class ArtTexture
     private Exception? _failure;
     private long _decodeTicks;
 
-    internal ArtTexture(NamespacedId id) => Id = id;
+    internal ArtTexture(NamespacedId id, bool mipmaps) => (Id, Mipmaps) = (id, mipmaps);
+
+    internal bool Mipmaps { get; }
 
     /// <summary>The <c>pack:name</c> ID this was asked for under.</summary>
     public NamespacedId Id { get; }

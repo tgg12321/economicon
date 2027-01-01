@@ -24,17 +24,21 @@ internal sealed class PassCameras
     private Matrix4x4 _view;
     private Matrix4x4 _projection;
     private Vector3 _eye;
-    private Vector4 _target;
 
-    internal ShaderView ShaderView(SceneLightConstants light, float seconds)
+    internal Vector3 Eye => _eye;
+
+    // Clip to world is relative to the eye, so a sky's rays stay exact however far the camera stands out.
+    internal ShaderView ShaderView(SceneLightConstants light, in TexelRect where)
     {
-        var transform = WorldToClip(RenderPass.Scene);
-        if (!Matrix4x4.Invert(transform, out var inverse))
+        var turned = _view with { M41 = 0, M42 = 0, M43 = 0 };
+        if (!Matrix4x4.Invert(turned * _projection, out var fromClip))
         {
             throw new InvalidOperationException("A pack shader requires an invertible camera.");
         }
 
-        return new ShaderView(light, new Vector4(_eye, seconds), _target, _view, _projection, transform, inverse);
+        return new ShaderView(
+            light, new Vector4(_eye, 0), new Vector4(where.Width, where.Height, where.Left, where.Top), _view, _projection,
+            WorldToClip(RenderPass.Scene), fromClip);
     }
 
     internal bool Has(RenderPass pass) => _given[(int)pass];
@@ -49,6 +53,8 @@ internal sealed class PassCameras
     internal Matrix4x4 FlatToClip(RenderPass pass) => _flatToClip[(int)pass];
 
     internal void Forget() => _given.AsSpan().Clear();
+
+    internal void Forget(RenderPass pass) => _given[(int)pass] = false;
 
     /// <summary>
     /// Gives the pass the flat camera it draws through for the rest of this frame, over a target of the given
@@ -87,7 +93,6 @@ internal sealed class PassCameras
             _eye = new Vector3(camera.Position, 0);
             _view = Matrix4x4.CreateTranslation(-_eye);
             _projection = Matrix4x4.CreateScale(across, down, 1);
-            _target = new Vector4(width, height, 0, 0);
         }
 
         Keep(pass, worldToClip, FlatSpritePlane);
@@ -117,7 +122,6 @@ internal sealed class PassCameras
             _eye = camera.Position;
             _view = view;
             _projection = projection;
-            _target = new Vector4(width, height, 0, 0);
         }
 
         Keep(pass, view * projection, 0f);

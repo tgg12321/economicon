@@ -223,7 +223,7 @@ public class MeshReuseTests
     public void Replacements_InAnyOrderOfFramesAndFailures_NeverTakeABufferAFrameMayStillRead([Range(1, 12)] int seed)
     {
         var random = new Random(seed);
-        var reading = new List<(long Frame, nint Vertices, nint Indices)>();
+        var reading = new List<(long Frame, nint Vertices, nint Indices, nint Extra)>();
         var submitted = 0L;
         MeshVersion? pending = null;
         var made = new HashSet<nint>();
@@ -243,7 +243,7 @@ public class MeshReuseTests
 
                 BeginDraw();
                 var drawn = _mesh.Current is { } shape
-                    ? (submitted + 1, Handle(shape.Vertices), Handle(shape.Indices))
+                    ? (submitted + 1, Handle(shape.Vertices), Handle(shape.Indices), Handle(shape.Extra!))
                     : default;
                 if (random.Next(3) == 0)
                 {
@@ -266,15 +266,15 @@ public class MeshReuseTests
         MeshVersion PrepareAnother()
         {
             var count = random.Next(2) == 0 ? 3 : 6;
-            var shape = MeshGeometry.Prepare(4, 9, 0, _points, _normals, _uv, _indices.AsSpan(0, count), []);
+            var shape = MeshGeometry.Prepare(4, 9, 0, _points, _normals, _uv, _indices.AsSpan(0, count), [], extra: new Vector4[4]);
             made.Clear();
             var version = _renderer.PrepareMesh(_mesh, shape);
-            var usedAgain = new[] { Handle(version.Vertices), Handle(version.Indices) }.Except(made);
+            var usedAgain = new[] { Handle(version.Vertices), Handle(version.Indices), Handle(version.Extra!) }.Except(made);
             var stillRead = reading.Where(frame => frame.Frame > _renderer.RetiredFrame)
-                .SelectMany(frame => new[] { frame.Vertices, frame.Indices });
+                .SelectMany(frame => new[] { frame.Vertices, frame.Indices, frame.Extra });
             Assert.That(usedAgain.Intersect(stillRead), Is.Empty);
             _renderer.QueueMesh(version);
-            Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10), drain: false, chunks: 2), Is.True);
+            Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10), drain: false, chunks: 3), Is.True);
             return version;
         }
 

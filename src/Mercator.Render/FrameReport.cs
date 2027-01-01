@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
+using Mercator.Core;
+
 namespace Mercator.Render;
 
 /// <summary>
@@ -58,6 +61,20 @@ public sealed partial class FrameReport
     /// or null for a frame that was given none and so drew no lit mesh.
     /// </summary>
     public SceneLight? SceneLight { get; private set; }
+
+    private readonly (TexelRect Where, SceneLight? Light, Vector3 Eye, NamespacedId? Sky)[] _views =
+        new (TexelRect, SceneLight?, Vector3, NamespacedId?)[Renderer.MostViews];
+
+    private int _viewCount;
+
+    internal void Views(ReadOnlySpan<SceneView> views, SpriteQueue queue)
+    {
+        _viewCount = views.Length;
+        for (var at = 0; at < views.Length; at++)
+        {
+            _views[at] = (views[at].Where, views[at].Light, views[at].Eye, queue.SkyOf(at)?.Description.Id);
+        }
+    }
 
     /// <summary>One-based number of the frame just handed to the GPU.</summary>
     public long SubmittedFrame { get; private set; }

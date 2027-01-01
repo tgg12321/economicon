@@ -18,13 +18,15 @@ public sealed class ShaderParameters
     {
         Program = program;
         var defaults = program.Defaults;
-        _art = new ArtTexture[program.Samplers];
+        _art = new ArtTexture[program.Sampling.Length];
         Bind(defaults.Colours, overrides?.Colours, (i, channels) =>
             _draw.Values[i] = PackMaterials.Colour(channels).Fractions);
         Bind(defaults.Numbers, overrides?.Numbers, (i, value) =>
             _draw.Values[i + ShaderInputs.RowsPerType] = new Vector4((float)value, 0, 0, 0));
         Bind(defaults.Textures, overrides?.Textures, (i, id) =>
-            _art[i] = renderer.LoadTexture(new NamespacedId(id)));
+            _art[i] = program.Sampling[i].Mipmaps
+                ? program.Owner!.LoadWithMipmaps(new NamespacedId(id))
+                : renderer.LoadTexture(new NamespacedId(id)));
     }
 
     private void Bind<T>(ShaderValue<T>[]? defaults, ShaderValue<T>[]? overrides, Action<int, T> set)
@@ -44,7 +46,7 @@ public sealed class ShaderParameters
     }
 
     public void SetColour(string name, Rgba value) =>
-        _draw.Values[Slot(name, ShaderParameter.Colour)] = value.Fractions;
+        Set(Slot(name, ShaderParameter.Colour), value.Fractions);
 
     public void SetNumber(string name, float value)
     {
@@ -53,7 +55,7 @@ public sealed class ShaderParameters
             throw new ArgumentOutOfRangeException(nameof(value));
         }
 
-        _draw.Values[Slot(name, ShaderParameter.Number) + ShaderInputs.RowsPerType] = new Vector4(value, 0, 0, 0);
+        Set(Slot(name, ShaderParameter.Number) + ShaderInputs.RowsPerType, new Vector4(value, 0, 0, 0));
     }
 
     public void SetTexture(string name, Texture texture)
@@ -67,7 +69,20 @@ public sealed class ShaderParameters
 
         var slot = Slot(name, ShaderParameter.Texture);
         _art[slot] = null;
-        _draw.Textures[slot] = texture;
+        if (_draw.Textures[slot] != texture)
+        {
+            _draw.Textures[slot] = texture;
+            HeldInFrame = 0;
+        }
+    }
+
+    private void Set(int row, Vector4 value)
+    {
+        if (_draw.Values[row] != value)
+        {
+            _draw.Values[row] = value;
+            HeldInFrame = 0;
+        }
     }
 
     private int Slot(string name, ShaderParameter type)
@@ -82,8 +97,11 @@ public sealed class ShaderParameters
 
     internal Exception? Failure => _art.FirstOrDefault(texture => texture?.Failure is not null)?.Failure;
 
-    internal bool IsOpaque => _art.Length == 0 &&
-        (Program.Defaults.Colours is not { Length: > 0 } || _draw.Values[0].W == 1);
+    internal long HeldInFrame { get; set; }
+
+    internal int HeldAt { get; set; }
+
+    internal ref readonly ShaderDraw Values => ref _draw;
 
     internal bool Ready()
     {
@@ -98,11 +116,5 @@ public sealed class ShaderParameters
         }
 
         return true;
-    }
-
-    internal void Capture(ref ShaderDraw draw, Matrix4x4 model)
-    {
-        draw = _draw;
-        draw.Model = model;
     }
 }

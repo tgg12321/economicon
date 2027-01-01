@@ -288,9 +288,9 @@ public sealed unsafe partial class Renderer
             _loads?.TexturesLoaded ?? 0,
             _loads?.TexturesFailed ?? 0,
             HandOversRefused,
-            _lights.Of(RenderPass.Scene),
+            _sceneViews[0].Light,
             passes);
-        _report.Brightness(_brightScene, _brightScene is null ? 0 : _viewCount);
+        _report.Brightness(_brightScene, _brightScene is null ? 0 : _bloomViewCount);
         return _report;
     }
 
@@ -305,7 +305,7 @@ public sealed unsafe partial class Renderer
         var uploadedBytes = UploadMeshes(commands);
         var uploaded = Stopwatch.GetTimestamp();
         MeshTiming?.Invoke(MeshPhase.Record, queued, uploaded);
-        _sprites.UploadShaders(commands, _cameras, _lights.ConstantsOf(RenderPass.Scene), _seconds);
+        var views = FinishedViews();
         _sprites.Upload(commands);
         var drawn = Stopwatch.GetTimestamp();
         var beginning = 0L;
@@ -330,8 +330,7 @@ public sealed unsafe partial class Renderer
 
             var recording = which == RenderPass.Scene ? BeginTheScene(commands, target) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
-            passes[pass] = _sprites.Draw(
-                recording, commands, which, _cameras.FlatToClip(which), _lights.ConstantsOf(which), IsBright(which));
+            passes[pass] = DrawOne(which, recording, commands, views);
             var drew = Stopwatch.GetTimestamp();
             EndThePass(recording, commands, target, which);
             var ended = Stopwatch.GetTimestamp();
@@ -348,6 +347,12 @@ public sealed unsafe partial class Renderer
         ReportMeshes(passes);
         return uploadedBytes;
     }
+
+    private PassReport DrawOne(
+        RenderPass which, SDL_GPURenderPass* recording, SDL_GPUCommandBuffer* commands, ReadOnlySpan<SceneView> views) =>
+        which == RenderPass.Scene
+            ? _sprites.DrawScene(recording, commands, views, _isSplit, IsBright(which))
+            : _sprites.Draw(recording, commands, which, _cameras.FlatToClip(which));
 
     internal FrameReport EndFrame(SubmitFrame submit)
     {

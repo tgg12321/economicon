@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Numerics;
 using Mercator.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -50,7 +51,8 @@ public sealed unsafe class Texture : IDisposable, IWaitingToUpload<Texture>
     /// already judged the size against its limit and the pixels against the size.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the texture.</exception>
-    internal Texture(App app, int width, int height, ReadOnlyMemory<byte> pixels, Renderer? owner = null)
+    internal Texture(
+        App app, int width, int height, ReadOnlyMemory<byte> pixels, Renderer? owner = null, bool mipmaps = false)
     {
         _owner = owner;
         _app = app;
@@ -60,16 +62,19 @@ public sealed unsafe class Texture : IDisposable, IWaitingToUpload<Texture>
         TexelsDown = 1f / height;
         _pixels = pixels;
         _rowsToCarry = height;
+        HasMipmaps = mipmaps;
 
         var texture = new SDL_GPUTextureCreateInfo
         {
             type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
             format = OffscreenTarget.Format,
-            usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            usage = mipmaps
+                ? SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
+                : SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER,
             width = (uint)width,
             height = (uint)height,
             layer_count_or_depth = 1,
-            num_levels = 1,
+            num_levels = mipmaps ? (uint)BitOperations.Log2((uint)Math.Max(width, height)) + 1 : 1,
         };
         _texture = SDL_CreateGPUTexture(app.Device, &texture);
         if (_texture is null)
@@ -77,6 +82,10 @@ public sealed unsafe class Texture : IDisposable, IWaitingToUpload<Texture>
             throw GpuCommands.Failure($"create a {width} by {height} texture");
         }
     }
+
+    internal bool HasMipmaps { get; }
+
+    internal bool IsLastToCarry(int row) => row == _firstRow + _rowsToCarry;
 
     public int Width { get; }
 

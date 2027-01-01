@@ -21,6 +21,8 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void DrawSky(MeshMaterial material) => inner.DrawSky(material);
 
+    public void BeginView(in TexelRect view) => inner.BeginView(in view);
+
     public int MaxTargetSize => inner.MaxTargetSize;
 
     public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) =>

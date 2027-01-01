@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Mercator.Render;
@@ -52,6 +53,8 @@ public readonly record struct MeshMaterial(Rgba Colour)
     /// <see cref="MostGlow"/>. Only a bright scene shows what goes past white (<see cref="IRenderer.UseBrightScene"/>).
     /// </summary>
     public float Glow { get; init; } = 1;
+
+    internal Vector4 Light => Colour.Fractions * Opacity * new Vector4(Glow, Glow, Glow, 1);
 
     /// <summary>The strongest <see cref="Glow"/>.</summary>
     public const int MostGlow = 1000;

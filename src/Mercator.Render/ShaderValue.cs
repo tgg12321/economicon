@@ -2,7 +2,7 @@
 
 namespace Mercator.Render;
 
-public sealed class ShaderValue<T>
+public class ShaderValue<T>
 {
     public required string Name { get; init; }
     public required T Value { get; init; }

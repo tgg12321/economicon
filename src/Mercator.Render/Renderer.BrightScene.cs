@@ -10,8 +10,8 @@ public sealed unsafe partial class Renderer
 {
     private readonly SDL_GPUTextureFormat? _brightColour;
     private BrightScene? _brightScene;
-    private TexelRect[] _views = new TexelRect[1];
-    private int _viewCount;
+    private TexelRect[] _bloomViews = new TexelRect[MostViews];
+    private int _bloomViewCount;
     private Rgba _clearColour;
     private bool _saidThereIsNoBrightScene;
 
@@ -42,26 +42,32 @@ public sealed unsafe partial class Renderer
         }
 
         _sprites.PrepareForBrightScenes(format);
-        KeepTheViews(views, target);
+        KeepTheViews(views);
         _brightScene = scene;
     }
 
-    private void KeepTheViews(ReadOnlySpan<TexelRect> views, OffscreenTarget target)
+    private void KeepTheViews(ReadOnlySpan<TexelRect> views)
     {
-        if (views.IsEmpty)
+        if (_bloomViews.Length < views.Length)
         {
-            _views[0] = new TexelRect(0, 0, target.Width, target.Height);
-            _viewCount = 1;
+            _bloomViews = new TexelRect[views.Length];
+        }
+
+        views.CopyTo(_bloomViews);
+        _bloomViewCount = views.Length;
+    }
+
+    private void BloomInTheFramesOwnViews(ReadOnlySpan<SceneView> views)
+    {
+        if (_bloomViewCount != 0)
+        {
             return;
         }
 
-        if (_views.Length < views.Length)
+        foreach (var view in views)
         {
-            _views = new TexelRect[views.Length];
+            _bloomViews[_bloomViewCount++] = view.Where;
         }
-
-        views.CopyTo(_views);
-        _viewCount = views.Length;
     }
 
     private static void CheckTheViews(ReadOnlySpan<TexelRect> views, OffscreenTarget target)
@@ -69,13 +75,7 @@ public sealed unsafe partial class Renderer
         for (var at = 0; at < views.Length; at++)
         {
             var view = views[at];
-            if (view.Left < 0 || view.Top < 0 || view.Width < 1 || view.Height < 1
-                || view.Width > target.Width - view.Left || view.Height > target.Height - view.Top)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(views), view, $"View {at} is not inside the {target.Width} by {target.Height} picture.");
-            }
-
+            ThrowIfOutside(target, view, at);
             for (var other = 0; other < at; other++)
             {
                 if (Overlap(view, views[other]))
@@ -83,6 +83,16 @@ public sealed unsafe partial class Renderer
                     throw new ArgumentException($"Views {other} and {at} of a bright scene overlap.", nameof(views));
                 }
             }
+        }
+    }
+
+    private static void ThrowIfOutside(OffscreenTarget target, in TexelRect view, int at)
+    {
+        if (view.Left < 0 || view.Top < 0 || view.Width < 1 || view.Height < 1
+            || view.Width > target.Width - view.Left || view.Height > target.Height - view.Top)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(view), view, $"View {at} is not inside the {target.Width} by {target.Height} picture.");
         }
     }
 
@@ -109,7 +119,7 @@ public sealed unsafe partial class Renderer
         SDL3.SDL_EndGPURenderPass(recording);
         if (IsBright(pass) && _brightScene is { } look)
         {
-            _sprites.ShowTheBrightScene(commands, target, look, _views.AsSpan(0, _viewCount));
+            _sprites.ShowTheBrightScene(commands, target, look, _bloomViews.AsSpan(0, _bloomViewCount));
         }
     }
 

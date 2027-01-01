@@ -18,7 +18,8 @@ static const float MostLight = 65000;
 float3 Over(float2 middle, float2 towards)
 {
     float2 inside = clamp(middle + (towards * Shrink / 4), Corner + 0.5, Corner + Size - 0.5);
-    float3 light = min(Scene.SampleLevel(Linear, inside * Texel, 0).rgb * Exposure, MostLight);
+    // A shader of a pack may return no number at all, which the smaller of two would turn into the most light.
+    float3 light = min(max(Scene.SampleLevel(Linear, inside * Texel, 0).rgb * Exposure, 0), MostLight);
     float peak = max(light.r, max(light.g, light.b));
     return light * (max(peak - Threshold, 0) / max(peak, 0.0001));
 }

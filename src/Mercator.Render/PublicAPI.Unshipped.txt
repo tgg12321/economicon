@@ -543,7 +543,7 @@ Mercator.Render.ShaderValues.Colours.get -> Mercator.Render.ShaderValue<long[]!>
 Mercator.Render.ShaderValues.Colours.init -> void
 Mercator.Render.ShaderValues.Numbers.get -> Mercator.Render.ShaderValue<Mercator.Core.Fixed64>![]?
 Mercator.Render.ShaderValues.Numbers.init -> void
-Mercator.Render.ShaderValues.Textures.get -> Mercator.Render.ShaderValue<string!>![]?
+Mercator.Render.ShaderValues.Textures.get -> Mercator.Render.ShaderTexture![]?
 Mercator.Render.ShaderValues.Textures.init -> void
 Mercator.Render.ShaderValue<T>
 Mercator.Render.ShaderValue<T>.ShaderValue() -> void
@@ -616,3 +616,16 @@ static Mercator.Render.BrightScene.operator ==(Mercator.Render.BrightScene left,
 static Mercator.Render.PackBrightScenes.DefType.get -> Mercator.Core.NamespacedId
 ~override Mercator.Render.BrightScene.Equals(object obj) -> bool
 ~override Mercator.Render.BrightScene.ToString() -> string
+Mercator.Render.ShaderDef.Blend.get -> string?
+Mercator.Render.ShaderDef.Blend.init -> void
+Mercator.Render.ShaderTexture
+Mercator.Render.ShaderTexture.ShaderTexture() -> void
+Mercator.Render.ShaderTexture.Filter.get -> string?
+Mercator.Render.ShaderTexture.Filter.init -> void
+Mercator.Render.ShaderTexture.Edges.get -> string?
+Mercator.Render.ShaderTexture.Edges.init -> void
+Mercator.Render.ShaderTexture.Mipmaps.get -> string?
+Mercator.Render.ShaderTexture.Mipmaps.init -> void
+Mercator.Render.IRenderer.BeginView(in Mercator.Render.TexelRect view) -> void
+Mercator.Render.Renderer.BeginView(in Mercator.Render.TexelRect view) -> void
+const Mercator.Render.Renderer.MostViews = 16 -> int

@@ -14,8 +14,7 @@ internal sealed class SpriteOrder
     private const int BitsPerDigit = 8;
     private const int Digits = 1 << BitsPerDigit;
 
-    // A key carries the pass above the sort key (SpriteQueue.KeyOf), so one sort puts the passes in order and
-    // the sprites in order within each pass: four bytes of sort key and one of pass.
+    // Four bytes of sort key and one of pass and view.
     private const int KeyBytes = sizeof(int) + 1;
 
     // The sprites' indices in the order they are drawn, and the buffer each counting pass moves them through.

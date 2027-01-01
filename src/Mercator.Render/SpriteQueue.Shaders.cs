@@ -2,51 +2,79 @@
 
 using System.Numerics;
 using SDL;
+using static SDL.SDL3;
 
 namespace Mercator.Render;
 
 internal sealed unsafe partial class SpriteQueue
 {
-    private ShaderDraw[] _shaderDraws = [];
+    private const int NoValues = -1;
+
+    private readonly MeshMaterial[] _skies = new MeshMaterial[Renderer.MostViews];
+    private readonly int[] _skyValues = new int[Renderer.MostViews];
+    private readonly nint[] _samplers = new nint[SamplerChoice.Count];
+
+    // Draws given the same unchanged parameters share one copy of their values, and so one draw call.
+    private ShaderDraw[] _values = [];
+    private int _valuesHeld;
+    private long _valuesFrame = 1;
+
     private MeshBuffer<MeshVertex>? _skyVertices;
-    private MeshBuffer<MeshInstance>? _skyInstance;
-    private MeshMaterial _sky;
-    private ShaderDraw _skyDraw;
-    private ShaderView _view;
-    private bool _drawsShaders;
+    private MeshBuffer<MeshInstance>? _skyInstances;
+    private uint _viewsWithSkies;
+    private uint _viewsWithShaders;
+    private MeshPipeline? _boundPipeline;
+    private int _boundValues;
+
+    internal bool ViewDrawsShaders => (_viewsWithShaders & (1u << _view)) != 0;
 
     internal void PrepareShaders()
     {
-        if (_shaderDraws.Length == 0)
-        {
-            _shaderDraws = new ShaderDraw[_meshes.Length];
-        }
-
-        _skyVertices ??= new MeshBuffer<MeshVertex>(_app, 3);
-        _skyInstance ??= new MeshBuffer<MeshInstance>(_app, 1);
-    }
-
-    internal void Sky(MeshMaterial material)
-    {
-        if (_sky.Parameters is not null)
-        {
-            throw new InvalidOperationException("Only one sky can be drawn per scene.");
-        }
-
-        _sky = material;
-        material.Parameters!.Capture(ref _skyDraw, Matrix4x4.Identity);
-        _drawsShaders = true;
-    }
-
-    internal void UploadShaders(SDL_GPUCommandBuffer* commands, PassCameras cameras, SceneLightConstants light, float seconds)
-    {
-        if (!_drawsShaders)
+        if (_skyInstances is not null)
         {
             return;
         }
 
-        _view = cameras.ShaderView(light, seconds);
-        if (_sky.Parameters is null)
+        _values = new ShaderDraw[_meshes.Length + Renderer.MostViews];
+        for (var at = 0; at < SamplerChoice.Count; at++)
+        {
+            _samplers[at] = (nint)CreateSampler(SamplerChoice.At(at));
+        }
+
+        _skyVertices = new MeshBuffer<MeshVertex>(_app, 3);
+        _skyInstances = new MeshBuffer<MeshInstance>(_app, Renderer.MostViews);
+    }
+
+    internal void Sky(in MeshMaterial material)
+    {
+        if (SkyOf(_view) is not null)
+        {
+            throw new InvalidOperationException("A view has one sky.");
+        }
+
+        _skies[_view] = material;
+        _skyValues[_view] = Hold(material.Parameters!);
+        _viewsWithSkies |= 1u << _view;
+    }
+
+    internal PackShader? SkyOf(int view) => _skies[view].Parameters?.Program;
+
+    private int Hold(ShaderParameters parameters)
+    {
+        _viewsWithShaders |= 1u << _view;
+        if (parameters.HeldInFrame != _valuesFrame)
+        {
+            _values[_valuesHeld] = parameters.Values;
+            parameters.HeldInFrame = _valuesFrame;
+            parameters.HeldAt = _valuesHeld++;
+        }
+
+        return parameters.HeldAt;
+    }
+
+    internal void UploadSkies(SDL_GPUCommandBuffer* commands)
+    {
+        if (_viewsWithSkies == 0)
         {
             return;
         }
@@ -57,31 +85,71 @@ internal sealed unsafe partial class SpriteQueue
             new(new Vector3(3, -1, 1), default, new Vector2(2, 1), 0),
             new(new Vector3(-1, 3, 1), default, new Vector2(0, -1), 0),
         ]);
-        _skyInstance!.Upload(commands,
-            [new MeshInstance(Matrix4x4.Identity, _sky.Colour.Fractions * _sky.Opacity, default)]);
+        Span<MeshInstance> skies = stackalloc MeshInstance[_view + 1];
+        for (var view = 0; view < skies.Length; view++)
+        {
+            skies[view] = new MeshInstance(
+                Matrix4x4.Identity, _skies[view].Light, ModelToWorld.Of(Matrix4x4.Identity));
+        }
+
+        _skyInstances!.Upload(commands, skies);
     }
 
-    private void DrawSky(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass)
+    private void DrawSky(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, int view, in ShaderView seen)
     {
-        var shader = _sky.Parameters!.Program;
-        shader.Pipeline(false).DrawPack(commands, pass, _skyVertices!, null, _skyInstance!, 0,
-            ref _skyDraw, _view, _sky.Colour.Fractions * _sky.Opacity, shader.Samplers, _nearest);
+        var shader = SkyOf(view)!;
+        BindPack(commands, pass, shader.Pipeline(solid: false, _isBright), shader, _skyValues[view], seen, firstInView: true);
+        MeshPipeline.DrawPack(pass, _skyVertices!, null, _skyInstances!, (uint)view, 1, null);
     }
 
-    private void DisposeSky()
+    private void BindPack(
+        SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, MeshPipeline pipeline, PackShader shader, int values,
+        in ShaderView seen, bool firstInView)
     {
-        _skyInstance?.Dispose();
+        if (firstInView)
+        {
+            MeshPipeline.PushView(commands, seen);
+        }
+
+        if (firstInView || _boundPipeline != pipeline)
+        {
+            pipeline.Bind(pass);
+            _boundPipeline = pipeline;
+        }
+
+        if (firstInView || _boundValues != values)
+        {
+            MeshPipeline.PushValues(commands, pass, ref _values[values], shader, _samplers);
+            _boundValues = values;
+        }
+    }
+
+    private void DisposeShaders()
+    {
+        _skyInstances?.Dispose();
         _skyVertices?.Dispose();
+        foreach (ref var sampler in _samplers.AsSpan())
+        {
+            if (sampler != 0)
+            {
+                SDL_ReleaseGPUSampler(_app.Device, (SDL_GPUSampler*)sampler);
+                sampler = 0;
+            }
+        }
     }
 
     private void ResetShaders()
     {
-        if (_drawsShaders)
+        if (_viewsWithShaders == 0)
         {
-            _sky = default;
-            _skyDraw = default;
-            _shaderDraws.AsSpan(0, _meshCount).Clear();
-            _drawsShaders = false;
+            return;
         }
+
+        _skies.AsSpan().Clear();
+        _values.AsSpan(0, _valuesHeld).Clear();
+        _valuesHeld = 0;
+        _valuesFrame++;
+        _viewsWithSkies = 0;
+        _viewsWithShaders = 0;
     }
 }

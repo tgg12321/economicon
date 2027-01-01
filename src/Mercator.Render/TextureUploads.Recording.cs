@@ -45,6 +45,19 @@ internal sealed unsafe partial class TextureUploads
         }
 
         SDL_EndGPUCopyPass(copy);
+        MakeSmallerCopies(commands, batch);
+    }
+
+    private static void MakeSmallerCopies(SDL_GPUCommandBuffer* commands, Batch batch)
+    {
+        for (var taken = 0; taken < batch.Count; taken++)
+        {
+            var chunk = batch.Chunks[taken];
+            if (chunk.Texture is { HasMipmaps: true } texture && texture.IsLastToCarry(chunk.FirstRow + chunk.Rows))
+            {
+                SDL_GenerateMipmapsForGPUTexture(commands, texture.Handle);
+            }
+        }
     }
 
     // Only the frame thread touches a batch. Its slot stays reserved from recording through

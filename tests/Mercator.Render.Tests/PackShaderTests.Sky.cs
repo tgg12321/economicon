@@ -69,23 +69,20 @@ public sealed partial class PackShaderTests
         var camera = new PerspectiveCamera(eye, Vector3.Zero, Vector3.UnitY, 1, 1, 10);
         cameras.Give(RenderPass.Scene, camera, 20, 10);
         var sun = SceneLightConstants.Of(new SceneLight(Vector3.UnitX, Red, Green));
-        var model = Matrix4x4.CreateTranslation(7, 8, 9);
-        var view = cameras.ShaderView(sun, 4.5f);
-        var block = new ShaderConstants(view, model, Navy.Fractions);
-        var rows = MemoryMarshal.Cast<ShaderConstants, Vector4>(new[] { block }.AsSpan());
-        Assert.That(rows.Length, Is.EqualTo(26));
+        var view = cameras.ShaderView(sun, new TexelRect(3, 4, 20, 10));
+        view = view with { EyeTime = view.EyeTime with { W = 4.5f } };
+        var rows = MemoryMarshal.Cast<ShaderView, Vector4>(new[] { view }.AsSpan());
+        Assert.That(rows.Length * 16, Is.EqualTo(ShaderInputs.BytesOfAView));
         Assert.That(rows[0], Is.EqualTo(Red.Fractions));
         Assert.That(rows[1], Is.EqualTo(Green.Fractions));
         Assert.That(rows[2], Is.EqualTo(Vector4.UnitX));
         Assert.That(rows[3], Is.EqualTo(new Vector4(eye, 4.5f)));
-        Assert.That(rows[4], Is.EqualTo(new Vector4(20, 10, 0, 0)));
+        Assert.That(rows[4], Is.EqualTo(new Vector4(20, 10, 3, 4)));
         var matrices = MemoryMarshal.Cast<Vector4, Matrix4x4>(rows[5..]);
         Assert.That(matrices[0], Is.EqualTo(Matrix4x4.CreateLookAtLeftHanded(eye, Vector3.Zero, Vector3.UnitY)));
         Assert.That(matrices[1], Is.EqualTo(Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1, 2, 1, 10)));
         Assert.That(matrices[2], Is.EqualTo(matrices[0] * matrices[1]));
-        Assert.That(Matrix4x4.Invert(matrices[2], out var inverse), Is.True);
-        Assert.That(matrices[3], Is.EqualTo(inverse));
-        Assert.That(matrices[4], Is.EqualTo(model));
-        Assert.That(rows[25], Is.EqualTo(Navy.Fractions));
+        var ahead = Vector4.Transform(new Vector4(0, 0, 0.5f, 1), matrices[3]);
+        Assert.That(Vector3.Distance(Vector3.Normalize(ahead.AsVector3() / ahead.W), Vector3.Normalize(-eye)), Is.LessThan(1e-5f));
     }
 }
