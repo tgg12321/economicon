@@ -169,6 +169,12 @@ public sealed unsafe partial class Renderer
                 $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
         }
 
+        if (!(material.Glow >= 0 && material.Glow <= MeshMaterial.MostGlow))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(material), material.Glow, $"A material's glow is from zero to {MeshMaterial.MostGlow}.");
+        }
+
         ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells, blendedWith, blend);
         material.Texture?.ThrowIfDisposed();
         if (mesh.Current is not { } version || material.Texture is { IsReady: false }

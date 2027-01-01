@@ -16,6 +16,9 @@ public sealed class MaterialDef
     /// <summary>Opacity from zero to one.</summary>
     public required Fixed64 Opacity { get; init; }
 
+    /// <summary><see cref="MeshMaterial.Glow"/>, one when left out.</summary>
+    public MaterialGlow? Glow { get; init; }
+
     /// <summary>Pack art ID, required only for a textured mesh.</summary>
     public string? Texture { get; init; }
 }

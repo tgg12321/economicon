@@ -77,7 +77,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     // The same renderer, told what depth formats to believe the device offers, so a test can drive the
     // fallback a device without the precise one takes (SceneDepthTests).
-    internal Renderer(App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered)
+    internal Renderer(
+        App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered,
+        SceneColour.Offered? brightOffered = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(log);
@@ -88,7 +90,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         IndexBuffers = new(app, this);
         _logger = log.CreateLogger(LogCategory);
         SceneDepthFormat = SceneDepth.Choose(offered ?? SceneDepth.OfferedBy(app));
-        _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat));
+        _brightColour = SceneColour.Choose(brightOffered ?? SceneColour.OfferedBy(app));
+        var brightPicture = _brightColour is null ? null : SceneColour.SceneName;
+        _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat), brightPicture);
 
         if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
         {
@@ -197,6 +201,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // the copying stayed off the frames (Renderer.TexturesCarriedOffTheFrameThread).
         _uploads.FramesRunOn(Environment.CurrentManagedThreadId);
         _target = target;
+        _clearColour = clearColour;
+        _brightScene = null;
         _presentTo = null;
         _started = started;
         _acquired = acquired;

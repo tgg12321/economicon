@@ -270,6 +270,7 @@ public sealed unsafe partial class Renderer
             HandOversRefused,
             _lights.Of(RenderPass.Scene),
             passes);
+        _report.Brightness(_brightScene, _brightScene is null ? 0 : _viewCount);
         return _report;
     }
 
@@ -300,18 +301,18 @@ public sealed unsafe partial class Renderer
 
             // A pass that draws nothing leaves the picture as it was, and beginning one still costs the GPU a
             // change of the target's state both ways, and the scene's a clear of its depth.
-            if (!_sprites.Draws(which))
+            if (!_sprites.Draws(which) && !IsBright(which))
             {
                 passes[pass] = new PassReport(which, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
                 continue;
             }
 
-            var recording = which == RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            var recording = which == RenderPass.Scene ? BeginTheScene(commands, target) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
             passes[pass] = _sprites.Draw(
-                recording, commands, which, _cameras.FlatToClip(which), _lights.ConstantsOf(which));
+                recording, commands, which, _cameras.FlatToClip(which), _lights.ConstantsOf(which), IsBright(which));
             var drew = Stopwatch.GetTimestamp();
-            SDL_EndGPURenderPass(recording);
+            EndThePass(recording, commands, target, which);
             var ended = Stopwatch.GetTimestamp();
             passes[pass] = passes[pass] with
             {

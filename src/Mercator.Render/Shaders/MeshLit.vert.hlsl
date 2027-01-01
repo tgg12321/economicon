@@ -18,7 +18,8 @@ StructuredBuffer<CellRecord> Cells : register(t0, space0);
 StructuredBuffer<CellRecord> BlendedWith : register(t1, space0);
 
 // A vertex shader's uniform data is the b register set in space1 (SDL_gpu.h, SDL_CreateGPUShader). It is how
-// far between the two sets this draw stands, 0 at the first and 1 at the second, in x.
+// far between the two sets this draw stands, 0 at the first and 1 at the second, in x, and how many times
+// brighter the cells' glow is drawn, in y.
 cbuffer Blend : register(b0, space1)
 {
     float4 Fraction;
@@ -74,6 +75,6 @@ Corner main(Vertex v)
     result.Position = mul(float4(raised, 1), float4x4(v.Row0, v.Row1, v.Row2, v.Row3));
     result.Tint = v.Tint * colour;
     result.Normal = mul(v.Normal, float3x3(v.ToWorld0, v.ToWorld1, v.ToWorld2));
-    result.Glow = lerp(from.Glow, to.Glow, Fraction.x);
+    result.Glow = lerp(from.Glow, to.Glow, Fraction.x) * Fraction.y;
     return result;
 }

@@ -28,6 +28,23 @@ public class PackMaterialTests : PackMaterialFixture
         RunFrames(valid, packs);
     }
 
+    [TestCase("""{"opacity":1}""", 1f)]
+    [TestCase("""{"glow":{"strength":6.5}}""", 6.5f)]
+    public void Glow_OfAMaterialDef_IsOneUntilAModPatchesIt(string patch, float expected)
+    {
+        using var packs = Open("""{"shader":"engine:mesh","colour":[255,90,20,255],"opacity":1}""", patch);
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        using var renderer = new Renderer(app, new RendererSettings(2, 4, 16384), log);
+        var materials = new PackMaterials();
+        var load = Load(packs, materials);
+        Assert.That(load.Ok, Is.True, string.Join(", ", load.Errors));
+        materials.Prepare(renderer);
+
+        Assert.That(materials.TryResolve(new NamespacedId("paint:brick"), out var material), Is.True);
+        Assert.That(material.Glow, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ModPosts_ChangeShapeAndUseBothPackMaterials()
     {

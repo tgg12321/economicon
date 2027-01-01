@@ -15,17 +15,11 @@ internal sealed unsafe partial class SpriteQueue
     private readonly int[] _slots;
     private readonly MeshDraw[] _meshes;
     private readonly MeshInstance[] _sorted;
-    private readonly MeshPipeline _opaque;
-    private readonly MeshPipeline _transparent;
-    private readonly MeshPipeline _textured;
-    private readonly MeshPipeline _litOpaque;
-    private readonly MeshPipeline _litTransparent;
     private readonly MeshBuffer<MeshInstance> _meshBuffer;
 
     // The one record a lit draw with no record set of its own reads, and whether this renderer has sent it.
     private readonly MeshBuffer<PackedCellRecord> _oneIdentityCell;
     private bool _identityCellSent;
-    private SDL_GPUGraphicsPipeline* _scene;
     private int _meshCount;
 
     [StructLayout(LayoutKind.Auto)]
@@ -79,8 +73,9 @@ internal sealed unsafe partial class SpriteQueue
 
     internal PassReport Draw(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip,
-        SceneLightConstants light)
+        SceneLightConstants light, bool bright = false)
     {
+        _drawnThrough = bright ? _brightScene! : _scene;
         var (first, end) = _order.Of(which);
         var drawn = _order.Drawn;
         var counted = new Counted();
@@ -217,7 +212,7 @@ internal sealed unsafe partial class SpriteQueue
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
     {
         var binding = Stopwatch.GetTimestamp();
-        SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _scene : _pipeline);
+        SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _drawnThrough.Sprites : _pipeline);
         SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Matrix4x4));
         return Stopwatch.GetTimestamp() - binding;
     }
@@ -233,17 +228,20 @@ internal sealed unsafe partial class SpriteQueue
         }
 
         var material = mesh.Material;
-        var pipeline = material.Texture is not null ? _textured
-            : material.IsLit ? (mesh.Opaque ? _litOpaque : _litTransparent)
-            : mesh.Opaque ? _opaque : _transparent;
+        var pipeline = _drawnThrough.Of(material, mesh.Opaque);
         var colour = material.Colour.Fractions * material.Opacity;
+        if (!material.IsLit)
+        {
+            colour *= new Vector4(material.Glow, material.Glow, material.Glow, 1);
+        }
+
         // A draw that is not blending reads one set as both sides of it, at a fraction of zero: the lit
         // shader then needs no second form without the blend, and a draw with no records of its own reads
         // the engine's one identity record as both.
         var from = mesh.Cells.Cells?.Buffer ?? _oneIdentityCell;
         pipeline.Draw(commands, pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer,
             (uint)meshes, (uint)(after - batch), colour, light, from,
-            mesh.Cells.BlendedWith?.Buffer ?? from, mesh.Cells.Blend, material.Texture, _nearest);
+            mesh.Cells.BlendedWith?.Buffer ?? from, mesh.Cells.Blend, material.Glow, material.Texture, _nearest);
         return after;
     }
 

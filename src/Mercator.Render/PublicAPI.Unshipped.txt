@@ -517,3 +517,54 @@ static Mercator.Render.CellRecord.operator !=(Mercator.Render.CellRecord left, M
 static Mercator.Render.CellRecord.operator ==(Mercator.Render.CellRecord left, Mercator.Render.CellRecord right) -> bool
 ~override Mercator.Render.CellRecord.Equals(object obj) -> bool
 ~override Mercator.Render.CellRecord.ToString() -> string
+Mercator.Render.BrightScene
+Mercator.Render.BrightScene.BloomStrength.get -> float
+Mercator.Render.BrightScene.BloomStrength.init -> void
+Mercator.Render.BrightScene.BloomThreshold.get -> float
+Mercator.Render.BrightScene.BloomThreshold.init -> void
+Mercator.Render.BrightScene.BloomWidth.get -> float
+Mercator.Render.BrightScene.BloomWidth.init -> void
+Mercator.Render.BrightScene.BrightScene() -> void
+Mercator.Render.BrightScene.BrightScene(float Exposure, float BloomThreshold, float BloomStrength, float BloomWidth) -> void
+Mercator.Render.BrightScene.CoarseBloom.get -> bool
+Mercator.Render.BrightScene.CoarseBloom.init -> void
+Mercator.Render.BrightScene.Deconstruct(out float Exposure, out float BloomThreshold, out float BloomStrength, out float BloomWidth) -> void
+Mercator.Render.BrightScene.Equals(Mercator.Render.BrightScene other) -> bool
+Mercator.Render.BrightScene.Exposure.get -> float
+Mercator.Render.BrightScene.Exposure.init -> void
+Mercator.Render.BrightSceneDef
+Mercator.Render.BrightSceneDef.BloomStrength.get -> Mercator.Core.Fixed64
+Mercator.Render.BrightSceneDef.BloomStrength.init -> void
+Mercator.Render.BrightSceneDef.BloomThreshold.get -> Mercator.Core.Fixed64
+Mercator.Render.BrightSceneDef.BloomThreshold.init -> void
+Mercator.Render.BrightSceneDef.BloomWidth.get -> Mercator.Core.Fixed64
+Mercator.Render.BrightSceneDef.BloomWidth.init -> void
+Mercator.Render.BrightSceneDef.BrightSceneDef() -> void
+Mercator.Render.BrightSceneDef.CoarseBloom.get -> bool
+Mercator.Render.BrightSceneDef.CoarseBloom.init -> void
+Mercator.Render.BrightSceneDef.Exposure.get -> Mercator.Core.Fixed64
+Mercator.Render.BrightSceneDef.Exposure.init -> void
+Mercator.Render.FrameReport.BrightPicture.get -> string?
+Mercator.Render.FrameReport.BrightScene.get -> Mercator.Render.BrightScene?
+Mercator.Render.FrameReport.BrightViews.get -> int
+Mercator.Render.IRenderer.UseBrightScene(in Mercator.Render.BrightScene scene, System.ReadOnlySpan<Mercator.Render.TexelRect> views = default(System.ReadOnlySpan<Mercator.Render.TexelRect>)) -> void
+Mercator.Render.MaterialDef.Glow.get -> Mercator.Render.MaterialGlow?
+Mercator.Render.MaterialDef.Glow.init -> void
+Mercator.Render.MaterialGlow
+Mercator.Render.MaterialGlow.MaterialGlow() -> void
+Mercator.Render.MaterialGlow.Strength.get -> Mercator.Core.Fixed64
+Mercator.Render.MaterialGlow.Strength.init -> void
+Mercator.Render.MeshMaterial.Glow.get -> float
+Mercator.Render.MeshMaterial.Glow.init -> void
+Mercator.Render.PackBrightScenes
+Mercator.Render.PackBrightScenes.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Render.PackBrightScenes.PackBrightScenes() -> void
+Mercator.Render.PackBrightScenes.TryResolve(Mercator.Core.NamespacedId id, out Mercator.Render.BrightScene scene) -> bool
+Mercator.Render.Renderer.UseBrightScene(in Mercator.Render.BrightScene scene, System.ReadOnlySpan<Mercator.Render.TexelRect> views = default(System.ReadOnlySpan<Mercator.Render.TexelRect>)) -> void
+const Mercator.Render.MeshMaterial.MostGlow = 1000 -> int
+override Mercator.Render.BrightScene.GetHashCode() -> int
+static Mercator.Render.BrightScene.operator !=(Mercator.Render.BrightScene left, Mercator.Render.BrightScene right) -> bool
+static Mercator.Render.BrightScene.operator ==(Mercator.Render.BrightScene left, Mercator.Render.BrightScene right) -> bool
+static Mercator.Render.PackBrightScenes.DefType.get -> Mercator.Core.NamespacedId
+~override Mercator.Render.BrightScene.Equals(object obj) -> bool
+~override Mercator.Render.BrightScene.ToString() -> string
