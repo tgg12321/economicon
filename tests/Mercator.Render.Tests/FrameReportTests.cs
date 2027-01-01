@@ -41,6 +41,8 @@ public class FrameReportTests
     // enough (CI runs 48690775665 and 48693721480): this is four times the worst frame measured there.
     private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(250);
 
+    private static readonly TimeSpan WatcherDeadline = TimeSpan.FromSeconds(10);
+
     // Made once: a frame of the allocation test may allocate nothing, not even the passes it walks.
     private static readonly RenderPass[] DrawingPasses = [RenderPass.Scene, RenderPass.Overlays, RenderPass.Ui];
 
@@ -324,6 +326,8 @@ public class FrameReportTests
         const int Warmup = 8;
         long watcherBytes = 0;
         long previous = 0;
+        var watched = 0;
+        renderer.BeforeWatching = () => Interlocked.Increment(ref watched);
         for (var submission = 1; submission <= Frames; submission++)
         {
             renderer.BeginFrame(target, White, clears: 1);
@@ -340,8 +344,10 @@ public class FrameReportTests
             Assert.That(report.GetProperty("submittedFrame").GetInt64(), Is.EqualTo(submission));
             Assert.That(report.GetProperty("unfinishedFrames").GetInt32(), Is.InRange(0, depth));
             Assert.That(report.GetProperty("completedFrame").GetInt64(), Is.InRange(Math.Max(0, submission - depth), submission - 1));
-            if (submission == Warmup)
+            // The frame thread may see a frame finished first, so the warm-up waits for the watcher's own turns.
+            if (submission <= Warmup)
             {
+                Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref watched) >= submission, WatcherDeadline), Is.True);
                 watcherBytes = renderer.WatcherBytes;
             }
         }
