@@ -31,7 +31,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_Material& Mater
 {
     main0_out out = {};
     float4 _54 = in.in_var_TEXCOORD0 * Material.Colour;
-    out.out_var_SV_Target0 = float4(_54.xyz * fast::clamp((Light.AmbientColour.xyz + (Light.SunColour.xyz * fast::clamp(dot(fast::normalize(in.in_var_TEXCOORD1), Light.ToTheSun.xyz), 0.0, 1.0))) + float3(in.in_var_TEXCOORD2), float3(0.0), float3(1.0)), _54.w);
+    out.out_var_SV_Target0 = float4(_54.xyz * precise::min((Light.AmbientColour.xyz + (Light.SunColour.xyz * fast::clamp(dot(fast::normalize(in.in_var_TEXCOORD1), Light.ToTheSun.xyz), 0.0, 1.0))) + float3(in.in_var_TEXCOORD2), float3(precise::max(in.in_var_TEXCOORD2, 1.0))), _54.w);
     return out;
 }
 

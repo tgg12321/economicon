@@ -84,9 +84,10 @@ public sealed unsafe partial class Renderer
     private void ReleaseMesh(MeshVersion version)
     {
         var start = StartTiming();
-        version.Vertices.Retire(VertexBuffers, _submitted);
-        version.Indices.Retire(IndexBuffers, _submitted);
-        version.Extra?.Retire(VertexBuffers, _submitted);
+        var lastFrame = Math.Max(_submitted, _mayStillRead);
+        version.Vertices.Retire(VertexBuffers, lastFrame);
+        version.Indices.Retire(IndexBuffers, lastFrame);
+        version.Extra?.Retire(VertexBuffers, lastFrame);
         Timed(MeshPhase.Retire, start);
     }
 
@@ -170,6 +171,8 @@ public sealed unsafe partial class Renderer
                 $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
         }
 
+        ThrowIfTheGlowIsOutOfRange(material);
+
         ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells, blendedWith, blend);
         material.Texture?.ThrowIfDisposed();
         if (!Ready(material) || mesh.Current is not { } version || material.Texture is { IsReady: false }
@@ -247,6 +250,15 @@ public sealed unsafe partial class Renderer
         if (blendedWith is not null)
         {
             ThrowIfTheSetCannotShadeTheMesh(mesh, material, blendedWith, nameof(blendedWith));
+        }
+    }
+
+    private static void ThrowIfTheGlowIsOutOfRange(in MeshMaterial material)
+    {
+        if (!(material.Glow >= 0 && material.Glow <= MeshMaterial.MostGlow))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(material), material.Glow, $"A material's glow is from zero to {MeshMaterial.MostGlow}.");
         }
     }
 
@@ -370,6 +382,8 @@ public sealed unsafe partial class Renderer
     internal Action? BeforeMeshPreparation { get; set; }
 
     internal Action? BeforeRecordPacking { get; set; }
+
+    internal Action? BeforeWatching { get; set; }
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 

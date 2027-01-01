@@ -384,6 +384,42 @@ public class WindowTargetTests
         }
     }
 
+    [Test]
+    public void BrightScene_InAWindowMadeBiggerAndSmaller_LooksAsItDoesInATargetOfThatSize()
+    {
+        using var stage = new BrightStage(_app, _log);
+        using var window = new Window(_app, Title, WindowWidth, WindowHeight);
+        using var target = stage.Renderer.CreateWindowTarget(window);
+        Check();
+        Resized(window, WindowWidth * 4, WindowHeight * 4);
+        Check();
+        Resized(window, WindowWidth * 2, WindowHeight * 2);
+        Check();
+
+        void Check()
+        {
+            stage.Renderer.BeginFrame(target, BrightStage.Dark, clears: 1);
+            DrawTheLamp();
+            var shown = new byte[target.Width * target.Height * OffscreenTarget.BytesPerPixel];
+            target.ReadPixels(shown);
+
+            using var alike = stage.Renderer.CreateOffscreenTarget(target.Width, target.Height);
+            stage.Renderer.BeginFrame(alike, BrightStage.Dark, clears: 1);
+            DrawTheLamp();
+
+            Assert.That(Pixels.CountDifferingFrom(shown, BrightStage.Read(alike)), Is.Zero);
+            Assert.That(shown[0], Is.GreaterThan(BrightStage.Dark.Red), "the lamp's light in the corner");
+        }
+
+        void DrawTheLamp()
+        {
+            stage.UseTheCameras(target.Width, target.Height);
+            stage.Renderer.UseBrightScene(BrightStage.Look);
+            stage.Glowing(new PixelBlock(4, 4, 8, 8), BrightStage.White, 20);
+            stage.Renderer.EndFrame();
+        }
+    }
+
     // A window keeps presenting after it is resized, and the frame report says the size the window's pixels
     // now are, not the size it was created at.
     [Test]

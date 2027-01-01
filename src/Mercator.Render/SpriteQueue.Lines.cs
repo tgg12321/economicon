@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Mercator.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -27,7 +28,6 @@ internal sealed unsafe partial class SpriteQueue
     private readonly LineRun[] _lineRuns;
     private int _lineRunCount;
     private SDL_GPUGraphicsPipeline* _linePipeline;
-    private SDL_GPUGraphicsPipeline* _sceneLines;
     private SDL_GPUTransferBuffer* _lineStaging;
     private SDL_GPUBuffer* _lineRecords;
     private int _lineCount;
@@ -121,7 +121,7 @@ internal sealed unsafe partial class SpriteQueue
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Matrix4x4 worldToClip)
     {
         var binding = Stopwatch.GetTimestamp();
-        SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _sceneLines : _linePipeline);
+        SDL_BindGPUGraphicsPipeline(pass, which == RenderPass.Scene ? _drawnThrough.Lines : _linePipeline);
         SDL_PushGPUVertexUniformData(commands, 0, (nint)(&worldToClip), (uint)sizeof(Matrix4x4));
         return Stopwatch.GetTimestamp() - binding;
     }
@@ -142,26 +142,27 @@ internal sealed unsafe partial class SpriteQueue
         return drawn - batching;
     }
 
-    private SDL_GPUGraphicsPipeline* CreateLinePipeline(bool scene)
+    internal static SDL_GPUGraphicsPipeline* CreateLinePipeline(
+        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene)
     {
         var vertex = GpuCommands.CreateShader(
-            _app, LineVertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
+            app, LineVertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
         try
         {
             var fragment = GpuCommands.CreateShader(
-                _app, LineFragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 0, uniformBuffers: 0);
+                app, LineFragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 0, uniformBuffers: 0);
             try
             {
-                return CreateLinePipeline(vertex, fragment, scene);
+                return CreateLinePipeline(app, vertex, fragment, colour, depth, scene);
             }
             finally
             {
-                SDL_ReleaseGPUShader(_app.Device, fragment);
+                SDL_ReleaseGPUShader(app.Device, fragment);
             }
         }
         finally
         {
-            SDL_ReleaseGPUShader(_app.Device, vertex);
+            SDL_ReleaseGPUShader(app.Device, vertex);
         }
     }
 
@@ -189,8 +190,9 @@ internal sealed unsafe partial class SpriteQueue
         };
     }
 
-    private SDL_GPUGraphicsPipeline* CreateLinePipeline(
-        SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool scene)
+    private static SDL_GPUGraphicsPipeline* CreateLinePipeline(
+        App app, SDL_GPUShader* vertex, SDL_GPUShader* fragment, SDL_GPUTextureFormat colour,
+        SDL_GPUTextureFormat depth, bool scene)
     {
         var records = new SDL_GPUVertexBufferDescription
         {
@@ -199,7 +201,7 @@ internal sealed unsafe partial class SpriteQueue
         };
         var attributes = stackalloc SDL_GPUVertexAttribute[LineFields];
         LineAttributes(attributes);
-        var colourTarget = PremultipliedAlphaTarget();
+        var colourTarget = PremultipliedAlphaTarget(colour);
         var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
         {
             vertex_shader = vertex,
@@ -222,10 +224,10 @@ internal sealed unsafe partial class SpriteQueue
                 color_target_descriptions = &colourTarget,
                 num_color_targets = 1,
                 has_depth_stencil_target = scene,
-                depth_stencil_format = scene ? _depthFormat : default,
+                depth_stencil_format = scene ? depth : default,
             },
         };
-        var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
+        var created = SDL_CreateGPUGraphicsPipeline(app.Device, &pipeline);
         return created is not null ? created : throw GpuCommands.Failure("create the line pipeline");
     }
 
@@ -269,12 +271,6 @@ internal sealed unsafe partial class SpriteQueue
         {
             SDL_ReleaseGPUTransferBuffer(_app.Device, _lineStaging);
             _lineStaging = null;
-        }
-
-        if (_sceneLines is not null)
-        {
-            SDL_ReleaseGPUGraphicsPipeline(_app.Device, _sceneLines);
-            _sceneLines = null;
         }
 
         if (_linePipeline is not null)

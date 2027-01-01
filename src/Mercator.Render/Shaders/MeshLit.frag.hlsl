@@ -20,9 +20,10 @@ float4 main(float4 tint : TEXCOORD0, float3 normal : TEXCOORD1, float glow : TEX
     float3 facing = normalize(normal);
 
     // Clamped, so the sun, the ambient and the cell's own glow together never brighten a surface past its own
-    // premultiplied colour, whose channels are at most its alpha. The glow is added after the shading, so a
-    // cell that lights itself shows its colour on the night side.
-    float3 light = saturate(AmbientColour.rgb + (SunColour.rgb * saturate(dot(facing, ToTheSun.xyz))) + glow);
+    // premultiplied colour, whose channels are at most its alpha, unless the glow alone does. The glow is added
+    // after the shading, so a cell that lights itself shows its colour on the night side.
+    float3 light = min(
+        AmbientColour.rgb + (SunColour.rgb * saturate(dot(facing, ToTheSun.xyz))) + glow, max(glow, 1));
     float4 surface = tint * Colour;
     return float4(surface.rgb * light, surface.a);
 }

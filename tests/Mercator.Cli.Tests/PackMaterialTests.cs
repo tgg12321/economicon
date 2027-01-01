@@ -14,6 +14,7 @@ public class PackMaterialTests : PackMaterialFixture
     [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,255] }""", "opacity")]
     [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,255],"opacity":1.1 }""", "opacity")]
     [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,256],"opacity":1 }""", "colour")]
+    [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,255],"opacity":1,"glow":{"strength":1001} }""", "glow")]
     [TestCase("""{ "shader":"engine:mesh-textured","colour":[1,2,3,255],"opacity":1 }""", "texture")]
     [TestCase("""{ "shader":"engine:mesh-textured","colour":[1,2,3,255],"opacity":1,"texture":"bad" }""", "texture")]
     [TestCase("""{ "shader":"engine:mesh","colour":[1,2,3,255],"opacity":1,"texture":"paint:a" }""", "texture")]

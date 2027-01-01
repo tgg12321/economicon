@@ -12,11 +12,12 @@ public sealed partial class FrameReport
 {
     private readonly PassReport[] _passes = new PassReport[SpriteQueue.PassCount];
 
-    internal FrameReport(string? backend, string? device, string sceneDepth)
+    internal FrameReport(string? backend, string? device, string sceneDepth, string? brightPicture)
     {
         Backend = backend;
         Device = device;
         SceneDepth = sceneDepth;
+        BrightPicture = brightPicture;
     }
 
     /// <summary>
@@ -33,6 +34,24 @@ public sealed partial class FrameReport
     /// a device that did not. Fixed for the renderer's life, so it costs a frame nothing.
     /// </summary>
     public string SceneDepth { get; }
+
+    /// <summary>The format bright scenes are drawn in, or null on a device that can draw none.</summary>
+    public string? BrightPicture { get; }
+
+    /// <summary>
+    /// What the frame's bright scene was drawn with (<see cref="IRenderer.UseBrightScene"/>), or null for an
+    /// ordinary scene, which is also what a device that can draw no bright one gives.
+    /// </summary>
+    public BrightScene? BrightScene { get; private set; }
+
+    /// <summary>How many views the bright scene was given, each blooming apart, or 0 without one.</summary>
+    public int BrightViews { get; private set; }
+
+    internal void Brightness(BrightScene? scene, int views)
+    {
+        BrightScene = scene;
+        BrightViews = views;
+    }
 
     /// <summary>
     /// The sun and the ambient light the scene pass was given this frame (<see cref="IRenderer.UseLight"/>),

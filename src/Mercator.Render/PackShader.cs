@@ -19,10 +19,10 @@ internal sealed class PackShader(
     internal void Create(Renderer owner, App app)
     {
         Owner = owner;
-        _transparent = new MeshPipeline(app, owner.SceneDepthFormat, MeshShading.Pack, false, this);
+        _transparent = new MeshPipeline(app, OffscreenTarget.Format, owner.SceneDepthFormat, MeshShading.Pack, false, this);
         if (Samplers == 0)
         {
-            _opaque = new MeshPipeline(app, owner.SceneDepthFormat, MeshShading.Pack, true, this);
+            _opaque = new MeshPipeline(app, OffscreenTarget.Format, owner.SceneDepthFormat, MeshShading.Pack, true, this);
         }
 
         Vertex = Vertex with { Bytes = [] };

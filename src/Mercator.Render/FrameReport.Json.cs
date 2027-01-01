@@ -49,6 +49,8 @@ public sealed partial class FrameReport
             json.WriteString("backend", Backend);
             json.WriteString("device", Device);
             json.WriteString("sceneDepth", SceneDepth);
+            json.WriteString("brightPicture", BrightPicture);
+            WriteTheBrightScene(json);
             json.WriteNumber("frameThread", FrameThread);
             WriteTheSceneLight(json);
             json.WriteNumber("submittedFrame", SubmittedFrame);
@@ -76,9 +78,7 @@ public sealed partial class FrameReport
             json.WriteNumber("spritesSkipped", SpritesSkipped);
             WriteLines(json, LineSegmentsDrawn, LineBatches, LineDrawCalls);
             json.WriteNumber("uploadedBytes", UploadedBytes);
-            json.WriteNumber("texturesPending", TexturesPending);
-            json.WriteNumber("texturesLoaded", TexturesLoaded);
-            json.WriteNumber("texturesFailed", TexturesFailed);
+            WriteTheTextures(json);
             json.WriteNumber("cellRecordHandOversRefused", CellRecordHandOversRefused);
             WriteShaders(json);
             WriteThePasses(json);
@@ -86,6 +86,31 @@ public sealed partial class FrameReport
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    private void WriteTheTextures(Utf8JsonWriter json)
+    {
+        json.WriteNumber("texturesPending", TexturesPending);
+        json.WriteNumber("texturesLoaded", TexturesLoaded);
+        json.WriteNumber("texturesFailed", TexturesFailed);
+    }
+
+    private void WriteTheBrightScene(Utf8JsonWriter json)
+    {
+        if (BrightScene is not { } scene)
+        {
+            json.WriteNull("brightScene");
+            return;
+        }
+
+        json.WriteStartObject("brightScene");
+        json.WriteNumber("exposure", scene.Exposure);
+        json.WriteNumber("bloomThreshold", scene.BloomThreshold);
+        json.WriteNumber("bloomStrength", scene.BloomStrength);
+        json.WriteNumber("bloomWidth", scene.BloomWidth);
+        json.WriteBoolean("coarseBloom", scene.CoarseBloom);
+        json.WriteNumber("views", BrightViews);
+        json.WriteEndObject();
     }
 
     // The light the scene drew with, as the direction the shader was given and the two colours' own bytes.

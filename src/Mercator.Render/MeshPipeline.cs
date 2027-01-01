@@ -10,14 +10,17 @@ namespace Mercator.Render;
 internal sealed unsafe partial class MeshPipeline : IDisposable
 {
     private readonly App _app;
+    private readonly SDL_GPUTextureFormat _colourFormat;
     private readonly SDL_GPUTextureFormat _depthFormat;
     private readonly MeshShading _shading;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque,
+    internal MeshPipeline(
+        App app, SDL_GPUTextureFormat colourFormat, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque,
         PackShader? program = null)
     {
         _app = app;
+        _colourFormat = colourFormat;
         _depthFormat = depthFormat;
         _shading = shading;
         var name = shading switch
@@ -71,8 +74,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         };
         var attributes = stackalloc SDL_GPUVertexAttribute[AttributesAtMost];
         var described = DescribeAttributes(attributes, _shading, extra);
-
-        var target = SpriteQueue.PremultipliedAlphaTarget();
+        var target = SpriteQueue.PremultipliedAlphaTarget(_colourFormat);
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
             vertex_shader = vertex,
@@ -206,7 +208,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         MeshBuffer<MeshVertex> vertices, MeshBuffer<uint> indices, MeshBuffer<MeshInstance> instances,
         uint first, uint count, Vector4 colour, SceneLightConstants light,
         MeshBuffer<PackedCellRecord>? cells = null, MeshBuffer<PackedCellRecord>? blendedWith = null,
-        float blend = 0f, Texture? texture = null, SDL_GPUSampler* sampler = null)
+        float blend = 0f, float glow = 1f, Texture? texture = null, SDL_GPUSampler* sampler = null)
     {
         var streams = stackalloc SDL_GPUBufferBinding[]
         {
@@ -230,7 +232,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
             // fraction. A draw that is not blending is bound one set as both, and a draw with no record set
             // of its own the engine's single identity record, which leaves the surface exactly as the mesh
             // and the material describe it.
-            var fraction = new Vector4(blend, 0, 0, 0);
+            var fraction = new Vector4(blend, glow, 0, 0);
             SDL_PushGPUVertexUniformData(commands, 0, (nint)(&fraction), (uint)sizeof(Vector4));
             var records = stackalloc SDL_GPUBuffer*[] { cells!.Buffer, blendedWith!.Buffer };
             SDL_BindGPUVertexStorageBuffers(pass, 0, records, 2);

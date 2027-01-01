@@ -211,6 +211,21 @@ public interface IRenderer
     public void UseLight(RenderPass pass, in SceneLight light);
 
     /// <summary>
+    /// Lets this frame's Scene pass hold light brighter than white, which then blooms and is brought to the
+    /// screen by one tone curve. Overlays and the interface are drawn after it, untouched by either.
+    /// The first bright frame makes what they are drawn with: ask for the scene on the loading screen's frames too.
+    /// </summary>
+    /// <param name="scene">How it is shown.</param>
+    /// <param name="views">
+    /// The parts of the picture, in pixels, whose bloom must not reach each other, such as the halves of a
+    /// split window. None means the whole picture is one view. A pixel in no view gets no bloom.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A value cannot be drawn with, or a view is not inside the picture.</exception>
+    /// <exception cref="ArgumentException">Two views overlap.</exception>
+    /// <exception cref="InvalidOperationException">No frame is running, or this frame already has a bright scene.</exception>
+    public void UseBrightScene(in BrightScene scene, ReadOnlySpan<TexelRect> views = default);
+
+    /// <summary>
     /// Cuts everything drawn into that pass after this call to the rectangle, in the pass's own world units.
     /// A pass holds the clip it was last given until the frame ends or it is given another; the clip belongs
     /// to the pass and to the frame, so no pass starts a frame clipped.

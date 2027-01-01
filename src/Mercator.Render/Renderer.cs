@@ -77,7 +77,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     // The same renderer, told what depth formats to believe the device offers, so a test can drive the
     // fallback a device without the precise one takes (SceneDepthTests).
-    internal Renderer(App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered)
+    internal Renderer(
+        App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered,
+        SceneColour.Offered? brightOffered = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(log);
@@ -88,7 +90,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         IndexBuffers = new(app, this);
         _logger = log.CreateLogger(LogCategory);
         SceneDepthFormat = SceneDepth.Choose(offered ?? SceneDepth.OfferedBy(app));
-        _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat));
+        _brightColour = SceneColour.Choose(brightOffered ?? SceneColour.OfferedBy(app));
+        var brightPicture = _brightColour is null ? null : SceneColour.SceneName;
+        _report = new FrameReport(app.GpuBackend, app.GpuDevice, SceneDepth.Name(SceneDepthFormat), brightPicture);
 
         if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
         {
@@ -108,11 +112,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             _loads = new TextureLoads(app, art, _uploads, MaxTargetSize, _logger);
         }
 
-        // The one texel every filled rectangle is drawn from, carried to the GPU here rather than over the
-        // frames after this: a sprite whose texture has not arrived is skipped, so a texel carried over
-        // frames leaves the first pictures a window shows without their filled shapes (progress.md, T6).
+        // Carried at once: a sprite whose texture has not arrived is skipped, and the first pictures need theirs.
         _rectangles = new Texture(app, 1, 1, new byte[] { 255, 255, 255, 255 }, this);
         _uploads.CarryAtOnce(_rectangles);
+        KeepAFinishedFence();
         _slots = new Slot[settings.FramesInFlight];
         _finished = new nint[settings.FramesInFlight];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
@@ -172,6 +175,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // The block that frees a slot is the GPU's time, spent inside the caller's CPU frame, so it is kept
         // apart: a run that judges the CPU frame takes it out (FrameReport.WaitedForAFrameInFlight).
         _waited = RetireThrough(_submitted - _slots.Length + 1);
+        ThrowIfTheDeviceIsLost();
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app);
         var acquired = Stopwatch.GetTimestamp();
@@ -197,6 +201,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // the copying stayed off the frames (Renderer.TexturesCarriedOffTheFrameThread).
         _uploads.FramesRunOn(Environment.CurrentManagedThreadId);
         _target = target;
+        _clearColour = clearColour;
+        _brightScene = null;
         _presentTo = null;
         _started = started;
         _acquired = acquired;
@@ -286,6 +292,12 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         // No frame follows the drain above, so the fences it retired have no later submission to be released
         // with (Renderer.Frames.cs, ReleaseFinishedFences).
         ReleaseFinishedFences();
+        if (_longFinished is not null)
+        {
+            SDL_ReleaseGPUFence(_app.Device, _longFinished);
+            _longFinished = null;
+        }
+
         _uploads.Dispose();
         _spareGeometry = null;
         VertexBuffers.Dispose();

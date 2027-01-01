@@ -2,12 +2,15 @@
 
 using System.Diagnostics;
 using SDL;
-using static SDL.SDL3;
 
 namespace Mercator.Render;
 
 public sealed unsafe partial class Renderer
 {
+    // The next submission, whose fence tells when one that failed but may have reached the card is done:
+    // the card runs them in order.
+    private long _mayStillRead;
+
     // The whole span from the start of the frame to the submission's end, and the submission's own span
     // inside it: SDL shows a window's picture in that one call, so the display's pacing blocks there
     // whenever the wait for a slot in BeginFrame found one free (FrameReport.SpentInsideTheSubmission).
@@ -23,6 +26,7 @@ public sealed unsafe partial class Renderer
             var failure = GpuCommands.Failure("submit a frame");
             _sprites.ForgetWhatACancelledFrameCarried();
             _uploads.FrameCancelled(index);
+            _mayStillRead = _submitted + 1;
             throw failure;
         }
 
@@ -43,7 +47,7 @@ public sealed unsafe partial class Renderer
         var unfinished = 0;
         for (var frame = _retired; frame <= _submitted; frame++)
         {
-            if (!SDL_QueryGPUFence(_app.Device, _slots[Index(frame)].Fence))
+            if (!QueryFence(_app.Device, _slots[Index(frame)].Fence))
             {
                 unfinished++;
             }
