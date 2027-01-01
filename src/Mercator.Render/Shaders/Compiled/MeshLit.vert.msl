@@ -48,7 +48,7 @@ vertex main0_out main0(main0_in in [[stage_in]], constant type_Blend& Blend [[bu
     main0_out out = {};
     out.out_var_TEXCOORD0 = in.in_var_TEXCOORD5 * mix(float4(float(Cells._m0[in.in_var_TEXCOORD10].Colour & 255u), float((Cells._m0[in.in_var_TEXCOORD10].Colour >> 8u) & 255u), float((Cells._m0[in.in_var_TEXCOORD10].Colour >> 16u) & 255u), float((Cells._m0[in.in_var_TEXCOORD10].Colour >> 24u) & 255u)) * float4(0.0039215688593685626983642578125), float4(float(BlendedWith._m0[in.in_var_TEXCOORD10].Colour & 255u), float((BlendedWith._m0[in.in_var_TEXCOORD10].Colour >> 8u) & 255u), float((BlendedWith._m0[in.in_var_TEXCOORD10].Colour >> 16u) & 255u), float((BlendedWith._m0[in.in_var_TEXCOORD10].Colour >> 24u) & 255u)) * float4(0.0039215688593685626983642578125), float4(Blend.Fraction.x));
     out.out_var_TEXCOORD1 = float3x3(in.in_var_TEXCOORD7, in.in_var_TEXCOORD8, in.in_var_TEXCOORD9) * in.in_var_TEXCOORD6;
-    out.out_var_TEXCOORD2 = mix(Cells._m0[in.in_var_TEXCOORD10].Glow, BlendedWith._m0[in.in_var_TEXCOORD10].Glow, Blend.Fraction.x);
+    out.out_var_TEXCOORD2 = mix(Cells._m0[in.in_var_TEXCOORD10].Glow, BlendedWith._m0[in.in_var_TEXCOORD10].Glow, Blend.Fraction.x) * Blend.Fraction.y;
     out.gl_Position = float4x4(in.in_var_TEXCOORD1, in.in_var_TEXCOORD2, in.in_var_TEXCOORD3, in.in_var_TEXCOORD4) * float4(in.in_var_TEXCOORD0 + (in.in_var_TEXCOORD6 * mix(Cells._m0[in.in_var_TEXCOORD10].Height, BlendedWith._m0[in.in_var_TEXCOORD10].Height, Blend.Fraction.x)), 1.0);
     return out;
 }

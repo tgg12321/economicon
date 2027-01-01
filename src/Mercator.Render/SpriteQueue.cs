@@ -93,16 +93,11 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
 
         try
         {
-            _pipeline = CreatePipeline(false);
-            _scene = CreatePipeline(true);
-            _linePipeline = CreateLinePipeline(false);
-            _sceneLines = CreateLinePipeline(true);
+            _pipeline = CreatePipeline(app, OffscreenTarget.Format, depthFormat, scene: false);
+            _linePipeline = CreateLinePipeline(app, OffscreenTarget.Format, depthFormat, scene: false);
+            _scene = new ScenePipelines(app, OffscreenTarget.Format, depthFormat);
+            _drawnThrough = _scene;
             CreateLineBuffers(lineSegmentsPerFrame);
-            _opaque = new MeshPipeline(app, depthFormat, MeshShading.Solid, opaque: true);
-            _transparent = new MeshPipeline(app, depthFormat, MeshShading.Solid, opaque: false);
-            _textured = new MeshPipeline(app, depthFormat, MeshShading.Textured, opaque: false);
-            _litOpaque = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: true);
-            _litTransparent = new MeshPipeline(app, depthFormat, MeshShading.Lit, opaque: false);
             _meshBuffer = new MeshBuffer<MeshInstance>(app, meshesPerFrame);
             _oneIdentityCell = new MeshBuffer<PackedCellRecord>(app, 1);
             _nearest = CreateSampler(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST);
@@ -323,16 +318,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         DisposeLines();
         _meshBuffer?.Dispose();
         _oneIdentityCell?.Dispose();
-        _opaque?.Dispose();
-        _textured?.Dispose();
-        _transparent?.Dispose();
-        _litOpaque?.Dispose();
-        _litTransparent?.Dispose();
-        if (_scene is not null)
-        {
-            SDL_ReleaseGPUGraphicsPipeline(_app.Device, _scene);
-            _scene = null;
-        }
+        _scene?.Dispose();
+        _brightScene?.Dispose();
+        _showing?.Dispose();
 
         if (_instances is not null)
         {
