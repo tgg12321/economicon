@@ -76,8 +76,11 @@ public unsafe class FenceWatcherTests
     [Test]
     public void BeginFrame_OnALostDevice_SaysSoInsteadOfWaitingForever()
     {
+        var lost = new TaskCompletionSource();
+        _renderer.BeforeWatching = () => lost.Task.GetAwaiter().GetResult();
         Draw(FramesInFlight);
         LoseTheDevice();
+        lost.SetResult();
 
         var fault = Assert.Throws<PlatformException>(() => Draw(1));
 

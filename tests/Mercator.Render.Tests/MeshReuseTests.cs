@@ -226,7 +226,11 @@ public class MeshReuseTests
         var reading = new List<(long Frame, nint Vertices, nint Indices)>();
         var submitted = 0L;
         MeshVersion? pending = null;
+        var made = new HashSet<nint>();
+        NoteWhatIsMade(_renderer.VertexBuffers, made);
+        NoteWhatIsMade(_renderer.IndexBuffers, made);
         var watching = new TaskCompletionSource();
+        using var rescue = new Timer(_ => watching.TrySetResult(), null, TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
         _renderer.BeforeWatching = () => watching.Task.GetAwaiter().GetResult();
         try
         {
@@ -254,7 +258,7 @@ public class MeshReuseTests
         }
         finally
         {
-            watching.SetResult();
+            Assert.That(watching.TrySetResult(), Is.True, "the frames waited for the watcher");
         }
 
         Assert.That(submitted, Is.GreaterThan(30));
@@ -263,10 +267,12 @@ public class MeshReuseTests
         {
             var count = random.Next(2) == 0 ? 3 : 6;
             var shape = MeshGeometry.Prepare(4, 9, 0, _points, _normals, _uv, _indices.AsSpan(0, count), []);
+            made.Clear();
             var version = _renderer.PrepareMesh(_mesh, shape);
-            var stillRead = reading.Where(frame => frame.Frame > _renderer.RetiredFrame).ToArray();
-            Assert.That(stillRead.Select(frame => frame.Vertices), Has.No.Member(Handle(version.Vertices)));
-            Assert.That(stillRead.Select(frame => frame.Indices), Has.No.Member(Handle(version.Indices)));
+            var usedAgain = new[] { Handle(version.Vertices), Handle(version.Indices) }.Except(made);
+            var stillRead = reading.Where(frame => frame.Frame > _renderer.RetiredFrame)
+                .SelectMany(frame => new[] { frame.Vertices, frame.Indices });
+            Assert.That(usedAgain.Intersect(stillRead), Is.Empty);
             _renderer.QueueMesh(version);
             Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10), drain: false, chunks: 2), Is.True);
             return version;
@@ -325,6 +331,18 @@ public class MeshReuseTests
         everyTake.GetAwaiter().GetResult();
         Assert.That(twice, Is.Zero);
         Assert.That(_created, Is.LessThan(4 * takes), "some were used again");
+    }
+
+    // SDL may give a new buffer the address of one it released, which is no buffer used again.
+    private static unsafe void NoteWhatIsMade(MeshBufferPool pool, HashSet<nint> made)
+    {
+        var create = pool.Create;
+        pool.Create = (device, info) =>
+        {
+            var buffer = create(device, info);
+            made.Add((nint)buffer);
+            return buffer;
+        };
     }
 
     private static unsafe nint Handle<T>(MeshBuffer<T> buffer)
