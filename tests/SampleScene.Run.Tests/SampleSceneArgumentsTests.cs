@@ -124,6 +124,27 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_AskingForAVideo_ReadsItsFileAndLength()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--record", "scene.mp4", "--seconds", "3", "--size", "1280x720"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That((arguments?.Record, arguments?.Seconds, arguments?.Width), Is.EqualTo(("scene.mp4", 3, 1280)));
+    }
+
+    [TestCase("--window")]
+    [TestCase("--press")]
+    [TestCase("--sound")]
+    public void Parse_AskingForAVideoAndSomethingItCannotHave_IsRefused(string other)
+    {
+        var arguments = SampleSceneArguments.Parse(["--record", "scene.mp4", other], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--record"));
+    }
+
+    [Test]
     public void Parse_WithTheBaseVariant_LoadsNoMod()
     {
         var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--variant", "base"], out var error);

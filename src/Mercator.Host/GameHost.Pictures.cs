@@ -181,7 +181,8 @@ public sealed partial class GameHost
                 DisplayScale,
                 InterfaceScalePercent,
                 (width, height),
-                (AtLeastOneUnit(width), AtLeastOneUnit(height))));
+                (AtLeastOneUnit(width), AtLeastOneUnit(height)),
+                _frameTime));
             shownTick = Report.Shown.Count > reported ? Report.Shown[reported].Tick : null;
         }
         finally

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Mercator.Host;
 using Mercator.Platform;
 
 namespace SampleScene.Run;
@@ -85,6 +86,11 @@ internal static class Program
             // What a caller handed in wins over the line: a test harness names the content it copied, and a
             // run started from a command line names its own with --content.
             var where = content ?? arguments.Content ?? SampleSceneRun.BesideTheProgram;
+            if (arguments.Record is not null)
+            {
+                return Recorded(SampleSceneRun.Record(arguments, where), output, error);
+            }
+
             var drawn = SampleSceneRun.Draw(
                 arguments, Frames, LongestUploadWait, error, where, guard, ticks, recentLog, ModeOf(arguments));
             return Reported(drawn, output, error);
@@ -123,6 +129,13 @@ internal static class Program
     // The run's mod-development mode, declared over a settings registry of this program's own and turned
     // on where the line asked for it. The launch option goes through the same engine call a game's settings
     // screen makes, so there is one switch and one reader of it (ModDevelopmentMode).
+    private static int Recorded(RecordingStatus recording, TextWriter output, TextWriter error)
+    {
+        var finished = recording.State == RecordingState.Finished;
+        (finished ? output : error).WriteLine(recording.ToString());
+        return finished ? ExitCode.Ok : ExitCode.CheckFailed;
+    }
+
     private static ModDevelopmentMode ModeOf(SampleSceneArguments arguments)
     {
         var mode = new ModDevelopmentMode(new PlayerSettings());

@@ -194,6 +194,31 @@ internal sealed unsafe partial class TextureUploads : IDisposable
         }
     }
 
+    /// <summary>Whether anything is still to stage, staged or in a copy of a frame not seen finished.</summary>
+    internal bool HoldsAnything
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (AnythingWaitingToStage || _stagedCount > 0 || _retry.Count > 0)
+                {
+                    return true;
+                }
+
+                foreach (var batch in _batches)
+                {
+                    if (batch.Count > 0)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+    }
+
     /// <summary>
     /// Records the copy of as many staged chunks as the per-frame limit allows into the frame's command
     /// buffer, and says how many bytes that was.

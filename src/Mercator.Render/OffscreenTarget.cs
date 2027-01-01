@@ -192,6 +192,30 @@ public sealed unsafe class OffscreenTarget : IDisposable
         SDL_BlitGPUTexture(commands, &blit);
     }
 
+    /// <summary>Scales this picture onto another, whole and in its own shape, with black where it does not reach.</summary>
+    internal void ScaleOnto(SDL_GPUCommandBuffer* commands, OffscreenTarget onto)
+    {
+        var scale = Math.Min((double)onto.Width / Width, (double)onto.Height / Height);
+        var width = Math.Clamp((int)Math.Round(Width * scale), 1, onto.Width);
+        var height = Math.Clamp((int)Math.Round(Height * scale), 1, onto.Height);
+        var blit = new SDL_GPUBlitInfo
+        {
+            source = new SDL_GPUBlitRegion { texture = _texture, w = (uint)Width, h = (uint)Height },
+            destination = new SDL_GPUBlitRegion
+            {
+                texture = onto._texture,
+                x = (uint)((onto.Width - width) / 2),
+                y = (uint)((onto.Height - height) / 2),
+                w = (uint)width,
+                h = (uint)height,
+            },
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
+            clear_color = new SDL_FColor { a = 1 },
+            filter = SDL_GPUFilter.SDL_GPU_FILTER_LINEAR,
+        };
+        SDL_BlitGPUTexture(commands, &blit);
+    }
+
     internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
     {
         var depth = ClearedDepth();

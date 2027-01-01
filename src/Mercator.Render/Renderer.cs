@@ -138,7 +138,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     public OffscreenTarget CreateOffscreenTarget(int width, int height)
     {
         ThrowIfOverTheLimit("render target", width, height);
-        return new OffscreenTarget(_app, width, height, copiedOn: false, SceneDepthFormat);
+        return new OffscreenTarget(_app, width, height, copiedOn: true, SceneDepthFormat);
     }
 
     /// <inheritdoc/>

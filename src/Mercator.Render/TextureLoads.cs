@@ -128,6 +128,18 @@ internal sealed partial class TextureLoads : IDisposable
         }
     }
 
+    internal void WaitForEveryTexture(TimeSpan longest)
+    {
+        var started = Stopwatch.GetTimestamp();
+        lock (_gate)
+        {
+            while (_waiting.Count + _loading > 0 && longest > Stopwatch.GetElapsedTime(started))
+            {
+                Monitor.Wait(_gate, longest - Stopwatch.GetElapsedTime(started));
+            }
+        }
+    }
+
     /// <summary>Finishes the load in flight, so no texture is left half decoded, and stops the thread.</summary>
     public void Dispose()
     {

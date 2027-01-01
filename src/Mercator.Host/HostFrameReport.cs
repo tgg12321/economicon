@@ -110,6 +110,9 @@ public sealed class HostFrameReport
     /// </summary>
     public LateFrames? LateFrames { get; internal set; }
 
+    /// <summary>How the recording under way stood at this frame, or the last one, or null before any.</summary>
+    public RecordingStatus? Recording { get; internal set; }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -205,6 +208,7 @@ public sealed class HostFrameReport
             WriteTheLateFrames(json);
             WriteTheSound(json);
             WriteTheHitches(json);
+            WriteTheRecording(json);
             json.WritePropertyName("render");
             json.WriteRawValue(Render?.ToJson() ?? "null");
             json.WriteEndObject();
@@ -254,6 +258,18 @@ public sealed class HostFrameReport
 
     // Null where no capture was armed, so a reader tells a run that is not watching for hitches from one
     // that watched and found none (GameHost.CaptureHitchesOver).
+    private void WriteTheRecording(Utf8JsonWriter json)
+    {
+        if (this.Recording is not { } recording)
+        {
+            json.WriteNull("recording");
+            return;
+        }
+
+        json.WritePropertyName("recording");
+        recording.WriteTo(json);
+    }
+
     private void WriteTheHitches(Utf8JsonWriter json)
     {
         if (this.Hitches is not { } hitches)

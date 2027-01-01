@@ -202,6 +202,7 @@ internal sealed partial class SimulationDriver : IDisposable
 
         _controls[_requested % _controls.Length].Rate = rate;
         Volatile.Write(ref _requested, _requested + 1);
+        SpeedAsked = rate;
         _wake.Set();
     }
 
@@ -231,6 +232,7 @@ internal sealed partial class SimulationDriver : IDisposable
         _thread.Join();
         _answer.Dispose();
         _wake.Dispose();
+        _settled.Dispose();
         _jobs.Dispose();
         LogRefusals();
         _logger.Write(LogLevel.Information, "Simulation stopped on thread {Thread} at tick {Tick}",
@@ -307,16 +309,26 @@ internal sealed partial class SimulationDriver : IDisposable
         }
     }
 
+    private void AnswerWhatWasAsked()
+    {
+        AnswerStateHash();
+        AnswerStateCopy();
+        AnswerTheStateQuery();
+    }
+
     private void Run()
     {
         try
         {
             _logger.Write(LogLevel.Information, "Simulation started on thread {Thread} with {Workers} threads",
                 Environment.CurrentManagedThreadId, _jobs.ThreadCount);
-            var rate = 20;
+            var rate = UsualTicksPerSecond;
+            var onlyInSteps = _clock is RecordingClock;
             var start = _clock.GetTimestamp();
             while (!_stopping)
             {
+                var settling = Volatile.Read(ref _settling);
+                var stepping = Volatile.Read(ref _stepping) > 0;
                 LogRefusals();
                 SubmitPending();
                 if (_stopping)
@@ -325,19 +337,21 @@ internal sealed partial class SimulationDriver : IDisposable
                 }
 
                 ApplyPending(ref rate, ref start);
-                AnswerStateHash();
-                AnswerStateCopy();
-                AnswerTheStateQuery();
+                AnswerWhatWasAsked();
 
                 // Counted once everything the client had queued when this pass began has been answered, so
                 // a client that is waiting can tell a simulation which passed its request by from one that
                 // has not been given a core. Written by this thread alone.
                 Volatile.Write(ref _passes, _passes + 1);
-                if (Volatile.Read(ref _stepping) > 0)
+                if (stepping)
                 {
                     RunAStep(ref start);
                 }
-                else if (rate == Paused)
+                else if (settling)
+                {
+                    Settled();
+                }
+                else if (rate == Paused || onlyInSteps)
                 {
                     _wake.WaitOne();
                 }

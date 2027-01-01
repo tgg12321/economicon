@@ -53,6 +53,7 @@ public sealed partial class GameHost
         _driver = new SimulationDriver(
             _logger, workers, capacity, payloadBytes, stateAnswerBytes, build, clock ?? TimeProvider.System, guard);
         _commands = commands;
+        _recordingClock = clock as RecordingClock;
     }
 
     /// <summary>Queue 1 to 1000 ticks per second (20 by default) or zero to pause at the next session boundary.</summary>

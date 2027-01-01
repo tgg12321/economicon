@@ -27,6 +27,7 @@ internal sealed partial class SimulationDriver
         _guard?.WorldFaulted();
         ThreadAFailureCameFrom.Was(cause, KindOf(cause));
         Volatile.Write(ref _fault, cause);
+        _settled.Set();
     }
 
     // A chunk that threw on a worker is thrown again on the thread that ran the parallel call, which here is
