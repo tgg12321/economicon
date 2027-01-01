@@ -18,18 +18,19 @@
 | Engine or source | How |
 |---|---|
 | [LearnOpenGL, after Call of Duty: Advanced Warfare](https://learnopengl.com/Guest-Articles/2022/Phys.-Based-Bloom) | 13 samples down, 9 up, no threshold |
-| [Bevy](https://github.com/bevyengine/bevy/blob/v0.15.0/crates/bevy_core_pipeline/src/bloom/bloom.wgsl) | the same taps, optional threshold, one bloom picture per camera |
-| Unity URP (`Bloom.shader` and the 6000.3 manual) | Gaussian, or dual filtering (5 down, 8 up) as the faster one; quarter-size start as a cheaper setting |
-| Godot (environment manual) | threshold of 1 by default; a simplified glow on its low-end renderer |
+| [Bevy](https://raw.githubusercontent.com/bevyengine/bevy/release-0.15.0/crates/bevy_core_pipeline/src/bloom/bloom.wgsl) | the same taps, optional threshold, one bloom picture per camera |
+| Unity URP ([shader](https://raw.githubusercontent.com/Unity-Technologies/Graphics/master/Packages/com.unity.render-pipelines.universal/Shaders/PostProcessing/Bloom.shader), [manual](https://docs.unity3d.com/6000.3/Documentation/Manual/urp/post-processing-bloom.html)) | Gaussian, or dual filtering (5 down, 8 up) as the faster one; quarter-size start as a cheaper setting |
+| [Godot](https://docs.godotengine.org/en/stable/tutorials/3d/environment_and_post_processing.html) | threshold of 1 by default; a simplified glow on its low-end renderer |
 
 None of them publishes timings, so both were measured here on the built-in card (below). The heavier taps cost
-0.08 ms more at 1600x900 and 0.4 ms more at 2560x1440, and the lighter ones showed no blocks in the pictures.
+up to 0.1 ms more at 1600x900 and 0.4 to 0.6 ms more at 2560x1440 (one run each), and the lighter ones showed no
+blocks in the pictures.
 
 The threshold cuts pixels before they are averaged, so a single bright pixel still glows. The coarse setting cuts
 the means of four. Views share one chain of pictures, each in its own rectangle whose edges no neighbour's texel
 crosses, so four views take the passes of one.
 
-**Curve: [Khronos PBR Neutral](https://github.com/KhronosGroup/ToneMapping/blob/main/PBR_Neutral/README.md)
+**Curve: [Khronos PBR Neutral](https://raw.githubusercontent.com/KhronosGroup/ToneMapping/main/PBR_Neutral/README.md)
 without its reflection offset.** Colours whose brightest channel is under 0.9 are identical to an ordinary scene;
 white itself shows as 0.95, at most 13 of 255 lower. ACES and AgX change every colour, which would make the
 switch recolour a whole game.
@@ -57,8 +58,8 @@ uncommitted change that asks SDL for the low-power device.
 
 - An earlier run of the same code gave 1.27 for bloom and 1.18 for coarse at 1600x900 on the built-in card, so read
   these to about 0.1 ms.
-- **No Intel card was measured.** The built-in AMD one is among the smallest made, so a recent Intel laptop should
-  need less than its 1.2 ms. An older Intel one may need more.
+- **No Intel card was measured.** The built-in AMD one is taken to be weaker than the graphics of a recent Intel
+  laptop, which should then need less than its 1.2 ms. An older Intel one may need more. This is an estimate.
 - It grows with the number of pixels. Strength 0 saves most, coarse bloom about 0.1 to 0.2 ms at 1600x900. What is
   left is the picture of twice the bytes, and grows with how often the scene draws over itself.
 - The first bright frame of a renderer took 7 to 31 ms in a tiny picture on the RTX 3090, and the first at
