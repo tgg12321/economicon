@@ -17,7 +17,7 @@ Frames of 2560x1440 at 180 a second, up to 900 a run, one run each. Longest time
 | RTX 3090, 8 on 4 | 4.2 | 31.5 | 2.0 | 2.0 |
 | Built-in Radeon, 4 on 2 | 18.8 | 95.2 | 103.3 | 24.5 |
 
-The first two columns of times are from the runs before the change. In five of the six runs before it, the worst wait
+The first two columns of times are from the runs before the change. In all six runs before it, the worst wait
 was nearly all watcher. The watcher spins, so Windows takes its core away at the end of each turn and never gives it
 the boost a woken thread gets.
 
@@ -52,7 +52,7 @@ and the recording can still crash inside SDL. The engine does not make a new dev
 - **Off.** 25 pictures of ordinary scenes are byte for byte those of `origin/main`.
 - **First frame.** The time goes to eleven pipelines and, at each new size, the pictures. One bright frame asked for on
   a loading screen, with nothing in its scene, makes both: the next one recorded in 0.2 ms on the RTX 3090 and 0.4 to
-  0.7 ms on the built-in card, where the first took 14 to 91 ms. The old advice, a small offscreen target, left the
+  0.7 ms on the built-in card, where the first took 10 to 91 ms. The old advice, a small offscreen target, left the
   pictures to be made in play and cannot be followed from a hosted view. The guide now says this.
 - **Bloom format.** R11G11B10F rounds down in every pass: beside an orange lamp, 5% of the red and 9% of the blue were
   gone, and a white lamp's glow was up to 10 of 255 off white. Half floats cost the same within the noise, 1.1 ms in
