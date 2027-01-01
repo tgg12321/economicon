@@ -119,7 +119,12 @@ internal sealed class SpirVNeeds
             return;
         }
 
-        var written = vertex.Places(Output).ToDictionary(place => place.Place, place => NamedPlace(place.Name));
+        var written = new Dictionary<uint, uint?>();
+        foreach (var (place, name) in vertex.Places(Output))
+        {
+            written[place] = NamedPlace(name);
+        }
+
         foreach (var (place, name) in Places(Input))
         {
             if (!written.TryGetValue(place, out var named))

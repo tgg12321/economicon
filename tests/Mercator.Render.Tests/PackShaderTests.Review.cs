@@ -187,7 +187,8 @@ public sealed partial class PackShaderTests
     }
 
     [TestCase("MeshTextured", "MeshTextured", "{}", "fragment.spv", "t0", TestName = "Mismatch_TextureNobodyDeclared")]
-    [TestCase("PackExtra", "Mesh", "{}", "vertex.spv", "TEXCOORD9", TestName = "Mismatch_ExtraStreamNobodyDeclared")]
+    [TestCase("PackExtra", "Mesh", "{}", "vertex.spv", "float4", TestName = "Mismatch_ExtraStreamNobodyDeclared")]
+    [TestCase("PackGap", "Mesh", "{}", "vertex.spv", "vk::location(9)", TestName = "Mismatch_InputsCountedFromAGap")]
     [TestCase("Mesh", "PackProbe", "{}", "fragment.spv", "TEXCOORD1", TestName = "Mismatch_FragmentReadsWhatTheVertexNeverWrote")]
     [TestCase("Mesh", "PackWide", "{}", "fragment.spv", "256", TestName = "Mismatch_BlockLongerThanTheEngineFills")]
     [TestCase("MeshLit", "Mesh", "{}", "vertex.spv", "t0", TestName = "Mismatch_BufferThePackPathNeverBinds")]
@@ -197,6 +198,7 @@ public sealed partial class PackShaderTests
         CopyStages("MeshTextured");
         CopyStages("MeshLit");
         CopyProbe("PackExtra.vert");
+        CopyProbe("PackGap.vert");
         CopyProbe("PackProbe.frag");
         CopyProbe("PackWide.frag");
         var shader = Shader(defaults).Replace("Mesh.vert", vertex + ".vert", StringComparison.Ordinal)

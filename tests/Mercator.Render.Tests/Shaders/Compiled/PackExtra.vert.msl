@@ -16,7 +16,7 @@ struct main0_in
     float4 in_var_TEXCOORD2 [[attribute(2)]];
     float4 in_var_TEXCOORD3 [[attribute(3)]];
     float4 in_var_TEXCOORD4 [[attribute(4)]];
-    float4 in_var_TEXCOORD9 [[attribute(5)]];
+    float4 in_var_TEXCOORD9 [[attribute(9)]];
 };
 
 vertex main0_out main0(main0_in in [[stage_in]])

@@ -23,7 +23,7 @@ internal sealed class PackStage : IDisposable
         Square = Renderer.CreateMesh(4, 6);
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
         Vector2[] uvs = [new(0, 0), new(1, 0), new(1, 1), new(0, 1)];
-        Square.UpdateAsync(points, new Vector3[4], uvs, new uint[] { 0, 1, 2, 0, 2, 3 }).GetAwaiter().GetResult();
+        Square.UpdateAsync(points, Enumerable.Repeat(-Vector3.UnitZ, 4).ToArray(), uvs, new uint[] { 0, 1, 2, 0, 2, 3 }).GetAwaiter().GetResult();
         RunUntil(() => Square.IsReady);
     }
 

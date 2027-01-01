@@ -94,7 +94,7 @@ internal sealed record ShaderCode(string Pack, string Path, byte[] Bytes)
         }
     }
 
-    private static bool Matches(ReadOnlySpan<byte> code, string extension, bool vertex) => extension switch
+    internal static bool Matches(ReadOnlySpan<byte> code, string extension, bool vertex) => extension switch
     {
         "dxil" => Dxil(code, vertex),
         "spv" => SpirV(code, vertex),

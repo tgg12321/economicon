@@ -23,6 +23,8 @@ static const int Plain = 0;
 static const int NotANumber = 1;
 static const int Ray = 2;
 static const int Time = 3;
+static const int World = 4;
+static const int Light = 5;
 
 float3 Along(float2 clip, float depth)
 {
@@ -30,7 +32,7 @@ float3 Along(float2 clip, float depth)
     return seen.xyz / seen.w;
 }
 
-float4 main(float4 tint : TEXCOORD0, float2 uv : TEXCOORD1, float2 clip : TEXCOORD2) : SV_Target0
+float4 main(float4 tint : TEXCOORD0, float2 uv : TEXCOORD1, float2 clip : TEXCOORD2, float3 world : TEXCOORD3) : SV_Target0
 {
     int shown = (int)Numbers[0].x;
     float strength = Numbers[1].x;
@@ -47,6 +49,16 @@ float4 main(float4 tint : TEXCOORD0, float2 uv : TEXCOORD1, float2 clip : TEXCOO
     if (shown == Time)
     {
         return float4(EyeAndSeconds.www, 1);
+    }
+
+    if (shown == World)
+    {
+        return float4(world * strength, 1);
+    }
+
+    if (shown == Light)
+    {
+        return Sun * tint;
     }
 
     return float4(Colours[0].rgb * strength, Colours[0].a) * tint;
