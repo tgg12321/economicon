@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Mercator.Render;
 
-internal sealed class SceneView
+internal sealed class FrameView
 {
     internal TexelRect Where { get; set; }
     internal Vector3 Eye { get; set; }

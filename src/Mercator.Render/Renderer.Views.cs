@@ -7,7 +7,7 @@ public sealed unsafe partial class Renderer
     /// <summary>The most views one frame's Scene pass is split into.</summary>
     public const int MostViews = 16;
 
-    private readonly SceneView[] _sceneViews = [.. Enumerable.Range(0, MostViews).Select(_ => new SceneView())];
+    private readonly FrameView[] _sceneViews = [.. Enumerable.Range(0, MostViews).Select(_ => new FrameView())];
     private int _view;
     private bool _isSplit;
 
@@ -69,7 +69,7 @@ public sealed unsafe partial class Renderer
         view.Shader = _sprites.ViewDrawsShaders ? _cameras.ShaderView(view.LightConstants, view.Where) : default;
     }
 
-    private ReadOnlySpan<SceneView> FinishedViews()
+    private ReadOnlySpan<FrameView> FinishedViews()
     {
         FinishTheView();
         var views = _sceneViews.AsSpan(0, _view + 1);

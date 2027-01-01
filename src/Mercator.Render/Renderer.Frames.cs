@@ -349,7 +349,7 @@ public sealed unsafe partial class Renderer
     }
 
     private PassReport DrawOne(
-        RenderPass which, SDL_GPURenderPass* recording, SDL_GPUCommandBuffer* commands, ReadOnlySpan<SceneView> views) =>
+        RenderPass which, SDL_GPURenderPass* recording, SDL_GPUCommandBuffer* commands, ReadOnlySpan<FrameView> views) =>
         which == RenderPass.Scene
             ? _sprites.DrawScene(recording, commands, views, _isSplit, IsBright(which))
             : _sprites.Draw(recording, commands, which, _cameras.FlatToClip(which));

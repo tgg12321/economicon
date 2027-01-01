@@ -67,7 +67,7 @@ public sealed partial class FrameReport
 
     private int _viewCount;
 
-    internal void Views(ReadOnlySpan<SceneView> views, SpriteQueue queue)
+    internal void Views(ReadOnlySpan<FrameView> views, SpriteQueue queue)
     {
         _viewCount = views.Length;
         for (var at = 0; at < views.Length; at++)

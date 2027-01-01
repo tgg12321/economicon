@@ -57,7 +57,7 @@ public sealed unsafe partial class Renderer
         _bloomViewCount = views.Length;
     }
 
-    private void BloomInTheFramesOwnViews(ReadOnlySpan<SceneView> views)
+    private void BloomInTheFramesOwnViews(ReadOnlySpan<FrameView> views)
     {
         if (_bloomViewCount != 0)
         {

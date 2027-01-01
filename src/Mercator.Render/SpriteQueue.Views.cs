@@ -12,7 +12,7 @@ internal sealed unsafe partial class SpriteQueue
     // What each pass's sort keys start with: the pass, then the view of the Scene pass being given.
     private readonly ulong[] _passKeys = new ulong[PassCount];
     private readonly int[] _viewStarts = new int[Renderer.MostViews + 1];
-    private readonly SceneView _wholePass = new();
+    private readonly FrameView _wholePass = new();
     private int _view;
     private bool _isBright;
 
@@ -36,7 +36,7 @@ internal sealed unsafe partial class SpriteQueue
     private static ulong KeyOf(RenderPass pass, int view) => (((ulong)pass << ViewBits) | (uint)view) << 32;
 
     internal PassReport DrawScene(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<SceneView> views, bool isSplit, bool isBright)
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<FrameView> views, bool isSplit, bool isBright)
     {
         _isBright = isBright;
         _drawnThrough = isBright ? _brightScene! : _scene;

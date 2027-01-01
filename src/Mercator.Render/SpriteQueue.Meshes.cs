@@ -92,7 +92,7 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     private void DrawItems(
-        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, int first, int end, SceneView view,
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, int first, int end, FrameView view,
         int bound, ref Counted counted)
     {
         var drawn = _order.Drawn;
@@ -158,7 +158,7 @@ internal sealed unsafe partial class SpriteQueue
 
     private int DrawMeshRun(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<int> drawn, int batch, int end,
-        SceneView view, ref int bound)
+        FrameView view, ref int bound)
     {
         ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
         var after = batch + 1;
