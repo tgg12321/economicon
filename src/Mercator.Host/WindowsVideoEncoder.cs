@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using static Mercator.Host.MediaFoundation;
@@ -13,11 +14,8 @@ internal sealed unsafe class WindowsVideoEncoder : VideoEncoder
     private const long TicksASecond = 10_000_000;
     private const uint HighProfile = 100;
     private const uint VaryingUpToAPeak = 1;
-    private const int PeakOverMean = 2;
-    private const int BytesOfTheIndexAPicture = 32;
-    private const int BytesOfAnEmptyVideo = 16 * 1024;
-    private const double TimesTheAverageWhenTheLengthIsKnown = 1.1;
-    private const double TimesTheAverageOtherwise = 3;
+    private const double PeakOverMean = 1.25;
+    private const double LongestWaitForACount = 2;
 
     private nint _writer;
     private nint _held;
@@ -132,7 +130,7 @@ internal sealed unsafe class WindowsVideoEncoder : VideoEncoder
         var mean = (uint)Plan.BitsPerSecond;
         Set(encoding, Key.RateControl, VaryingUpToAPeak);
         Set(encoding, Key.MeanBitRate, mean);
-        Set(encoding, Key.PeakBitRate, mean * PeakOverMean);
+        Set(encoding, Key.PeakBitRate, (uint)(mean * PeakOverMean));
         Set(encoding, Key.PicturesInAGroup, (uint)Plan.KeyframeEvery);
         Set(encoding, Key.PicturesShownBeforeTheyAreRead, 0u);
         Set(encoding, Key.NothingHeldBack, 1u);
@@ -193,24 +191,40 @@ internal sealed unsafe class WindowsVideoEncoder : VideoEncoder
 
     private long TimeOf(long number) => number * TicksASecond / Plan.Rate;
 
+    /// <summary>Near the largest size the encoder is let catch up, so that the count is close.</summary>
     private void CountTheBytes()
+    {
+        var reported = ReadTheBytes();
+        if (Plan.LargestFileBytes == 0)
+        {
+            return;
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var wait = default(SpinWait);
+        while (_given - reported > 1
+            && _bytes.Written + _bytes.MayFollow >= Plan.LargestFileBytes
+            && Stopwatch.GetElapsedTime(started).TotalSeconds < LongestWaitForACount)
+        {
+            wait.SpinOnce();
+            reported = ReadTheBytes();
+        }
+    }
+
+    private long ReadTheBytes()
     {
         var statistics = new WriterStatistics { Size = (uint)sizeof(WriterStatistics) };
         var read = ((delegate* unmanaged<nint, uint, WriterStatistics*, int>)Slot(_writer, WriterSlot.Statistics))(
             _writer, _stream, &statistics);
         if (read < 0)
         {
-            return;
+            return _given;
         }
 
         var written = (long)statistics.BytesProcessed;
-        var processed = (long)statistics.SamplesProcessed;
-        var average = Math.Max(written / Math.Max(processed, 1), Plan.BitsPerSecond / 8 / Plan.Rate);
-        var margin = Plan.FramesAskedFor > 0 ? TimesTheAverageWhenTheLengthIsKnown : TimesTheAverageOtherwise;
-        _bytes = (
-            written,
-            (long)((_given - processed) * average * margin)
-                + (_given * BytesOfTheIndexAPicture) + BytesOfAnEmptyVideo);
+        var reported = (long)statistics.SamplesProcessed;
+        _bytes = (written, Plan.MostThatMayFollow(_given, reported, written));
+        return reported;
     }
 
     private string EncoderInUse(out bool hardware)

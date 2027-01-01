@@ -73,7 +73,8 @@ Console.WriteLine(made);
 
 ## Where there is no encoder
 
-Outside Windows, or where Windows has none, an ffmpeg on PATH (or the one in `FfmpegProgram`) is run as a program of its
+Outside Windows, or where Windows has none for this size (its own stops at about 4096 x 2304, and at 60 pictures a second
+in 4K), an ffmpeg on PATH (or the one in `FfmpegProgram`) is run as a program of its
 own. Without that either, the recording is a folder of numbered PNG files and `Message` says how they become a video. The
 size limit is for a video and not for such a folder.
 

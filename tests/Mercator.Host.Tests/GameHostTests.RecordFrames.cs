@@ -195,20 +195,26 @@ public partial class GameHostTests
             Fill(frame, white, Red);
         });
         var lettersStillComing = 3;
+        var drawsUntilTheTextureWasThere = 0;
 
         var status = host.RecordFrames(new FramesToRecord
         {
             Path = VideoPath,
             Frames = 3,
             Settings = new RecordingSettings { Encoder = RecordingEncoder.Pictures },
-            StillWaitingFor = () => lettersStillComing-- > 0 ? "letters" : null,
+            StillWaitingFor = () =>
+            {
+                drawsUntilTheTextureWasThere = drawsUntilTheTextureWasThere == 0 ? draws : drawsUntilTheTextureWasThere;
+                return lettersStillComing-- > 0 ? "letters" : null;
+            },
         });
         white?.Dispose();
 
         Assert.Multiple(() =>
         {
             Assert.That(RecordedVideo.Read(status, (10, 10)).Colours.Select(frame => frame[0]), Is.All.EqualTo(Red));
-            Assert.That(draws, Is.GreaterThan(3 + 3 + (256 * 256 * 4 / (64 * 1024))));
+            Assert.That(drawsUntilTheTextureWasThere, Is.GreaterThanOrEqualTo(256 * 256 * 4 / (64 * 1024)));
+            Assert.That(draws - drawsUntilTheTextureWasThere, Is.EqualTo(3 + 2));
         });
     }
 

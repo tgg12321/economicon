@@ -10,6 +10,10 @@ internal sealed record RecordingPlan(
     private const double QualityThatDoublesTheBits = 25;
     private const double UsualPicturesPerSecond = 30;
     private const double ShareOfTheLimitForPictures = 0.90;
+    private const double TimesTheAverageWhenTheLengthIsKnown = 1.1;
+    private const double TimesTheAverageOtherwise = 3;
+    private const int BytesOfTheIndexAPicture = 32;
+    private const int BytesOfAnEmptyVideo = 16 * 1024;
     private const int FewestBitsPerSecond = 64_000;
     private const int MostBitsPerSecond = 240_000_000;
 
@@ -32,6 +36,21 @@ internal sealed record RecordingPlan(
 
             return (int)Math.Clamp(bits, FewestBitsPerSecond, MostBitsPerSecond);
         }
+    }
+
+    /// <summary>
+    /// The bytes that may still come for the pictures given. One the encoder has not reported may take as much as
+    /// its raw picture; the newest, which is held back, is taken to be like those before it.
+    /// </summary>
+    internal long MostThatMayFollow(long given, long reported, long written)
+    {
+        var average = Math.Max(written / Math.Max(reported, 1), BitsPerSecond / 8 / Rate);
+        var margin = FramesAskedFor > 0 ? TimesTheAverageWhenTheLengthIsKnown : TimesTheAverageOtherwise;
+        var unreported = given - reported;
+        var pictures = unreported > 1
+            ? unreported * Nv12Picture.BytesOf(Width, Height)
+            : (long)(unreported * average * margin);
+        return pictures + (given * BytesOfTheIndexAPicture) + BytesOfAnEmptyVideo;
     }
 
     internal int KeyframeEvery => Settings.KeyframeSeconds * Rate;
