@@ -27,6 +27,7 @@ internal sealed class BrightStage : IDisposable
         using var target = Renderer.CreateOffscreenTarget(8, 8);
         for (var frame = 0; frame < 64 && !(_square.IsReady && _cells.IsReady); frame++)
         {
+            Assert.That(Renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10)), Is.True);
             Renderer.BeginFrame(target, default, clears: 1);
             Renderer.EndFrame();
             Renderer.WaitForSubmittedFrames();

@@ -225,6 +225,7 @@ public class SceneDepthTests
     {
         for (var frame = 0; frame < 64 && !surface.IsReady; frame++)
         {
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10)), Is.True);
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
             renderer.WaitForSubmittedFrames();

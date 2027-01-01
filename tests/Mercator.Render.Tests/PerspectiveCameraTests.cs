@@ -323,6 +323,7 @@ public class PerspectiveCameraTests
     {
         for (var frame = 0; frame < 64 && !_quad.IsReady; frame++)
         {
+            Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10)), Is.True);
             _renderer.BeginFrame(_target, ClearColour, clears: 1);
             _renderer.EndFrame();
             _renderer.WaitForSubmittedFrames();
