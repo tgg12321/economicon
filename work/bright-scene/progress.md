@@ -86,3 +86,8 @@ they were put back.
 - The sky is drawn first in the scene pass through `_drawnThrough`, and may return light above 1.
 - `MaterialDef`, `MeshMaterial` and `PackMaterials` gain only the glow.
 - Both may touch the constants of `MeshLit`: the glow is the y of the vertex shader's `Fraction`.
+
+## Notes for review
+
+- `PublicAPI.Unshipped.txt`: declares the bright scene, its pack fields, the material's glow and the frame report's
+  three new values. `IRenderer` gains a method, so anything outside the engine that implements it must add it.
