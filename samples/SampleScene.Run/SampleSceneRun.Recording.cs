@@ -2,6 +2,7 @@
 
 using Mercator.Core;
 using Mercator.Host;
+using Mercator.Samples;
 using Microsoft.Extensions.Logging;
 
 namespace SampleScene.Run;
@@ -18,6 +19,7 @@ internal static partial class SampleSceneRun
         using var packs = OpenPacks(arguments.Modded, content, inModDevelopment: false);
         using var host = TheHost(log, arguments, packs, windowed: false, inModDevelopment: false);
         var (_, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds: null, inModDevelopment: false);
+        using var loading = new GlyphWorkThread(() => view.SendGlyphsToTheGpu());
         host.StartSimulation(
             1, 16, 128,
             jobs => Start(
@@ -34,7 +36,8 @@ internal static partial class SampleSceneRun
             Settings = settings,
             StillWaitingFor = () =>
             {
-                _ = view.SendGlyphsToTheGpu();
+                loading.WakeAndWait();
+                ThrowIfTheGlyphsFailed(loading);
                 return view.TextReport.GlyphsPending > 0 ? "letters of the scene's text" : null;
             },
         });

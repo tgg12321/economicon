@@ -58,6 +58,8 @@ namespace SampleScene.Run;
 /// plays a world of its own. The recording is written under that folder's own two names and opened on the
 /// playback the host's simulation is, which the development tools' scrubber panel drives.
 /// </param>
+/// <param name="Record">The .mp4 to record the scene to, or null to record none.</param>
+/// <param name="Seconds">How long that video plays.</param>
 internal sealed record SampleSceneArguments(
     string? Capture,
     int Seed,

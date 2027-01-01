@@ -35,10 +35,6 @@ public sealed partial class GameHost
         try
         {
             DrawAtTheSizeOf(recording.Status);
-            while (recording.PrepareOnePiece())
-            {
-            }
-
             recording.WaitUntilItTakesPictures();
             DrawEveryFrame(frames, recording, cancel);
             return recording.WaitUntilItIsOver();

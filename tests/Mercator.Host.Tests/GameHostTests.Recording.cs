@@ -11,7 +11,7 @@ public partial class GameHostTests
 {
     private const int MillisecondsAFrame = 10;
 
-    private static void DrawUntilItTakesPictures(GameHost host, int framesHeldAtOnce)
+    private static void DrawUntilItTakesPictures(GameHost host)
     {
         Assert.That(
             SpinWait.SpinUntil(
@@ -22,10 +22,7 @@ public partial class GameHostTests
                 },
                 60_000),
             Is.True);
-        for (var piece = 0; piece < framesHeldAtOnce + 3; piece++)
-        {
-            host.NextFrame(default);
-        }
+        host.NextFrame(default);
     }
 
     private static void Play(GameHost host, Clock clock, int frames)
@@ -50,7 +47,7 @@ public partial class GameHostTests
         };
 
         host.StartRecording(VideoPath, new RecordingSettings { FramesHeldAtOnce = 16 });
-        DrawUntilItTakesPictures(host, 16);
+        DrawUntilItTakesPictures(host);
         Play(host, clock, 35);
         host.StopRecording();
         var status = host.WaitForTheRecording();
@@ -82,7 +79,7 @@ public partial class GameHostTests
         };
 
         host.StartRecording(VideoPath, new RecordingSettings { FramesHeldAtOnce = 2 });
-        DrawUntilItTakesPictures(host, 2);
+        DrawUntilItTakesPictures(host);
         Play(host, clock, 31);
         host.StopRecording();
         encoder.Free.Set();
@@ -108,7 +105,7 @@ public partial class GameHostTests
         };
         OpenTheMovingScene(host);
         host.StartRecording(VideoPath);
-        DrawUntilItTakesPictures(host, 6);
+        DrawUntilItTakesPictures(host);
 
         var bytes = Allocation.Measure(6, 30, _ =>
         {
@@ -132,7 +129,7 @@ public partial class GameHostTests
         var clock = new Clock();
         using var host = new GameHost(log, RecordingRenderer, VideoWidth, VideoHeight) { PlayersClock = clock };
         host.StartRecording(VideoPath, new RecordingSettings { Encoder = RecordingEncoder.Software });
-        DrawUntilItTakesPictures(host, 6);
+        DrawUntilItTakesPictures(host);
         clock.Add(500);
         host.NextFrame(Red);
         host.StopRecording();
@@ -160,7 +157,7 @@ public partial class GameHostTests
         };
         host.StartRecording(
             VideoPath, new RecordingSettings { Width = 320, Height = 192, Encoder = RecordingEncoder.Pictures });
-        DrawUntilItTakesPictures(host, 6);
+        DrawUntilItTakesPictures(host);
         host.Resize(192, 192);
         Assert.That(SpinWait.SpinUntil(() => host.NextFrame(Red).TargetWidth != host.Recording!.Value.Width, 60_000), Is.True);
         clock.Add(100);
@@ -202,7 +199,7 @@ public partial class GameHostTests
         using (var host = new GameHost(log, RecordingRenderer, VideoWidth, VideoHeight))
         {
             host.StartRecording(VideoPath, new RecordingSettings { Encoder = RecordingEncoder.Pictures });
-            DrawUntilItTakesPictures(host, 6);
+            DrawUntilItTakesPictures(host);
             Assert.That(host.Report.ToJson(), Does.Contain("\"recording\":{\"state\":\"Recording\""));
         }
 
@@ -229,7 +226,7 @@ public partial class GameHostTests
         var logger = log.CreateLogger("test");
         var settings = new RecordingSettings { LargestFileMegabytes = 1, Quality = 100, Encoder = RecordingEncoder.Software };
         using var recorder = new VideoRecorder(
-            RecordingPlan.For(VideoPath, settings, (640, 384), 0), plan => VideoEncoders.Open(plan, logger), () => { }, logger);
+            RecordingPlan.For(VideoPath, settings, (640, 384), 0), () => { }, plan => VideoEncoders.Open(plan, logger), () => { }, logger);
         recorder.WaitUntilItTakesPictures();
         var noise = new byte[640 * 384 * 4];
         var random = new Random(3);

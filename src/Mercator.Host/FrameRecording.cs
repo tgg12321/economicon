@@ -19,7 +19,6 @@ internal sealed class FrameRecording : IDisposable
 
     private FrameCaptures? _captures;
     private OffscreenTarget? _picture;
-    private bool _ready;
     private TimeSpan? _startedAt;
     private long _lastTaken = None;
     private long _refused = None;
@@ -30,7 +29,7 @@ internal sealed class FrameRecording : IDisposable
         _app = app;
         _renderer = renderer;
         _plan = plan;
-        _recorder = new VideoRecorder(plan, open, () => _captures?.WaitForEveryCapture(), logger);
+        _recorder = new VideoRecorder(plan, MakeTheBuffers, open, () => _captures?.WaitForEveryCapture(), logger);
         _arrived = (rgba, _, _, number) => _recorder.Write(rgba, number);
     }
 
@@ -40,28 +39,15 @@ internal sealed class FrameRecording : IDisposable
 
     internal bool EndedByItself => _recorder.EndedByItself;
 
-    /// <summary>Makes one of the buffers a recording needs, so that no frame pays for them all.</summary>
-    internal bool PrepareOnePiece()
+    /// <summary>Runs on the recorder's thread: a buffer is a whole picture, and making one can take longer than a frame.</summary>
+    private void MakeTheBuffers()
     {
-        if (_ready)
+        var captures = new FrameCaptures(_app, _plan.Settings.FramesHeldAtOnce);
+        _captures = captures;
+        _picture = _renderer.CreateOffscreenTarget(_plan.Width, _plan.Height);
+        while (captures.PrepareToCapture(_picture))
         {
-            return false;
         }
-
-        if (_captures is null)
-        {
-            _captures = new FrameCaptures(_app, _plan.Settings.FramesHeldAtOnce);
-            return true;
-        }
-
-        if (_picture is null)
-        {
-            _picture = _renderer.CreateOffscreenTarget(_plan.Width, _plan.Height);
-            return true;
-        }
-
-        _ready = !_captures.PrepareToCapture(_picture);
-        return !_ready;
     }
 
     /// <summary>Takes the frame just drawn where one is due at <paramref name="now"/>, without waiting for anything.</summary>
@@ -78,7 +64,7 @@ internal sealed class FrameRecording : IDisposable
             return;
         }
 
-        if (PrepareOnePiece() || !_recorder.TakesPictures)
+        if (!_recorder.TakesPictures)
         {
             return;
         }

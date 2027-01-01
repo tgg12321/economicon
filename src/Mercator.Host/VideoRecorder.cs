@@ -12,6 +12,7 @@ namespace Mercator.Host;
 internal sealed class VideoRecorder : IDisposable
 {
     private readonly RecordingPlan _plan;
+    private readonly Action _makeTheBuffers;
     private readonly Func<RecordingPlan, VideoEncoder> _open;
     private readonly Action _waitForThePicturesOnTheirWay;
     private readonly JsonLinesLogger _logger;
@@ -38,11 +39,12 @@ internal sealed class VideoRecorder : IDisposable
     private bool _full;
 
     internal VideoRecorder(
-        RecordingPlan plan, Func<RecordingPlan, VideoEncoder> open, Action waitForThePicturesOnTheirWay,
-        JsonLinesLogger logger)
+        RecordingPlan plan, Action makeTheBuffers, Func<RecordingPlan, VideoEncoder> open,
+        Action waitForThePicturesOnTheirWay, JsonLinesLogger logger)
     {
         _plan = plan;
         _path = plan.Path;
+        _makeTheBuffers = makeTheBuffers;
         _open = open;
         _waitForThePicturesOnTheirWay = waitForThePicturesOnTheirWay;
         _logger = logger;
@@ -215,6 +217,7 @@ internal sealed class VideoRecorder : IDisposable
     {
         try
         {
+            _makeTheBuffers();
             OpenTheEncoder();
             WaitUntilItShouldEnd();
             _waitForThePicturesOnTheirWay();
