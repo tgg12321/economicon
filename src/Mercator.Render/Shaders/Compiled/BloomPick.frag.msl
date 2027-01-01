@@ -10,7 +10,7 @@ struct type_Pick
     float2 Texel;
     float Exposure;
     float Threshold;
-    int Shrink;
+    float Shrink;
 };
 
 struct main0_out
@@ -23,28 +23,21 @@ struct main0_in
     float2 in_var_TEXCOORD0 [[user(locn0)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant type_Pick& Pick [[buffer(0)]], texture2d<float> Scene [[texture(0)]], sampler Nearest [[sampler(0)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant type_Pick& Pick [[buffer(0)]], texture2d<float> Scene [[texture(0)]], sampler Linear [[sampler(0)]])
 {
     main0_out out = {};
-    float2 _52 = floor((Pick.Corner + (in.in_var_TEXCOORD0 * Pick.Size)) + float2(0.5));
-    float3 _54;
-    int _57;
-    _54 = float3(0.0);
-    _57 = 0;
-    float3 _55;
-    for (; _57 < Pick.Shrink; _54 = _55, _57++)
-    {
-        _55 = _54;
-        for (int _67 = 0; _67 < Pick.Shrink; )
-        {
-            float3 _94 = precise::min(Scene.sample(Nearest, ((fast::clamp((_52 - float2(float(Pick.Shrink / 2))) + float2(float(_67), float(_57)), Pick.Corner, (Pick.Corner + Pick.Size) - float2(1.0)) + float2(0.5)) * Pick.Texel), level(0.0)).xyz * Pick.Exposure, float3(65000.0));
-            float _99 = precise::max(_94.x, precise::max(_94.y, _94.z));
-            _55 += (_94 * (precise::max(_99 - Pick.Threshold, 0.0) / precise::max(_99, 9.9999997473787516355514526367188e-05)));
-            _67++;
-            continue;
-        }
-    }
-    out.out_var_SV_Target0 = float4(_54 / float3(float(Pick.Shrink * Pick.Shrink)), 1.0);
+    float2 _56 = floor((Pick.Corner + (in.in_var_TEXCOORD0 * Pick.Size)) + float2(0.5));
+    float2 _62 = Pick.Corner + float2(0.5);
+    float2 _64 = (Pick.Corner + Pick.Size) - float2(0.5);
+    float3 _77 = precise::min(Scene.sample(Linear, (fast::clamp(_56 + ((float2(-1.0) * Pick.Shrink) * float2(0.25)), _62, _64) * Pick.Texel), level(0.0)).xyz * Pick.Exposure, float3(65000.0));
+    float _82 = precise::max(_77.x, precise::max(_77.y, _77.z));
+    float3 _101 = precise::min(Scene.sample(Linear, (fast::clamp(_56 + ((float2(1.0, -1.0) * Pick.Shrink) * float2(0.25)), _62, _64) * Pick.Texel), level(0.0)).xyz * Pick.Exposure, float3(65000.0));
+    float _106 = precise::max(_101.x, precise::max(_101.y, _101.z));
+    float3 _124 = precise::min(Scene.sample(Linear, (fast::clamp(_56 + ((float2(-1.0, 1.0) * Pick.Shrink) * float2(0.25)), _62, _64) * Pick.Texel), level(0.0)).xyz * Pick.Exposure, float3(65000.0));
+    float _129 = precise::max(_124.x, precise::max(_124.y, _124.z));
+    float3 _146 = precise::min(Scene.sample(Linear, (fast::clamp(_56 + ((float2(1.0) * Pick.Shrink) * float2(0.25)), _62, _64) * Pick.Texel), level(0.0)).xyz * Pick.Exposure, float3(65000.0));
+    float _151 = precise::max(_146.x, precise::max(_146.y, _146.z));
+    out.out_var_SV_Target0 = float4((((_77 * (precise::max(_82 - Pick.Threshold, 0.0) / precise::max(_82, 9.9999997473787516355514526367188e-05))) + (_101 * (precise::max(_106 - Pick.Threshold, 0.0) / precise::max(_106, 9.9999997473787516355514526367188e-05)))) + ((_124 * (precise::max(_129 - Pick.Threshold, 0.0) / precise::max(_129, 9.9999997473787516355514526367188e-05))) + (_146 * (precise::max(_151 - Pick.Threshold, 0.0) / precise::max(_151, 9.9999997473787516355514526367188e-05))))) * float3(0.25), 1.0);
     return out;
 }
 

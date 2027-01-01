@@ -52,7 +52,7 @@ internal sealed unsafe class BrightShowing : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Pick(Area From, float Exposure, float Threshold, int Shrink);
+    private readonly record struct Pick(Area From, float Exposure, float Threshold, float Shrink);
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Blur(Area From, float Share);
@@ -147,7 +147,7 @@ internal sealed unsafe class BrightShowing : IDisposable
             Area.Of(view, whole.Width, whole.Height), look.Exposure, look.BloomThreshold, BloomLevels.Shrink(level));
         SDL_BindGPUGraphicsPipeline(pass, _pick);
         SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&pick), (uint)sizeof(Pick));
-        Fill(pass, picture.Scene, _nearest, BloomLevels.AreaOf(view, level));
+        Fill(pass, picture.Scene, _linear, BloomLevels.AreaOf(view, level));
     }
 
     private void BlurOne(

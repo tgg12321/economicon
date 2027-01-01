@@ -14,17 +14,18 @@ namespace Mercator.Render.Tests;
 [Category("Slow")]
 public class BrightSceneTimingTests
 {
-    private const int FramesARun = 60;
-    private const int Rounds = 8;
+    private const int FramesARun = 40;
+    private const int Rounds = 6;
     private const int SettlingFrames = 12;
     private const int MostLayers = 1024;
 
-    private static readonly (string Name, BrightScene? Look)[] Ways =
+    private static readonly (string Name, BrightScene? Look, int Views)[] Ways =
     [
-        ("ordinary", null),
-        ("tone curve alone", BrightStage.Look with { BloomStrength = 0 }),
-        ("coarse bloom", BrightStage.Look with { CoarseBloom = true }),
-        ("bloom", BrightStage.Look),
+        ("ordinary", null, 1),
+        ("tone curve alone", BrightStage.Look with { BloomStrength = 0 }, 1),
+        ("coarse bloom", BrightStage.Look with { CoarseBloom = true }, 1),
+        ("bloom", BrightStage.Look, 1),
+        ("bloom of four views", BrightStage.Look, 4),
     ];
 
     [TestCase(1600, 900)]
@@ -36,22 +37,22 @@ public class BrightSceneTimingTests
         using var stage = new BrightStage(app, log, sprites: MostLayers);
         using var target = stage.Renderer.CreateOffscreenTarget(width, height);
         var times = Ways.Select(_ => new List<double>()).ToArray();
-        var firstBright = Stopwatch.GetTimestamp();
-        Draw(stage, target, BrightStage.Look, layers: 1);
-        var made = Stopwatch.GetElapsedTime(firstBright);
+        using var tiny = stage.Renderer.CreateOffscreenTarget(8, 8);
+        var prepared = MillisecondsOfOneBrightFrame(stage, tiny);
+        var first = MillisecondsOfOneBrightFrame(stage, target);
         var layers = LayersThatKeepTheCardBusy(stage, target);
 
         for (var round = 0; round < Rounds; round++)
         {
             for (var way = 0; way < Ways.Length; way++)
             {
-                Time(stage, target, Ways[way].Look, layers, times[way]);
+                Time(stage, target, Ways[way].Look, layers, times[way], Ways[way].Views);
             }
         }
 
         var medians = times.Select(Median).ToArray();
         TestContext.Out.WriteLine(
-            $"{app.GpuBackend} {app.GpuDevice} {width}x{height}, {layers} layers, first bright frame {made.TotalMilliseconds:F1} ms");
+            $"{app.GpuBackend} {app.GpuDevice} {width}x{height}, {layers} layers, first bright frame {prepared:F1} ms in a tiny picture, then {first:F1} ms at this size");
         for (var way = 0; way < Ways.Length; way++)
         {
             TestContext.Out.WriteLine(
@@ -61,11 +62,18 @@ public class BrightSceneTimingTests
         Assert.That(medians, Has.All.Positive);
     }
 
+    private static double MillisecondsOfOneBrightFrame(BrightStage stage, OffscreenTarget target)
+    {
+        var start = Stopwatch.GetTimestamp();
+        Draw(stage, target, BrightStage.Look, layers: 1, views: 1);
+        return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
     // The interval between two finished frames is the card's own time only while the card is what they wait for.
     private static int LayersThatKeepTheCardBusy(BrightStage stage, OffscreenTarget target)
     {
         const double BusyMilliseconds = 2;
-        var layers = 8;
+        var layers = 1;
         while (layers < MostLayers)
         {
             var times = new List<double>();
@@ -82,11 +90,12 @@ public class BrightSceneTimingTests
     }
 
     private static void Time(
-        BrightStage stage, OffscreenTarget target, BrightScene? look, int layers, List<double> milliseconds)
+        BrightStage stage, OffscreenTarget target, BrightScene? look, int layers, List<double> milliseconds,
+        int views = 1)
     {
         for (var frame = 0; frame < FramesARun; frame++)
         {
-            var report = Draw(stage, target, look, layers);
+            var report = Draw(stage, target, look, layers, views);
             if (frame >= SettlingFrames)
             {
                 milliseconds.Add(report.FrameTime.TotalMilliseconds);
@@ -94,12 +103,19 @@ public class BrightSceneTimingTests
         }
     }
 
-    private static FrameReport Draw(BrightStage stage, OffscreenTarget target, BrightScene? look, int layers)
+    private static FrameReport Draw(BrightStage stage, OffscreenTarget target, BrightScene? look, int layers, int views)
     {
         stage.Begin(target, BrightStage.Dark);
         if (look is { } given)
         {
-            stage.Renderer.UseBrightScene(given);
+            var width = target.Width / views;
+            Span<TexelRect> columns = stackalloc TexelRect[views];
+            for (var view = 0; view < views; view++)
+            {
+                columns[view] = new TexelRect(view * width, 0, width, target.Height);
+            }
+
+            stage.Renderer.UseBrightScene(given, columns);
         }
 
         stage.Glowing(new PixelBlock(0, 0, target.Width, target.Height), new Rgba(90, 60, 40, 255), 1);
