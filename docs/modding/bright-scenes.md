@@ -60,6 +60,8 @@ views cost no more.
 renderer.UseBrightScene(look, [left, right]);
 ```
 
+A frame whose scene is split with `BeginView` ([two views](pack-shaders.md#two-views)) needs no rectangles here.
+
 ## Before the first one
 
 The first bright frame of a renderer makes its pipelines, and the first at a new size makes its pictures; either

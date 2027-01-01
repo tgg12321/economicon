@@ -59,7 +59,11 @@ float4 main(float4 tint : TEXCOORD0, float2 clip : TEXCOORD1) : SV_Target0
     float beside = smoothstep(Clear - 0.1, Clear + 0.02, density) * (1 - cover);
 
     float3 light = lerp(Deep, Horizon, pow(1 - abs(ray.y), 4));
-    light += Stars(ray, pixel) * StarLight * (1 - cover);
+    if (cover < 1)
+    {
+        light += Stars(ray, pixel) * StarLight * (1 - cover);
+    }
+
     light = lerp(light, Cloud * (0.4 + (2.5 * max(density, 0))), cover);
 
     // The sphere laid flat from its lowest point, where the cells would shrink to nothing.
