@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Numerics;
 using Mercator.Core;
 using Mercator.Platform;
@@ -10,6 +11,29 @@ namespace Mercator.Render;
 
 public sealed unsafe partial class Renderer
 {
+    internal MeshBufferPool VertexBuffers { get; }
+    internal MeshBufferPool IndexBuffers { get; }
+    internal long RetiredFrame => Volatile.Read(ref _retired);
+
+    private const int MaxSpareGeometryBytes = 32 * 1024 * 1024;
+    private MeshGeometry? _spareGeometry;
+
+    internal MeshGeometry? TakeGeometry() => Interlocked.Exchange(ref _spareGeometry, null);
+
+    internal void ReturnGeometry(MeshGeometry geometry)
+    {
+        if (geometry.CapacityBytes <= MaxSpareGeometryBytes)
+        {
+            Interlocked.Exchange(ref _spareGeometry, geometry);
+        }
+    }
+
+    internal Action<MeshPhase, long, long>? MeshTiming { get; set; }
+
+    internal long StartTiming() => MeshTiming is null ? 0 : Stopwatch.GetTimestamp();
+
+    internal void Timed(MeshPhase phase, long start) => MeshTiming?.Invoke(phase, start, Stopwatch.GetTimestamp());
+
     /// <inheritdoc/>
     public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0)
     {
@@ -39,7 +63,7 @@ public sealed unsafe partial class Renderer
     {
         if (!InFrame)
         {
-            version.Dispose();
+            ReleaseMesh(version);
             return;
         }
 
@@ -53,8 +77,17 @@ public sealed unsafe partial class Renderer
         {
             _retiredMeshes = version.NextToRelease;
             version.NextToRelease = null;
-            version.Dispose();
+            ReleaseMesh(version);
         }
+    }
+
+    private void ReleaseMesh(MeshVersion version)
+    {
+        var start = StartTiming();
+        var lastFrame = Math.Max(_submitted, _mayStillRead);
+        version.Vertices.Retire(VertexBuffers, lastFrame);
+        version.Indices.Retire(IndexBuffers, lastFrame);
+        Timed(MeshPhase.Retire, start);
     }
 
     // How many mesh shapes and sets of cell records are being prepared off this thread, and whether the
@@ -69,8 +102,10 @@ public sealed unsafe partial class Renderer
 
     internal bool TryStartPreparing()
     {
+        var start = StartTiming();
         lock (_preparing)
         {
+            Timed(MeshPhase.Gate, start);
             if (_takesNoMorePreparations)
             {
                 return false;
@@ -133,6 +168,12 @@ public sealed unsafe partial class Renderer
         {
             throw new InvalidOperationException(
                 $"The {RenderPass.Scene} pass was given no light this frame: a pass is given its light before the first lit mesh drawn into it.");
+        }
+
+        if (!(material.Glow >= 0 && material.Glow <= MeshMaterial.MostGlow))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(material), material.Glow, $"A material's glow is from zero to {MeshMaterial.MostGlow}.");
         }
 
         ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells, blendedWith, blend);
@@ -330,6 +371,8 @@ public sealed unsafe partial class Renderer
     internal Action? BeforeMeshPreparation { get; set; }
 
     internal Action? BeforeRecordPacking { get; set; }
+
+    internal Action? BeforeWatching { get; set; }
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 

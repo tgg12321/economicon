@@ -57,6 +57,9 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void UseLight(RenderPass pass, in SceneLight light) => inner.UseLight(pass, in light);
 
+    public void UseBrightScene(in BrightScene scene, ReadOnlySpan<TexelRect> views = default) =>
+        inner.UseBrightScene(in scene, views);
+
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, texture, material, in sprite);
 

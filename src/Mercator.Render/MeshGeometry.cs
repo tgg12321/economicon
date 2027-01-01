@@ -4,15 +4,25 @@ using System.Numerics;
 
 namespace Mercator.Render;
 
-internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices, int HighestCell)
+internal sealed class MeshGeometry
 {
+    private MeshVertex[] _vertices = [];
+    private uint[] _indices = [];
+    private int _vertexCount;
+    private int _indexCount;
+
+    internal ReadOnlySpan<MeshVertex> Vertices => _vertices.AsSpan(0, _vertexCount);
+    internal ReadOnlySpan<uint> Indices => _indices.AsSpan(0, _indexCount);
+    internal int HighestCell { get; private set; }
+    internal long CapacityBytes => (long)_vertices.Length * Mesh.BytesPerVertex + (long)_indices.Length * sizeof(uint);
+
     /// <summary>A mesh that carries no cell numbers, which reads no record set.</summary>
     internal const int NoCells = -1;
 
     internal static MeshGeometry Prepare(
         int maxVertices, int maxIndices, int maxCells, ReadOnlySpan<Vector3> positions,
         ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices,
-        ReadOnlySpan<uint> cells)
+        ReadOnlySpan<uint> cells, MeshGeometry? spare = null)
     {
         CheckCount(nameof(positions), positions.Length, 1, maxVertices);
         CheckCount(nameof(normals), normals.Length, positions.Length, positions.Length);
@@ -28,14 +38,16 @@ internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices, int H
         }
 
         // Check the owned snapshot, so even a concurrent caller write cannot slip an unchecked index to the GPU.
-        var elements = indices.ToArray();
+        var geometry = spare ?? new MeshGeometry();
+        var elements = Reserve(ref geometry._indices, indices.Length);
+        indices.CopyTo(elements);
         foreach (var index in elements)
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, (uint)positions.Length, nameof(indices));
         }
 
         var highest = NoCells;
-        var vertices = new MeshVertex[positions.Length];
+        var vertices = Reserve(ref geometry._vertices, positions.Length);
         for (var i = 0; i < vertices.Length; i++)
         {
             var cell = cells.IsEmpty ? 0u : cells[i];
@@ -55,7 +67,20 @@ internal sealed record MeshGeometry(MeshVertex[] Vertices, uint[] Indices, int H
             vertices[i] = vertex;
         }
 
-        return new(vertices, elements, highest);
+        geometry._vertexCount = vertices.Length;
+        geometry._indexCount = elements.Length;
+        geometry.HighestCell = highest;
+        return geometry;
+    }
+
+    private static Span<T> Reserve<T>(ref T[] storage, int count)
+    {
+        if (storage.Length < count)
+        {
+            storage = new T[count];
+        }
+
+        return storage.AsSpan(0, count);
     }
 
     private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);

@@ -83,6 +83,8 @@ public sealed unsafe class OffscreenTarget : IDisposable
         }
     }
 
+    internal BrightPicture? BrightPicture { get; private set; }
+
     public int Width { get; }
 
     public int Height { get; }
@@ -132,6 +134,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
             _download = null;
         }
 
+        ReleaseTheBrightPicture();
         if (_depth is not null)
         {
             SDL_ReleaseGPUTexture(_app.Device, _depth);
@@ -155,11 +158,11 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     /// <summary>A pass that starts by setting every pixel of the target to one colour.</summary>
     internal SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands, Rgba colour) =>
-        BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour);
+        BeginPass(commands, _texture, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour);
 
     /// <summary>A pass that draws over what the target already holds.</summary>
     internal SDL_GPURenderPass* BeginLoadedPass(SDL_GPUCommandBuffer* commands) =>
-        BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default);
+        BeginPass(commands, _texture, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default);
 
     /// <summary>
     /// Copies the whole target onto another texture of the given size, scaling it if the sizes differ. Must
@@ -191,6 +194,26 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
     {
+        var depth = ClearedDepth();
+        return BeginPass(commands, _texture, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
+    }
+
+    /// <summary>The scene pass into a picture of its own that holds light brighter than white.</summary>
+    internal SDL_GPURenderPass* BeginBrightScene(SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour)
+    {
+        BrightPicture ??= new BrightPicture(_app, format, Width, Height);
+        var depth = ClearedDepth();
+        return BeginPass(commands, BrightPicture.Scene, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth);
+    }
+
+    internal void ReleaseTheBrightPicture()
+    {
+        BrightPicture?.Dispose();
+        BrightPicture = null;
+    }
+
+    private SDL_GPUDepthStencilTargetInfo ClearedDepth()
+    {
         if (_depth is null)
         {
             var info = new SDL_GPUTextureCreateInfo
@@ -210,7 +233,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
             }
         }
 
-        var depth = new SDL_GPUDepthStencilTargetInfo
+        return new SDL_GPUDepthStencilTargetInfo
         {
             texture = _depth,
             clear_depth = 1,
@@ -219,15 +242,15 @@ public sealed unsafe class OffscreenTarget : IDisposable
             stencil_load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE,
             stencil_store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_DONT_CARE,
         };
-        return BeginPass(commands, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
     }
 
-    private SDL_GPURenderPass* BeginPass(
-        SDL_GPUCommandBuffer* commands, SDL_GPULoadOp load, Rgba colour, SDL_GPUDepthStencilTargetInfo* depth = null)
+    private static SDL_GPURenderPass* BeginPass(
+        SDL_GPUCommandBuffer* commands, SDL_GPUTexture* picture, SDL_GPULoadOp load, Rgba colour,
+        SDL_GPUDepthStencilTargetInfo* depth = null)
     {
         var target = new SDL_GPUColorTargetInfo
         {
-            texture = _texture,
+            texture = picture,
             clear_color = new SDL_FColor
             {
                 r = colour.Red / ChannelMax,

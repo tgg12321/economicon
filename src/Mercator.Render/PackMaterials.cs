@@ -74,12 +74,17 @@ public sealed class PackMaterials
         material = entry.Lit
             ? MeshMaterial.Lit(entry.Colour, entry.Opacity)
             : new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity);
+        material = material with { Glow = (float)StrengthOf(_defs[id]) };
         return true;
     }
 
     /// <summary>The original texture error, including its source, or null if no failure was reported.</summary>
     public Exception? Failure(NamespacedId id) =>
         _prepared.TryGetValue(id, out var entry) ? entry.Art?.Failure : null;
+
+    private static bool IsOutside(Fixed64 value, int most) => value.Raw < 0 || value > most;
+
+    private static Fixed64 StrengthOf(MaterialDef material) => material.Glow?.Strength ?? Fixed64.One;
 
     private void Validate(BoundDef def, MaterialDef material, ICollection<ContentError> faults)
     {
@@ -97,9 +102,14 @@ public sealed class PackMaterials
             Report("colour", "Expected four RGBA bytes (0 to 255).");
         }
 
-        if (material.Opacity.Raw < 0 || material.Opacity > Fixed64.One)
+        if (IsOutside(material.Opacity, 1))
         {
             Report("opacity", "Expected a number from zero to one.");
+        }
+
+        if (IsOutside(StrengthOf(material), MeshMaterial.MostGlow))
+        {
+            Report("glow", $"Expected a number from zero to {MeshMaterial.MostGlow}.");
         }
 
         if (shader.Parameters.ContainsKey("texture"))

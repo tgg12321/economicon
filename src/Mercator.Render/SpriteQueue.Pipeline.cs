@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Mercator.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -10,29 +11,32 @@ namespace Mercator.Render;
 // are written into and read from.
 internal sealed unsafe partial class SpriteQueue
 {
-    private SDL_GPUGraphicsPipeline* CreatePipeline(bool scene)
+    internal static SDL_GPUGraphicsPipeline* CreatePipeline(
+        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene)
     {
         // A pipeline keeps what it needs of its shaders, so they are released once it is made.
-        var vertex = GpuCommands.CreateShader(_app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
+        var vertex = GpuCommands.CreateShader(app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
         try
         {
-            var fragment = GpuCommands.CreateShader(_app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
+            var fragment = GpuCommands.CreateShader(app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
             try
             {
-                return CreatePipeline(vertex, fragment, scene);
+                return CreatePipeline(app, vertex, fragment, colour, depth, scene);
             }
             finally
             {
-                SDL_ReleaseGPUShader(_app.Device, fragment);
+                SDL_ReleaseGPUShader(app.Device, fragment);
             }
         }
         finally
         {
-            SDL_ReleaseGPUShader(_app.Device, vertex);
+            SDL_ReleaseGPUShader(app.Device, vertex);
         }
     }
 
-    private SDL_GPUGraphicsPipeline* CreatePipeline(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool scene)
+    private static SDL_GPUGraphicsPipeline* CreatePipeline(
+        App app, SDL_GPUShader* vertex, SDL_GPUShader* fragment, SDL_GPUTextureFormat colour,
+        SDL_GPUTextureFormat depth, bool scene)
     {
         var records = new SDL_GPUVertexBufferDescription
         {
@@ -55,7 +59,7 @@ internal sealed unsafe partial class SpriteQueue
                 offset = SpriteInstance.TintOffset,
             },
         };
-        var colourTarget = PremultipliedAlphaTarget();
+        var colourTarget = PremultipliedAlphaTarget(colour);
         var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
         {
             vertex_shader = vertex,
@@ -78,18 +82,18 @@ internal sealed unsafe partial class SpriteQueue
                 color_target_descriptions = &colourTarget,
                 num_color_targets = 1,
                 has_depth_stencil_target = scene,
-                depth_stencil_format = scene ? _depthFormat : default,
+                depth_stencil_format = scene ? depth : default,
             },
         };
-        var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
+        var created = SDL_CreateGPUGraphicsPipeline(app.Device, &pipeline);
         return created is not null ? created : throw GpuCommands.Failure("create the sprite pipeline");
     }
 
     // Premultiplied alpha: result = source + destination * (1 - source alpha), on the colour and on the alpha
     // (work/m4-render-core/progress.md, T3).
-    internal static SDL_GPUColorTargetDescription PremultipliedAlphaTarget() => new()
+    internal static SDL_GPUColorTargetDescription PremultipliedAlphaTarget(SDL_GPUTextureFormat format) => new()
     {
-        format = OffscreenTarget.Format,
+        format = format,
         blend_state = new()
         {
             enable_blend = true,

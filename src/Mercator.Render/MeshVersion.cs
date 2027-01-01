@@ -28,10 +28,10 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
         _source = geometry;
         HighestCell = geometry.HighestCell;
         _remaining = ((long)geometry.Vertices.Length * sizeof(MeshVertex)) + ((long)geometry.Indices.Length * sizeof(uint));
-        Vertices = new(app, geometry.Vertices.Length, stagedExternally: true);
+        Vertices = new(app, geometry.Vertices.Length, pool: owner.Owner.VertexBuffers);
         try
         {
-            Indices = new(app, geometry.Indices.Length, stagedExternally: true);
+            Indices = new(app, geometry.Indices.Length, pool: owner.Owner.IndexBuffers);
         }
         catch (PlatformException)
         {
@@ -51,9 +51,11 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
     internal override SDL_GPUBufferRegion Stage(Span<byte> block)
     {
         var source = _source!;
-        var stream = _indices ? MemoryMarshal.AsBytes(source.Indices.AsSpan()) : MemoryMarshal.AsBytes(source.Vertices.AsSpan());
+        var stream = _indices ? MemoryMarshal.AsBytes(source.Indices) : MemoryMarshal.AsBytes(source.Vertices);
         var size = Math.Min(stream.Length - _offset, block.Length / sizeof(uint) * sizeof(uint));
+        var start = _owner.Owner.StartTiming();
         stream.Slice(_offset, size).CopyTo(block);
+        _owner.Owner.Timed(MeshPhase.Stage, start);
         var region = new SDL_GPUBufferRegion
         {
             buffer = _indices ? Indices.Buffer : Vertices.Buffer,
@@ -67,6 +69,7 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
             if (_indices)
             {
                 _source = null;
+                _owner.Owner.ReturnGeometry(source);
             }
 
             _indices = true;

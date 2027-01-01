@@ -45,6 +45,15 @@ public readonly record struct MeshMaterial(Rgba Colour)
     /// </summary>
     public bool IsLit { get; }
 
+    /// <summary>
+    /// How many times brighter an unlit material's colour, or the glow of a lit one's cells, is drawn: 0 to
+    /// <see cref="MostGlow"/>. Only a bright scene shows what goes past white (<see cref="IRenderer.UseBrightScene"/>).
+    /// </summary>
+    public float Glow { get; init; } = 1;
+
+    /// <summary>The strongest <see cref="Glow"/>.</summary>
+    public const int MostGlow = 1000;
+
     private static void ThrowIfTheOpacityIsNotAFraction(float opacity)
     {
         if (!(opacity >= 0 && opacity <= 1))
