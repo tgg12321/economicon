@@ -131,6 +131,9 @@ rippling striped picture it promises.
   `SpriteTests`, and `MeshReuseTests` now also replaces the extra stream.
 - `PublicAPI.Unshipped.txt`: `BeginView`, `MostViews`, `Blend`, `ShaderTexture`. `BloomPick` and `BrightShow` were
   recompiled for the pixel that is not a number.
+- `PresentationArchitectureTests` lists what the drawing tests' project reaches, exactly. It now reaches
+  `Mercator.Sim`, because only a module can bring a def type; the audio tests do the same. The engine's own drawing
+  project still does not reach it, and the tests that forbid that are untouched.
 - The two lists of committed packs in `Mercator.Quality.Tests` name the new test pack.
 - Commit `9e48ee6b` did not build the command line project: a new type shared a sample's name. `9a7ce7bb` mends it.
 

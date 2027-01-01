@@ -356,7 +356,8 @@ public class PresentationArchitectureTests
         // Mercator.Audio through Mercator.Platform too, which answers the audio assembly's sound device
         // seam with SDL's own device (work/engine-audio/progress.md, T7); Mercator.Core, whose structured
         // log they all write to, through any of them; the allocation helper directly. The stand-in
-        // presentation mod is reached from its own test project and from nothing else.
+        // presentation mod is reached from its own test project and from nothing else. Mercator.Sim is
+        // reached directly, for the module that brings the def types of pack shaders.
         Assert.That(reached, Is.EquivalentTo(
         [
             "Mercator.Render",
@@ -364,6 +365,7 @@ public class PresentationArchitectureTests
             "Mercator.Audio",
             "Mercator.Core",
             "Mercator.Content",
+            "Mercator.Sim",
             "Mercator.Testing",
         ]));
     }
