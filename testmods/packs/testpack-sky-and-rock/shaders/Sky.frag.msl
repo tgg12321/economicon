@@ -1,0 +1,192 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_Values
+{
+    float4 Colours[8];
+    float4 Numbers[8];
+};
+
+struct type_Scene
+{
+    float4 Sun;
+    float4 Ambient;
+    float4 ToSun;
+    packed_float3 Eye;
+    float Seconds;
+    float2 ViewSize;
+    float2 ViewCorner;
+    float4x4 View;
+    float4x4 Projection;
+    float4x4 WorldToClip;
+    float4x4 ClipToWorld;
+};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float4 in_var_TEXCOORD0 [[user(locn0)]];
+    float2 in_var_TEXCOORD1 [[user(locn1)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_Values& Values [[buffer(0)]], constant type_Scene& Scene [[buffer(1)]])
+{
+    main0_out out = {};
+    float4 _119 = Scene.ClipToWorld * float4(in.in_var_TEXCOORD1, 0.5, 1.0);
+    float3 _124 = fast::normalize(_119.xyz / float3(_119.w));
+    float _129 = Scene.Projection[1u].y * Scene.ViewSize.y;
+    int _144 = int(Values.Numbers[6].x);
+    float3 _146;
+    float _151;
+    _146 = (_124 / float3(Values.Numbers[2].x)) + (float3(1.0, 0.20000000298023223876953125, 0.0) * (Scene.Seconds * Values.Numbers[3].x));
+    _151 = 0.0;
+    float _149 = 0.60000002384185791015625;
+    int _153 = 0;
+    for (; _153 < _144; )
+    {
+        float3 _157 = floor(_146);
+        int3 _158 = int3(_157);
+        float3 _159 = _146 - _157;
+        float3 _166 = ((_159 * _159) * _159) * ((_159 * ((_159 * 6.0) - float3(15.0))) + float3(10.0));
+        uint3 _169 = (uint3(_158) * uint3(1664525u)) + uint3(1013904223u);
+        uint _170 = _169.y;
+        uint _171 = _169.z;
+        uint _174 = _169.x + (_170 * _171);
+        uint _176 = _170 + (_171 * _174);
+        uint3 _179 = uint3(_174, _176, _171 + (_174 * _176));
+        uint3 _181 = _179 ^ (_179 >> uint3(16u));
+        uint _182 = _181.y;
+        uint _183 = _181.z;
+        uint _186 = _181.x + (_182 * _183);
+        uint _188 = _182 + (_183 * _186);
+        uint3 _201 = (uint3(_158 + int3(0, 1, 0)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _202 = _201.y;
+        uint _203 = _201.z;
+        uint _206 = _201.x + (_202 * _203);
+        uint _208 = _202 + (_203 * _206);
+        uint3 _211 = uint3(_206, _208, _203 + (_206 * _208));
+        uint3 _213 = _211 ^ (_211 >> uint3(16u));
+        uint _214 = _213.y;
+        uint _215 = _213.z;
+        uint _218 = _213.x + (_214 * _215);
+        uint _220 = _214 + (_215 * _218);
+        uint3 _234 = (uint3(_158 + int3(0, 0, 1)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _235 = _234.y;
+        uint _236 = _234.z;
+        uint _239 = _234.x + (_235 * _236);
+        uint _241 = _235 + (_236 * _239);
+        uint3 _244 = uint3(_239, _241, _236 + (_239 * _241));
+        uint3 _246 = _244 ^ (_244 >> uint3(16u));
+        uint _247 = _246.y;
+        uint _248 = _246.z;
+        uint _251 = _246.x + (_247 * _248);
+        uint _253 = _247 + (_248 * _251);
+        uint3 _267 = (uint3(_158 + int3(0, 1, 1)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _268 = _267.y;
+        uint _269 = _267.z;
+        uint _272 = _267.x + (_268 * _269);
+        uint _274 = _268 + (_269 * _272);
+        uint3 _277 = uint3(_272, _274, _269 + (_272 * _274));
+        uint3 _279 = _277 ^ (_277 >> uint3(16u));
+        uint _280 = _279.y;
+        uint _281 = _279.z;
+        uint _284 = _279.x + (_280 * _281);
+        uint _286 = _280 + (_281 * _284);
+        uint3 _301 = (uint3(_158 + int3(1, 0, 0)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _302 = _301.y;
+        uint _303 = _301.z;
+        uint _306 = _301.x + (_302 * _303);
+        uint _308 = _302 + (_303 * _306);
+        uint3 _311 = uint3(_306, _308, _303 + (_306 * _308));
+        uint3 _313 = _311 ^ (_311 >> uint3(16u));
+        uint _314 = _313.y;
+        uint _315 = _313.z;
+        uint _318 = _313.x + (_314 * _315);
+        uint _320 = _314 + (_315 * _318);
+        uint3 _334 = (uint3(_158 + int3(1, 1, 0)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _335 = _334.y;
+        uint _336 = _334.z;
+        uint _339 = _334.x + (_335 * _336);
+        uint _341 = _335 + (_336 * _339);
+        uint3 _344 = uint3(_339, _341, _336 + (_339 * _341));
+        uint3 _346 = _344 ^ (_344 >> uint3(16u));
+        uint _347 = _346.y;
+        uint _348 = _346.z;
+        uint _351 = _346.x + (_347 * _348);
+        uint _353 = _347 + (_348 * _351);
+        uint3 _367 = (uint3(_158 + int3(1, 0, 1)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _368 = _367.y;
+        uint _369 = _367.z;
+        uint _372 = _367.x + (_368 * _369);
+        uint _374 = _368 + (_369 * _372);
+        uint3 _377 = uint3(_372, _374, _369 + (_372 * _374));
+        uint3 _379 = _377 ^ (_377 >> uint3(16u));
+        uint _380 = _379.y;
+        uint _381 = _379.z;
+        uint _384 = _379.x + (_380 * _381);
+        uint _386 = _380 + (_381 * _384);
+        uint3 _400 = (uint3(_158 + int3(1)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _401 = _400.y;
+        uint _402 = _400.z;
+        uint _405 = _400.x + (_401 * _402);
+        uint _407 = _401 + (_402 * _405);
+        uint3 _410 = uint3(_405, _407, _402 + (_405 * _407));
+        uint3 _412 = _410 ^ (_410 >> uint3(16u));
+        uint _413 = _412.y;
+        uint _414 = _412.z;
+        uint _417 = _412.x + (_413 * _414);
+        uint _419 = _413 + (_414 * _417);
+        float4 _433 = mix(float4(dot(((float3(uint3(_186, _188, _183 + (_186 * _188)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159), dot(((float3(uint3(_218, _220, _215 + (_218 * _220)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(0.0, 1.0, 0.0)), dot(((float3(uint3(_251, _253, _248 + (_251 * _253)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(0.0, 0.0, 1.0)), dot(((float3(uint3(_284, _286, _281 + (_284 * _286)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(0.0, 1.0, 1.0))), float4(dot(((float3(uint3(_318, _320, _315 + (_318 * _320)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(1.0, 0.0, 0.0)), dot(((float3(uint3(_351, _353, _348 + (_351 * _353)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(1.0, 1.0, 0.0)), dot(((float3(uint3(_384, _386, _381 + (_384 * _386)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(1.0, 0.0, 1.0)), dot(((float3(uint3(_417, _419, _414 + (_417 * _419)) >> uint3(8u)) * float3(5.9604644775390625e-08)) * 2.0) - float3(1.0), _159 - float3(1.0))), float4(_166.x));
+        float2 _438 = mix(_433.xz, _433.yw, float2(_166.y));
+        float _443 = _149 * mix(_438.x, _438.y, _166.z);
+        _146 = (_146.yzx * 2.0299999713897705078125) + float3(17.299999237060546875);
+        _149 *= 0.5;
+        _151 += _443;
+        _153++;
+        continue;
+    }
+    float _449 = smoothstep(Values.Numbers[1].x, Values.Numbers[1].x + 0.25, _151);
+    float _453 = 1.0 - _449;
+    float _461 = _124.y;
+    float3 _471;
+    _471 = float3(0.0);
+    float _468 = 16.0;
+    int _473 = 0;
+    for (; _473 < 3; )
+    {
+        float3 _477 = _124 * _468;
+        float3 _478 = floor(_477);
+        uint3 _485 = (uint3(int3(_478) + int3(_473 * 1013)) * uint3(1664525u)) + uint3(1013904223u);
+        uint _486 = _485.y;
+        uint _487 = _485.z;
+        uint _490 = _485.x + (_486 * _487);
+        uint _492 = _486 + (_487 * _490);
+        uint3 _495 = uint3(_490, _492, _487 + (_490 * _492));
+        uint3 _497 = _495 ^ (_495 >> uint3(16u));
+        uint _498 = _497.y;
+        uint _499 = _497.z;
+        uint _502 = _497.x + (_498 * _499);
+        uint _504 = _498 + (_499 * _502);
+        float3 _510 = float3(uint3(_502, _504, _499 + (_502 * _504)) >> uint3(8u)) * float3(5.9604644775390625e-08);
+        float _523 = fast::clamp(1.0 - (length(_477 - (fast::normalize((_478 + float3(0.20000000298023223876953125)) + (_510 * 0.60000002384185791015625)) * _468)) / (precise::max(0.0010999999940395355224609375, 2.400000095367431640625 / _129) * _468)), 0.0, 1.0);
+        _468 *= 2.2999999523162841796875;
+        _471 += (mix(float3(1.0, 0.75, 0.550000011920928955078125), float3(0.64999997615814208984375, 0.800000011920928955078125, 1.0), float3(_510.z)) * ((_523 * _523) * powr(fract(_510.x * 61.700000762939453125), 6.0)));
+        _473++;
+        continue;
+    }
+    float _552 = Values.Numbers[5].x / precise::max(1.0 + _461, 0.100000001490116119384765625);
+    float2 _556 = _124.xz * _552;
+    float2 _557 = _556 * float2(1.0, 0.57735025882720947265625);
+    float2 _560 = _556 - (float2(1.0, 1.73205077648162841796875) * rint(_557));
+    float2 _564 = _556 - (float2(1.0, 1.73205077648162841796875) * (floor(_557) + float2(0.5)));
+    float2 _570 = abs(select(_564, _560, bool2(dot(_560, _560) < dot(_564, _564))));
+    out.out_var_SV_Target0 = float4(mix(mix(Values.Colours[0].xyz, Values.Colours[1].xyz, float3(powr(1.0 - abs(_461), 4.0))) + ((_471 * Values.Numbers[0].x) * _453), Values.Colours[2].xyz * (0.4000000059604644775390625 + (2.5 * precise::max(_151, 0.0))), float3(_449)) + (Values.Colours[3].xyz * (((Values.Numbers[4].x * (1.0 - smoothstep(0.01200000010430812835693359375, 0.01200000010430812835693359375 + ((2.0 / _129) * _552), 0.5 - precise::max(_570.x, dot(_570, float2(0.5, 0.866025388240814208984375)))))) * (smoothstep(Values.Numbers[1].x - 0.100000001490116119384765625, Values.Numbers[1].x + 0.0199999995529651641845703125, _151) * _453)) * smoothstep(-0.800000011920928955078125, -0.5, _461))), 1.0) * in.in_var_TEXCOORD0;
+    return out;
+}
+

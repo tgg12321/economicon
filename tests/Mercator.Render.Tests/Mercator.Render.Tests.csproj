@@ -4,6 +4,7 @@
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (work/m1-measurement/progress.md, T2). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ExamplePack>../../testmods/packs/testpack-sky-and-rock/</ExamplePack>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Mercator.Host/ThreadProcessorTime.cs" Link="ThreadProcessorTime.cs" />
@@ -14,22 +15,26 @@
     <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ShaderSource Include="Shaders/*.hlsl" />
+    <ShaderSource Include="Shaders/*.hlsl" Into="Shaders/Compiled/" />
+    <ShaderSource Include="$(ExamplePack)shaders/*.hlsl" Into="$(ExamplePack)shaders/" />
+    <ShaderHeader Include="$(ExamplePack)shaders/*.hlsli" />
     <!-- The probe shaders travel inside this test assembly, each under its file's name, exactly as the
          engine's own do. They prove the GPU can read a record per cell; no game ships them. -->
     <EmbeddedResource Include="Shaders/Compiled/*" LogicalName="%(Filename)%(Extension)" />
+    <Content Include="$(ExamplePack)**/*.json;$(ExamplePack)**/*.dxil;$(ExamplePack)**/*.spv;$(ExamplePack)**/*.msl"
+             Link="sky-and-rock/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The same compile step as src/Mercator.Render (work/m4-gpu-spike/progress.md, T9): it runs only where
        -p:Shadercross=<path to shadercross> or an environment variable of that name gives the tool, and the
        compiled forms are committed, so a machine without the tool builds with them as they are. -->
   <Target Name="CompileShaders" BeforeTargets="BeforeBuild" Condition="'$(Shadercross)' != ''"
-          Inputs="@(ShaderSource)"
-          Outputs="@(ShaderSource->'Shaders/Compiled/%(Filename).dxil');@(ShaderSource->'Shaders/Compiled/%(Filename).spv');@(ShaderSource->'Shaders/Compiled/%(Filename).msl')">
+          Inputs="@(ShaderSource);@(ShaderHeader)"
+          Outputs="@(ShaderSource->'%(Into)%(Filename).dxil');@(ShaderSource->'%(Into)%(Filename).spv');@(ShaderSource->'%(Into)%(Filename).msl')">
     <ItemGroup>
       <ShaderForm Include="dxil;spv;msl" />
       <CompiledShader Include="@(ShaderSource)" Form="%(ShaderForm.Identity)" />
     </ItemGroup>
     <MakeDir Directories="Shaders/Compiled" />
-    <Exec Command="&quot;$(Shadercross)&quot; &quot;%(CompiledShader.Identity)&quot; -o &quot;Shaders/Compiled/%(CompiledShader.Filename).%(CompiledShader.Form)&quot;" />
+    <Exec Command="&quot;$(Shadercross)&quot; &quot;%(CompiledShader.Identity)&quot; -I &quot;%(CompiledShader.Into).&quot; -o &quot;%(CompiledShader.Into)%(CompiledShader.Filename).%(CompiledShader.Form)&quot;" />
   </Target>
 </Project>

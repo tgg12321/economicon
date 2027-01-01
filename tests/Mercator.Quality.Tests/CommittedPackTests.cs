@@ -129,6 +129,7 @@ public class CommittedPackTests
         "testpack.momentkey IdTieBreak -",
 
         "testpack.rebind IdTieBreak -",
+        "testpack.sky-and-rock IdTieBreak -",
         "testpack.themes IdTieBreak -",
         "testpack.themes-mod FollowsDependency testpack.themes",
         "testpack.ui-rebind IdTieBreak -",

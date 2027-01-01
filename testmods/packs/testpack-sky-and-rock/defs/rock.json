@@ -1,0 +1,45 @@
+[
+  {
+    "type": "engine:shader",
+    "id": "testpack.sky-and-rock:rock",
+    "layout": 1,
+    "vertex": { "dxil": "shaders/Rock.vert.dxil", "spv": "shaders/Rock.vert.spv", "msl": "shaders/Rock.vert.msl" },
+    "fragment": { "dxil": "shaders/Rock.frag.dxil", "spv": "shaders/Rock.frag.spv", "msl": "shaders/Rock.frag.msl" },
+    "defaults": {
+      "colours": [
+        { "name": "dark", "value": [52, 46, 44, 255] },
+        { "name": "pale", "value": [150, 138, 126, 255] },
+        { "name": "crack", "value": [255, 96, 20, 255] }
+      ],
+      "numbers": [
+        { "name": "height", "value": 0.55 },
+        { "name": "lump-size", "value": 0.7 },
+        { "name": "grain-size", "value": 0.09 },
+        { "name": "crack-width", "value": 0.07 },
+        { "name": "crack-light", "value": 9 },
+        { "name": "pulse", "value": 1.5 },
+        { "name": "detail", "value": 4 }
+      ]
+    }
+  },
+  {
+    "type": "engine:material",
+    "id": "testpack.sky-and-rock:ember",
+    "shader": "testpack.sky-and-rock:rock",
+    "colour": [255, 255, 255, 255],
+    "opacity": 1
+  },
+  {
+    "type": "engine:material",
+    "id": "testpack.sky-and-rock:cold",
+    "shader": "testpack.sky-and-rock:rock",
+    "colour": [220, 232, 255, 255],
+    "opacity": 1,
+    "values": {
+      "numbers": [
+        { "name": "height", "value": 0.9 },
+        { "name": "crack-light", "value": 0 }
+      ]
+    }
+  }
+]

@@ -1,0 +1,33 @@
+[
+  {
+    "type": "engine:shader",
+    "id": "testpack.sky-and-rock:sky",
+    "layout": 1,
+    "vertex": { "dxil": "shaders/Sky.vert.dxil", "spv": "shaders/Sky.vert.spv", "msl": "shaders/Sky.vert.msl" },
+    "fragment": { "dxil": "shaders/Sky.frag.dxil", "spv": "shaders/Sky.frag.spv", "msl": "shaders/Sky.frag.msl" },
+    "defaults": {
+      "colours": [
+        { "name": "deep", "value": [4, 7, 20, 255] },
+        { "name": "horizon", "value": [18, 30, 58, 255] },
+        { "name": "cloud", "value": [98, 72, 150, 255] },
+        { "name": "grid", "value": [70, 200, 230, 255] }
+      ],
+      "numbers": [
+        { "name": "stars", "value": 2.5 },
+        { "name": "clear", "value": 0 },
+        { "name": "cloud-size", "value": 0.45 },
+        { "name": "drift", "value": 0.01 },
+        { "name": "grid-light", "value": 0.4 },
+        { "name": "grid-cells", "value": 26 },
+        { "name": "detail", "value": 5 }
+      ]
+    }
+  },
+  {
+    "type": "engine:material",
+    "id": "testpack.sky-and-rock:night",
+    "shader": "testpack.sky-and-rock:sky",
+    "colour": [255, 255, 255, 255],
+    "opacity": 1
+  }
+]

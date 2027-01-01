@@ -15,10 +15,10 @@ internal sealed class PackStage : IDisposable
     private readonly App _app = new();
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
 
-    internal PackStage(PackSet packs, int width = 32, int height = 32, int meshes = 64)
+    internal PackStage(PackSet packs, int width = 32, int height = 32, int meshes = 64, int sprites = 4)
     {
         Renderer = new Renderer(
-            _app, new RendererSettings(2, 4, 1 << 20) { MeshInstancesPerFrame = meshes }, _log, new PackArt(packs.Lookup).Open);
+            _app, new RendererSettings(2, sprites, 1 << 20) { MeshInstancesPerFrame = meshes }, _log, new PackArt(packs.Lookup).Open);
         Target = Renderer.CreateOffscreenTarget(width, height);
         Square = Renderer.CreateMesh(4, 6);
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];

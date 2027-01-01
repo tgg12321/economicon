@@ -20,7 +20,10 @@ public sealed partial class PackShaderTests
         return Open(Shader(ProbeDefaults, "PackProbe"), overrides);
     }
 
-    private static (PackMaterials Materials, MeshMaterial Material) Ready(PackStage stage, PackSet packs)
+    private static (PackMaterials Materials, MeshMaterial Material) Ready(PackStage stage, PackSet packs) =>
+        Ready(stage, packs, Surface);
+
+    private static (PackMaterials Materials, MeshMaterial Material) Ready(PackStage stage, PackSet packs, NamespacedId id)
     {
         var materials = new PackMaterials();
         var load = Load(packs, materials, stage.Renderer);
@@ -28,7 +31,7 @@ public sealed partial class PackShaderTests
         materials.Prepare(stage.Renderer);
         stage.Renderer.WaitForEveryTexture();
         var material = default(MeshMaterial);
-        stage.RunUntil(() => materials.TryResolve(Surface, out material));
+        stage.RunUntil(() => materials.TryResolve(id, out material));
         return (materials, material);
     }
 

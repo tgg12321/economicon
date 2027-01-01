@@ -1,0 +1,9 @@
+// Shaders a pack brings for a sky and for a solid, standing in for those of a game with nothing in them that
+// means anything to one.
+{
+  "id": "testpack.sky-and-rock",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}
