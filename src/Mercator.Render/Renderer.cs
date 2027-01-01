@@ -217,6 +217,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _recordsCheckedOnTheFrameThread = 0;
         _cameras.Forget();
         _lights.Forget();
+        _seconds = 0;
     }
 
     /// <inheritdoc/>
@@ -292,6 +293,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         UploadsStopped = true;
         _rectangles.Dispose();
         _loads?.ReleaseEveryTexture();
+        ReleaseShaders();
         _sprites.Dispose();
     }
 

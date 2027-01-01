@@ -9,6 +9,7 @@
     <Compile Include="../../src/Mercator.Host/ThreadProcessorTime.cs" Link="ThreadProcessorTime.cs" />
     <Compile Include="../../src/Mercator.Host/FrameNumbers.cs" Link="FrameNumbers.cs" />
     <Compile Include="../../src/Mercator.Host/LateFrameCause.cs" Link="LateFrameCause.cs" />
+    <ProjectReference Include="../../src/Mercator.Sim/Mercator.Sim.csproj" />
     <ProjectReference Include="../../src/Mercator.Render/Mercator.Render.csproj" />
     <ProjectReference Include="../../src/Mercator.Testing/Mercator.Testing.csproj" />
   </ItemGroup>

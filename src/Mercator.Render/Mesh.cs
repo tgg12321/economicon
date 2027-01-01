@@ -61,7 +61,13 @@ public sealed class Mesh : IDisposable
     /// for the preparation. Invalid input faults the task and leaves the previous version intact.
     /// </summary>
     public Task UpdateAsync(ReadOnlyMemory<Vector3> positions, ReadOnlyMemory<Vector3> normals,
-        ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<uint> cells = default)
+        ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<uint> cells = default) =>
+        UpdateWithAttributesAsync(positions, normals, uvs, indices, default, cells);
+
+    /// <summary>As UpdateAsync, with one finite float4 per position for a pack shader, or empty to omit it.</summary>
+    public Task UpdateWithAttributesAsync(ReadOnlyMemory<Vector3> positions, ReadOnlyMemory<Vector3> normals,
+        ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<Vector4> extra,
+        ReadOnlyMemory<uint> cells = default)
     {
         ObjectDisposedException.ThrowIf(_disposed || Owner.UploadsStopped, this);
         if (Interlocked.Exchange(ref _pending, true))
@@ -84,7 +90,7 @@ public sealed class Mesh : IDisposable
                 Owner.BeforeMeshPreparation?.Invoke();
                 var start = Owner.StartTiming();
                 var geometry = MeshGeometry.Prepare(_maxVertices, _maxIndices, _maxCells,
-                    positions.Span, normals.Span, uvs.Span, indices.Span, cells.Span, Owner.TakeGeometry());
+                    positions.Span, normals.Span, uvs.Span, indices.Span, cells.Span, Owner.TakeGeometry(), extra.Span);
                 Owner.Timed(MeshPhase.Pack, start);
                 _replacement = Owner.PrepareMesh(this, geometry);
                 Owner.QueueMesh(_replacement);

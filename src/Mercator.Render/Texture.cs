@@ -17,6 +17,7 @@ namespace Mercator.Render;
 public sealed unsafe class Texture : IDisposable, IWaitingToUpload<Texture>
 {
     private readonly App _app;
+    internal App DeviceOwner => _app;
     private Renderer? _owner;
 
     // The pixels the upload thread copies, which the caller leaves unchanged until they have reached the GPU.

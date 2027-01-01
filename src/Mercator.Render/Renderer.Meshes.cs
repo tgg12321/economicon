@@ -86,6 +86,7 @@ public sealed unsafe partial class Renderer
         var start = StartTiming();
         version.Vertices.Retire(VertexBuffers, _submitted);
         version.Indices.Retire(IndexBuffers, _submitted);
+        version.Extra?.Retire(VertexBuffers, _submitted);
         Timed(MeshPhase.Retire, start);
     }
 
@@ -171,11 +172,16 @@ public sealed unsafe partial class Renderer
 
         ThrowIfTheRecordsCannotShadeTheMesh(mesh, material, cells, blendedWith, blend);
         material.Texture?.ThrowIfDisposed();
-        if (mesh.Current is not { } version || material.Texture is { IsReady: false }
+        if (!Ready(material) || mesh.Current is not { } version || material.Texture is { IsReady: false }
             || cells is { IsReady: false } || blendedWith is { IsReady: false })
         {
             _meshesSkipped++;
             return;
+        }
+
+        if (material.Parameters?.Program.Extra == true && version.Extra is null)
+        {
+            throw new ArgumentException("This shader requires four extra floats per vertex.", nameof(mesh));
         }
 
         CountTheCellsOnce(cells);
@@ -185,7 +191,7 @@ public sealed unsafe partial class Renderer
             material,
             new CellSets(cells, blendedWith, blend),
             transform * _cameras.WorldToClip(RenderPass.Scene),
-            NormalRotation.Of(transform),
+            transform,
             tint,
             sortKey);
     }

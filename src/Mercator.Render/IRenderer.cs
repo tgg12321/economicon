@@ -13,6 +13,12 @@ namespace Mercator.Render;
 /// </summary>
 public interface IRenderer
 {
+    /// <summary>Scene time in seconds for this frame. Defaults to zero.</summary>
+    public void UseTime(float seconds);
+
+    /// <summary>Cover the scene before its sorted draws, using a pack material.</summary>
+    public void DrawSky(MeshMaterial material);
+
     /// <summary>
     /// The largest width or height a render target or a texture may have here: the device's where SDL names
     /// one, and otherwise the largest size all three of SDL's GPU backends guarantee

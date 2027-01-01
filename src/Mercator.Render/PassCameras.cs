@@ -21,6 +21,22 @@ internal sealed class PassCameras
     private readonly Matrix4x4[] _flatToClip = new Matrix4x4[SpriteQueue.PassCount];
     private readonly bool[] _given = new bool[SpriteQueue.PassCount];
 
+    private Matrix4x4 _view;
+    private Matrix4x4 _projection;
+    private Vector3 _eye;
+    private Vector4 _target;
+
+    internal ShaderView ShaderView(SceneLightConstants light, float seconds)
+    {
+        var transform = WorldToClip(RenderPass.Scene);
+        if (!Matrix4x4.Invert(transform, out var inverse))
+        {
+            throw new InvalidOperationException("A pack shader requires an invertible camera.");
+        }
+
+        return new ShaderView(light, new Vector4(_eye, seconds), _target, _view, _projection, transform, inverse);
+    }
+
     internal bool Has(RenderPass pass) => _given[(int)pass];
 
     /// <summary>World units to clip space, for a mesh, which carries its own position along all three axes.</summary>
@@ -66,6 +82,14 @@ internal sealed class PassCameras
         var down = -camera.Zoom * 2f / height;
         var worldToClip = Matrix4x4.CreateScale(across, down, 1f);
         worldToClip.Translation = new Vector3(-camera.Position.X * across, -camera.Position.Y * down, 0f);
+        if (pass == RenderPass.Scene)
+        {
+            _eye = new Vector3(camera.Position, 0);
+            _view = Matrix4x4.CreateTranslation(-_eye);
+            _projection = Matrix4x4.CreateScale(across, down, 1);
+            _target = new Vector4(width, height, 0, 0);
+        }
+
         Keep(pass, worldToClip, FlatSpritePlane);
     }
 
@@ -88,6 +112,14 @@ internal sealed class PassCameras
         var view = Matrix4x4.CreateLookAtLeftHanded(camera.Position, camera.Target, camera.Up);
         var projection = Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(
             camera.FieldOfView, (float)width / height, camera.Near, camera.Far);
+        if (pass == RenderPass.Scene)
+        {
+            _eye = camera.Position;
+            _view = view;
+            _projection = projection;
+            _target = new Vector4(width, height, 0, 0);
+        }
+
         Keep(pass, view * projection, 0f);
     }
 

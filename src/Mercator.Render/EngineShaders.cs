@@ -72,7 +72,7 @@ public sealed class EngineShaders
 
     /// <summary>Returns the compiled variant selected by a prepared material.</summary>
     public ShaderDescription ForMesh(MeshMaterial material) =>
-        Resolve(material.IsLit ? LitMesh : material.Texture is null ? Mesh : TexturedMesh)!;
+        material.Parameters?.Program.Description ?? Resolve(material.IsLit ? LitMesh : material.Texture is null ? Mesh : TexturedMesh)!;
 
     /// <summary>Lists every shader ID with its input names and types.</summary>
     public string ToJson()

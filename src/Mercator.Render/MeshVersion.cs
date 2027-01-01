@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Mercator.Platform;
 using SDL;
 
 namespace Mercator.Render;
 
-// A private pair until every byte has retired. Only the staging worker advances the source
-// cursor. Only the renderer advances the completed byte count and exchanges drawable versions.
+// Only the staging worker advances the source cursor. The renderer counts completed bytes
+// and exchanges drawable versions.
 internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
 {
     private readonly Mesh _owner;
     private MeshGeometry? _source;
     private int _offset;
     private bool _indices;
+    private bool _extra;
     private long _remaining;
 
     internal MeshBuffer<MeshVertex> Vertices { get; }
+    internal MeshBuffer<Vector4>? Extra { get; }
     internal MeshBuffer<uint> Indices { get; }
 
     /// <summary>The highest cell number these vertices carry, or -1 where they carry none.</summary>
@@ -32,10 +35,16 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
         try
         {
             Indices = new(app, geometry.Indices.Length, pool: owner.Owner.IndexBuffers);
+            if (!geometry.Extra.IsEmpty)
+            {
+                Extra = new(app, geometry.Extra.Length, pool: owner.Owner.VertexBuffers);
+                _remaining += (long)geometry.Extra.Length * sizeof(Vector4);
+            }
         }
         catch (PlatformException)
         {
             Vertices.Dispose();
+            Indices?.Dispose();
             throw;
         }
     }
@@ -51,14 +60,15 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
     internal override SDL_GPUBufferRegion Stage(Span<byte> block)
     {
         var source = _source!;
-        var stream = _indices ? MemoryMarshal.AsBytes(source.Indices) : MemoryMarshal.AsBytes(source.Vertices);
+        var stream = _indices ? MemoryMarshal.AsBytes(source.Indices)
+            : _extra ? MemoryMarshal.AsBytes(source.Extra) : MemoryMarshal.AsBytes(source.Vertices);
         var size = Math.Min(stream.Length - _offset, block.Length / sizeof(uint) * sizeof(uint));
         var start = _owner.Owner.StartTiming();
         stream.Slice(_offset, size).CopyTo(block);
         _owner.Owner.Timed(MeshPhase.Stage, start);
         var region = new SDL_GPUBufferRegion
         {
-            buffer = _indices ? Indices.Buffer : Vertices.Buffer,
+            buffer = _indices ? Indices.Buffer : _extra ? Extra!.Buffer : Vertices.Buffer,
             offset = (uint)_offset,
             size = (uint)size,
         };
@@ -72,7 +82,8 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
                 _owner.Owner.ReturnGeometry(source);
             }
 
-            _indices = true;
+            _indices = _extra || Extra is null;
+            _extra = true;
         }
 
         return region;
@@ -91,5 +102,6 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
     {
         Vertices.Dispose();
         Indices.Dispose();
+        Extra?.Dispose();
     }
 }

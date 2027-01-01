@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using Mercator.Content;
 
 namespace Mercator.Render;
 
@@ -12,6 +14,28 @@ namespace Mercator.Render;
 // measured never pays for it.
 public sealed partial class FrameReport
 {
+    internal PackShader[] Shaders { get; set; } = [];
+    internal ImmutableArray<ContentError> ShaderRefusals { get; set; } = [];
+
+    private void WriteShaders(Utf8JsonWriter json)
+    {
+        json.WriteStartArray("shaders");
+        foreach (var shader in Shaders)
+        {
+            shader.WriteJson(json);
+        }
+
+        json.WriteEndArray();
+        json.WriteNumber("shaderRefusalCount", ShaderRefusals.Length);
+        json.WriteStartArray("shaderRefusals");
+        foreach (var error in ShaderRefusals.Take(32))
+        {
+            error.WriteJson(json);
+        }
+
+        json.WriteEndArray();
+    }
+
     /// <summary>
     /// The report as one JSON object, with each pass in the order it ran. Built here and nowhere else, so a
     /// frame that is only measured never pays for it.
@@ -56,6 +80,7 @@ public sealed partial class FrameReport
             json.WriteNumber("texturesLoaded", TexturesLoaded);
             json.WriteNumber("texturesFailed", TexturesFailed);
             json.WriteNumber("cellRecordHandOversRefused", CellRecordHandOversRefused);
+            WriteShaders(json);
             WriteThePasses(json);
             json.WriteEndObject();
         }

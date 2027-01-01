@@ -7,20 +7,22 @@ using static SDL.SDL3;
 
 namespace Mercator.Render;
 
-internal sealed unsafe class MeshPipeline : IDisposable
+internal sealed unsafe partial class MeshPipeline : IDisposable
 {
     private readonly App _app;
     private readonly SDL_GPUTextureFormat _depthFormat;
     private readonly MeshShading _shading;
     private SDL_GPUGraphicsPipeline* _pipeline;
 
-    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque)
+    internal MeshPipeline(App app, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque,
+        PackShader? program = null)
     {
         _app = app;
         _depthFormat = depthFormat;
         _shading = shading;
         var name = shading switch
         {
+            MeshShading.Pack => program!.Description.Id.ToString(),
             MeshShading.Textured => "MeshTextured",
             MeshShading.Lit => "MeshLit",
             _ => "Mesh",
@@ -30,18 +32,18 @@ internal sealed unsafe class MeshPipeline : IDisposable
         // buffer of its own (progress.md, T1's and T6's decision records).
         var vertex = GpuCommands.CreateShader(
             app, name + ".vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0,
-            shading == MeshShading.Lit ? 1u : 0u,
-            storageBuffers: shading == MeshShading.Lit ? 2u : 0u);
+            program is not null ? 2u : shading == MeshShading.Lit ? 1u : 0u,
+            storageBuffers: shading == MeshShading.Lit ? 2u : 0u, supplied: program?.Vertex);
         try
         {
             // The lit shader takes the material's colour and the pass's light in two buffers of their own.
             var fragment = GpuCommands.CreateShader(app, name + ".frag",
                 SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT,
-                shading == MeshShading.Textured ? 1u : 0u,
-                shading == MeshShading.Lit ? 2u : 1u);
+                program?.Samplers ?? (shading == MeshShading.Textured ? 1u : 0u),
+                shading is MeshShading.Lit or MeshShading.Pack ? 2u : 1u, supplied: program?.Fragment);
             try
             {
-                _pipeline = Create(vertex, fragment, opaque);
+                _pipeline = Create(vertex, fragment, opaque, program?.Extra == true);
             }
             finally
             {
@@ -54,7 +56,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool extra)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -65,9 +67,11 @@ internal sealed unsafe class MeshPipeline : IDisposable
                 pitch = (uint)sizeof(MeshInstance),
                 input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
             },
+            new() { slot = 2, pitch = (uint)sizeof(Vector4) },
         };
         var attributes = stackalloc SDL_GPUVertexAttribute[AttributesAtMost];
-        var described = DescribeAttributes(attributes, _shading);
+        var described = DescribeAttributes(attributes, _shading, extra);
+
         var target = SpriteQueue.PremultipliedAlphaTarget();
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
@@ -76,7 +80,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
             vertex_input_state = new()
             {
                 vertex_buffer_descriptions = streams,
-                num_vertex_buffers = 2,
+                num_vertex_buffers = extra ? 3u : 2u,
                 vertex_attributes = attributes,
                 num_vertex_attributes = described,
             },
@@ -104,7 +108,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
     private const int AttributesAtMost = 11;
 
     /// <summary>Writes the attributes that variant's shaders read, and says how many that was.</summary>
-    private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading)
+    private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading, bool extra)
     {
         attributes[0] = new() { format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 };
         for (uint i = 0; i < 5; i++)
@@ -120,6 +124,7 @@ internal sealed unsafe class MeshPipeline : IDisposable
 
         switch (shading)
         {
+            case MeshShading.Pack:
             case MeshShading.Textured:
                 // The vertex's texture coordinates, which follow its position and its normal.
                 attributes[6] = new()
@@ -128,7 +133,12 @@ internal sealed unsafe class MeshPipeline : IDisposable
                     offset = 2 * (uint)sizeof(Vector3),
                     format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
                 };
-                return 7;
+                if (shading == MeshShading.Textured)
+                {
+                    return 7;
+                }
+
+                return DescribePackAttributes(attributes, extra);
 
             case MeshShading.Lit:
                 return DescribeTheLitAttributes(attributes);
@@ -136,6 +146,29 @@ internal sealed unsafe class MeshPipeline : IDisposable
             default:
                 return 6;
         }
+    }
+
+    private static uint DescribePackAttributes(SDL_GPUVertexAttribute* attributes, bool extra)
+    {
+        attributes[7] = new()
+        {
+            location = 7,
+            offset = (uint)sizeof(Vector3),
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        };
+        attributes[8] = new()
+        {
+            location = 8,
+            offset = (2 * (uint)sizeof(Vector3)) + (uint)sizeof(Vector2),
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UINT,
+        };
+        attributes[9] = new()
+        {
+            location = 9,
+            buffer_slot = 2,
+            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        };
+        return extra ? 10u : 9u;
     }
 
     // What the lit variant reads beyond the position, the instance matrix and the tint: the vertex's own

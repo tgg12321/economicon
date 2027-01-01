@@ -59,7 +59,7 @@ internal sealed unsafe partial class SpriteQueue
 
     internal void Add(
         MeshVersion version, MeshMaterial material, in CellSets cells, Matrix4x4 transform,
-        NormalRotation normals, Rgba tint, int key)
+        Matrix4x4 model, Rgba tint, int key)
     {
         if (_meshCount == _meshes.Length)
         {
@@ -68,8 +68,17 @@ internal sealed unsafe partial class SpriteQueue
 
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
+        var colour = tint.Fractions;
+        if (material.Parameters is { } parameters)
+        {
+            parameters.Capture(ref _shaderDraws[_meshCount], model);
+            _drawsShaders = true;
+            opaque &= parameters.IsOpaque;
+            colour *= material.Colour.Fractions * material.Opacity;
+        }
+
         _meshes[_meshCount] = new MeshDraw(
-            version, material, cells, opaque, new MeshInstance(transform, tint.Fractions, normals));
+            version, material, cells, opaque, new MeshInstance(transform, colour, NormalRotation.Of(model)));
         _kinds[Items] = (byte)DrawnKind.Mesh;
         _slots[Items] = _meshCount;
         _keys[Items] = KeyOf(RenderPass.Scene, key);
@@ -84,6 +93,11 @@ internal sealed unsafe partial class SpriteQueue
         var (first, end) = _order.Of(which);
         var drawn = _order.Drawn;
         var counted = new Counted();
+        if (which == RenderPass.Scene && _sky.Parameters is not null)
+        {
+            DrawSky(commands, pass);
+            counted.AddSky();
+        }
 
         // Which pipeline is bound, as the kind of item that bound it, or none: a mesh binds one of its own, so
         // the sprites or lines after it bind again.
@@ -115,6 +129,8 @@ internal sealed unsafe partial class SpriteQueue
         private int _meshBatches;
         private int _segments;
         private int _lineBatches;
+
+        internal void AddSky() => _batches++;
 
         internal void Add(DrawnKind kind, int items)
         {
@@ -227,6 +243,14 @@ internal sealed unsafe partial class SpriteQueue
     {
         var after = batch + 1;
         ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
+        if (mesh.Material.Parameters is { Program: var shader })
+        {
+            shader.Pipeline(mesh.Opaque).DrawPack(commands, pass, mesh.Version.Vertices, mesh.Version.Indices,
+                _meshBuffer, (uint)meshes, ref _shaderDraws[_slots[drawn[batch]]], _view, mesh.Instance.Tint,
+                shader.Samplers, _nearest, shader.Extra ? mesh.Version.Extra : null);
+            return after;
+        }
+
         while (after < end && SameMesh(drawn[after], mesh))
         {
             after++;

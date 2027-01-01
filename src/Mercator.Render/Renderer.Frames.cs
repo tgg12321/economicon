@@ -284,6 +284,7 @@ public sealed unsafe partial class Renderer
         var uploadedBytes = UploadMeshes(commands);
         var uploaded = Stopwatch.GetTimestamp();
         MeshTiming?.Invoke(MeshPhase.Record, queued, uploaded);
+        _sprites.UploadShaders(commands, _cameras, _lights.ConstantsOf(RenderPass.Scene), _seconds);
         _sprites.Upload(commands);
         var drawn = Stopwatch.GetTimestamp();
         var beginning = 0L;

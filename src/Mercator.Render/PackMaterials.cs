@@ -10,18 +10,24 @@ namespace Mercator.Render;
 /// One content load's mesh materials. Register in the module, pass Load to ContentLoad.Of.
 /// Pack colours are straight RGBA bytes, opacity a number from zero to one.
 /// </summary>
-public sealed class PackMaterials
+public sealed partial class PackMaterials
 {
     private readonly EngineShaders _shaders = new();
     private readonly Dictionary<NamespacedId, MaterialDef> _defs = [];
 
-    private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art, bool Lit)> _prepared = [];
+    private readonly Dictionary<NamespacedId, (Rgba Colour, float Opacity, ArtTexture? Art, bool Lit, ShaderParameters? Parameters)> _prepared = [];
 
     /// <summary>Register MaterialDef under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId DefType => new("engine:material");
 
     /// <summary>Validate the merged defs on the loading thread, retaining the field's last writer.</summary>
     public void Load(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
+    {
+        _programs.Clear();
+        LoadMaterials(defs, faults, null);
+    }
+
+    private void LoadMaterials(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults, ContentLookup? lookup)
     {
         ArgumentNullException.ThrowIfNull(faults);
         _defs.Clear();
@@ -33,7 +39,7 @@ public sealed class PackMaterials
                 continue;
             }
 
-            Validate(def, material, faults);
+            Validate(def, material, faults, lookup);
         }
 
         if (faults.Count != 0)
@@ -53,19 +59,25 @@ public sealed class PackMaterials
         foreach (var (id, def) in _defs)
         {
             var art = def.Texture is null ? null : renderer.LoadTexture(new NamespacedId(def.Texture));
-            var c = def.Colour;
-            var colour = new Rgba(Channel(c[0]), Channel(c[1]), Channel(c[2]), (byte)c[3]);
-            _prepared.Add(id, (colour, (float)def.Opacity, art, new NamespacedId(def.Shader) == _shaders.LitMesh));
-
-            // Same nearest-byte premultiplication as the PNG decoder.
-            byte Channel(long value) => (byte)(((value * c[3]) + 127) / 255);
+            var shader = new NamespacedId(def.Shader);
+            var parameters = _programs.TryGetValue(shader, out var program)
+                ? new ShaderParameters(program, def.Values, renderer) : null;
+            _prepared.Add(id, (Colour(def.Colour), (float)def.Opacity, art, shader == _shaders.LitMesh, parameters));
         }
+    }
+
+    internal static Rgba Colour(long[] c)
+    {
+        return new Rgba(Channel(c[0]), Channel(c[1]), Channel(c[2]), (byte)c[3]);
+
+        // Same nearest-byte premultiplication as the PNG decoder.
+        byte Channel(long value) => (byte)(((value * c[3]) + 127) / 255);
     }
 
     /// <summary>Skip this draw when the ID is unknown or its texture is pending or failed.</summary>
     public bool TryResolve(NamespacedId id, out MeshMaterial material)
     {
-        if (!_prepared.TryGetValue(id, out var entry) || entry.Art is { IsReady: false })
+        if (!_prepared.TryGetValue(id, out var entry) || entry.Art is { IsReady: false } || entry.Parameters?.Ready() == false)
         {
             material = default;
             return false;
@@ -73,26 +85,37 @@ public sealed class PackMaterials
 
         material = entry.Lit
             ? MeshMaterial.Lit(entry.Colour, entry.Opacity)
-            : new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity);
+            : new MeshMaterial(entry.Colour, entry.Art?.Loaded, entry.Opacity) { Parameters = entry.Parameters };
         return true;
     }
 
     /// <summary>The original texture error, including its source, or null if no failure was reported.</summary>
     public Exception? Failure(NamespacedId id) =>
-        _prepared.TryGetValue(id, out var entry) ? entry.Art?.Failure : null;
+        _prepared.TryGetValue(id, out var entry) ? entry.Art?.Failure ?? entry.Parameters?.Failure : null;
 
-    private void Validate(BoundDef def, MaterialDef material, ICollection<ContentError> faults)
+    private static string? TextureFault(ShaderDescription? shader, MaterialDef material)
     {
-        var shader = NamespacedId.ReasonItIsNotAnId(material.Shader) is null
-            ? _shaders.Resolve(new NamespacedId(material.Shader))
-            : null;
-        if (shader is null || shader.Id == _shaders.Sprite)
+        if (shader?.Parameters.ContainsKey("texture") == true)
         {
-            Report("shader", $"'{material.Shader}' is not an engine mesh shader.");
+            return NamespacedId.ReasonItIsNotAnId(material.Texture) is null
+                ? null : "Expected a texture ID of the form pack:name.";
+        }
+
+        return material.Texture is null ? null : $"Shader '{material.Shader}' has no single texture input.";
+    }
+
+    private void Validate(BoundDef def, MaterialDef material, ICollection<ContentError> faults, ContentLookup? lookup)
+    {
+        var id = NamespacedId.ReasonItIsNotAnId(material.Shader) is null ? new NamespacedId(material.Shader) : default;
+        var shader = _shaders.Resolve(id);
+        var program = _programs.GetValueOrDefault(id);
+        if (program is null && (shader is null || shader.Id == _shaders.Sprite))
+        {
+            Report("shader", $"'{material.Shader}' is not a mesh shader.");
             return;
         }
 
-        if (material.Colour.Length != 4 || material.Colour.Any(channel => channel is < 0 or > 255))
+        if (!ShaderInputs.ValidColour(material.Colour))
         {
             Report("colour", "Expected four RGBA bytes (0 to 255).");
         }
@@ -102,16 +125,21 @@ public sealed class PackMaterials
             Report("opacity", "Expected a number from zero to one.");
         }
 
-        if (shader.Parameters.ContainsKey("texture"))
+        if (material.Values is { } values)
         {
-            if (material.Texture is null || NamespacedId.ReasonItIsNotAnId(material.Texture) is not null)
+            if (program is null)
             {
-                Report("texture", "Expected a texture ID of the form pack:name.");
+                Report("values", "Named overrides require a pack shader.");
+            }
+            else
+            {
+                new ShaderInputs(def, lookup!, faults).Check(values, program.Description);
             }
         }
-        else if (material.Texture is not null)
+
+        if (TextureFault(shader, material) is { } fault)
         {
-            Report("texture", $"Shader '{shader.Id}' has no texture input.");
+            Report("texture", fault);
         }
 
         _defs.Add(def.Id, material);

@@ -8,13 +8,17 @@ internal sealed class MeshGeometry
 {
     private MeshVertex[] _vertices = [];
     private uint[] _indices = [];
+    private Vector4[] _extra = [];
+    private int _extraCount;
     private int _vertexCount;
     private int _indexCount;
 
     internal ReadOnlySpan<MeshVertex> Vertices => _vertices.AsSpan(0, _vertexCount);
     internal ReadOnlySpan<uint> Indices => _indices.AsSpan(0, _indexCount);
+    internal ReadOnlySpan<Vector4> Extra => _extra.AsSpan(0, _extraCount);
     internal int HighestCell { get; private set; }
-    internal long CapacityBytes => (long)_vertices.Length * Mesh.BytesPerVertex + (long)_indices.Length * sizeof(uint);
+    internal long CapacityBytes => (long)_vertices.Length * Mesh.BytesPerVertex + (long)_indices.Length * sizeof(uint)
+        + (long)_extra.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Vector4>();
 
     /// <summary>A mesh that carries no cell numbers, which reads no record set.</summary>
     internal const int NoCells = -1;
@@ -22,7 +26,7 @@ internal sealed class MeshGeometry
     internal static MeshGeometry Prepare(
         int maxVertices, int maxIndices, int maxCells, ReadOnlySpan<Vector3> positions,
         ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices,
-        ReadOnlySpan<uint> cells, MeshGeometry? spare = null)
+        ReadOnlySpan<uint> cells, MeshGeometry? spare = null, ReadOnlySpan<Vector4> extra = default)
     {
         CheckCount(nameof(positions), positions.Length, 1, maxVertices);
         CheckCount(nameof(normals), normals.Length, positions.Length, positions.Length);
@@ -67,10 +71,29 @@ internal sealed class MeshGeometry
             vertices[i] = vertex;
         }
 
+        geometry.TakeExtra(extra, vertices.Length);
         geometry._vertexCount = vertices.Length;
         geometry._indexCount = elements.Length;
         geometry.HighestCell = highest;
         return geometry;
+    }
+
+    private void TakeExtra(ReadOnlySpan<Vector4> extra, int count)
+    {
+        if (!extra.IsEmpty)
+        {
+            CheckCount(nameof(extra), extra.Length, count, count);
+            extra.CopyTo(Reserve(ref _extra, count));
+            for (var i = 0; i < count; i++)
+            {
+                if (!Finite(_extra[i].AsVector3()) || !float.IsFinite(_extra[i].W))
+                {
+                    throw new ArgumentException($"Vertex {i} must have four finite extra components.", nameof(extra));
+                }
+            }
+        }
+
+        _extraCount = extra.Length;
     }
 
     private static Span<T> Reserve<T>(ref T[] storage, int count)

@@ -4,10 +4,10 @@ using Mercator.Core;
 
 namespace Mercator.Render;
 
-/// <summary>Pack fields of an unlit mesh material.</summary>
 public sealed class MaterialDef
 {
-    /// <summary>Engine mesh shader ID.</summary>
+    public ShaderValues? Values { get; init; }
+
     public required string Shader { get; init; }
 
     /// <summary>Straight RGBA channels, each from 0 to 255.</summary>

@@ -19,7 +19,7 @@ internal sealed class PassLights
     internal SceneLight? Of(RenderPass pass) => _given[(int)pass] ? _lights[(int)pass] : null;
 
     /// <summary>The same light as the lit shader's constants, zero for a pass that was given none.</summary>
-    internal SceneLightConstants ConstantsOf(RenderPass pass) => _constants[(int)pass];
+    internal SceneLightConstants ConstantsOf(RenderPass pass) => Has(pass) ? _constants[(int)pass] : default;
 
     internal void Forget() => _given.AsSpan().Clear();
 

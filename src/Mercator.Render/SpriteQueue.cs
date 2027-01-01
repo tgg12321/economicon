@@ -177,7 +177,8 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     private int Items => _count + _meshCount + _lineRunCount;
 
     /// <summary>Whether the frame holds anything for this pass to draw.</summary>
-    internal bool Draws(RenderPass pass) => _itemsPerPass[(int)pass] != 0;
+    internal bool Draws(RenderPass pass) =>
+        _itemsPerPass[(int)pass] != 0 || (pass == RenderPass.Scene && _sky.Parameters is not null);
 
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
@@ -299,6 +300,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// <summary>Forgets the frame's sprites and clips, so the next frame starts empty and cuts nothing.</summary>
     internal void Reset()
     {
+        ResetShaders();
         _meshes.AsSpan(0, _meshCount).Clear();
         _meshCount = 0;
         _lineCount = 0;
@@ -320,6 +322,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
 
     public void Dispose()
     {
+        DisposeSky();
         DisposeLines();
         _meshBuffer?.Dispose();
         _oneIdentityCell?.Dispose();

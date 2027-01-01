@@ -17,6 +17,10 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
     /// <summary>Run on the sending thread just before each write reaches the renderer behind this one.</summary>
     internal Action? BeforeWritingATexture { get; set; }
 
+    public void UseTime(float seconds) => inner.UseTime(seconds);
+
+    public void DrawSky(MeshMaterial material) => inner.DrawSky(material);
+
     public int MaxTargetSize => inner.MaxTargetSize;
 
     public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) =>

@@ -15,9 +15,10 @@ internal static unsafe class GpuCommands
 {
     internal static SDL_GPUShader* CreateShader(
         App app, string name, SDL_GPUShaderStage stage, uint samplers, uint uniformBuffers,
-        uint storageBuffers = 0)
+        uint storageBuffers = 0, ShaderCode? supplied = null)
     {
-        var code = CompiledShader.Load(name, app.DeviceBackend, out var form);
+        var form = ShaderForm.Of(app.DeviceBackend)!;
+        var code = supplied?.Bytes ?? CompiledShader.Load(name, app.DeviceBackend);
         fixed (byte* codeStart = code)
         fixed (byte* entryPoint = Encoding.UTF8.GetBytes(form.EntryPoint + '\0'))
         {

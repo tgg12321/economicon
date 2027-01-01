@@ -33,6 +33,8 @@ public readonly record struct MeshMaterial(Rgba Colour)
     /// <exception cref="ArgumentOutOfRangeException">The opacity is not a fraction from zero to one.</exception>
     public static MeshMaterial Lit(Rgba colour, float opacity) => new(colour, opacity, lit: true);
 
+    public ShaderParameters? Parameters { get; internal init; }
+
     /// <summary>Point sampled with clamped UVs. Textured surfaces test depth without writing it.</summary>
     public Texture? Texture { get; }
 

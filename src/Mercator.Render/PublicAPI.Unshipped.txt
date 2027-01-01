@@ -517,3 +517,51 @@ static Mercator.Render.CellRecord.operator !=(Mercator.Render.CellRecord left, M
 static Mercator.Render.CellRecord.operator ==(Mercator.Render.CellRecord left, Mercator.Render.CellRecord right) -> bool
 ~override Mercator.Render.CellRecord.Equals(object obj) -> bool
 ~override Mercator.Render.CellRecord.ToString() -> string
+static Mercator.Render.ShaderDef.DefType.get -> Mercator.Core.NamespacedId
+Mercator.Render.PackMaterials.LoadWithShaders(Mercator.Content.PackSet! packs, Mercator.Content.DefTypeRegistry! defTypes, Mercator.Content.RuleValueCatalogue! values, Mercator.Render.Renderer! renderer, params System.ReadOnlySpan<Mercator.Content.ContentCheck!> later) -> Mercator.Content.ContentLoad!
+Mercator.Render.ShaderDef
+Mercator.Render.ShaderDef.ShaderDef() -> void
+Mercator.Render.ShaderDef.Layout.get -> long
+Mercator.Render.ShaderDef.Layout.init -> void
+Mercator.Render.ShaderDef.Vertex.get -> Mercator.Render.ShaderFiles!
+Mercator.Render.ShaderDef.Vertex.init -> void
+Mercator.Render.ShaderDef.Fragment.get -> Mercator.Render.ShaderFiles!
+Mercator.Render.ShaderDef.Fragment.init -> void
+Mercator.Render.ShaderDef.Defaults.get -> Mercator.Render.ShaderValues!
+Mercator.Render.ShaderDef.Defaults.init -> void
+Mercator.Render.ShaderFiles
+Mercator.Render.ShaderFiles.ShaderFiles() -> void
+Mercator.Render.ShaderFiles.Dxil.get -> string?
+Mercator.Render.ShaderFiles.Dxil.init -> void
+Mercator.Render.ShaderFiles.Spv.get -> string?
+Mercator.Render.ShaderFiles.Spv.init -> void
+Mercator.Render.ShaderFiles.Msl.get -> string?
+Mercator.Render.ShaderFiles.Msl.init -> void
+Mercator.Render.ShaderValues
+Mercator.Render.ShaderValues.ShaderValues() -> void
+Mercator.Render.ShaderValues.Colours.get -> Mercator.Render.ShaderValue<long[]!>![]?
+Mercator.Render.ShaderValues.Colours.init -> void
+Mercator.Render.ShaderValues.Numbers.get -> Mercator.Render.ShaderValue<Mercator.Core.Fixed64>![]?
+Mercator.Render.ShaderValues.Numbers.init -> void
+Mercator.Render.ShaderValues.Textures.get -> Mercator.Render.ShaderValue<string!>![]?
+Mercator.Render.ShaderValues.Textures.init -> void
+Mercator.Render.ShaderValue<T>
+Mercator.Render.ShaderValue<T>.ShaderValue() -> void
+Mercator.Render.ShaderValue<T>.Name.get -> string!
+Mercator.Render.ShaderValue<T>.Name.init -> void
+Mercator.Render.ShaderValue<T>.Value.get -> T
+Mercator.Render.ShaderValue<T>.Value.init -> void
+Mercator.Render.MaterialDef.Values.get -> Mercator.Render.ShaderValues?
+Mercator.Render.MaterialDef.Values.init -> void
+Mercator.Render.MeshMaterial.Parameters.get -> Mercator.Render.ShaderParameters?
+Mercator.Render.ShaderParameters
+Mercator.Render.ShaderParameters.SetNumber(string! name, float value) -> void
+Mercator.Render.ShaderParameters.SetColour(string! name, Mercator.Render.Rgba value) -> void
+Mercator.Render.ShaderParameters.SetTexture(string! name, Mercator.Render.Texture! texture) -> void
+Mercator.Render.Renderer.UseTime(float seconds) -> void
+Mercator.Render.Renderer.DrawSky(Mercator.Render.MeshMaterial material) -> void
+Mercator.Render.IRenderer.UseTime(float seconds) -> void
+Mercator.Render.IRenderer.DrawSky(Mercator.Render.MeshMaterial material) -> void
+Mercator.Render.ShaderDef.Extra.get -> string?
+Mercator.Render.ShaderDef.Extra.init -> void
+Mercator.Render.Mesh.UpdateWithAttributesAsync(System.ReadOnlyMemory<System.Numerics.Vector3> positions, System.ReadOnlyMemory<System.Numerics.Vector3> normals, System.ReadOnlyMemory<System.Numerics.Vector2> uvs, System.ReadOnlyMemory<uint> indices, System.ReadOnlyMemory<System.Numerics.Vector4> extra, System.ReadOnlyMemory<uint> cells = default(System.ReadOnlyMemory<uint>)) -> System.Threading.Tasks.Task!
