@@ -207,7 +207,7 @@ public interface IRenderer
     /// <summary>
     /// Lets this frame's Scene pass hold light brighter than white, which then blooms and is brought to the
     /// screen by one tone curve. Overlays and the interface are drawn after it, untouched by either.
-    /// A renderer's first bright frame makes its pipelines: draw one into a small offscreen target while loading.
+    /// The first bright frame makes what they are drawn with: ask for the scene on the loading screen's frames too.
     /// </summary>
     /// <param name="scene">How it is shown.</param>
     /// <param name="views">

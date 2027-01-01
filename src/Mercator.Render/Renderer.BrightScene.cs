@@ -8,7 +8,7 @@ namespace Mercator.Render;
 
 public sealed unsafe partial class Renderer
 {
-    private readonly SceneColour? _brightColour;
+    private readonly SDL_GPUTextureFormat? _brightColour;
     private BrightScene? _brightScene;
     private TexelRect[] _views = new TexelRect[1];
     private int _viewCount;
@@ -30,7 +30,7 @@ public sealed unsafe partial class Renderer
         }
 
         CheckTheViews(views, target);
-        if (_brightColour is not { } formats)
+        if (_brightColour is not { } format)
         {
             if (!_saidThereIsNoBrightScene)
             {
@@ -41,7 +41,7 @@ public sealed unsafe partial class Renderer
             return;
         }
 
-        _sprites.PrepareForBrightScenes(formats);
+        _sprites.PrepareForBrightScenes(format);
         KeepTheViews(views, target);
         _brightScene = scene;
     }

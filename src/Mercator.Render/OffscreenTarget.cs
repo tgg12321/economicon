@@ -199,9 +199,9 @@ public sealed unsafe class OffscreenTarget : IDisposable
     }
 
     /// <summary>The scene pass into a picture of its own that holds light brighter than white.</summary>
-    internal SDL_GPURenderPass* BeginBrightScene(SDL_GPUCommandBuffer* commands, in SceneColour formats, Rgba colour)
+    internal SDL_GPURenderPass* BeginBrightScene(SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour)
     {
-        BrightPicture ??= new BrightPicture(_app, formats, Width, Height);
+        BrightPicture ??= new BrightPicture(_app, format, Width, Height);
         var depth = ClearedDepth();
         return BeginPass(commands, BrightPicture.Scene, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth);
     }

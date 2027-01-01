@@ -84,8 +84,9 @@ public sealed unsafe partial class Renderer
     private void ReleaseMesh(MeshVersion version)
     {
         var start = StartTiming();
-        version.Vertices.Retire(VertexBuffers, _submitted);
-        version.Indices.Retire(IndexBuffers, _submitted);
+        var lastFrame = Math.Max(_submitted, _mayStillRead);
+        version.Vertices.Retire(VertexBuffers, lastFrame);
+        version.Indices.Retire(IndexBuffers, lastFrame);
         Timed(MeshPhase.Retire, start);
     }
 
@@ -370,6 +371,8 @@ public sealed unsafe partial class Renderer
     internal Action? BeforeMeshPreparation { get; set; }
 
     internal Action? BeforeRecordPacking { get; set; }
+
+    internal Action? BeforeWatching { get; set; }
 
     internal MeshVersion PrepareMesh(Mesh owner, MeshGeometry geometry) => new(_app, owner, geometry);
 

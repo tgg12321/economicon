@@ -13,17 +13,17 @@ internal sealed unsafe class BrightPicture : IDisposable
     private readonly nint[] _levels;
     private SDL_GPUTexture* _scene;
 
-    internal BrightPicture(App app, in SceneColour formats, int width, int height)
+    internal BrightPicture(App app, SDL_GPUTextureFormat format, int width, int height)
     {
         _app = app;
         _levels = new nint[BloomLevels.MostIn(width, height)];
         try
         {
-            _scene = Create(formats.Scene, width, height);
+            _scene = Create(format, width, height);
             for (var level = 0; level < _levels.Length; level++)
             {
                 var area = BloomLevels.AreaOf(new TexelRect(0, 0, width, height), level);
-                _levels[level] = (nint)Create(formats.Bloom, area.Width, area.Height);
+                _levels[level] = (nint)Create(format, area.Width, area.Height);
             }
         }
         catch

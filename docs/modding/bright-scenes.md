@@ -63,8 +63,9 @@ renderer.UseBrightScene(look, [left, right]);
 ## Before the first one
 
 The first bright frame of a renderer makes its pipelines, and the first at a new size makes its pictures; either
-can take longer than a frame. Draw one into a small offscreen target while loading, and keep the scene bright
-rather than switching it on and off during play.
+can take longer than a frame. Call `UseBrightScene` on the loading screen's frames too, even while their scene is
+empty: everything is then made before play, and the first frame of it costs what every other does. Keep the scene
+bright afterwards, because an ordinary scene gives the pictures back.
 
 A graphics card that cannot draw into the picture format gets ordinary scenes and one warning in the log. The
 frame report's `brightScene` and `brightPicture` are then null.

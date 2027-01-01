@@ -110,7 +110,7 @@ internal sealed unsafe class BrightShowing : IDisposable
             foreach (ref readonly var view in views)
             {
                 var levels = BloomLevels.Of(look, view);
-                if (level == levels.First)
+                if (level == levels.First && levels.Hold(view))
                 {
                     PickOne(commands, pass, picture, whole, look, view, level);
                 }
@@ -165,13 +165,14 @@ internal sealed unsafe class BrightShowing : IDisposable
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, BrightPicture picture, in TexelRect whole,
         in BrightScene look, in TexelRect view)
     {
-        var level = BloomLevels.Of(look, view).First;
+        var levels = BloomLevels.Of(look, view);
+        var level = levels.First;
         var bloom = BloomLevels.AreaOf(whole, level);
         var show = new Show(
             Area.Of(BloomLevels.AreaOf(view, level), bloom.Width, bloom.Height),
             new Vector2(1f / whole.Width, 1f / whole.Height),
             look.Exposure,
-            look.BloomStrength);
+            levels.Hold(view) ? look.BloomStrength : 0);
         SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&show), (uint)sizeof(Show));
         var blurred = new SDL_GPUTextureSamplerBinding { texture = picture.Level(level), sampler = _linear };
         SDL_BindGPUFragmentSamplers(pass, 1, &blurred, 1);

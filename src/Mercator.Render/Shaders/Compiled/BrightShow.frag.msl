@@ -26,31 +26,31 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Scene [[texture(0)]], texture2d<float> Bloom [[texture(1)]], sampler Nearest [[sampler(0)]], sampler Linear [[sampler(1)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    float4 _59 = Scene.sample(Nearest, (gl_FragCoord.xy * Show.SceneTexel), level(0.0));
-    float3 _64 = precise::min(_59.xyz * Show.Exposure, float3(65000.0));
-    float3 _90;
+    float4 _64 = Scene.sample(Nearest, (gl_FragCoord.xy * Show.SceneTexel), level(0.0));
+    float3 _69 = precise::min(_64.xyz * Show.Exposure, float3(65000.0));
+    float3 _105;
     if (Show.Strength > 0.0)
     {
-        _90 = _64 + (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength);
+        _105 = precise::min(_69 + (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength), float3(65000.0)) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
     }
     else
     {
-        _90 = _64;
+        _105 = _69;
     }
-    float3 _114;
+    float3 _129;
     do
     {
-        float _97 = precise::max(_90.x, precise::max(_90.y, _90.z));
-        if (_97 < 0.89999997615814208984375)
+        float _112 = precise::max(_105.x, precise::max(_105.y, _105.z));
+        if (_112 < 0.89999997615814208984375)
         {
-            _114 = _90;
+            _129 = _105;
             break;
         }
-        float _103 = 1.0 - (0.010000004433095455169677734375 / (_97 + (-0.7999999523162841796875)));
-        _114 = mix(_90 * (_103 / _97), float3(_103), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_97 - _103)) + 1.0))));
+        float _118 = 1.0 - (0.010000004433095455169677734375 / (_112 + (-0.7999999523162841796875)));
+        _129 = mix(_105 * (_118 / _112), float3(_118), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_112 - _118)) + 1.0))));
         break;
     } while(false);
-    out.out_var_SV_Target0 = float4(_114, _59.w);
+    out.out_var_SV_Target0 = float4(_129, _64.w);
     return out;
 }
 

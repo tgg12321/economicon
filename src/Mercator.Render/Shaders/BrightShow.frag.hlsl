@@ -19,6 +19,15 @@ static const float MostLight = 65000;
 static const float CurveStart = 0.9;
 static const float Whitening = 0.15;
 
+// Under half a step of an 8-bit channel either way, so a colour that stood on a step stays on it.
+static const float Grain = 0.8 / 255;
+
+// Jimenez's interleaved gradient noise, from -0.5 to 0.5.
+float Noise(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715)))) - 0.5;
+}
+
 // Khronos PBR Neutral without its reflection offset: a colour whose brightest channel is under CurveStart is
 // untouched, and a brighter one nears white without changing hue.
 float3 ToScreen(float3 light)
@@ -42,7 +51,8 @@ float4 main(float2 across : TEXCOORD0, float4 position : SV_Position) : SV_Targe
     if (Strength > 0)
     {
         float2 inside = clamp(Corner + (across * Size), Corner + 0.5, Corner + Size - 0.5);
-        light += Bloom.SampleLevel(Linear, inside * Texel, 0).rgb * Strength;
+        light = min(light + (Bloom.SampleLevel(Linear, inside * Texel, 0).rgb * Strength), MostLight);
+        light += Noise(position.xy) * Grain;
     }
 
     return float4(ToScreen(light), scene.a);

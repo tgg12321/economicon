@@ -32,6 +32,9 @@ internal readonly record struct BloomLevels(int First, int Count, float LastShar
 
     internal int End => First + Count;
 
+    /// <summary>False for a view one pixel across that falls between the texels of its finest level.</summary>
+    internal bool Hold(in TexelRect view) => AreaOf(view, First) is { Width: > 0, Height: > 0 };
+
     /// <summary>How much of a level's finished blur comes from the coarser levels below it.</summary>
     internal float CoarserShare(int level)
     {

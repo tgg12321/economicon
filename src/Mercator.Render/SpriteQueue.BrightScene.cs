@@ -12,10 +12,10 @@ internal sealed unsafe partial class SpriteQueue
     private ScenePipelines _drawnThrough;
 
     /// <summary>Makes what bright scenes are drawn with the first time one is asked for, and nothing after.</summary>
-    internal void PrepareForBrightScenes(in SceneColour formats)
+    internal void PrepareForBrightScenes(SDL_GPUTextureFormat format)
     {
-        _brightScene ??= new ScenePipelines(_app, formats.Scene, _depthFormat);
-        _showing ??= new BrightShowing(_app, formats.Bloom, _nearest, _linear);
+        _brightScene ??= new ScenePipelines(_app, format, _depthFormat);
+        _showing ??= new BrightShowing(_app, format, _nearest, _linear);
     }
 
     internal void ShowTheBrightScene(

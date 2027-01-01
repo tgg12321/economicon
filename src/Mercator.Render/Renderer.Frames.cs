@@ -18,8 +18,8 @@ public sealed unsafe partial class Renderer
         internal TimeSpan Elapsed;
     }
 
-    // The owner publishes the fence, the watcher publishes its timestamp, then the owner alone
-    // releases the handle and returns its upload blocks. Neither thread polls under the gate.
+    // The owner publishes the fence, whoever first sees it signalled publishes its timestamp, then the owner
+    // alone releases the handle and returns its upload blocks. Neither thread polls under the gate.
     private readonly Slot[] _slots;
 
     // The fences of frames that have finished and been retired, kept until this renderer's next submission.
@@ -58,48 +58,62 @@ public sealed unsafe partial class Renderer
 
     private void Watch()
     {
-        while (true)
+        while (NextToObserve() is var frame and not NothingToObserve)
         {
-            lock (_gate)
-            {
-                while (_observed == _submitted && !_stopping)
-                {
-                    Monitor.Wait(_gate);
-                }
-
-                if (_stopping)
-                {
-                    return;
-                }
-            }
-
-            ref var slot = ref _slots[Index(_observed)];
+            BeforeWatching?.Invoke();
+            var fence = _slots[Index(frame)].Fence;
 
             // The last moment this thread knew the fence was not signalled yet. Taken before each query, so a
             // query that comes back signalled cannot place the signal earlier than it happened, and a watcher
             // the OS took off its core leaves the gap it was away in the frame's delay.
             var unsignalled = Stopwatch.GetTimestamp();
-            while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
+
+            // The frame thread may observe the frame first and release its fence, which SDL's pool keeps alive.
+            while (Volatile.Read(ref _observed) == frame && !IsFinished(fence))
             {
                 Thread.SpinWait(32);
                 unsignalled = Stopwatch.GetTimestamp();
             }
 
-            slot.Unsignalled = unsignalled;
-            slot.Finished = Stopwatch.GetTimestamp();
             Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
-            lock (_gate)
+            Observe(frame, unsignalled);
+        }
+    }
+
+    private const long NothingToObserve = -1;
+
+    private long NextToObserve()
+    {
+        lock (_gate)
+        {
+            while (_observed == _submitted && !_stopping)
             {
-                _observed++;
-                Monitor.PulseAll(_gate);
+                Monitor.Wait(_gate);
+            }
+
+            return _stopping ? NothingToObserve : _observed;
+        }
+    }
+
+    // Called by the watcher and by a frame thread that waits. The first to see a frame finished stamps it.
+    private void Observe(long frame, long unsignalled)
+    {
+        var finished = Stopwatch.GetTimestamp();
+        lock (_gate)
+        {
+            if (_observed == frame)
+            {
+                ref var slot = ref _slots[Index(frame)];
+                slot.Unsignalled = unsignalled;
+                slot.Finished = finished;
+                Volatile.Write(ref _observed, frame + 1);
             }
         }
     }
 
-    // Retires every frame through `required`, and answers how long it had to block for them: the span it spent
-    // waiting on the watcher's signal, and nothing at all when the frames were already observed. A caller
-    // that judges its own CPU frame takes this span out of it, so only the span it really blocked may be
-    // counted (FrameReport.WaitedForAFrameInFlight).
+    // Retires every frame through `required`, and answers how long it had to block for them: nothing at all
+    // when the frames were already observed. A caller that judges its own CPU frame takes this span out of it,
+    // so only the span it really blocked may be counted (FrameReport.WaitedForAFrameInFlight).
     private TimeSpan RetireThrough(long required)
     {
         if (Fences is { } fences)
@@ -107,28 +121,36 @@ public sealed unsafe partial class Renderer
             PollThrough(fences, required);
         }
 
-        long finished;
-        var waited = TimeSpan.Zero;
-        var start = StartTiming();
-        lock (_gate)
+        var waited = WaitThrough(required);
+        Retire(Volatile.Read(ref _observed));
+        return waited;
+    }
+
+    // Waits on the card itself: a busy PC can keep the spinning watcher off its core long after the card is done.
+    private TimeSpan WaitThrough(long required)
+    {
+        if (Volatile.Read(ref _observed) >= required)
         {
-            Timed(MeshPhase.Gate, start);
-            if (_observed < required)
-            {
-                var blocked = Stopwatch.GetTimestamp();
-                while (_observed < required)
-                {
-                    Monitor.Wait(_gate);
-                }
-
-                waited = Stopwatch.GetElapsedTime(blocked);
-            }
-
-            finished = _observed;
+            return TimeSpan.Zero;
         }
 
-        Retire(finished);
-        return waited;
+        var blocked = Stopwatch.GetTimestamp();
+        while (Volatile.Read(ref _observed) is var frame && frame < required)
+        {
+            var unsignalled = Stopwatch.GetTimestamp();
+            var fence = _slots[Index(frame)].Fence;
+            if (!IsFinished(fence))
+            {
+                SDL_WaitForGPUFences(_app.Device, wait_all: true, &fence, 1);
+            }
+
+            if (IsFinished(fence))
+            {
+                Observe(frame, unsignalled);
+            }
+        }
+
+        return Stopwatch.GetElapsedTime(blocked);
     }
 
     // When each fence was signalled as the frame thread itself first saw it, which the trace compares with the
@@ -139,7 +161,7 @@ public sealed unsafe partial class Renderer
         for (var frame = _retired + 1; frame <= last; frame++)
         {
             ref var slot = ref _slots[Index(frame - 1)];
-            while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
+            while (!IsFinished(slot.Fence))
             {
                 Thread.SpinWait(32);
             }
@@ -240,6 +262,7 @@ public sealed unsafe partial class Renderer
         TimeSpan waitedForTheWindow;
         try
         {
+            ThrowIfTheDeviceIsLost();
             uploadedBytes = Fill(commands, target, passes);
             waitedForTheWindow = presentTo?.Present(commands) ?? TimeSpan.Zero;
         }

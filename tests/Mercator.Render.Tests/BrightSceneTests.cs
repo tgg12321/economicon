@@ -356,11 +356,76 @@ public class BrightSceneTests
     }
 
     [Test]
-    public void SceneColour_WithoutTheSmallFormat_BloomsInTheScenesOwn()
+    public void Glow_OfAWhiteLamp_StaysWhiteAllTheWayOut()
     {
-        var chosen = SceneColour.Choose(format => format == SceneColour.Light);
+        var pixels = DrawAWideGlow(BrightStage.White);
 
-        Assert.That(chosen, Is.EqualTo(new SceneColour(SceneColour.Light, SceneColour.Light)));
+        var furthest = 0;
+        for (var at = 0; at < pixels.Length; at += OffscreenTarget.BytesPerPixel)
+        {
+            furthest = Math.Max(furthest, Math.Abs(pixels[at] - pixels[at + 2]));
+        }
+
+        Assert.That(furthest, Is.LessThanOrEqualTo(1), "red against blue, in channel steps");
+    }
+
+    [Test]
+    public void Glow_FadingIntoBlack_ShowsNoSteps()
+    {
+        var pixels = DrawAWideGlow(new Rgba(255, 170, 90, 255));
+        var longest = 0;
+        var run = 0;
+        for (var x = WideLamp.Left + WideLamp.Width; x < WideWidth; x++)
+        {
+            var (here, before) = (WideRedAt(x), WideRedAt(x - 1));
+            run = here == before && here > 0 ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+
+        Assert.That(longest, Is.LessThan(40), "pixels side by side in one shade");
+
+        int WideRedAt(int x) => pixels[((WideHeight / 2 * WideWidth) + x) * OffscreenTarget.BytesPerPixel];
+    }
+
+    [Test]
+    public void Glow_StrongerThanANumberHolds_ShowsWhiteAndNotBlack()
+    {
+        var pixels = Draw(BrightStage.Look with { BloomStrength = float.MaxValue }, glow: MeshMaterial.MostGlow);
+
+        Assert.That(RedAt(pixels, 52, 62), Is.GreaterThan(240));
+    }
+
+    [Test]
+    public void Views_OfOnePixelAcross_TakeNoLightFromTheirNeighbour()
+    {
+        const int split = 101;
+        _stage.Begin(_target, BrightStage.Dark);
+        _stage.Renderer.UseBrightScene(
+            BrightStage.Look, [new(0, 0, split, Height), new(split, 0, 1, Height), new(split + 1, 0, 50, Height)]);
+        _stage.Glowing(new PixelBlock(split - 12, 50, 12, 24), BrightStage.White, 20);
+        _stage.Renderer.EndFrame();
+
+        Assert.That(
+            Pixels.CountOtherThan(BrightStage.Read(_target), Width, new PixelBlock(split, 0, 51, Height), BrightStage.Dark),
+            Is.Zero);
+    }
+
+    [Test]
+    public void ABrightScene_AskedForWhileLoading_IsDrawnInThePicturesMadeThen()
+    {
+        using var target = _stage.Renderer.CreateOffscreenTarget(Width, Height);
+        _stage.Begin(target, default);
+        _stage.Renderer.UseBrightScene(BrightStage.Look);
+        _stage.Renderer.EndFrame();
+        var made = target.BrightPicture;
+
+        _stage.Begin(target, default);
+        _stage.Renderer.UseBrightScene(BrightStage.Look with { BloomWidth = 1 });
+        _stage.Glowing(Lamp, BrightStage.White, 6);
+        _stage.Renderer.EndFrame();
+
+        Assert.That(made, Is.Not.Null);
+        Assert.That(target.BrightPicture, Is.SameAs(made));
     }
 
     [TestCase(0f, 1f, 1f, 0.1f, "exposure")]
@@ -448,6 +513,21 @@ public class BrightSceneTests
 
             Assert.That(BloomLevels.AreaOf(view, levels.End - 1).Width, Is.Positive, $"a view from {left}");
         }
+    }
+
+    private const int WideWidth = 1600;
+    private const int WideHeight = 900;
+    private static readonly PixelBlock WideLamp = new(760, 410, 80, 80);
+
+    private byte[] DrawAWideGlow(Rgba colour)
+    {
+        using var target = _stage.Renderer.CreateOffscreenTarget(WideWidth, WideHeight);
+        _stage.Begin(target, new Rgba(0, 0, 0, 255));
+        _stage.Renderer.UseBrightScene(new BrightScene(1, 1, 0.6f, 0.6f));
+        _stage.Glowing(WideLamp, colour, 8);
+        _stage.Renderer.EndFrame();
+        BrightStage.Save(target, $"bright-scene-wide-{colour.Blue}.png");
+        return BrightStage.Read(target);
     }
 
     private static int RedAt(byte[] pixels, int x, int y) => pixels[((y * Width) + x) * OffscreenTarget.BytesPerPixel];

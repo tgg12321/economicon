@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Concurrent;
 using System.Numerics;
 using Mercator.Core;
 using Mercator.Platform;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using SDL;
 
 namespace Mercator.Render.Tests;
 
@@ -192,6 +194,158 @@ public class MeshReuseTests
         _renderer.WaitForSubmittedFrames();
         Replace();
         Assert.That(_created, Is.EqualTo(6));
+    }
+
+    [Test]
+    public void Replace_AfterAFailedSubmissionThatMayHaveRun_WaitsForTheNextFrameBeforeReuse()
+    {
+        Replace();
+        Replace();
+        Stage();
+        lock (_renderer.WatcherGate)
+        {
+            Draw();
+            BeginDraw();
+            FailTheFrame();
+        }
+
+        _renderer.WaitForSubmittedFrames();
+        Stage();
+        Assert.That(_created, Is.EqualTo(6), "the failed frame may still be reading the buffers it drew");
+
+        Draw();
+        _renderer.WaitForSubmittedFrames();
+        Replace();
+        Assert.That(_created, Is.EqualTo(6), "the frame after it has finished");
+    }
+
+    [Test]
+    public void Replacements_InAnyOrderOfFramesAndFailures_NeverTakeABufferAFrameMayStillRead([Range(1, 12)] int seed)
+    {
+        var random = new Random(seed);
+        var reading = new List<(long Frame, nint Vertices, nint Indices)>();
+        var submitted = 0L;
+        MeshVersion? pending = null;
+        var watching = new TaskCompletionSource();
+        _renderer.BeforeWatching = () => watching.Task.GetAwaiter().GetResult();
+        try
+        {
+            for (var step = 0; step < 120; step++)
+            {
+                if (random.Next(2) == 0 && (pending is null || pending == _mesh.Current))
+                {
+                    pending = PrepareAnother();
+                }
+
+                BeginDraw();
+                var drawn = _mesh.Current is { } shape
+                    ? (submitted + 1, Handle(shape.Vertices), Handle(shape.Indices))
+                    : default;
+                if (random.Next(3) == 0)
+                {
+                    _renderer.WaitForSubmittedFrames();
+                }
+
+                if (MayHaveRunAfterEnding(random.Next(4)))
+                {
+                    reading.Add(drawn);
+                }
+            }
+        }
+        finally
+        {
+            watching.SetResult();
+        }
+
+        Assert.That(submitted, Is.GreaterThan(30));
+
+        MeshVersion PrepareAnother()
+        {
+            var count = random.Next(2) == 0 ? 3 : 6;
+            var shape = MeshGeometry.Prepare(4, 9, 0, _points, _normals, _uv, _indices.AsSpan(0, count), []);
+            var version = _renderer.PrepareMesh(_mesh, shape);
+            var stillRead = reading.Where(frame => frame.Frame > _renderer.RetiredFrame).ToArray();
+            Assert.That(stillRead.Select(frame => frame.Vertices), Has.No.Member(Handle(version.Vertices)));
+            Assert.That(stillRead.Select(frame => frame.Indices), Has.No.Member(Handle(version.Indices)));
+            _renderer.QueueMesh(version);
+            Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10), drain: false, chunks: 2), Is.True);
+            return version;
+        }
+
+        bool MayHaveRunAfterEnding(int how)
+        {
+            switch (how)
+            {
+                case 0:
+                    FailTheFrame();
+                    return true;
+                case 1:
+                    CancelTheFrame();
+                    return false;
+                default:
+                    _renderer.EndFrame();
+                    submitted++;
+                    return true;
+            }
+        }
+    }
+
+    [Test]
+    public void Take_FromSeveralThreadsWhileTheFrameReturns_NeverHandsOutABufferTwice()
+    {
+        const int takes = 4000;
+        var pool = _renderer.IndexBuffers;
+        var held = new ConcurrentDictionary<nint, bool>();
+        var finished = new ConcurrentQueue<MeshBuffer<uint>>();
+        var twice = 0;
+        var workers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            for (var take = 0; take < takes; take++)
+            {
+                var buffer = new MeshBuffer<uint>(_app, 3, pool: pool);
+                if (!held.TryAdd(Handle(buffer), true))
+                {
+                    Interlocked.Increment(ref twice);
+                }
+
+                finished.Enqueue(buffer);
+            }
+        })).ToArray();
+
+        var everyTake = Task.WhenAll(workers);
+        while (!everyTake.IsCompleted || !finished.IsEmpty)
+        {
+            if (finished.TryDequeue(out var buffer))
+            {
+                held.TryRemove(Handle(buffer), out _);
+                buffer.Retire(pool, lastFrame: 0);
+            }
+        }
+
+        everyTake.GetAwaiter().GetResult();
+        Assert.That(twice, Is.Zero);
+        Assert.That(_created, Is.LessThan(4 * takes), "some were used again");
+    }
+
+    private static unsafe nint Handle<T>(MeshBuffer<T> buffer)
+        where T : unmanaged => (nint)buffer.Buffer;
+
+    private unsafe void FailTheFrame() =>
+        Assert.Throws<PlatformException>(() => _renderer.EndFrame(SubmitAndFail));
+
+    private static unsafe SDL_GPUFence* SubmitAndFail(SDL_GPUCommandBuffer* commands)
+    {
+        SDL3.SDL_SubmitGPUCommandBuffer(commands);
+        return null;
+    }
+
+    // A device that reads as lost cancels the frame before anything is submitted.
+    private unsafe void CancelTheFrame()
+    {
+        var query = _renderer.QueryFence;
+        _renderer.QueryFence = static (_, _) => false;
+        Assert.Throws<PlatformException>(() => _renderer.EndFrame());
+        _renderer.QueryFence = query;
     }
 
     private void Replace(int vertices = 3, int indices = 3)
