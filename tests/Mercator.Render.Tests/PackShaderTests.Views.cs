@@ -140,6 +140,41 @@ public sealed partial class PackShaderTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Views_ThatClipAndAreDrawnOver_LeaveTheNextViewAndTheOverlaysWhole(bool isBright)
+    {
+        using var opened = OpenViews();
+        var stage = opened.Stage;
+        stage.Renderer.BeginFrame(stage.Target, default, 1);
+        if (isBright)
+        {
+            stage.Renderer.UseBrightScene(BrightStage.Look);
+        }
+
+        for (var view = 0; view < 2; view++)
+        {
+            stage.Renderer.BeginView(new TexelRect(view * ViewSide, 0, ViewSide, ViewSide));
+            stage.Renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(ViewSide, ViewSide));
+            if (view == 0)
+            {
+                stage.Renderer.ClipTo(RenderPass.Scene, new ClipRect(new Vector2(0, 0), new Vector2(ViewSide, 8)));
+            }
+
+            stage.Renderer.DrawRectangle(RenderPass.Scene, Vector2.Zero, new Vector2(ViewSide * 2, ViewSide), Red);
+        }
+
+        stage.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(ViewSide * 2, ViewSide));
+        stage.Renderer.DrawRectangle(RenderPass.Overlays, new Vector2(0, 40), new Vector2(ViewSide * 2, 8), Green);
+        stage.Renderer.EndFrame();
+
+        Assert.That(stage.Pixel(20, 4).Red, Is.GreaterThan(200), "inside the first view's clip");
+        Assert.That(stage.Pixel(20, 20), Is.EqualTo(default(Rgba)), "outside it");
+        Assert.That(stage.Pixel(ViewSide + 20, 20).Red, Is.GreaterThan(200), "the second view");
+        Assert.That(stage.Pixel(4, 44), Is.EqualTo(Green), "the overlay on the left");
+        Assert.That(stage.Pixel((ViewSide * 2) - 4, 44), Is.EqualTo(Green), "the overlay on the right");
+    }
+
     [Test]
     public void BeginView_ThatCannotStandBesideTheOthers_IsRefused()
     {
