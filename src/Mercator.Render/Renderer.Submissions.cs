@@ -7,8 +7,8 @@ namespace Mercator.Render;
 
 public sealed unsafe partial class Renderer
 {
-    // A submission that fails may still have reached the card, with no fence to tell when it is done. The next
-    // submission's fence tells it, because the card runs them in order.
+    // The next submission, whose fence tells when one that failed but may have reached the card is done:
+    // the card runs them in order.
     private long _mayStillRead;
 
     // The whole span from the start of the frame to the submission's end, and the submission's own span

@@ -63,9 +63,8 @@ public sealed unsafe partial class Renderer
             BeforeWatching?.Invoke();
             var fence = _slots[Index(frame)].Fence;
 
-            // The last moment this thread knew the fence was not signalled yet. Taken before each query, so a
-            // query that comes back signalled cannot place the signal earlier than it happened, and a watcher
-            // the OS took off its core leaves the gap it was away in the frame's delay.
+            // Taken before each query, so the signal is never placed earlier than it happened, and a gap in which
+            // this thread had no core shows in the frame's delay.
             var unsignalled = Stopwatch.GetTimestamp();
 
             // The frame thread may observe the frame first and release its fence, which SDL's pool keeps alive.
@@ -111,9 +110,7 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    // Retires every frame through `required`, and answers how long it had to block for them: nothing at all
-    // when the frames were already observed. A caller that judges its own CPU frame takes this span out of it,
-    // so only the span it really blocked may be counted (FrameReport.WaitedForAFrameInFlight).
+    // Answers only the span it really blocked, because a caller that judges its own CPU frame takes that out.
     private TimeSpan RetireThrough(long required)
     {
         if (Fences is { } fences)
