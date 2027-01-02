@@ -38,10 +38,7 @@ internal sealed record RecordingPlan(
         }
     }
 
-    /// <summary>
-    /// The bytes that may still come for the pictures given. One the encoder has not reported may take as much as
-    /// its raw picture; the newest, which is held back, is taken to be like those before it.
-    /// </summary>
+    /// <summary>A picture not reported may take as much as a raw one; the one held back is like those before it.</summary>
     internal long MostThatMayFollow(long given, long reported, long written)
     {
         var average = Math.Max(written / Math.Max(reported, 1), BitsPerSecond / 8 / Rate);
