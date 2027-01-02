@@ -156,7 +156,10 @@ internal sealed partial class MomentReportLoad
             new RendererSettings(
                 _shape.FramesInFlight,
                 SceneView.MostMarkers + SampleSceneModule.DefaultFigures + MomentsOverAHost.MostSpritesAFrame,
-                RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             _shape.Width,
             _shape.Height,
             windowTitle: _shape.VisibleWindow ? WindowTitle : null,

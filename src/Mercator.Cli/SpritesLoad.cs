@@ -200,7 +200,10 @@ public sealed partial class SpritesLoad : IDisposable
         new(
             app,
             new RendererSettings(
-                RendererSettings.DefaultFramesInFlight, sprites, RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultFramesInFlight, sprites, RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             log,
             art);
 

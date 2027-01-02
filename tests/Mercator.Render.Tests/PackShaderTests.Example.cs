@@ -174,6 +174,7 @@ public sealed partial class PackShaderTests
     {
         const int mostLayers = 1024;
         using var example = new ExampleStage(width, height, mostLayers);
+        example.Stage.Renderer.SetSamplesPerPixel(1);
         (string Name, int SkyDetail, int RockDetail, bool IsBright)[] ways =
         [
             ("nothing", 0, 0, false),

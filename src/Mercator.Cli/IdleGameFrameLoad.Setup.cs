@@ -190,7 +190,10 @@ internal sealed partial class IdleGameFrameLoad
             new RendererSettings(
                 FramesInFlight,
                 Crowd.Workshops + GameScreens.MostSprites,
-                RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             Width,
             Height,
             art: new PackArt(_packs.Lookup).Open);

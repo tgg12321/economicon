@@ -680,7 +680,10 @@ internal static partial class SampleSceneRun
                 SpritesPerFrame:
                     SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers
                     + MostSpritesTheToolsDraw(inModDevelopment) + TheMomentsOfTheSample.MostSpritesAFrame,
-                RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
