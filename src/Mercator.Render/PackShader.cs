@@ -16,10 +16,17 @@ internal sealed class PackShader(
     internal SamplerChoice[] Sampling { get; } = [.. (defaults.Textures ?? []).Select(SamplerChoice.Of)];
     internal Renderer? Owner { get; private set; }
 
-    private static readonly string?[] ExtraStreams = [null, "float4", "float4x2", "float4x3"];
-
     private MeshPipeline?[] _pipelines = [];
     private MeshPipeline?[] _pending = [];
+
+    private static int? ExtraRowsOf(string? stream) => stream switch
+    {
+        null => 0,
+        "float4" => 1,
+        "float4x2" => 2,
+        "float4x3" => 3,
+        _ => null,
+    };
 
     internal void Create(Renderer owner, App app)
     {
@@ -87,8 +94,7 @@ internal sealed class PackShader(
             return null;
         }
 
-        var extraRows = Array.IndexOf(ExtraStreams, shader.Extra);
-        if (extraRows < 0)
+        if (ExtraRowsOf(shader.Extra) is not { } extraRows)
         {
             inputs.Refuse("extra", "The optional vertex stream must be float4, float4x2 or float4x3.");
             return null;
@@ -121,7 +127,7 @@ internal sealed class PackShader(
         json.WriteNumber("layout", 1);
         if (extraRows > 0)
         {
-            json.WriteString("extra", ExtraStreams[extraRows]);
+            json.WriteString("extra", extraRows == 1 ? "float4" : $"float4x{extraRows}");
         }
 
         json.WriteString("blend", solid ? "opaque" : "translucent");
