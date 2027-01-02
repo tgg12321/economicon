@@ -13,7 +13,7 @@ namespace Mercator.Platform;
 public sealed class GpuStart
 {
     private const string Direct3D12 = "direct3d12";
-    private const string Vulkan = "vulkan";
+    internal const string Vulkan = "vulkan";
     private const string ThePickItself = "the driver SDL picks itself";
 
     internal GpuStart(ImmutableArray<GpuDriverAttempt> tried, string used, bool askedForByTheEnvironment)
