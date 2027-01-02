@@ -14,6 +14,7 @@ public class SceneSampleTimingTests
     private const int Warmup = 24;
     private const int Frames = 100;
     private const int Rounds = 5;
+    private static readonly int[] Requested = [1, 2, 4, 8];
 
     [TestCase(false)]
     [TestCase(true)]
@@ -23,29 +24,33 @@ public class SceneSampleTimingTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var stage = new BrightStage(app, log);
         using var target = stage.Renderer.CreateOffscreenTarget(1920, 1200);
-        int[] requested = [1, 2, 4, 8];
-        var used = new int[requested.Length];
-        var times = requested.Select(_ => new List<double>()).ToArray();
+        var counts = Requested.Select(count => CountInUse(stage.Renderer, count)).Distinct().ToArray();
+        var times = counts.Select(_ => new List<double>()).ToArray();
         for (var round = 0; round < Rounds; round++)
         {
-            for (var i = 0; i < requested.Length; i++)
+            for (var i = 0; i < counts.Length; i++)
             {
-                var at = (i + round) % requested.Length;
-                stage.Renderer.SetSamplesPerPixel(requested[at]);
-                used[at] = stage.Renderer.SamplesPerPixel;
+                var at = (i + round) % counts.Length;
+                stage.Renderer.SetSamplesPerPixel(counts[at]);
                 Measure(stage, target, bright, times[at]);
             }
         }
 
         TestContext.Out.WriteLine($"{app.GpuBackend} {app.GpuDevice}, 1920x1200, bright={bright}");
-        for (var i = 0; i < requested.Length; i++)
+        for (var i = 0; i < counts.Length; i++)
         {
             Assert.That(times[i], Has.Count.EqualTo(Frames * Rounds));
             times[i].Sort();
             var median = times[i][times[i].Count / 2];
-            TestContext.Out.WriteLine($"{requested[i]} requested, {used[i]} used, {median:F3} ms");
+            TestContext.Out.WriteLine($"{counts[i]} samples, {median:F3} ms");
             Assert.That(median, Is.Positive);
         }
+    }
+
+    private static int CountInUse(Renderer renderer, int requested)
+    {
+        renderer.SetSamplesPerPixel(requested);
+        return renderer.SamplesPerPixel;
     }
 
     private static void Measure(BrightStage stage, OffscreenTarget target, bool bright, List<double> times)
