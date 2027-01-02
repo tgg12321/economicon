@@ -143,7 +143,7 @@ internal sealed unsafe partial class SpriteQueue
     }
 
     internal static SDL_GPUGraphicsPipeline* CreateLinePipeline(
-        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene)
+        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene, SDL_GPUSampleCount samples = default)
     {
         var vertex = GpuCommands.CreateShader(
             app, LineVertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
@@ -153,7 +153,7 @@ internal sealed unsafe partial class SpriteQueue
                 app, LineFragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 0, uniformBuffers: 0);
             try
             {
-                return CreateLinePipeline(app, vertex, fragment, colour, depth, scene);
+                return CreateLinePipeline(app, vertex, fragment, colour, depth, scene, samples);
             }
             finally
             {
@@ -192,7 +192,7 @@ internal sealed unsafe partial class SpriteQueue
 
     private static SDL_GPUGraphicsPipeline* CreateLinePipeline(
         App app, SDL_GPUShader* vertex, SDL_GPUShader* fragment, SDL_GPUTextureFormat colour,
-        SDL_GPUTextureFormat depth, bool scene)
+        SDL_GPUTextureFormat depth, bool scene, SDL_GPUSampleCount samples)
     {
         var records = new SDL_GPUVertexBufferDescription
         {
@@ -204,6 +204,7 @@ internal sealed unsafe partial class SpriteQueue
         var colourTarget = PremultipliedAlphaTarget(colour);
         var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
         {
+            multisample_state = new() { sample_count = samples },
             vertex_shader = vertex,
             fragment_shader = fragment,
             vertex_input_state = new()

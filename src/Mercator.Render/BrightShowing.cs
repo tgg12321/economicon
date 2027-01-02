@@ -20,6 +20,9 @@ internal sealed unsafe class BrightShowing : IDisposable
     private SDL_GPUGraphicsPipeline* _shrink;
     private SDL_GPUGraphicsPipeline* _spread;
     private SDL_GPUGraphicsPipeline* _show;
+    private SDL_GPUGraphicsPipeline* _resolve;
+
+    internal bool ResolveLight => _resolve is not null;
 
     /// <summary>The samplers stay the caller's.</summary>
     internal BrightShowing(App app, SDL_GPUTextureFormat bloom, SDL_GPUSampler* nearest, SDL_GPUSampler* linear)
@@ -34,6 +37,14 @@ internal sealed unsafe class BrightShowing : IDisposable
             _shrink = Create("BloomShrink.frag", samplers: 1, replacing);
             _spread = Create("BloomSpread.frag", samplers: 1, SpriteQueue.PremultipliedAlphaTarget(bloom));
             _show = Create("BrightShow.frag", samplers: 2, new() { format = OffscreenTarget.Format });
+            var extension = ShaderForm.Of(app.DeviceBackend)!.FileExtension;
+            var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
+                | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+            if (typeof(BrightShowing).Assembly.GetManifestResourceInfo($"BrightResolve.frag.{extension}") is not null
+                && SDL_GPUTextureSupportsFormat(app.Device, bloom, SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D, usage))
+            {
+                _resolve = Create("BrightResolve.frag", 1, new() { format = OffscreenTarget.Format }, storageTextures: 1);
+            }
         }
         catch
         {
@@ -72,7 +83,14 @@ internal sealed unsafe class BrightShowing : IDisposable
         }
 
         var pass = Begin(commands, target.Texture, SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE);
-        SDL_BindGPUGraphicsPipeline(pass, _show);
+        var samples = target.LightSamples;
+        var resolve = ResolveLight && samples is not null;
+        SDL_BindGPUGraphicsPipeline(pass, resolve ? _resolve : _show);
+        if (resolve)
+        {
+            SDL_BindGPUFragmentStorageTextures(pass, 0, &samples, 1);
+        }
+
         var covered = 0L;
         foreach (ref readonly var view in views)
         {
@@ -81,12 +99,12 @@ internal sealed unsafe class BrightShowing : IDisposable
 
         if (covered < (long)whole.Width * whole.Height)
         {
-            ShowOne(commands, pass, picture, whole, look with { BloomStrength = 0 }, whole);
+            ShowOne(commands, pass, picture, whole, look with { BloomStrength = 0 }, whole, resolve);
         }
 
         foreach (ref readonly var view in views)
         {
-            ShowOne(commands, pass, picture, whole, look, view);
+            ShowOne(commands, pass, picture, whole, look, view, resolve);
         }
 
         SDL_EndGPURenderPass(pass);
@@ -163,7 +181,7 @@ internal sealed unsafe class BrightShowing : IDisposable
 
     private void ShowOne(
         SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, BrightPicture picture, in TexelRect whole,
-        in BrightScene look, in TexelRect view)
+        in BrightScene look, in TexelRect view, bool resolve)
     {
         var levels = BloomLevels.Of(look, view);
         var level = levels.First;
@@ -174,6 +192,12 @@ internal sealed unsafe class BrightShowing : IDisposable
             look.Exposure,
             levels.Hold(view) ? look.BloomStrength : 0);
         SDL_PushGPUFragmentUniformData(commands, 0, (nint)(&show), (uint)sizeof(Show));
+        if (resolve)
+        {
+            Fill(pass, picture.Level(level), _linear, view);
+            return;
+        }
+
         var blurred = new SDL_GPUTextureSamplerBinding { texture = picture.Level(level), sampler = _linear };
         SDL_BindGPUFragmentSamplers(pass, 1, &blurred, 1);
         Fill(pass, picture.Scene, _nearest, view);
@@ -207,12 +231,13 @@ internal sealed unsafe class BrightShowing : IDisposable
         return SDL_BeginGPURenderPass(commands, &target, 1, null);
     }
 
-    private SDL_GPUGraphicsPipeline* Create(string name, uint samplers, SDL_GPUColorTargetDescription target)
+    private SDL_GPUGraphicsPipeline* Create(string name, uint samplers, SDL_GPUColorTargetDescription target, uint storageTextures = 0)
     {
         var vertex = GpuCommands.CreateShader(_app, "BrightArea.vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         try
         {
-            var fragment = GpuCommands.CreateShader(_app, name, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers, 1);
+            var fragment = GpuCommands.CreateShader(
+                _app, name, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers, 1, storageTextures: storageTextures);
             var info = new SDL_GPUGraphicsPipelineCreateInfo
             {
                 vertex_shader = vertex,
@@ -236,6 +261,7 @@ internal sealed unsafe class BrightShowing : IDisposable
         Release(ref _shrink);
         Release(ref _spread);
         Release(ref _show);
+        Release(ref _resolve);
     }
 
     private void Release(ref SDL_GPUGraphicsPipeline* pipeline)

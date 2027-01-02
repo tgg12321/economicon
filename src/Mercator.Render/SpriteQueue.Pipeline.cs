@@ -12,7 +12,7 @@ namespace Mercator.Render;
 internal sealed unsafe partial class SpriteQueue
 {
     internal static SDL_GPUGraphicsPipeline* CreatePipeline(
-        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene)
+        App app, SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth, bool scene, SDL_GPUSampleCount samples = default)
     {
         // A pipeline keeps what it needs of its shaders, so they are released once it is made.
         var vertex = GpuCommands.CreateShader(app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
@@ -21,7 +21,7 @@ internal sealed unsafe partial class SpriteQueue
             var fragment = GpuCommands.CreateShader(app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
             try
             {
-                return CreatePipeline(app, vertex, fragment, colour, depth, scene);
+                return CreatePipeline(app, vertex, fragment, colour, depth, scene, samples);
             }
             finally
             {
@@ -36,7 +36,7 @@ internal sealed unsafe partial class SpriteQueue
 
     private static SDL_GPUGraphicsPipeline* CreatePipeline(
         App app, SDL_GPUShader* vertex, SDL_GPUShader* fragment, SDL_GPUTextureFormat colour,
-        SDL_GPUTextureFormat depth, bool scene)
+        SDL_GPUTextureFormat depth, bool scene, SDL_GPUSampleCount samples)
     {
         var records = new SDL_GPUVertexBufferDescription
         {
@@ -46,12 +46,7 @@ internal sealed unsafe partial class SpriteQueue
         var attributes = stackalloc SDL_GPUVertexAttribute[]
         {
             new() { location = 0, format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4 },
-            new()
-            {
-                location = 1,
-                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-                offset = SpriteInstance.TexCoordRectangleOffset,
-            },
+            new() { location = 1, format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offset = SpriteInstance.TexCoordRectangleOffset },
             new()
             {
                 location = 2,
@@ -62,6 +57,7 @@ internal sealed unsafe partial class SpriteQueue
         var colourTarget = PremultipliedAlphaTarget(colour);
         var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
         {
+            multisample_state = new() { sample_count = samples },
             vertex_shader = vertex,
             fragment_shader = fragment,
             vertex_input_state = new()

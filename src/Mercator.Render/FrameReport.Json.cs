@@ -49,7 +49,7 @@ public sealed partial class FrameReport
             json.WriteString("backend", Backend);
             json.WriteString("device", Device);
             json.WriteString("sceneDepth", SceneDepth);
-            json.WriteString("brightPicture", BrightPicture);
+            json.WriteNumber("samplesPerPixel", SamplesPerPixel);
             WriteTheBrightScene(json);
             json.WriteNumber("frameThread", FrameThread);
             WriteLight(json, "sceneLight", SceneLight);
@@ -98,6 +98,7 @@ public sealed partial class FrameReport
 
     private void WriteTheBrightScene(Utf8JsonWriter json)
     {
+        json.WriteString("brightPicture", BrightPicture);
         if (BrightScene is not { } scene)
         {
             json.WriteNull("brightScene");

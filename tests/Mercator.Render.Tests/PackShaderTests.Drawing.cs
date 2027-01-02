@@ -67,6 +67,10 @@ public sealed partial class PackShaderTests
         Assert.That(Pixel(target, 12, 8), Is.EqualTo(Navy));
         Assert.That(Picture(material), Is.EqualTo(original));
         Assert.That(Picture(new MeshMaterial(Navy)), Is.EqualTo(original));
+        renderer.SetSamplesPerPixel(1);
+        Assert.That(Picture(material), Is.EqualTo(Picture(new MeshMaterial(Navy))));
+        renderer.SetSamplesPerPixel(4);
+        Assert.That(Picture(material), Is.EqualTo(original));
 
         byte[] Picture(MeshMaterial paint)
         {

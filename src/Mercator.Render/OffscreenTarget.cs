@@ -27,6 +27,11 @@ public sealed unsafe class OffscreenTarget : IDisposable
     private readonly int _byteCount;
     private SDL_GPUTexture* _texture;
     private SDL_GPUTexture* _depth;
+    private SDL_GPUTexture* _colourSamples;
+    private SDL_GPUTexture* _lightSamples;
+    private SDL_GPUSampleCount _samples;
+
+    internal SDL_GPUTexture* LightSamples => _lightSamples;
     private SDL_GPUTransferBuffer* _download;
 
     /// <summary>
@@ -134,12 +139,9 @@ public sealed unsafe class OffscreenTarget : IDisposable
             _download = null;
         }
 
-        ReleaseTheBrightPicture();
-        if (_depth is not null)
-        {
-            SDL_ReleaseGPUTexture(_app.Device, _depth);
-            _depth = null;
-        }
+        BrightPicture?.Dispose();
+        BrightPicture = null;
+        ReleaseSamples();
 
         if (_texture is not null)
         {
@@ -216,47 +218,89 @@ public sealed unsafe class OffscreenTarget : IDisposable
         SDL_BlitGPUTexture(commands, &blit);
     }
 
-    internal SDL_GPURenderPass* BeginScene(SDL_GPUCommandBuffer* commands)
+    internal SDL_GPURenderPass* BeginScene(
+        SDL_GPUCommandBuffer* commands, SDL_GPUSampleCount samples = default, Rgba colour = default)
     {
-        var depth = ClearedDepth();
-        return BeginPass(commands, _texture, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
-    }
-
-    /// <summary>The scene pass into a picture of its own that holds light brighter than white.</summary>
-    internal SDL_GPURenderPass* BeginBrightScene(SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour)
-    {
-        BrightPicture ??= new BrightPicture(_app, format, Width, Height);
-        var depth = ClearedDepth();
-        return BeginPass(commands, BrightPicture.Scene, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth);
-    }
-
-    internal void ReleaseTheBrightPicture()
-    {
-        BrightPicture?.Dispose();
-        BrightPicture = null;
-    }
-
-    private SDL_GPUDepthStencilTargetInfo ClearedDepth()
-    {
-        if (_depth is null)
+        var depth = ClearedDepth(samples);
+        if (samples == SDL_GPUSampleCount.SDL_GPU_SAMPLECOUNT_1)
         {
-            var info = new SDL_GPUTextureCreateInfo
-            {
-                type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
-                format = _depthFormat,
-                usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
-                width = (uint)Width,
-                height = (uint)Height,
-                layer_count_or_depth = 1,
-                num_levels = 1,
-            };
-            _depth = SDL_CreateGPUTexture(_app.Device, &info);
-            if (_depth is null)
-            {
-                throw GpuCommands.Failure("create the scene depth target");
-            }
+            return BeginPass(commands, _texture, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, &depth);
         }
 
+        EnsureTexture(ref _colourSamples, Format, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+        return BeginPass(commands, _colourSamples, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth, _texture);
+    }
+
+    internal SDL_GPURenderPass* BeginBrightScene(
+        SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour, SDL_GPUSampleCount samples, bool keep)
+    {
+        BrightPicture ??= new BrightPicture(_app, format, Width, Height);
+        var depth = ClearedDepth(samples);
+        if (samples == SDL_GPUSampleCount.SDL_GPU_SAMPLECOUNT_1)
+        {
+            return BeginPass(commands, BrightPicture.Scene, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth);
+        }
+
+        var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        if (keep)
+        {
+            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+        }
+
+        EnsureTexture(ref _lightSamples, format, usage);
+        return BeginPass(commands, _lightSamples, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth, BrightPicture.Scene, keep);
+    }
+
+    private void ReleaseSamples()
+    {
+        Release(ref _depth);
+        Release(ref _colourSamples);
+        Release(ref _lightSamples);
+    }
+
+    private void Release(ref SDL_GPUTexture* texture)
+    {
+        if (texture is not null)
+        {
+            SDL_ReleaseGPUTexture(_app.Device, texture);
+            texture = null;
+        }
+    }
+
+    private void EnsureTexture(ref SDL_GPUTexture* texture, SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage)
+    {
+        if (texture is not null)
+        {
+            return;
+        }
+
+        var info = new SDL_GPUTextureCreateInfo
+        {
+            type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
+            format = format,
+            usage = usage,
+            width = (uint)Width,
+            height = (uint)Height,
+            layer_count_or_depth = 1,
+            num_levels = 1,
+            sample_count = _samples,
+        };
+        texture = SDL_CreateGPUTexture(_app.Device, &info);
+        if (texture is null)
+        {
+            throw GpuCommands.Failure($"create the scene target for {format} with {_samples}");
+        }
+    }
+
+    private SDL_GPUDepthStencilTargetInfo ClearedDepth(SDL_GPUSampleCount samples)
+    {
+        if (samples != _samples)
+        {
+            ReleaseSamples();
+            _samples = samples;
+        }
+
+        EnsureTexture(ref _depth, _depthFormat, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
         return new SDL_GPUDepthStencilTargetInfo
         {
             texture = _depth,
@@ -270,7 +314,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
     private static SDL_GPURenderPass* BeginPass(
         SDL_GPUCommandBuffer* commands, SDL_GPUTexture* picture, SDL_GPULoadOp load, Rgba colour,
-        SDL_GPUDepthStencilTargetInfo* depth = null)
+        SDL_GPUDepthStencilTargetInfo* depth = null, SDL_GPUTexture* resolve = null, bool keep = false)
     {
         var target = new SDL_GPUColorTargetInfo
         {
@@ -283,7 +327,9 @@ public sealed unsafe class OffscreenTarget : IDisposable
                 a = colour.Alpha / ChannelMax,
             },
             load_op = load,
-            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
+            resolve_texture = resolve,
+            store_op = resolve is null ? SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE
+                : keep ? SDL_GPUStoreOp.SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPUStoreOp.SDL_GPU_STOREOP_RESOLVE,
         };
         return SDL_BeginGPURenderPass(commands, &target, 1, depth);
     }
