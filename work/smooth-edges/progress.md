@@ -88,9 +88,25 @@ Software drawing on four cores (Mesa in WSL, this PC), before and after the last
 - The full check on CI, which the owner has to start.
 - Vulkan on the small card is over the 3 ms aimed for: about 4.4 ms.
 - Two tests are one step of a colour off on the AMD card, on both drivers, with and without this work: `ABrightScene_WithNothingDrawnInIt_StillExposesItsBackground` and `SpritesAndLinesOfABrightScene_AreDrawnWithItsMeshes`.
-- On the RTX 3090 with Vulkan, the slow renderer tests run in one process end in an access violation (c0000005) after 10 to 20 tests. The commit before smooth edges were made cheaper, `3e920822`, does the same; each test passes in a smaller run.
 - SDL could be asked to allow several samples beside a sampler, or to read them in the layout that keeps them packed.
 - Blending could be turned off for solid engine meshes: 1.1 to 1.7 ms less at six layers. Lit cells and pack shaders may return less than full alpha, so it needs its own look.
+
+## The crash of the slow Vulkan tests
+
+On the RTX 3090 with Vulkan, the slow renderer tests run in one process ended in an access violation after 10 to 20 tests, before smooth edges too. The fault is in NVIDIA's driver (621.40), and it takes many graphics devices in one process on a busy PC.
+
+- The driver starts worker threads with every device. One of them runs below normal priority. Its start record comes from memory the driver does not clear, and two bytes in it (0xC0 and 0xC1) decide whether destroying the device waits for the thread. Left over from a freed shader or pipeline, they make the driver free the record at once.
+- A thread the busy processors have not yet run then starts on the freed record: `nvoglv64.dll+0xA3B745`, or a jump to whatever the record holds by then. The crash comes one or more devices later.
+- Shown without the engine: SDL alone, making a device and a few thousand small shaders with a long debug string, freeing them and destroying the device, over and over. It dies at the same address after 6 to 9 devices with the agents' processors full. The record reads `5A 5A`, the shader's text, where the two bytes are. With 8 s before each destroy it made 6 devices without a crash, too few to prove much by itself.
+- No validation layers are on this PC, so SDL's debug mode only said that it found none.
+
+`App` now waits, on Vulkan, until every thread of the process has begun before it destroys the device. With the same wait, the SDL program made 10 and 12 devices without a crash, and all 43 slow renderer tests, the window tests among them, pass in one process on both drivers.
+
+With the processors full the wait was mostly 5 s, at most 11 s; a quiet PC was not measured. The driver waited as long by itself whenever the two bytes happened to be zero.
+
+A game makes one device and keeps it: changing scenes, sizes, samples and renderers starts no driver thread. 32 rounds of that on Vulkan and 16 on Direct3D 12, 50 s each, kept their threads and handles level. A game that uses the driver without `App` stays clear by keeping its device for the whole run.
+
+Each device also leaves about three handles open in the driver, which one device a run does not notice.
 
 ## For the reviewer
 
