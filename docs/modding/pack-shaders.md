@@ -212,6 +212,9 @@ Return premultiplied colour. End with `* tint`, or colour, opacity and glow do n
 One more float4 for each vertex: write `"extra": "float4"` in the shader, upload the mesh with
 `Mesh.UpdateWithAttributesAsync`, and add `[[vk::location(9)]] float4 Extra : TEXCOORD9;` to `Vertex`.
 
+Two or three more: write `float4x2` or `float4x3`, upload the float4s of each vertex side by side, and add
+`[[vk::location(14)]] float4 Extra1 : TEXCOORD14;` and, for three, `[[vk::location(15)]] float4 Extra2 : TEXCOORD15;`.
+
 **Keep every `[[vk::location(n)]]`.** Without them the compiler numbers inputs in the order they are written, so a
 missing or moved line makes a shader read the wrong one. You may delete the lines you do not use.
 
@@ -221,7 +224,7 @@ missing or moved line makes a shader read the wrong one. You may delete the line
 | --- | --- |
 | `layout` | `1`, the inputs on this page |
 | `blend` | `opaque` (default) hides what is behind it. `translucent` does not: draw it from back to front |
-| `extra` | `float4`, or leave it out |
+| `extra` | `float4`, `float4x2` or `float4x3`, or leave it out |
 | `vertex`, `fragment` | A file for each of `dxil`, `spv` and `msl`, up to 1 MiB, from the pack's root |
 | `defaults` | `colours`, `numbers` and `textures`, each with a unique `name` and a `value`. Leave out a list you do not use |
 

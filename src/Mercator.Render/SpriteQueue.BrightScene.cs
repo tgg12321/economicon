@@ -6,7 +6,7 @@ namespace Mercator.Render;
 
 internal sealed unsafe partial class SpriteQueue
 {
-    private readonly ScenePipelines _scene;
+    private ScenePipelines _scene;
     private ScenePipelines? _brightScene;
     private BrightShowing? _showing;
     private ScenePipelines _drawnThrough;
@@ -14,8 +14,17 @@ internal sealed unsafe partial class SpriteQueue
     /// <summary>Makes what bright scenes are drawn with the first time one is asked for, and nothing after.</summary>
     internal void PrepareForBrightScenes(SDL_GPUTextureFormat format)
     {
-        _brightScene ??= new ScenePipelines(_app, format, _depthFormat);
+        _brightScene ??= new ScenePipelines(_app, format, _depthFormat, _scene.Samples);
         _showing ??= new BrightShowing(_app, format, _nearest, _linear);
+    }
+
+    internal void ChangeSamples(SDL_GPUSampleCount samples)
+    {
+        var scene = new ScenePipelines(_app, OffscreenTarget.Format, _depthFormat, samples);
+        _scene.Dispose();
+        _scene = _drawnThrough = scene;
+        _brightScene?.Dispose();
+        _brightScene = null;
     }
 
     internal void ShowTheBrightScene(

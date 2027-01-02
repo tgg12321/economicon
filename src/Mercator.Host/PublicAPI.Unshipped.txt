@@ -281,3 +281,145 @@ static Mercator.Host.SlowestView.operator !=(Mercator.Host.SlowestView left, Mer
 static Mercator.Host.SlowestView.operator ==(Mercator.Host.SlowestView left, Mercator.Host.SlowestView right) -> bool
 ~override Mercator.Host.SlowestView.Equals(object obj) -> bool
 ~override Mercator.Host.SlowestView.ToString() -> string
+Mercator.Host.FramesToRecord
+Mercator.Host.FramesToRecord.<Clone>$() -> Mercator.Host.FramesToRecord!
+Mercator.Host.FramesToRecord.BeforeFrame.get -> System.Action<long, System.TimeSpan>?
+Mercator.Host.FramesToRecord.BeforeFrame.init -> void
+Mercator.Host.FramesToRecord.Clear.get -> Mercator.Render.Rgba
+Mercator.Host.FramesToRecord.Clear.init -> void
+Mercator.Host.FramesToRecord.Equals(Mercator.Host.FramesToRecord? other) -> bool
+Mercator.Host.FramesToRecord.Frames.get -> long
+Mercator.Host.FramesToRecord.Frames.init -> void
+Mercator.Host.FramesToRecord.FramesToRecord() -> void
+Mercator.Host.FramesToRecord.Path.get -> string!
+Mercator.Host.FramesToRecord.Path.init -> void
+Mercator.Host.FramesToRecord.Progress.get -> System.Action<Mercator.Host.RecordingStatus>?
+Mercator.Host.FramesToRecord.Progress.init -> void
+Mercator.Host.FramesToRecord.Settings.get -> Mercator.Host.RecordingSettings!
+Mercator.Host.FramesToRecord.Settings.init -> void
+Mercator.Host.FramesToRecord.StillWaitingFor.get -> System.Func<string?>?
+Mercator.Host.FramesToRecord.StillWaitingFor.init -> void
+Mercator.Host.GameHost.CancelRecording() -> void
+Mercator.Host.GameHost.RecordFrames(Mercator.Host.FramesToRecord! frames, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> Mercator.Host.RecordingStatus
+Mercator.Host.GameHost.Recording.get -> Mercator.Host.RecordingStatus?
+Mercator.Host.GameHost.StartRecording(string! path, Mercator.Host.RecordingSettings? settings = null) -> void
+Mercator.Host.GameHost.StopRecording() -> void
+Mercator.Host.GameHost.WaitForTheRecording() -> Mercator.Host.RecordingStatus
+Mercator.Host.HostFrameReport.Recording.get -> Mercator.Host.RecordingStatus?
+Mercator.Host.RecordingClock
+Mercator.Host.RecordingClock.RecordingClock() -> void
+Mercator.Host.RecordingClock.Time.get -> System.TimeSpan
+Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingEncoder.Automatic = 0 -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingEncoder.Ffmpeg = 3 -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingEncoder.GraphicsCard = 1 -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingEncoder.Pictures = 4 -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingEncoder.Software = 2 -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingSettings
+Mercator.Host.RecordingSettings.<Clone>$() -> Mercator.Host.RecordingSettings!
+Mercator.Host.RecordingSettings.Encoder.get -> Mercator.Host.RecordingEncoder
+Mercator.Host.RecordingSettings.Encoder.init -> void
+Mercator.Host.RecordingSettings.Equals(Mercator.Host.RecordingSettings? other) -> bool
+Mercator.Host.RecordingSettings.Fault.get -> (string! Field, string! Message)?
+Mercator.Host.RecordingSettings.FfmpegProgram.get -> string?
+Mercator.Host.RecordingSettings.FfmpegProgram.init -> void
+Mercator.Host.RecordingSettings.FramesHeldAtOnce.get -> int
+Mercator.Host.RecordingSettings.FramesHeldAtOnce.init -> void
+Mercator.Host.RecordingSettings.Height.get -> int
+Mercator.Host.RecordingSettings.Height.init -> void
+Mercator.Host.RecordingSettings.KeyframeSeconds.get -> int
+Mercator.Host.RecordingSettings.KeyframeSeconds.init -> void
+Mercator.Host.RecordingSettings.LargestFileMegabytes.get -> int
+Mercator.Host.RecordingSettings.LargestFileMegabytes.init -> void
+Mercator.Host.RecordingSettings.LongestWaitSeconds.get -> int
+Mercator.Host.RecordingSettings.LongestWaitSeconds.init -> void
+Mercator.Host.RecordingSettings.PicturesPerSecond.get -> int
+Mercator.Host.RecordingSettings.PicturesPerSecond.init -> void
+Mercator.Host.RecordingSettings.Quality.get -> int
+Mercator.Host.RecordingSettings.Quality.init -> void
+Mercator.Host.RecordingSettings.RecordingSettings() -> void
+Mercator.Host.RecordingSettings.Width.get -> int
+Mercator.Host.RecordingSettings.Width.init -> void
+Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Cancelled = 4 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Failed = 5 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Finished = 3 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Finishing = 2 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Recording = 1 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingState.Starting = 0 -> Mercator.Host.RecordingState
+Mercator.Host.RecordingStatus
+Mercator.Host.RecordingStatus.Bytes.get -> long
+Mercator.Host.RecordingStatus.Bytes.init -> void
+Mercator.Host.RecordingStatus.Encoder.get -> string?
+Mercator.Host.RecordingStatus.Encoder.init -> void
+Mercator.Host.RecordingStatus.Equals(Mercator.Host.RecordingStatus other) -> bool
+Mercator.Host.RecordingStatus.FramesAskedFor.get -> long
+Mercator.Host.RecordingStatus.FramesAskedFor.init -> void
+Mercator.Host.RecordingStatus.FramesDropped.get -> long
+Mercator.Host.RecordingStatus.FramesDropped.init -> void
+Mercator.Host.RecordingStatus.FramesWritten.get -> long
+Mercator.Host.RecordingStatus.FramesWritten.init -> void
+Mercator.Host.RecordingStatus.Height.get -> int
+Mercator.Host.RecordingStatus.Height.init -> void
+Mercator.Host.RecordingStatus.IsOver.get -> bool
+Mercator.Host.RecordingStatus.Length.get -> System.TimeSpan
+Mercator.Host.RecordingStatus.Length.init -> void
+Mercator.Host.RecordingStatus.Message.get -> string?
+Mercator.Host.RecordingStatus.Message.init -> void
+Mercator.Host.RecordingStatus.Path.get -> string!
+Mercator.Host.RecordingStatus.Path.init -> void
+Mercator.Host.RecordingStatus.PicturesPerSecond.get -> int
+Mercator.Host.RecordingStatus.PicturesPerSecond.init -> void
+Mercator.Host.RecordingStatus.RecordingStatus() -> void
+Mercator.Host.RecordingStatus.State.get -> Mercator.Host.RecordingState
+Mercator.Host.RecordingStatus.State.init -> void
+Mercator.Host.RecordingStatus.Width.get -> int
+Mercator.Host.RecordingStatus.Width.init -> void
+Mercator.Host.ViewFrame.Time.get -> System.TimeSpan
+const Mercator.Host.RecordingSettings.BytesPerMegabyte = 1000000 -> int
+const Mercator.Host.RecordingSettings.LargestSide = 4096 -> int
+const Mercator.Host.RecordingSettings.MostPicturesPerSecond = 120 -> int
+const Mercator.Host.RecordingSettings.SmallestSide = 64 -> int
+override Mercator.Host.FramesToRecord.Equals(object? obj) -> bool
+override Mercator.Host.FramesToRecord.GetHashCode() -> int
+override Mercator.Host.FramesToRecord.ToString() -> string!
+override Mercator.Host.RecordingClock.GetTimestamp() -> long
+override Mercator.Host.RecordingClock.GetUtcNow() -> System.DateTimeOffset
+override Mercator.Host.RecordingClock.TimestampFrequency.get -> long
+override Mercator.Host.RecordingSettings.Equals(object? obj) -> bool
+override Mercator.Host.RecordingSettings.GetHashCode() -> int
+override Mercator.Host.RecordingSettings.ToString() -> string!
+override Mercator.Host.RecordingStatus.GetHashCode() -> int
+override Mercator.Host.RecordingStatus.ToString() -> string!
+static Mercator.Host.FramesToRecord.operator !=(Mercator.Host.FramesToRecord? left, Mercator.Host.FramesToRecord? right) -> bool
+static Mercator.Host.FramesToRecord.operator ==(Mercator.Host.FramesToRecord? left, Mercator.Host.FramesToRecord? right) -> bool
+static Mercator.Host.RecordingSettings.operator !=(Mercator.Host.RecordingSettings? left, Mercator.Host.RecordingSettings? right) -> bool
+static Mercator.Host.RecordingSettings.operator ==(Mercator.Host.RecordingSettings? left, Mercator.Host.RecordingSettings? right) -> bool
+static Mercator.Host.RecordingStatus.operator !=(Mercator.Host.RecordingStatus left, Mercator.Host.RecordingStatus right) -> bool
+static Mercator.Host.RecordingStatus.operator ==(Mercator.Host.RecordingStatus left, Mercator.Host.RecordingStatus right) -> bool
+~override Mercator.Host.RecordingStatus.Equals(object obj) -> bool
+Mercator.Host.PackRecordingSettings
+Mercator.Host.PackRecordingSettings.Load(System.Collections.Immutable.ImmutableArray<Mercator.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Mercator.Content.ContentError!>! faults) -> void
+Mercator.Host.PackRecordingSettings.PackRecordingSettings() -> void
+Mercator.Host.PackRecordingSettings.TryResolve(Mercator.Core.NamespacedId id, out Mercator.Host.RecordingSettings? settings) -> bool
+static Mercator.Host.PackRecordingSettings.DefType.get -> Mercator.Core.NamespacedId
+Mercator.Host.RecordingDef
+Mercator.Host.RecordingDef.Encoder.get -> string!
+Mercator.Host.RecordingDef.Encoder.init -> void
+Mercator.Host.RecordingDef.FramesHeldAtOnce.get -> long
+Mercator.Host.RecordingDef.FramesHeldAtOnce.init -> void
+Mercator.Host.RecordingDef.Height.get -> long
+Mercator.Host.RecordingDef.Height.init -> void
+Mercator.Host.RecordingDef.KeyframeSeconds.get -> long
+Mercator.Host.RecordingDef.KeyframeSeconds.init -> void
+Mercator.Host.RecordingDef.LargestFileMegabytes.get -> long
+Mercator.Host.RecordingDef.LargestFileMegabytes.init -> void
+Mercator.Host.RecordingDef.LongestWaitSeconds.get -> long
+Mercator.Host.RecordingDef.LongestWaitSeconds.init -> void
+Mercator.Host.RecordingDef.PicturesPerSecond.get -> long
+Mercator.Host.RecordingDef.PicturesPerSecond.init -> void
+Mercator.Host.RecordingDef.Quality.get -> long
+Mercator.Host.RecordingDef.Quality.init -> void
+Mercator.Host.RecordingDef.RecordingDef() -> void
+Mercator.Host.RecordingDef.Width.get -> long
+Mercator.Host.RecordingDef.Width.init -> void

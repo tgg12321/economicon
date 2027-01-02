@@ -710,11 +710,15 @@ internal sealed class IdleGameRun : IDisposable
         JsonLinesLog log, PackSet packs, IdleGameArguments arguments, PlayerChoices choices)
     {
         // Room for every workshop a game stands and for the screen drawn over them: a quad and a glyph of
-        // the interface reach the GPU as sprites of the same frame.
+        // the interface reach the GPU as sprites of the same frame. Upright squares on whole pixels look the same at
+        // one sample a pixel.
         var renderer = new RendererSettings(
             FramesInFlight: 2,
             MostWorkshops + GameScreens.MostSprites,
-            RendererSettings.DefaultUploadBytesPerFrame);
+            RendererSettings.DefaultUploadBytesPerFrame)
+        {
+            SamplesPerPixel = 1,
+        };
         var (width, height) = TheWindowSize(arguments, choices);
         return new GameHost(
             log,

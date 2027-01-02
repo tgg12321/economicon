@@ -58,6 +58,8 @@ namespace SampleScene.Run;
 /// plays a world of its own. The recording is written under that folder's own two names and opened on the
 /// playback the host's simulation is, which the development tools' scrubber panel drives.
 /// </param>
+/// <param name="Record">The .mp4 to record the scene to, or null to record none.</param>
+/// <param name="Seconds">How long that video plays.</param>
 internal sealed record SampleSceneArguments(
     string? Capture,
     int Seed,
@@ -75,11 +77,14 @@ internal sealed record SampleSceneArguments(
     string? Content = null,
     bool Sound = false,
     string? ReportAMoment = null,
-    string? Scrub = null)
+    string? Scrub = null,
+    string? Record = null,
+    int Seconds = SampleSceneArguments.DefaultSeconds)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
-        "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
+        "Usage: SampleScene.Run (--window | --capture <file.png> | --record <file.mp4> [--seconds <whole number>]"
+        + " | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
         + " [--mod-development [--scrub <run folder>]] [--content <folder>]"
@@ -87,6 +92,8 @@ internal sealed record SampleSceneArguments(
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
+
+    public const int DefaultSeconds = 10;
 
     /// <summary>The smallest seed a run takes: a seed is a whole number and zero is one of them.</summary>
     public const int SmallestSeed = 0;
@@ -157,6 +164,11 @@ internal sealed record SampleSceneArguments(
     // options ask for input that cannot both reach the run.
     private static string? WhatIsWrongWithTheWholeLine(SampleSceneArguments arguments)
     {
+        if (arguments.Record is not null)
+        {
+            return WhatIsWrongWithRecording(arguments);
+        }
+
         // The open tools hold the whole keyboard, so the key the scene is bound to would never reach it and
         // the run would wait out its patience for a tick that was never scheduled.
         if (arguments.Press && arguments.OpenTheTools)
@@ -189,7 +201,7 @@ internal sealed record SampleSceneArguments(
         // A served run has a window of its own, shown or hidden, so --window asks only whether it is seen.
         if (arguments.Control is null && arguments.Window == (arguments.Capture is not null))
         {
-            return "A run needs exactly one of --window and --capture <file.png>.";
+            return "A run needs exactly one of --window, --capture <file.png> and --record <file.mp4>.";
         }
 
         return arguments.Crash is not null && arguments.Reports is null
@@ -198,6 +210,20 @@ internal sealed record SampleSceneArguments(
     }
 
     // What a line that asked to scrub a recording can be wrong about, and null for one that asked for none.
+    private static string? WhatIsWrongWithRecording(SampleSceneArguments arguments)
+    {
+        var alone = new SampleSceneArguments(
+            Capture: null, arguments.Seed, Tick: 0, arguments.Width, arguments.Height, arguments.Modded, Press: false)
+        {
+            Content = arguments.Content,
+            Record = arguments.Record,
+            Seconds = arguments.Seconds,
+        };
+        return arguments == alone
+            ? null
+            : "A run that records a video with --record takes --seconds, --seed, --size, --variant and --content alone.";
+    }
+
     private static string? WhatIsWrongWithScrubbing(SampleSceneArguments arguments)
     {
         if (arguments.Scrub is null)
@@ -271,6 +297,9 @@ internal sealed record SampleSceneArguments(
             case "--capture":
                 arguments = arguments with { Capture = value };
                 return null;
+            case "--record":
+                arguments = arguments with { Record = value };
+                return null;
             case "--control":
                 arguments = arguments with { Control = value };
                 return null;
@@ -305,6 +334,11 @@ internal sealed record SampleSceneArguments(
             case "--seed" when TryReadWholeNumber(value, out var seed, SmallestSeed):
                 arguments = arguments with { Seed = seed };
                 return null;
+            case "--seconds" when TryReadWholeNumber(value, out var seconds, smallest: 1):
+                arguments = arguments with { Seconds = seconds };
+                return null;
+            case "--seconds":
+                return $"--seconds needs a whole number of 1 or more. Got: '{value}'.";
             case "--seed":
                 return $"--seed needs a whole number of 0 or more. Got: '{value}'.";
             case "--tick" when TryReadWholeNumber(value, out var tick):

@@ -158,6 +158,13 @@ public sealed partial class FrameCaptures : IDisposable
         // the caller reads back in an error is what it passed in.
         _ = Path.GetFullPath(path);
 
+        return TryTake(target, scaledFrom: null, path, captured, arrived: null, number: 0);
+    }
+
+    private bool TryTake(
+        OffscreenTarget target, OffscreenTarget? scaledFrom, string path, FrameCaptured? captured,
+        FramePixelsArrived? arrived, long number)
+    {
         var bytes = checked(target.Width * target.Height * OffscreenTarget.BytesPerPixel);
         var index = ReserveASlot();
         if (index < 0)
@@ -170,7 +177,7 @@ public sealed partial class FrameCaptures : IDisposable
         var slot = _slots[index];
         try
         {
-            if (slot.Download(target, (uint)bytes))
+            if (slot.Download(target, (uint)bytes, scaledFrom))
             {
                 _buffersMade++;
             }
@@ -181,6 +188,8 @@ public sealed partial class FrameCaptures : IDisposable
             throw;
         }
 
+        slot.Arrived = arrived;
+        slot.Number = number;
         HandOver(index, slot, target, path, captured);
         return true;
     }

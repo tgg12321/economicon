@@ -82,6 +82,15 @@ public sealed partial class GameHost
     public FrameReport NextFrame(Rgba clear)
     {
         RequireOwner();
+        PumpTheFrame();
+        var report = DrawThePicture(clear);
+        OfferTheFrameToTheRecording();
+        CloseTheFrame(report);
+        return report;
+    }
+
+    private void PumpTheFrame()
+    {
         _driver?.CheckFault();
         using (OpenThePumpZone())
         {
@@ -90,9 +99,13 @@ public sealed partial class GameHost
             _pumpStart = Stopwatch.GetTimestamp();
             _pausedAtTheStart = GC.GetTotalPauseDuration();
             _processorTime.StartOfTheFrame();
+            _frameTime = _recordingClock?.Time ?? Stopwatch.GetElapsedTime(_startedAt);
             PumpTheInterface();
         }
+    }
 
+    private FrameReport DrawThePicture(Rgba clear)
+    {
         // Opened and closed by hand rather than with using, because the picture is begun inside this zone and
         // only a picture that was begun may be ended: a frame that fails before that leaves this zone
         // unrecorded and the submission below unrun, as it did before the frame recorded anything.
@@ -107,7 +120,8 @@ public sealed partial class GameHost
                 DisplayScale,
                 InterfaceScalePercent,
                 PixelSize,
-                WindowUnitSize);
+                WindowUnitSize,
+                _frameTime);
             Report.SlowestView = DrawEveryView(frame);
         }
         finally
@@ -117,6 +131,11 @@ public sealed partial class GameHost
             report = SubmitThePicture();
         }
 
+        return report;
+    }
+
+    private void CloseTheFrame(FrameReport report)
+    {
         // After the views, so a sound a view started in answer to this frame's events is in the samples this
         // frame mixes, and after the picture was submitted, so the GPU works while the frame thread mixes.
         if (_sounding)
@@ -125,7 +144,6 @@ public sealed partial class GameHost
         }
 
         FinishTheFrame(report);
-        return report;
     }
 
     // Every open view, in registration order, each inside a profiler zone of its own and each timed, so a
@@ -284,6 +302,7 @@ public sealed partial class GameHost
     private readonly ThreadProcessorTime _processorTime = new();
 
     private long _pumpStart;
+    private TimeSpan _frameTime;
     private long _frameShown = -1;
     private TimeSpan _pausedAtTheStart;
 

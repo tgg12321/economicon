@@ -396,7 +396,14 @@ Mercator.Render.FrameCaptures.PrepareToCaptureTheFrameShown(Mercator.Render.Wind
 Mercator.Render.FrameCaptures.ThreadThatWroteTheLastCapture.get -> int
 Mercator.Render.FrameCaptures.TryCapture(Mercator.Render.OffscreenTarget! target, string! path, Mercator.Render.FrameCaptured? captured = null) -> bool
 Mercator.Render.FrameCaptures.TryCaptureTheFrameShown(Mercator.Render.WindowTarget! window, string! path, Mercator.Render.FrameCaptured? captured = null) -> bool
+Mercator.Render.FrameCaptures.TryCapturePixels(Mercator.Render.OffscreenTarget! source, long number, Mercator.Render.FramePixelsArrived! arrived, Mercator.Render.OffscreenTarget? scaledOnto = null) -> bool
+Mercator.Render.FrameCaptures.TryCapturePixelsOfTheFrameShown(Mercator.Render.WindowTarget! window, long number, Mercator.Render.FramePixelsArrived! arrived, Mercator.Render.OffscreenTarget? scaledOnto = null) -> bool
+Mercator.Render.FrameCaptures.WaitForASlot() -> void
 Mercator.Render.FrameCaptures.WaitForEveryCapture() -> void
+Mercator.Render.FramePixelsArrived
+virtual Mercator.Render.FramePixelsArrived.Invoke(System.ReadOnlySpan<byte> rgba, int width, int height, long number) -> void
+Mercator.Render.Renderer.IsAnythingArriving.get -> bool
+Mercator.Render.Renderer.WaitForArrivals(System.TimeSpan longest) -> void
 static Mercator.Render.PackArt.PathOf(Mercator.Core.NamespacedId id) -> string!
 override Mercator.Render.CapturedFrame.GetHashCode() -> int
 static Mercator.Render.CapturedFrame.operator !=(Mercator.Render.CapturedFrame left, Mercator.Render.CapturedFrame right) -> bool
@@ -629,3 +636,10 @@ Mercator.Render.ShaderTexture.Mipmaps.init -> void
 Mercator.Render.IRenderer.BeginView(in Mercator.Render.TexelRect view) -> void
 Mercator.Render.Renderer.BeginView(in Mercator.Render.TexelRect view) -> void
 const Mercator.Render.Renderer.MostViews = 16 -> int
+Mercator.Render.IRenderer.SamplesPerPixel.get -> int
+Mercator.Render.IRenderer.SetSamplesPerPixel(int samples) -> void
+Mercator.Render.Renderer.SamplesPerPixel.get -> int
+Mercator.Render.Renderer.SetSamplesPerPixel(int samples) -> void
+Mercator.Render.RendererSettings.SamplesPerPixel.get -> int
+Mercator.Render.RendererSettings.SamplesPerPixel.init -> void
+Mercator.Render.FrameReport.SamplesPerPixel.get -> int

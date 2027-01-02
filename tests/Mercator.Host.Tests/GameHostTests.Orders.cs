@@ -16,8 +16,13 @@ namespace Mercator.Host.Tests;
 
 public partial class GameHostTests
 {
-    private static void Main()
+    private static int Main(string[] arguments)
     {
+        if (StandInFfmpeg.IsAskedFor(arguments))
+        {
+            return StandInFfmpeg.Run(arguments);
+        }
+
         var smoke = new GameHostTests();
         foreach (var rate in new[] { 0, 10, 20, 40 })
         {
@@ -30,6 +35,7 @@ public partial class GameHostTests
         smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: false);
         smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: true);
         smoke.AMomentReported_ByAHostedGame_IsReadBackThroughEconWithTheCellsItDrewAndTheWorldItCopied();
+        return 0;
     }
 
     [Test]

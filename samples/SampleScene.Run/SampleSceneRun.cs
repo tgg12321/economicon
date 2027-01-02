@@ -32,7 +32,7 @@ namespace SampleScene.Run;
 /// the figures the scene publishes as sprites out of those packs. One composition serves both ways of running
 /// it: a window the owner watches, and a picture written to a file.
 /// </summary>
-internal static class SampleSceneRun
+internal static partial class SampleSceneRun
 {
     // What a run's development tools add to the control it serves: the methods of their own screen, and what
     // tells their console which of the run's methods it may run. Both are null in a release build, which
@@ -680,7 +680,10 @@ internal static class SampleSceneRun
                 SpritesPerFrame:
                     SampleSceneModule.DefaultFigures + SceneView.MostTickCharacters + SceneView.MostMarkers
                     + MostSpritesTheToolsDraw(inModDevelopment) + TheMomentsOfTheSample.MostSpritesAFrame,
-                RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,

@@ -51,6 +51,31 @@ A mesh material's `glow` multiplies the light it gives out, up to 1000:
 On `engine:mesh` and `engine:mesh-textured` it multiplies the whole colour. On `engine:mesh-lit` it multiplies each
 cell's own glow, so sunlight alone never passes white. In an ordinary scene everything still stops at white.
 
+## Smooth outlines
+
+A scene takes several samples of every pixel, so the outlines of meshes, lines and skies are smooth, also where
+something very bright meets the dark. `RendererSettings.SamplesPerPixel` asks for 1, 2, 4 (the default) or 8, and a
+card that cannot do that many takes the next lower count. `SetSamplesPerPixel` changes it between frames, and
+`samplesPerPixel` in the frame report says what was used. Overlays and the interface always take one.
+
+At 1920x1200 four samples cost a small built-in card about 2 ms on Direct3D 12 and 4 to 5 ms on Vulkan, about
+twice that where the scene covers the screen many times over, and a strong card next to nothing. Two save little on
+Direct3D 12 and more than half on Vulkan. Scenes of upright sprites alone gain nothing from more than one.
+
+The engine never lowers the count by itself: a frame can be late for many reasons, and a picture that changes its
+outlines during play is worse than either. A game can choose on its loading screen, and keep the answer as the
+player's setting:
+
+```csharp
+// The last of some 60 frames of the real scene, drawn without waiting for the display.
+if (report.FrameTime > longestFrame)
+{
+    renderer.SetSamplesPerPixel(1);
+}
+```
+
+The change makes new pipelines, so it can take longer than a frame.
+
 ## Several views in one window
 
 Pass the rectangles of the views, and the bloom of one never reaches its neighbour. They must not overlap. More

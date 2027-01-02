@@ -11,7 +11,7 @@ public readonly ref struct ViewFrame
     internal ViewFrame(
         IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report,
         float displayScale, int interfaceScalePercent,
-        (int Width, int Height) sizeInPixels, (int Width, int Height) sizeInWindowUnits)
+        (int Width, int Height) sizeInPixels, (int Width, int Height) sizeInWindowUnits, TimeSpan time)
     {
         _report = report;
         Renderer = renderer;
@@ -21,6 +21,7 @@ public readonly ref struct ViewFrame
         InterfaceScalePercent = interfaceScalePercent;
         SizeInPixels = sizeInPixels;
         SizeInWindowUnits = sizeInWindowUnits;
+        Time = time;
     }
 
     /// <summary>
@@ -81,4 +82,10 @@ public readonly ref struct ViewFrame
     /// pixel it is over.
     /// </summary>
     public (int Width, int Height) SizeInWindowUnits { get; }
+
+    /// <summary>
+    /// The time this frame shows, which everything that moves is drawn at: since the host was made or, in a
+    /// recording of frames, from the frame's number.
+    /// </summary>
+    public TimeSpan Time { get; }
 }

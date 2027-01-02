@@ -12,19 +12,22 @@ namespace Mercator.Render.Tests;
 [NonParallelizable]
 public class MeshSceneTests
 {
+    [TestCase("submit", 4)]
+    [TestCase("texture", 4)]
     [TestCase("submit")]
     [TestCase("texture")]
     [TestCase("reject")]
     [TestCase("dispose")]
-    public unsafe void QueuedMesh_SurvivesMidFrameDrain(string finish)
+    public unsafe void QueuedMesh_SurvivesMidFrameDrain(string finish, int samples = 1)
     {
         using var app = new App();
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
-        var renderer = new Renderer(app, new RendererSettings(3, 4, 16384), log);
+        var renderer = new Renderer(app, new RendererSettings(3, 4, 16384) { SamplesPerPixel = samples }, log);
         using var target = renderer.CreateOffscreenTarget(8, 8);
         using var mesh = renderer.CreateMesh(3, 3);
         using var texture = renderer.CreateTexture(1, 1, new byte[4]);
         var white = new Rgba(255, 255, 255, 255);
+        var halvesExactly = new Rgba(254, 254, 254, 255);
         Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(0, 1, 0)];
         MeshVersion? old = null;
         try
@@ -49,7 +52,7 @@ public class MeshSceneTests
             }
 
             renderer.UseCamera(RenderPass.Scene, new OrthographicCamera(Vector2.Zero, 2));
-            renderer.DrawMesh(mesh, new MeshMaterial(white), Matrix4x4.Identity, white);
+            renderer.DrawMesh(mesh, new MeshMaterial(halvesExactly), Matrix4x4.Identity, white);
             Assert.That(mesh.Current, Is.SameAs(old));
             if (finish is "texture")
             {
@@ -77,7 +80,7 @@ public class MeshSceneTests
                 Assert.That(renderer.EndFrame().MeshDrawCalls, Is.EqualTo(1));
                 var pixels = new byte[8 * 8 * 4];
                 target.ReadPixels(pixels);
-                Assert.That(pixels[(4 * 8 + 4) * 4], Is.EqualTo(255));
+                Assert.That(pixels[(4 * 8 + 4) * 4], Is.EqualTo(samples == 1 ? 254 : 127));
             }
 
             if (finish is not "dispose")

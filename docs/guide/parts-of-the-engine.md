@@ -68,4 +68,4 @@ Three of them are never the game's own: `Mercator.Testing` stays in your test pr
 `Mercator.DevTools` to a development build, and `Mercator.Authority` only to a game with land or weather
 to generate.
 
-Next: [your first game](1-your-first-game.md), or [updating the engine](updating-the-engine.md).
+Next: [your first game](1-your-first-game.md), [recording video](recording-video.md) of it, or [updating the engine](updating-the-engine.md).

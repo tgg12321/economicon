@@ -3,6 +3,8 @@
     <!-- Smoke entry point keeps GPU work on the process main thread on macOS. -->
     <GenerateProgramFile>false</GenerateProgramFile>
     <RootNamespace>Mercator.Host.Tests</RootNamespace>
+    <!-- A recording test runs this program as the ffmpeg a player has (StandInFfmpeg). -->
+    <UseAppHost>true</UseAppHost>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
          (work/m1-measurement/progress.md, T2). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>

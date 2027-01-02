@@ -303,6 +303,7 @@ public sealed unsafe partial class Renderer
             HandOversRefused,
             _sceneViews[0].Light,
             passes);
+        _report.SamplesPerPixel = SamplesPerPixel;
         _report.Brightness(_brightScene, _brightScene is null ? 0 : _bloomViewCount);
         return _report;
     }

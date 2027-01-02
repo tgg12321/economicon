@@ -17,7 +17,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
 
     internal MeshPipeline(
         App app, SDL_GPUTextureFormat colourFormat, SDL_GPUTextureFormat depthFormat, MeshShading shading, bool opaque,
-        PackShader? program = null)
+        SDL_GPUSampleCount samples = default, PackShader? program = null)
     {
         _app = app;
         _colourFormat = colourFormat;
@@ -46,7 +46,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
                 shading is MeshShading.Lit or MeshShading.Pack ? 2u : 1u, supplied: program?.Fragment);
             try
             {
-                _pipeline = Create(vertex, fragment, opaque, program?.Extra == true);
+                _pipeline = Create(vertex, fragment, opaque, program?.ExtraRows ?? 0, samples);
             }
             finally
             {
@@ -59,7 +59,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         }
     }
 
-    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, bool extra)
+    private SDL_GPUGraphicsPipeline* Create(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool opaque, int extraRows, SDL_GPUSampleCount samples)
     {
         var streams = stackalloc SDL_GPUVertexBufferDescription[]
         {
@@ -70,19 +70,20 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
                 pitch = (uint)sizeof(MeshInstance),
                 input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
             },
-            new() { slot = 2, pitch = (uint)sizeof(Vector4) },
+            new() { slot = 2, pitch = (uint)(extraRows * sizeof(Vector4)) },
         };
         var attributes = stackalloc SDL_GPUVertexAttribute[AttributesAtMost];
-        var described = DescribeAttributes(attributes, _shading, extra);
+        var described = DescribeAttributes(attributes, _shading, extraRows);
         var target = SpriteQueue.PremultipliedAlphaTarget(_colourFormat);
         var info = new SDL_GPUGraphicsPipelineCreateInfo
         {
+            multisample_state = new() { sample_count = samples },
             vertex_shader = vertex,
             fragment_shader = fragment,
             vertex_input_state = new()
             {
                 vertex_buffer_descriptions = streams,
-                num_vertex_buffers = extra ? 3u : 2u,
+                num_vertex_buffers = extraRows > 0 ? 3u : 2u,
                 vertex_attributes = attributes,
                 num_vertex_attributes = described,
             },
@@ -106,10 +107,10 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
     }
 
     private const int LitAttributes = 11;
-    private const int AttributesAtMost = 14;
+    private const int AttributesAtMost = 13 + ShaderInputs.MaxExtraRows;
 
     /// <summary>Writes the attributes that variant's shaders read, and says how many that was.</summary>
-    private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading, bool extra)
+    private static uint DescribeAttributes(SDL_GPUVertexAttribute* attributes, MeshShading shading, int extraRows)
     {
         attributes[0] = new() { format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 };
         for (uint i = 0; i < 5; i++)
@@ -139,7 +140,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
                     return 7;
                 }
 
-                return DescribePackAttributes(attributes, extra);
+                return DescribePackAttributes(attributes, extraRows);
 
             case MeshShading.Lit:
                 return DescribeTheLitAttributes(attributes);
@@ -149,7 +150,7 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
         }
     }
 
-    private static uint DescribePackAttributes(SDL_GPUVertexAttribute* attributes, bool extra)
+    private static uint DescribePackAttributes(SDL_GPUVertexAttribute* attributes, int extraRows)
     {
         attributes[7] = new()
         {
@@ -174,13 +175,18 @@ internal sealed unsafe partial class MeshPipeline : IDisposable
             };
         }
 
-        attributes[13] = new()
+        for (uint row = 0; row < extraRows; row++)
         {
-            location = 9,
-            buffer_slot = 2,
-            format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
-        };
-        return extra ? 14u : 13u;
+            attributes[row + 13] = new()
+            {
+                location = row == 0 ? 9 : row + 13,
+                buffer_slot = 2,
+                offset = row * (uint)sizeof(Vector4),
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+            };
+        }
+
+        return 13 + (uint)extraRows;
     }
 
     // What the lit variant reads beyond the position, the instance matrix and the tint: the vertex's own

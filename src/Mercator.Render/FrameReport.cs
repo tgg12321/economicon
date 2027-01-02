@@ -38,6 +38,9 @@ public sealed partial class FrameReport
     /// </summary>
     public string SceneDepth { get; }
 
+    /// <summary>Samples per pixel selected for this frame's scene.</summary>
+    public int SamplesPerPixel { get; internal set; }
+
     /// <summary>The format bright scenes are drawn in, or null on a device that can draw none.</summary>
     public string? BrightPicture { get; }
 

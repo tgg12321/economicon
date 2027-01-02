@@ -13,6 +13,12 @@ namespace Mercator.Render;
 /// </summary>
 public interface IRenderer
 {
+    /// <summary>Samples per scene pixel supported and selected for this renderer.</summary>
+    public int SamplesPerPixel { get; }
+
+    /// <summary>Request 1, 2, 4 or 8 samples between frames. Unsupported counts round down.</summary>
+    public void SetSamplesPerPixel(int samples);
+
     /// <summary>Scene time in seconds for this frame. Defaults to zero.</summary>
     public void UseTime(float seconds);
 

@@ -22,7 +22,7 @@ public sealed partial class GameHost : IDisposable
     private readonly EventPump _events;
     private readonly Window? _window;
     private readonly WindowTarget? _screen;
-    private readonly OffscreenTarget? _offscreen;
+    private OffscreenTarget? _offscreen;
     private readonly float _displayScale;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
     private TakeInput? _inputStep;
@@ -319,6 +319,7 @@ public sealed partial class GameHost : IDisposable
         _disposed = true;
         try
         {
+            FinishTheRecordingBeforeClosing();
             _driver?.Dispose();
             foreach (var view in _views)
             {
@@ -354,6 +355,7 @@ public sealed partial class GameHost : IDisposable
     private void Release()
     {
         // Captures first: one still being written reads the target it was taken from and the device itself.
+        _recording?.Dispose();
         _captures?.Dispose();
 
         // Drain GPU submissions before releasing the target. Construction may have failed partway.

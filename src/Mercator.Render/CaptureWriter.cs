@@ -33,8 +33,15 @@ internal sealed unsafe class CaptureWriter(App app, PictureDestination destinati
             try
             {
                 var bytes = slot.Width * slot.Height * OffscreenTarget.BytesPerPixel;
+                var pixels = new ReadOnlySpan<byte>(downloaded, bytes);
+                if (slot.Arrived is { } arrived)
+                {
+                    arrived(pixels, slot.Width, slot.Height, slot.Number);
+                    return null;
+                }
+
                 using var picture = destination(slot.Path);
-                _encoder.WriteRgba(picture, slot.Width, slot.Height, new ReadOnlySpan<byte>(downloaded, bytes));
+                _encoder.WriteRgba(picture, slot.Width, slot.Height, pixels);
             }
             finally
             {

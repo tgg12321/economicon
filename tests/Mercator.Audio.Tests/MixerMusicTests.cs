@@ -153,9 +153,9 @@ internal sealed class MixerMusicTests
         var mixed = new float[BlockFrames * Mixer.Channels];
 
         Rendered(mixer, track, mixed, minutes: 1);
-        var afterOne = GC.GetTotalMemory(forceFullCollection: true);
+        var afterOne = HeldWithTheRingFull(track);
         Rendered(mixer, track, mixed, minutes: 4);
-        var grew = GC.GetTotalMemory(forceFullCollection: true) - afterOne;
+        var grew = HeldWithTheRingFull(track) - afterOne;
 
         Assert.Multiple(() =>
         {
@@ -165,6 +165,13 @@ internal sealed class MixerMusicTests
                 Is.LessThan(GrowthOverFourMinutes),
                 $"four more minutes of the track held {grew} bytes more");
         });
+    }
+
+    // A minute ends where the track loops, and the decoder holds two readers of some 450 KB while it opens the file again.
+    private static long HeldWithTheRingFull(MusicTrack track)
+    {
+        Decoded(track, MusicTrack.RingFrames);
+        return GC.GetTotalMemory(forceFullCollection: true);
     }
 
     // A file recorded at the mixer's own rate needs no interpolating, so what a looping track mixes is the

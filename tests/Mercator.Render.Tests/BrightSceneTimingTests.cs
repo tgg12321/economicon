@@ -35,6 +35,7 @@ public class BrightSceneTimingTests
         using var app = new App();
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
         using var stage = new BrightStage(app, log, sprites: MostLayers);
+        stage.Renderer.SetSamplesPerPixel(1);
         using var target = stage.Renderer.CreateOffscreenTarget(width, height);
         var times = Ways.Select(_ => new List<double>()).ToArray();
         using var tiny = stage.Renderer.CreateOffscreenTarget(8, 8);

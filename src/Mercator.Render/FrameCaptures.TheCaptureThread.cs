@@ -45,7 +45,7 @@ public sealed partial class FrameCaptures
             lock (_gate)
             {
                 _reading = null;
-                slot.Captured = null;
+                slot.ForgetWhoAsked();
                 slot.Busy = false;
                 _outstanding--;
                 if (failure is null)

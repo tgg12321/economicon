@@ -31,8 +31,18 @@ internal sealed unsafe class CaptureSlot
     /// <summary>Who to tell once the capture is readable, or null when nobody asked.</summary>
     internal FrameCaptured? Captured { get; set; }
 
+    internal FramePixelsArrived? Arrived { get; set; }
+
+    internal long Number { get; set; }
+
     /// <summary>Whether a capture holds this slot, from being reserved until its file is written.</summary>
     internal bool Busy { get; set; }
+
+    internal void ForgetWhoAsked()
+    {
+        Captured = null;
+        Arrived = null;
+    }
 
     /// <summary>Whether this slot's buffer already takes <paramref name="bytes"/> of pixels.</summary>
     internal bool HasRoomFor(uint bytes) => _bytes >= bytes;
@@ -52,10 +62,11 @@ internal sealed unsafe class CaptureSlot
     /// happens once for a size and belongs in a frame nobody is waiting on.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the buffer or submit the copy.</exception>
-    internal bool Download(OffscreenTarget target, uint bytes)
+    internal bool Download(OffscreenTarget target, uint bytes, OffscreenTarget? scaledFrom = null)
     {
         var made = Grow(target.Device, bytes);
         var commands = GpuCommands.Acquire(target.Device);
+        scaledFrom?.ScaleOnto(commands, target);
         var copy = SDL_BeginGPUCopyPass(commands);
         var source = new SDL_GPUTextureRegion
         {

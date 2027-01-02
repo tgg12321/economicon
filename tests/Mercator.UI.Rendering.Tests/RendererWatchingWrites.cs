@@ -23,6 +23,10 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void BeginView(in TexelRect view) => inner.BeginView(in view);
 
+    public int SamplesPerPixel => inner.SamplesPerPixel;
+
+    public void SetSamplesPerPixel(int samples) => inner.SetSamplesPerPixel(samples);
+
     public int MaxTargetSize => inner.MaxTargetSize;
 
     public Mesh CreateMesh(int maxVertices, int maxIndices, int maxCells = 0) =>
