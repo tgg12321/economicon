@@ -6,7 +6,7 @@ The renderer selects the highest count up to the request supported by ordinary c
 
 SDL resolves ordinary colour directly. For bright scenes SDL also preserves the individual samples while providing the mean light for bloom. The final shader adds the shared bloom and applies the tone curve to each sample before averaging. Overlays and UI follow at one sample.
 
-The new shader is `BrightResolve.frag.hlsl`. DXIL was compiled locally with DXC. The SPIR-V and Metal forms were adapted from the compiled bright display shader. Use the existing Shadercross build target to regenerate all three. If the form is absent or the format lacks graphics storage reads, SDL still resolves colour but very bright edges can saturate. Metal was not run here.
+The new shader is `BrightResolve.frag.hlsl`. All three forms come from the Shadercross build target; `BrightShow`, built again by the same run, came out byte for byte as committed. If the form is absent or the format lacks graphics storage reads, SDL still resolves colour but very bright edges can saturate. Metal was not run here.
 
 ## Measurements
 
@@ -23,14 +23,18 @@ These measurements were taken after the other tests finished. With competing tes
 
 ## Checks
 
-All 637 renderer tests passed in Release. A separate Vulkan run passed all 58 selected cases. Both backends produced 0, 64, 127, 191 and 255 across the edge of the 1,000× white disc. Ten frames at 1× matched all 565,000 bytes from the original build on each backend. The mesh lifetime test retains the 255 check at 1× and checks 128 at 4× on the half-covered pixel.
+All 637 renderer tests passed in Release. A separate Vulkan run passed all 58 selected cases. Both backends produced 0, 64, 127, 191 and 255 across the edge of the 1,000× white disc. Ten frames at 1× matched all 565,000 bytes from the original build on each backend. The mesh lifetime test checks the whole colour at 1× and its exact half at 4× on the half-covered pixel. Its colour is 254 because cards round the half of 255 either way.
 
-The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on a laptop with Intel graphics.
+With the new forms, on a desktop (RTX 3090): 635 of 637 renderer tests passed in Release on Direct3D 12. The other two were one test's rounding, 128 against 127, which the colour 254 settles; they passed in the quick check after it. 134 of 134 selected cases passed on Vulkan.
+
+The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both PCs. The full check was started on the desktop, built, and was stopped by a time limit after an hour and more in its tests, while other programs used the PC. It has no result.
+
+On a small built-in card with two compute units (AMD, Vulkan, 1920×1200), 4× made whole frames of a busy bright scene about 18 ms dearer than 1×. That is far more than on the Intel card above.
 
 ## Left
 
-- Make the three compiled forms of `BrightResolve.frag` with Shadercross. Until then the SPIR-V and Metal forms are hand-adapted.
 - The full check.
+- `BrightResolve.frag` runs the tone curve for every sample, also where all of them are equal. Running it once there may bring the cost down on small cards.
 
 ## For the reviewer
 
