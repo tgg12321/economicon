@@ -120,6 +120,42 @@ public sealed partial class PackShaderTests
         }
     }
 
+    [TestCase("float4", "float4x2")]
+    [TestCase("float4x2", "float4x3")]
+    public void AShaderReadingMoreExtraRowsThanItsDefSays_IsToldHowMany(string declared, string needed)
+    {
+        CopyProbe("PackExtraRows.vert");
+        var shader = Shader("{}").Replace("Mesh.vert", "PackExtraRows.vert", StringComparison.Ordinal)
+            .Insert(1, $"\"extra\":\"{declared}\",");
+        using var packs = Open(shader);
+        using var stage = new PackStage(packs);
+
+        var load = Load(packs, new PackMaterials(), stage.Renderer);
+
+        Assert.That(load.Errors[0].Message, Does.Contain(needed));
+    }
+
+    [Test]
+    public void ThreeExtraRows_OfEachVertex_ReachTheShaderEachInItsOwnPlace()
+    {
+        CopyProbe("PackExtraRows.vert");
+        var shader = Shader("{}").Replace("Mesh.vert", "PackExtraRows.vert", StringComparison.Ordinal)
+            .Insert(1, "\"extra\":\"float4x3\",");
+        using var packs = Open(shader.Replace("{}", $$"""{"colours":[{{White}}]}""", StringComparison.Ordinal));
+        using var stage = new PackStage(packs);
+        var (_, material) = Ready(stage, packs);
+        using var mesh = stage.Renderer.CreateMesh(4, 6);
+        Vector3[] points = [new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)];
+        Vector4[] rows = [new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 1)];
+        mesh.UpdateWithAttributesAsync(points, new Vector3[4], new Vector2[4], new uint[] { 0, 1, 2, 0, 2, 3 },
+            Enumerable.Repeat(rows, 4).SelectMany(row => row).ToArray()).GetAwaiter().GetResult();
+        stage.RunUntil(() => !mesh.IsPending);
+        stage.Begin();
+        stage.Renderer.DrawMesh(mesh, material, Matrix4x4.Identity, Opaque);
+        stage.Renderer.EndFrame();
+        Assert.That(stage.Pixel(16, 16), Is.EqualTo(new Rgba(255, 128, 64, 255)));
+    }
+
     [Test]
     public void SpirV_WithAnyOneWordChanged_IsReadWithoutFailing([Range(1, 4)] int seed)
     {
@@ -134,7 +170,7 @@ public sealed partial class PackShaderTests
             if (ShaderCode.Matches(changedVertex, "spv", vertex: true) && ShaderCode.Matches(changedFragment, "spv", vertex: false))
             {
                 var needs = SpirVNeeds.Of(changedVertex);
-                needs.CheckVertex(extra: false, _ => { });
+                needs.CheckVertex(extraRows: 0, _ => { });
                 SpirVNeeds.Of(changedFragment).CheckFragment(0, needs, _ => { });
                 read++;
             }

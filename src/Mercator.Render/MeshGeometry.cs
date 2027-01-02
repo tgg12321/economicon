@@ -82,13 +82,18 @@ internal sealed class MeshGeometry
     {
         if (!extra.IsEmpty)
         {
-            CheckCount(nameof(extra), extra.Length, count, count);
-            extra.CopyTo(Reserve(ref _extra, count));
-            for (var i = 0; i < count; i++)
+            CheckCount(nameof(extra), extra.Length, count, count * ShaderInputs.MaxExtraRows);
+            if (extra.Length % count != 0)
+            {
+                throw new ArgumentException($"{extra.Length} extra float4s are not as many for each of {count} vertices.", nameof(extra));
+            }
+
+            extra.CopyTo(Reserve(ref _extra, extra.Length));
+            for (var i = 0; i < extra.Length; i++)
             {
                 if (!Finite(_extra[i].AsVector3()) || !float.IsFinite(_extra[i].W))
                 {
-                    throw new ArgumentException($"Vertex {i} must have four finite extra components.", nameof(extra));
+                    throw new ArgumentException($"Vertex {i / (extra.Length / count)} must have four finite extra components.", nameof(extra));
                 }
             }
         }

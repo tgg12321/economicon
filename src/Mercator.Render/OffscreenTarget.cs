@@ -232,7 +232,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
     }
 
     internal SDL_GPURenderPass* BeginBrightScene(
-        SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour, SDL_GPUSampleCount samples, bool read)
+        SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat format, Rgba colour, SDL_GPUSampleCount samples)
     {
         BrightPicture ??= new BrightPicture(_app, format, Width, Height);
         var depth = ClearedDepth(samples);
@@ -241,18 +241,9 @@ public sealed unsafe class OffscreenTarget : IDisposable
             return BeginPass(commands, BrightPicture.Scene, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth);
         }
 
-        var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-        if (read)
-        {
-            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
-        }
-
-        EnsureTexture(ref _lightSamples, format, usage);
+        EnsureTexture(ref _lightSamples, format, BrightShowing.SamplesUsage(_app));
         return BeginPass(commands, _lightSamples, SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR, colour, &depth, BrightPicture.Scene, keep: true);
     }
-
-    internal SDL_GPURenderPass* BeginCapping(SDL_GPUCommandBuffer* commands) =>
-        BeginPass(commands, _lightSamples, SDL_GPULoadOp.SDL_GPU_LOADOP_LOAD, default, resolve: BrightPicture!.Capped);
 
     private void ReleaseSamples()
     {

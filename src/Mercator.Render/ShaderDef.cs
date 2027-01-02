@@ -13,7 +13,9 @@ public sealed class ShaderDef
     /// </summary>
     public string? Blend { get; init; }
 
+    /// <summary><c>float4</c>, <c>float4x2</c> or <c>float4x3</c>: what each vertex carries besides its own numbers.</summary>
     public string? Extra { get; init; }
+
     public required long Layout { get; init; }
     public required ShaderFiles Vertex { get; init; }
     public required ShaderFiles Fragment { get; init; }

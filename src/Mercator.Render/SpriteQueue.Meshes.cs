@@ -174,7 +174,7 @@ internal sealed unsafe partial class SpriteQueue
             BindPack(
                 commands, pass, shader.Pipeline(mesh.Opaque, _isBright), shader, mesh.Values, view.Shader, bound != PackBound);
             MeshPipeline.DrawPack(pass, mesh.Version.Vertices, mesh.Version.Indices, _meshBuffer, first, count,
-                shader.Extra ? mesh.Version.Extra : null);
+                shader.ExtraRows > 0 ? mesh.Version.Extra : null);
             bound = PackBound;
             return after;
         }

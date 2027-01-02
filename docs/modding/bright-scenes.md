@@ -58,9 +58,9 @@ something very bright meets the dark. `RendererSettings.SamplesPerPixel` asks fo
 card that cannot do that many takes the next lower count. `SetSamplesPerPixel` changes it between frames, and
 `samplesPerPixel` in the frame report says what was used. Overlays and the interface always take one.
 
-Four samples cost a small built-in card about 2 to 3 ms at 1920x1200, and a strong one next to nothing. Two cost
-nearly as much as four, so a game that has to save goes straight to one. Scenes of upright sprites alone gain
-nothing from more than one.
+At 1920x1200 four samples cost a small built-in card about 2 ms on Direct3D 12 and 4 to 5 ms on Vulkan, about
+twice that where the scene covers the screen many times over, and a strong card next to nothing. Two save little on
+Direct3D 12 and more than half on Vulkan. Scenes of upright sprites alone gain nothing from more than one.
 
 The engine never lowers the count by itself: a frame can be late for many reasons, and a picture that changes its
 outlines during play is worse than either. A game can choose on its loading screen, and keep the answer as the

@@ -6,7 +6,7 @@ The renderer selects the highest count up to the request supported by ordinary c
 
 SDL resolves ordinary colour directly. For bright scenes SDL also preserves the individual samples while providing the mean light for bloom. The final shader adds the shared bloom and applies the tone curve to each sample before averaging. Overlays and UI follow at one sample.
 
-The new shader is `BrightResolve.frag.hlsl`. All three forms come from the Shadercross build target; `BrightShow`, built again by the same run, came out byte for byte as committed. If the form is absent or the format lacks graphics storage reads, SDL still resolves colour but very bright edges can saturate. Metal was not run here.
+The new shader is `BrightResolve.frag.hlsl`. All three forms come from the Shadercross build target; it and `BrightShow`, built again on 2 January 2027, came out byte for byte as committed. Metal was not run here.
 
 ## Measurements
 
@@ -31,22 +31,51 @@ The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both P
 
 ## Cost on a small built-in card
 
-AMD Radeon Graphics with two compute units, 1920×1200, bright scene, medians from `SceneSampleTimingTests` on a PC in use, so about 0.5 ms of noise. "Layers" is how many times the scene covers the whole screen.
+Four ways to show the samples of a bright scene, in one process, taking turns on the same scenes: nine rounds of 50 frames each, 1920×1200, Release, 2 January 2027, other programs running. Each figure is the median extra cost over one sample. A range is from three runs on Direct3D 12 and two on Vulkan; a first one on Vulkan is left out, because a build ran beside it.
 
-| Driver | Layers | 1 sample | 4 samples | Extra |
+AMD Radeon Graphics (two compute units, shares the PC's memory):
+
+| Driver | Scene | Storage | Beside a sampler | The same, curve only where samples differ | Capped |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direct3D 12 | 1 layer | 2.1 to 2.3 ms | 2.0 to 2.3 ms | 2.0 to 2.5 ms | 2.9 to 3.2 ms |
+| Direct3D 12 | 6 layers | 4.6 to 5.8 ms | 4.7 to 5.2 ms | 4.9 to 5.5 ms | 4.8 to 7.4 ms |
+| Direct3D 12 | 1,500 small bright discs | 2.8 to 3.3 ms | 2.9 to 3.3 ms | 2.7 to 3.1 ms | 3.7 to 4.1 ms |
+| Vulkan | 1 layer | 10.3 to 10.5 ms | 3.3 to 4.0 ms | 3.8 to 4.0 ms | 5.0 to 5.3 ms |
+| Vulkan | 6 layers | 16.0 to 18.0 ms | 7.8 to 8.7 ms | 9.0 to 9.8 ms | 10.5 to 11.2 ms |
+| Vulkan | 1,500 small bright discs | 11.8 to 12.5 ms | 5.5 to 5.6 ms | 5.4 to 5.5 ms | 6.5 to 7.2 ms |
+
+RTX 3090, one run: every way costs 0.03 to 0.31 ms on both drivers, with noise as large as the differences. At 3840×2400 capping cost more than a sampler in all six rows (0.35 to 1.15 ms against 0.22 to 0.74 ms).
+
+Pictures: the first three agree in every byte on both cards and drivers. Capping is up to 28 of 255 off where bright things overlap in bloom; 1.2 % of the bytes of the disc scene are more than 1 off.
+
+Memory of one 1920×1200 target, from the system's counter for the process, one process each:
+
+| Card, driver | 1 sample | 4 samples, read | 4 samples, capped |
+| --- | ---: | ---: | ---: |
+| AMD, Direct3D 12 | 60 MB | 165 MB | 184 MB |
+| RTX 3090, Direct3D 12 | 58 MB | 161 MB | 180 MB |
+| AMD, Vulkan | 11 MB | 230 MB | 230 MB |
+| RTX 3090, Vulkan | 11 MB | 229 MB | 229 MB |
+
+SDL takes Vulkan memory in large blocks, so that column hides the difference: capping needs one more picture of 18 MB there too.
+
+**Decision: every sample is read, by one shader.** It is the cheapest and the exact one. Capping is gone, with its two shaders. What differs by driver is only how the samples are bound:
+
+- As storage on Direct3D 12 and Metal. SDL's own checks allow a shader to read several samples only so. On Direct3D 12 it costs the same as beside a sampler.
+- Beside a sampler on Vulkan. SDL moves storage to the general layout, for which the small card unpacks the samples: 6 to 9 ms more a frame. SDL's checks refuse this binding, but they run only with the driver diagnostics on (`MERCATOR_GPU_DIAGNOSTICS`); then Vulkan binds them as storage too and is slower. `ABrightSceneOfFourSamples_KeepsSdlsRulesAndLooksTheSame` holds both, and goes red if a new SDL draws it differently.
+
+Running the curve only where samples differ gained up to 0.3 ms on Direct3D 12 in two scenes and lost about 1 ms on Vulkan in the third, so the shorter shader stays.
+
+The code as committed, `SceneSampleTimingTests`, two runs on the AMD card:
+
+| Driver | 1 sample | 2 samples | 4 samples | 8 samples |
 | --- | ---: | ---: | ---: | ---: |
-| Direct3D 12 | 1 | 3.0 to 3.4 ms | 5.7 to 6.2 ms | 2.7 ms |
-| Direct3D 12 | 6 | 8.1 to 8.4 ms | 9.9 to 10.5 ms | 1.8 to 2.1 ms |
-| Vulkan | 1 | 3.3 to 3.7 ms | 7.0 to 7.8 ms | 3.7 to 4.2 ms |
-| Vulkan | 6 | 8.3 to 8.4 ms | 11.6 to 12.1 ms | 3.3 to 3.7 ms |
+| Direct3D 12 | 2.4 ms | 4.0 ms | 4.5 ms | 5.6 ms |
+| Vulkan | 2.6 ms | 4.3 ms | 6.8 to 7.4 ms | 12.0 to 12.2 ms |
 
-A quieter run of the same way before it was committed had Vulkan at 3.2 ms and 2.8 ms extra. Before the change Vulkan paid about 10 ms.
+**Other built-in graphics.** The Intel figures under *Measurements* are for the storage binding on Direct3D 12, which is what runs there now: 1.1 ms for four samples. Intel on Vulkan was not measured. By reasoning, unpacked, a frame of one layer at four samples writes 74 MB of light and 37 MB of depth, reads the light twice (once for bloom, once to show it) and writes its 18 MB mean: some 275 MB, or 17 GB a second at 60 frames. Two channels of DDR4-3200 carry 51 GB a second for the whole PC. Cards keep equal samples packed, so most frames move far less. Capping would add about 200 MB a frame unpacked. At one sample the same frame moves about 50 MB.
 
-The tone curve per sample was not the cause: it is about 0.15 ms. SDL's Vulkan driver moves a texture read as storage to the general layout, and the card unpacks its compressed samples for that, 8 to 10 ms a frame. Direct3D 12 keeps them packed.
-
-**Decision: how Vulkan shows bright edges.** Options: read every sample (right, 10 ms), resolve the light alone (cheap, edges of very bright things turn jagged), or cap each sample with a smallest-value blend, resolve a second time and rebuild the mean of the curve from the two. Chosen: the third, on Vulkan only. `Outlines_WithCappedSamples_LookAsTheyDoWhenEverySampleIsRead` holds it beside the first. Its marks are 1 of 255 in five cases, 4 in one and 10 in one, where three or more surfaces or dim glows share a pixel.
-
-**Decision: four samples stay the default.** Two cost nearly as much on this card (5.9 against 6.3 ms on Vulkan). The engine never lowers the count by itself: a late frame has many causes, and a change makes new pipelines and alters the picture in play. `docs/modding/bright-scenes.md` shows how a game chooses on its loading screen.
+**Decision: four samples stay the default.** Two save 0.5 ms on this card on Direct3D 12 and about 2.7 ms on Vulkan, for rougher edges. The engine never lowers the count by itself: a late frame has many causes, and a change makes new pipelines and alters the picture in play. `docs/modding/bright-scenes.md` shows how a game chooses on its loading screen.
 
 Scenes of upright squares on whole pixels ask for one sample: the sample scene, the idle game, the sprite loads and the test mod's floor. Both sample pictures still match their references exactly.
 
@@ -55,11 +84,13 @@ Software drawing on four cores (Mesa in WSL, this PC), before and after the last
 ## Left
 
 - The full check on CI, which the owner has to start.
-- Vulkan on the small card is a little over the 3 ms aimed for.
+- Vulkan on the small card is over the 3 ms aimed for: about 4.4 ms.
+- Two tests are one step of a colour off on the AMD card, on both drivers, with and without this work: `ABrightScene_WithNothingDrawnInIt_StillExposesItsBackground` and `SpritesAndLinesOfABrightScene_AreDrawnWithItsMeshes`.
+- SDL could be asked to allow several samples beside a sampler, or to read them in the layout that keeps them packed.
 - Blending could be turned off for solid engine meshes: 1.1 to 1.7 ms less at six layers. Lit cells and pack shaders may return less than full alpha, so it needs its own look.
 
 ## For the reviewer
 
 `PublicAPI.Unshipped.txt`: the setting, the count in use, the setter between frames, and the count in each frame's report.
 
-Test changes: the looping-track memory test waits for a full buffer before both readings, because it could read while two decoders were alive (about 450 KB each); its limit is the same. The example pack's and the bright scene's cost reports and the sprite scenes draw at one sample, as they did before smooth edges. `SceneSampleTimingTests` times each count a card has once, where it timed 1 and 4 twice on a card without 2 and 8. The capped outlines are a new test with a mark for each case.
+Test changes: the looping-track memory test waits for a full buffer before both readings, because it could read while two decoders were alive (about 450 KB each); its limit is the same. The example pack's and the bright scene's cost reports and the sprite scenes draw at one sample, as they did before smooth edges. `SceneSampleTimingTests` times each count a card has once, where it timed 1 and 4 twice on a card without 2 and 8. `BrightOutlines_ShowTheMeanOfWhatEachSampleShows` holds the picture at four samples against the mean of four pictures at one sample, each moved to where a sample lies, within one step of 255.

@@ -11,7 +11,6 @@ struct type_Show
     float2 SceneTexel;
     float Exposure;
     float Strength;
-    float Samples;
 };
 
 struct main0_out
@@ -24,7 +23,7 @@ struct main0_in
     float2 in_var_TEXCOORD0 [[user(locn0)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Bloom [[texture(0)]], texture2d<float> Scene [[texture(1)]], sampler Linear [[sampler(0)]], sampler Nearest [[sampler(1)]], float4 gl_FragCoord [[position]])
+fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Scene [[texture(0)]], texture2d<float> Bloom [[texture(1)]], sampler Nearest [[sampler(0)]], sampler Linear [[sampler(1)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
     float4 _65 = Scene.sample(Nearest, (gl_FragCoord.xy * Show.SceneTexel), level(0.0));

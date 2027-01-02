@@ -182,9 +182,10 @@ public sealed unsafe partial class Renderer
             return;
         }
 
-        if (material.Parameters?.Program.Extra == true && version.Extra is null)
+        if (material.Parameters?.Program.ExtraRows is > 0 and var rows && version.ExtraRows != rows)
         {
-            throw new ArgumentException("This shader requires four extra floats per vertex.", nameof(mesh));
+            throw new ArgumentException(
+                $"This shader requires {rows} extra float4 per vertex, and the mesh has {version.ExtraRows}.", nameof(mesh));
         }
 
         CountTheCellsOnce(cells);

@@ -11,16 +11,11 @@ internal sealed unsafe class BrightPicture : IDisposable
 {
     private readonly App _app;
     private readonly nint[] _levels;
-    private readonly SDL_GPUTextureFormat _format;
-    private readonly int _width;
-    private readonly int _height;
     private SDL_GPUTexture* _scene;
-    private SDL_GPUTexture* _capped;
 
     internal BrightPicture(App app, SDL_GPUTextureFormat format, int width, int height)
     {
         _app = app;
-        (_format, _width, _height) = (format, width, height);
         _levels = new nint[BloomLevels.MostIn(width, height)];
         try
         {
@@ -40,9 +35,6 @@ internal sealed unsafe class BrightPicture : IDisposable
 
     internal SDL_GPUTexture* Scene => _scene;
 
-    /// <summary>The mean of the scene's samples, each capped where the tone curve starts. Made when first asked for.</summary>
-    internal SDL_GPUTexture* Capped => _capped is null ? _capped = Create(_format, _width, _height) : _capped;
-
     internal SDL_GPUTexture* Level(int level) => (SDL_GPUTexture*)_levels[level];
 
     public void Dispose()
@@ -54,12 +46,6 @@ internal sealed unsafe class BrightPicture : IDisposable
                 SDL_ReleaseGPUTexture(_app.Device, (SDL_GPUTexture*)level);
                 level = 0;
             }
-        }
-
-        if (_capped is not null)
-        {
-            SDL_ReleaseGPUTexture(_app.Device, _capped);
-            _capped = null;
         }
 
         if (_scene is not null)

@@ -8,7 +8,13 @@ Texture2DMS<float4> Scene : register(t1, space2);
 
 float4 main(float2 across : TEXCOORD0, float4 position : SV_Position) : SV_Target0
 {
-    float3 glow = Glow(Bloom, Linear, across, position.xy);
+    float3 glow = 0;
+    if (Strength > 0)
+    {
+        float2 inside = clamp(Corner + (across * Size), Corner + 0.5, Corner + Size - 0.5);
+        glow = Bloom.SampleLevel(Linear, inside * Texel, 0).rgb * Strength + Noise(position.xy) * Grain;
+    }
+
     uint width, height, count;
     Scene.GetDimensions(width, height, count);
     float4 sum = 0;

@@ -64,7 +64,10 @@ public sealed class Mesh : IDisposable
         ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<uint> cells = default) =>
         UpdateWithAttributesAsync(positions, normals, uvs, indices, default, cells);
 
-    /// <summary>As UpdateAsync, with one finite float4 per position for a pack shader, or empty to omit it.</summary>
+    /// <summary>
+    /// As UpdateAsync, with one to three finite float4s per position for a pack shader, those of a position side by side,
+    /// or empty to omit them.
+    /// </summary>
     public Task UpdateWithAttributesAsync(ReadOnlyMemory<Vector3> positions, ReadOnlyMemory<Vector3> normals,
         ReadOnlyMemory<Vector2> uvs, ReadOnlyMemory<uint> indices, ReadOnlyMemory<Vector4> extra,
         ReadOnlyMemory<uint> cells = default)

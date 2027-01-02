@@ -74,10 +74,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     /// <exception cref="NotSupportedException">The sprite shaders have no compiled form for the App's GPU backend.</exception>
     internal SpriteQueue(
         App app, SDL_GPUTextureFormat depthFormat, int spritesPerFrame, int meshesPerFrame = 1, int lineSegmentsPerFrame = 1,
-        SDL_GPUSampleCount samples = default, bool? mayReadSamples = null)
+        SDL_GPUSampleCount samples = default)
     {
         _app = app;
-        _mayReadSamples = mayReadSamples ?? BrightShowing.ReadsSamplesCheaply(app);
         _depthFormat = depthFormat;
         _capacity = spritesPerFrame;
         _records = new SpriteInstance[spritesPerFrame];
