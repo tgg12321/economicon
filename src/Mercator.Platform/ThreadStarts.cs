@@ -12,11 +12,13 @@ internal static partial class ThreadStarts
 
     private const ulong MoreCyclesThanAStartTakes = 50_000_000;
 
-    internal static void WaitUntilEveryThreadHasBegun()
+    internal static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(20);
+
+    internal static void WaitUntilEveryThreadHasBegun(TimeSpan atMost)
     {
         if (OperatingSystem.IsWindows())
         {
-            SpinWait.SpinUntil(EveryThreadHasBegun);
+            SpinWait.SpinUntil(EveryThreadHasBegun, atMost);
         }
     }
 

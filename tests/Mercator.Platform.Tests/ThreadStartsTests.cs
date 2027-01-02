@@ -20,7 +20,7 @@ public unsafe partial class ThreadStartsTests
     {
         if (!OperatingSystem.IsWindows())
         {
-            Assert.That(ThreadStarts.WaitUntilEveryThreadHasBegun, Throws.Nothing);
+            Assert.That(() => ThreadStarts.WaitUntilEveryThreadHasBegun(ThreadStarts.LongestWait), Throws.Nothing);
             return;
         }
 
@@ -44,7 +44,7 @@ public unsafe partial class ThreadStartsTests
             Assert.That(thread, Is.Not.Zero);
             CloseHandle(thread);
 
-            ThreadStarts.WaitUntilEveryThreadHasBegun();
+            ThreadStarts.WaitUntilEveryThreadHasBegun(ThreadStarts.LongestWait);
 
             return _hasRun;
         }

@@ -358,7 +358,7 @@ public sealed unsafe partial class App : IDisposable
             if (string.Equals(GpuBackend, GpuStart.Vulkan, StringComparison.Ordinal))
             {
                 // NVIDIA's driver can free what its own thread starts with before that thread has begun.
-                ThreadStarts.WaitUntilEveryThreadHasBegun();
+                ThreadStarts.WaitUntilEveryThreadHasBegun(ThreadStarts.LongestWait);
             }
 
             SDL_DestroyGPUDevice(_device);
