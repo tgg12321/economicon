@@ -79,7 +79,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // fallback a device without the precise one takes (SceneDepthTests).
     internal Renderer(
         App app, RendererSettings settings, JsonLinesLog log, ArtSource? art, SceneDepth.Offered? offered,
-        SceneColour.Offered? brightOffered = null)
+        SceneColour.Offered? brightOffered = null, bool? mayReadSamples = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(log);
@@ -101,7 +101,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites = new SpriteQueue(
-            app, SceneDepthFormat, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame, SceneSamples);
+            app, SceneDepthFormat, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame, SceneSamples, mayReadSamples);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
 
         // A renderer is created on the thread that will run its frames, and a set of cell records is made on

@@ -1,0 +1,83 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_Show
+{
+    float2 Corner;
+    float2 Size;
+    float2 Texel;
+    float2 SceneTexel;
+    float Exposure;
+    float Strength;
+    float Samples;
+};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float2 in_var_TEXCOORD0 [[user(locn0)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Bloom [[texture(0)]], texture2d<float> Scene [[texture(1)]], texture2d<float> Capped [[texture(2)]], sampler Linear [[sampler(0)]], sampler SceneNearest [[sampler(1)]], sampler CappedNearest [[sampler(2)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float2 _70 = gl_FragCoord.xy * Show.SceneTexel;
+    float3 _106;
+    do
+    {
+        if (Show.Strength <= 0.0)
+        {
+            _106 = float3(0.0);
+            break;
+        }
+        _106 = (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
+        break;
+    } while(false);
+    float3 _107 = precise::min(_106, float3(65000.0));
+    float4 _111 = Scene.sample(SceneNearest, _70, level(0.0));
+    float3 _117 = precise::min(precise::max(_111.xyz * Show.Exposure, float3(0.0)), float3(65000.0));
+    float3 _124 = precise::min(Capped.sample(CappedNearest, _70, level(0.0)).xyz * Show.Exposure, _117);
+    float3 _126 = precise::max(float3(0.89999997615814208984375) - _107, float3(0.0));
+    float3 _127 = _117 - _124;
+    float3 _132 = select(float3(1.0), _124 / precise::max(_126, float3(0.0040000001899898052215576171875)), precise::min(_127, _126) > float3(0.0040000001899898052215576171875));
+    float _144 = fast::clamp(floor((precise::min(_132.x, precise::min(_132.y, _132.z)) * Show.Samples) + 0.0199999995529651641845703125), 1.0, Show.Samples) / Show.Samples;
+    float3 _145 = float3(_144);
+    float3 _147 = precise::min(_124 / _145, _126);
+    float3 _158 = (precise::max(_124 - (_147 * _144), float3(0.0)) / float3(precise::max(1.0 - _144, 1.0 / Show.Samples))) + _107;
+    float3 _182;
+    do
+    {
+        float _165 = precise::max(_158.x, precise::max(_158.y, _158.z));
+        if (_165 < 0.89999997615814208984375)
+        {
+            _182 = _158;
+            break;
+        }
+        float _171 = 1.0 - (0.010000004433095455169677734375 / (_165 + (-0.7999999523162841796875)));
+        _182 = mix(_158 * (_171 / _165), float3(_171), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_165 - _171)) + 1.0))));
+        break;
+    } while(false);
+    float3 _184 = precise::min((_147 + (_127 / _145)) + _107, float3(65000.0));
+    float3 _208;
+    do
+    {
+        float _191 = precise::max(_184.x, precise::max(_184.y, _184.z));
+        if (_191 < 0.89999997615814208984375)
+        {
+            _208 = _184;
+            break;
+        }
+        float _197 = 1.0 - (0.010000004433095455169677734375 / (_191 + (-0.7999999523162841796875)));
+        _208 = mix(_184 * (_197 / _191), float3(_197), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_191 - _197)) + 1.0))));
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = float4(mix(_182, _208, _145), _111.w);
+    return out;
+}
+

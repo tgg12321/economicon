@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-Texture2D<float4> Scene : register(t0, space2);
-SamplerState Nearest : register(s0, space2);
-Texture2D<float4> Bloom : register(t1, space2);
-SamplerState Linear : register(s1, space2);
+Texture2D<float4> Bloom : register(t0, space2);
+SamplerState Linear : register(s0, space2);
+Texture2D<float4> Scene : register(t1, space2);
+SamplerState Nearest : register(s1, space2);
 
 #include "BrightCurve.hlsli"
 

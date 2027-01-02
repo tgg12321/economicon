@@ -8,6 +8,7 @@ cbuffer Show : register(b0, space3)
     float2 SceneTexel;
     float Exposure;
     float Strength;
+    float Samples;
 };
 
 static const float MostLight = 65000;
@@ -36,4 +37,21 @@ float3 ToScreen(float3 light)
     float shown = 1 - (room * room / (peak + room - CurveStart));
     float white = 1 - (1 / ((Whitening * (peak - shown)) + 1));
     return lerp(light * (shown / peak), shown, white);
+}
+
+float3 Glow(Texture2D<float4> bloom, SamplerState smoothly, float2 across, float2 pixel)
+{
+    if (Strength <= 0)
+    {
+        return 0;
+    }
+
+    float2 inside = clamp(Corner + (across * Size), Corner + 0.5, Corner + Size - 0.5);
+    return (bloom.SampleLevel(smoothly, inside * Texel, 0).rgb * Strength) + (Noise(pixel) * Grain);
+}
+
+// The most light a surface may give for the tone curve to leave it as it is.
+float3 Cap(float3 glow)
+{
+    return max(CurveStart - glow, 0);
 }

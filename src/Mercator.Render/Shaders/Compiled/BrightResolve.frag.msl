@@ -11,6 +11,7 @@ struct type_Show
     float2 SceneTexel;
     float Exposure;
     float Strength;
+    float Samples;
 };
 
 struct main0_out
@@ -26,39 +27,41 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Bloom [[texture(0)]], texture2d_ms<float> Scene [[texture(1)]], sampler Linear [[sampler(0)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    float3 _95;
-    if (Show.Strength > 0.0)
+    float3 _97;
+    do
     {
-        _95 = (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
-    }
-    else
+        if (Show.Strength <= 0.0)
+        {
+            _97 = float3(0.0);
+            break;
+        }
+        _97 = (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
+        break;
+    } while(false);
+    uint _99 = uint(Scene.get_num_samples());
+    float4 _101;
+    _101 = float4(0.0);
+    float4 _102;
+    for (uint _104 = 0u; _104 < _99; _101 = _102, _104++)
     {
-        _95 = float3(0.0);
-    }
-    uint _97 = uint(Scene.get_num_samples());
-    float4 _99;
-    _99 = float4(0.0);
-    float4 _100;
-    for (uint _102 = 0u; _102 < _97; _99 = _100, _102++)
-    {
-        float4 _111 = Scene.read(uint2(int2(gl_FragCoord.xy)), int(_102));
-        float3 _118 = precise::min(precise::max(_111.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
-        float3 _142;
+        float4 _112 = Scene.read(uint2(int2(gl_FragCoord.xy)), int(_104));
+        float3 _119 = precise::min(precise::max(_112.xyz * Show.Exposure, float3(0.0)) + _97, float3(65000.0));
+        float3 _143;
         do
         {
-            float _125 = precise::max(_118.x, precise::max(_118.y, _118.z));
-            if (_125 < 0.89999997615814208984375)
+            float _126 = precise::max(_119.x, precise::max(_119.y, _119.z));
+            if (_126 < 0.89999997615814208984375)
             {
-                _142 = _118;
+                _143 = _119;
                 break;
             }
-            float _131 = 1.0 - (0.010000004433095455169677734375 / (_125 + (-0.7999999523162841796875)));
-            _142 = mix(_118 * (_131 / _125), float3(_131), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_125 - _131)) + 1.0))));
+            float _132 = 1.0 - (0.010000004433095455169677734375 / (_126 + (-0.7999999523162841796875)));
+            _143 = mix(_119 * (_132 / _126), float3(_132), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_126 - _132)) + 1.0))));
             break;
         } while(false);
-        _100 = _99 + float4(_142, _111.w);
+        _102 = _101 + float4(_143, _112.w);
     }
-    out.out_var_SV_Target0 = _99 / float4(float(_97));
+    out.out_var_SV_Target0 = _101 / float4(float(_99));
     return out;
 }
 

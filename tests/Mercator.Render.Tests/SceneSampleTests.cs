@@ -20,6 +20,8 @@ public class SceneSampleTests
     private App _app;
     private JsonLinesLog _log;
     private Renderer _renderer;
+    private Renderer _reading;
+    private Renderer _capping;
     private OffscreenTarget _target;
     private Mesh _triangle;
 
@@ -29,6 +31,8 @@ public class SceneSampleTests
         _app = new App();
         _log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         _renderer = new Renderer(_app, new RendererSettings(2, 8, 65536) { SamplesPerPixel = 1 }, _log);
+        _reading = new Renderer(_app, new RendererSettings(2, 8, 65536), _log, art: null, offered: null, mayReadSamples: true);
+        _capping = new Renderer(_app, new RendererSettings(2, 8, 65536), _log, art: null, offered: null, mayReadSamples: false);
         _target = _renderer.CreateOffscreenTarget(Side, Side);
         _triangle = Upload([new(0, 0, 0), new(Side, 0, 0), new(0, Side / 2, 0)], [0, 1, 2]);
     }
@@ -38,21 +42,24 @@ public class SceneSampleTests
     {
         _triangle?.Dispose();
         _target?.Dispose();
+        _reading?.Dispose();
+        _capping?.Dispose();
         _renderer?.Dispose();
         _log?.Dispose();
         _app?.Dispose();
     }
 
-    private Mesh Upload(Vector3[] points, uint[] indices)
+    private Mesh Upload(Vector3[] points, uint[] indices, Renderer? onto = null)
     {
-        var mesh = _renderer.CreateMesh(points.Length, indices.Length);
+        var renderer = onto ?? _renderer;
+        var mesh = renderer.CreateMesh(points.Length, indices.Length);
         mesh.UpdateAsync(points, new Vector3[points.Length], new Vector2[points.Length], indices).GetAwaiter().GetResult();
         for (var frame = 0; frame < 64 && !mesh.IsReady; frame++)
         {
-            Assert.That(_renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10)), Is.True);
-            _renderer.BeginFrame(_target, Black, 1);
-            _renderer.EndFrame();
-            _renderer.WaitForSubmittedFrames();
+            Assert.That(renderer.WaitUntilATextureChunkIsStaged(TimeSpan.FromSeconds(10)), Is.True);
+            renderer.BeginFrame(_target, Black, 1);
+            renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
         }
 
         Assert.That(mesh.IsReady, Is.True);
@@ -113,31 +120,84 @@ public class SceneSampleTests
         Assert.That(Draw(_triangle, bright), Is.EqualTo(single));
     }
 
-    [Test]
-    public void Disc_AtAThousandTimesWhite_HasEvenQuarterSteps()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Disc_AtAThousandTimesWhite_HasEvenQuarterSteps(bool reading)
     {
-        const int sides = 128;
-        var points = new Vector3[sides + 1];
-        var indices = new uint[sides * 3];
-        points[0] = new Vector3(32, 32, 0);
-        for (var i = 0; i < sides; i++)
-        {
-            var (y, x) = MathF.SinCos(i * MathF.Tau / sides);
-            points[i + 1] = points[0] + new Vector3(x, y, 0) * 25;
-            indices[i * 3 + 1] = (uint)i + 1;
-            indices[i * 3 + 2] = (uint)((i + 1) % sides) + 1;
-        }
-
-        using var disc = Upload(points, indices);
-        _renderer.SetSamplesPerPixel(4);
-        var pixels = Draw(disc, bright: true);
-        BrightStage.Save(_target, "bright-disc.png");
+        var renderer = reading ? _reading : _capping;
+        using var disc = Disc(renderer);
+        var pixels = DrawDiscs(renderer, disc, White, MeshMaterial.MostGlow, Black, bloom: 0, scale: 1);
+        BrightStage.Save(_target, $"bright-disc-{(reading ? "read" : "capped")}.png");
         var levels = Levels(pixels);
         Assert.That(levels, Has.Length.EqualTo(5));
         for (var i = 0; i < levels.Length; i++)
         {
             Assert.That(levels[i], Is.EqualTo(255 * i / 4f).Within(1));
         }
+    }
+
+    private static readonly Rgba Night = new(6, 10, 22, 255);
+    private static readonly Rgba Dusk = new(50, 60, 90, 255);
+
+    // The last number is how far apart of 255 the two may be: the colour behind a coloured light is only estimated.
+    private static IEnumerable<TestCaseData> BrightThings =>
+    [
+        new TestCaseData(White, 1000f, Night, 0f, 1f, 1).SetArgDisplayNames("white"),
+        new TestCaseData(White, 1000f, Night, 0.5f, 0.02f, 1).SetArgDisplayNames("a star smaller than a pixel"),
+        new TestCaseData(new Rgba(255, 120, 40, 255), 8f, Night, 0f, 1f, 1).SetArgDisplayNames("orange"),
+        new TestCaseData(new Rgba(255, 120, 40, 255), 8f, Night, 0.5f, 1f, 1).SetArgDisplayNames("orange in bloom"),
+        new TestCaseData(new Rgba(40, 90, 255, 255), 3f, Night, 0.5f, 0.3f, 4).SetArgDisplayNames("small and blue in bloom"),
+        new TestCaseData(new Rgba(200, 180, 160, 255), 1f, Night, 0.5f, 1f, 1).SetArgDisplayNames("no brighter than white"),
+        new TestCaseData(new Rgba(255, 120, 40, 255), 8f, Dusk, 0.5f, 1f, 10).SetArgDisplayNames("orange at dusk"),
+    ];
+
+    [TestCaseSource(nameof(BrightThings))]
+    public void Outlines_WithCappedSamples_LookAsTheyDoWhenEverySampleIsRead(
+        Rgba colour, float glow, Rgba behind, float bloom, float scale, int mostApart)
+    {
+        var pictures = new List<byte[]>();
+        foreach (var renderer in new[] { _reading, _capping })
+        {
+            using var disc = Disc(renderer);
+            pictures.Add(DrawDiscs(renderer, disc, colour, glow, behind, bloom, scale));
+            BrightStage.Save(_target, $"outline-{colour.Green}-{behind.Red}-{bloom}-{scale}-{(pictures.Count == 1 ? "read" : "capped")}.png");
+        }
+
+        var most = pictures[0].Zip(pictures[1], static (one, other) => Math.Abs(one - other)).Max();
+        TestContext.Out.WriteLine($"most {most} of 255 apart");
+        Assert.That(pictures[0].Distinct().Count(), Is.GreaterThan(4));
+        Assert.That(most, Is.LessThanOrEqualTo(mostApart));
+    }
+
+    [Test]
+    public void Samples_AreReadOnlyWhereThatIsCheapForTheCard() =>
+        Assert.That(BrightShowing.ReadsSamplesCheaply(_app), Is.EqualTo(_app.GpuBackend is not "vulkan"));
+
+    private Mesh Disc(Renderer renderer)
+    {
+        const int sides = 128;
+        var points = new Vector3[sides + 1];
+        var indices = new uint[sides * 3];
+        for (var i = 0; i < sides; i++)
+        {
+            var (y, x) = MathF.SinCos(i * MathF.Tau / sides);
+            points[i + 1] = new Vector3(x, y, 0) * 25;
+            indices[i * 3 + 1] = (uint)i + 1;
+            indices[i * 3 + 2] = (uint)((i + 1) % sides) + 1;
+        }
+
+        return Upload(points, indices, renderer);
+    }
+
+    private byte[] DrawDiscs(Renderer renderer, Mesh disc, Rgba colour, float glow, Rgba behind, float bloom, float scale)
+    {
+        renderer.BeginFrame(_target, behind, 1);
+        renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(Side, Side));
+        renderer.UseBrightScene(BrightStage.Look with { BloomStrength = bloom });
+        var where = Matrix4x4.CreateScale(scale, scale, 1) * Matrix4x4.CreateTranslation(32, 32, 0.25f);
+        renderer.DrawMesh(disc, new MeshMaterial(colour) { Glow = glow }, where, White);
+        renderer.EndFrame();
+        return BrightStage.Read(_target);
     }
 
     private static byte[] Levels(byte[] pixels)

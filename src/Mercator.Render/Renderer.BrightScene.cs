@@ -104,7 +104,7 @@ public sealed unsafe partial class Renderer
     {
         if (_brightScene is not null)
         {
-            return target.BeginBrightScene(commands, _brightColour!.Value, _clearColour, SceneSamples, _sprites.ResolveLight);
+            return target.BeginBrightScene(commands, _brightColour!.Value, _clearColour, SceneSamples, _sprites.ReadsSamples);
         }
 
         return target.BeginScene(commands, SceneSamples, _clearColour);

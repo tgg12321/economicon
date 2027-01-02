@@ -10,12 +10,13 @@ internal sealed unsafe partial class SpriteQueue
     private ScenePipelines? _brightScene;
     private BrightShowing? _showing;
     private ScenePipelines _drawnThrough;
+    private readonly bool _mayReadSamples;
 
     /// <summary>Makes what bright scenes are drawn with the first time one is asked for, and nothing after.</summary>
     internal void PrepareForBrightScenes(SDL_GPUTextureFormat format)
     {
         _brightScene ??= new ScenePipelines(_app, format, _depthFormat, _scene.Samples);
-        _showing ??= new BrightShowing(_app, format, _nearest, _linear);
+        _showing ??= new BrightShowing(_app, format, _nearest, _linear, _scene.Samples, _mayReadSamples);
     }
 
     internal void ChangeSamples(SDL_GPUSampleCount samples)
@@ -25,9 +26,11 @@ internal sealed unsafe partial class SpriteQueue
         _scene = _drawnThrough = scene;
         _brightScene?.Dispose();
         _brightScene = null;
+        _showing?.Dispose();
+        _showing = null;
     }
 
-    internal bool ResolveLight => _showing!.ResolveLight;
+    internal bool ReadsSamples => _showing!.ReadsSamples;
 
     internal void ShowTheBrightScene(
         SDL_GPUCommandBuffer* commands, OffscreenTarget target, in BrightScene look, ReadOnlySpan<TexelRect> views) =>
