@@ -29,6 +29,8 @@ With the new forms, on a desktop (RTX 3090): 635 of 637 renderer tests passed in
 
 The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both PCs. The full check was started on the desktop, built, and was stopped by a time limit after an hour and more in its tests, while other programs used the PC. It has no result.
 
+After the two branches were joined (2 January 2027): the quick check is green (29 of 41 test projects; 50 % of the PC was in use, so its 3 s limit for fast tests was not judged). All 610 fast renderer tests pass on the RTX 3090, on both drivers. On the AMD card 609 of 611 pass on both, the two being the ones under *Left*. With software drawing on Linux: 611 renderer, 41 interface, 314 host and 246 program tests, all passed.
+
 ## Cost on a small built-in card
 
 Four ways to show the samples of a bright scene, in one process, taking turns on the same scenes: nine rounds of 50 frames each, 1920×1200, Release, 2 January 2027, other programs running. Each figure is the median extra cost over one sample. A range is from three runs on Direct3D 12 and two on Vulkan; a first one on Vulkan is left out, because a build ran beside it.
