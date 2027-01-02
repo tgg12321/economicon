@@ -39,11 +39,11 @@ internal sealed unsafe class BrightShowing : IDisposable
             _show = Create("BrightShow.frag", samplers: 2, new() { format = OffscreenTarget.Format });
             var extension = ShaderForm.Of(app.DeviceBackend)!.FileExtension;
             var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
-                | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+                | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER;
             if (typeof(BrightShowing).Assembly.GetManifestResourceInfo($"BrightResolve.frag.{extension}") is not null
                 && SDL_GPUTextureSupportsFormat(app.Device, bloom, SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D, usage))
             {
-                _resolve = Create("BrightResolve.frag", 1, new() { format = OffscreenTarget.Format }, storageTextures: 1);
+                _resolve = Create("BrightResolve.frag", samplers: 2, new() { format = OffscreenTarget.Format });
             }
         }
         catch
@@ -88,7 +88,8 @@ internal sealed unsafe class BrightShowing : IDisposable
         SDL_BindGPUGraphicsPipeline(pass, resolve ? _resolve : _show);
         if (resolve)
         {
-            SDL_BindGPUFragmentStorageTextures(pass, 0, &samples, 1);
+            var light = new SDL_GPUTextureSamplerBinding { texture = samples, sampler = _nearest };
+            SDL_BindGPUFragmentSamplers(pass, 1, &light, 1);
         }
 
         var covered = 0L;
@@ -231,13 +232,13 @@ internal sealed unsafe class BrightShowing : IDisposable
         return SDL_BeginGPURenderPass(commands, &target, 1, null);
     }
 
-    private SDL_GPUGraphicsPipeline* Create(string name, uint samplers, SDL_GPUColorTargetDescription target, uint storageTextures = 0)
+    private SDL_GPUGraphicsPipeline* Create(string name, uint samplers, SDL_GPUColorTargetDescription target)
     {
         var vertex = GpuCommands.CreateShader(_app, "BrightArea.vert", SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         try
         {
             var fragment = GpuCommands.CreateShader(
-                _app, name, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers, 1, storageTextures: storageTextures);
+                _app, name, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers, 1);
             var info = new SDL_GPUGraphicsPipelineCreateInfo
             {
                 vertex_shader = vertex,

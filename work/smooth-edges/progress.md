@@ -6,7 +6,7 @@ The renderer selects the highest count up to the request supported by ordinary c
 
 SDL resolves ordinary colour directly. For bright scenes SDL also preserves the individual samples while providing the mean light for bloom. The final shader adds the shared bloom and applies the tone curve to each sample before averaging. Overlays and UI follow at one sample.
 
-The new shader is `BrightResolve.frag.hlsl`. All three forms come from the Shadercross build target; `BrightShow`, built again by the same run, came out byte for byte as committed. If the form is absent or the format lacks graphics storage reads, SDL still resolves colour but very bright edges can saturate. Metal was not run here.
+The new shader is `BrightResolve.frag.hlsl`. All three forms come from the Shadercross build target; `BrightShow`, built again by the same run, came out byte for byte as committed. If the form is absent, SDL still resolves colour but very bright edges can saturate. Metal was not run here.
 
 ## Measurements
 
@@ -31,10 +31,21 @@ The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both P
 
 On a small built-in card with two compute units (AMD, Vulkan, 1920×1200), 4× made whole frames of a busy bright scene about 18 ms dearer than 1×. That is far more than on the Intel card above.
 
+The cause was how the samples were read. They were declared as a storage picture, and that card's driver then keeps them uncompressed, whether a shader reads them or not. Declared as an ordinary sampled picture, the same samples give the same colours. `SceneSampleTimingTests` on that card (Vulkan, Release, 1 January 2027, other programs running, three runs each):
+
+| | 1 sample | 4 samples |
+| --- | ---: | ---: |
+| As a storage picture | 3.1 to 3.7 ms | 13.0 to 25.6 ms |
+| As a sampled picture | 3.1 to 3.3 ms | 6.0 to 11.3 ms |
+
+Running the tone curve once where samples are equal changed nothing that could be measured there: 15.5 and 15.2 ms, before this mend. It is kept, since it can only run the curve less often.
+
+Two tests fail on that card with and without this change, by one step of a colour: `ABrightScene_WithNothingDrawnInIt_StillExposesItsBackground` and `SpritesAndLinesOfABrightScene_AreDrawnWithItsMeshes`.
+
 ## Left
 
 - The full check.
-- `BrightResolve.frag` runs the tone curve for every sample, also where all of them are equal. Running it once there may bring the cost down on small cards.
+- The two rounding tests above, on AMD cards.
 
 ## For the reviewer
 

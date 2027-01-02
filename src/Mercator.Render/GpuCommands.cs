@@ -15,7 +15,7 @@ internal static unsafe class GpuCommands
 {
     internal static SDL_GPUShader* CreateShader(
         App app, string name, SDL_GPUShaderStage stage, uint samplers, uint uniformBuffers,
-        uint storageBuffers = 0, ShaderCode? supplied = null, uint storageTextures = 0)
+        uint storageBuffers = 0, ShaderCode? supplied = null)
     {
         var form = ShaderForm.Of(app.DeviceBackend)!;
         var code = supplied?.Bytes ?? CompiledShader.Load(name, app.DeviceBackend);
@@ -32,7 +32,6 @@ internal static unsafe class GpuCommands
                 num_samplers = samplers,
                 num_uniform_buffers = uniformBuffers,
                 num_storage_buffers = storageBuffers,
-                num_storage_textures = storageTextures,
             };
             var created = SDL_CreateGPUShader(app.Device, &shader);
             return created is not null ? created : throw GpuCommands.Failure($"create the shader {name}");

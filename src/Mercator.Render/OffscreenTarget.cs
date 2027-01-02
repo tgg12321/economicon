@@ -244,7 +244,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
         var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
         if (keep)
         {
-            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+            usage |= SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER;
         }
 
         EnsureTexture(ref _lightSamples, format, usage);

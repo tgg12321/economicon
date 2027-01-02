@@ -3,6 +3,7 @@
 Texture2D<float4> Bloom : register(t0, space2);
 SamplerState Linear : register(s0, space2);
 Texture2DMS<float4> Scene : register(t1, space2);
+SamplerState Nearest : register(s1, space2);
 
 #include "BrightCurve.hlsli"
 

@@ -26,72 +26,72 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[buffer(0)]], texture2d<float> Bloom [[texture(0)]], texture2d_ms<float> Scene [[texture(1)]], sampler Linear [[sampler(0)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    float3 _95;
+    float3 _96;
     if (Show.Strength > 0.0)
     {
-        _95 = (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
+        _96 = (Bloom.sample(Linear, (fast::clamp(Show.Corner + (in.in_var_TEXCOORD0 * Show.Size), Show.Corner + float2(0.5), (Show.Corner + Show.Size) - float2(0.5)) * Show.Texel), level(0.0)).xyz * Show.Strength) + float3((fract(52.98291778564453125 * fract(dot(floor(gl_FragCoord.xy), float2(0.067110560834407806396484375, 0.005837149918079376220703125)))) - 0.5) * 0.00313725485466420650482177734375);
     }
     else
     {
-        _95 = float3(0.0);
+        _96 = float3(0.0);
     }
-    uint _97 = uint(Scene.get_num_samples());
-    int2 _99 = int2(gl_FragCoord.xy);
-    float4 _101 = Scene.read(uint2(_99), 0);
-    float3 _108 = precise::min(precise::max(_101.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
-    float3 _132;
+    uint _98 = uint(Scene.get_num_samples());
+    int2 _100 = int2(gl_FragCoord.xy);
+    float4 _102 = Scene.read(uint2(_100), 0);
+    float3 _109 = precise::min(precise::max(_102.xyz * Show.Exposure, float3(0.0)) + _96, float3(65000.0));
+    float3 _133;
     do
     {
-        float _115 = precise::max(_108.x, precise::max(_108.y, _108.z));
-        if (_115 < 0.89999997615814208984375)
+        float _116 = precise::max(_109.x, precise::max(_109.y, _109.z));
+        if (_116 < 0.89999997615814208984375)
         {
-            _132 = _108;
+            _133 = _109;
             break;
         }
-        float _121 = 1.0 - (0.010000004433095455169677734375 / (_115 + (-0.7999999523162841796875)));
-        _132 = mix(_108 * (_121 / _115), float3(_121), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_115 - _121)) + 1.0))));
+        float _122 = 1.0 - (0.010000004433095455169677734375 / (_116 + (-0.7999999523162841796875)));
+        _133 = mix(_109 * (_122 / _116), float3(_122), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_116 - _122)) + 1.0))));
         break;
     } while(false);
-    float4 _137 = float4(_132, _101.w);
-    float4 _139;
-    float4 _142;
-    float4 _144;
-    _139 = _137;
-    _142 = _101;
-    _144 = _137;
-    float4 _145;
+    float4 _138 = float4(_133, _102.w);
     float4 _140;
     float4 _143;
-    for (uint _146 = 1u; _146 < _97; _139 = _140, _142 = _143, _144 = _145, _146++)
+    float4 _145;
+    _140 = _138;
+    _143 = _102;
+    _145 = _138;
+    float4 _146;
+    float4 _141;
+    float4 _144;
+    for (uint _147 = 1u; _147 < _98; _140 = _141, _143 = _144, _145 = _146, _147++)
     {
-        float4 _153 = Scene.read(uint2(_99), int(_146));
-        if (any(_153 != _142))
+        float4 _154 = Scene.read(uint2(_100), int(_147));
+        if (any(_154 != _143))
         {
-            float3 _162 = precise::min(precise::max(_153.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
-            float3 _186;
+            float3 _163 = precise::min(precise::max(_154.xyz * Show.Exposure, float3(0.0)) + _96, float3(65000.0));
+            float3 _187;
             do
             {
-                float _169 = precise::max(_162.x, precise::max(_162.y, _162.z));
-                if (_169 < 0.89999997615814208984375)
+                float _170 = precise::max(_163.x, precise::max(_163.y, _163.z));
+                if (_170 < 0.89999997615814208984375)
                 {
-                    _186 = _162;
+                    _187 = _163;
                     break;
                 }
-                float _175 = 1.0 - (0.010000004433095455169677734375 / (_169 + (-0.7999999523162841796875)));
-                _186 = mix(_162 * (_175 / _169), float3(_175), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_169 - _175)) + 1.0))));
+                float _176 = 1.0 - (0.010000004433095455169677734375 / (_170 + (-0.7999999523162841796875)));
+                _187 = mix(_163 * (_176 / _170), float3(_176), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_170 - _176)) + 1.0))));
                 break;
             } while(false);
-            _143 = _153;
-            _140 = float4(_186, _153.w);
+            _144 = _154;
+            _141 = float4(_187, _154.w);
         }
         else
         {
-            _143 = _142;
-            _140 = _139;
+            _144 = _143;
+            _141 = _140;
         }
-        _145 = _144 + _140;
+        _146 = _145 + _141;
     }
-    out.out_var_SV_Target0 = _144 / float4(float(_97));
+    out.out_var_SV_Target0 = _145 / float4(float(_98));
     return out;
 }
 
