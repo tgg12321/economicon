@@ -48,10 +48,13 @@ The tone curve per sample was not the cause: it is about 0.15 ms. SDL's Vulkan d
 
 **Decision: four samples stay the default.** Two cost nearly as much on this card (5.9 against 6.3 ms on Vulkan). The engine never lowers the count by itself: a late frame has many causes, and a change makes new pipelines and alters the picture in play. `docs/modding/bright-scenes.md` shows how a game chooses on its loading screen.
 
-Scenes of upright squares on whole pixels ask for one sample: the sample scene, the idle game and the sprite loads. Both sample pictures still match their references exactly.
+Scenes of upright squares on whole pixels ask for one sample: the sample scene, the idle game, the sprite loads and the test mod's floor. Both sample pictures still match their references exactly.
+
+Software drawing on four cores (Mesa in WSL, this PC), before and after the last changes: the idle game's whole pass 502 and 45 s, the test mod's two floor passes 418 and 31 s, the catch-up row 11.4 and 2.6 s. The catch-up row was red on CI because its frames did not finish in the time it is given.
 
 ## Left
 
+- The full check on CI, which the owner has to start.
 - Vulkan on the small card is a little over the 3 ms aimed for.
 - Blending could be turned off for solid engine meshes: 1.1 to 1.7 ms less at six layers. Lit cells and pack shaders may return less than full alpha, so it needs its own look.
 
@@ -59,4 +62,4 @@ Scenes of upright squares on whole pixels ask for one sample: the sample scene, 
 
 `PublicAPI.Unshipped.txt`: the setting, the count in use, the setter between frames, and the count in each frame's report.
 
-Test changes: the looping-track memory test waits for a full buffer before both readings, because it could read while two decoders were alive (about 450 KB each); its limit is the same. The example pack's cost report and the sprite scenes draw at one sample, as they did before smooth edges. The capped outlines are a new test with a mark for each case.
+Test changes: the looping-track memory test waits for a full buffer before both readings, because it could read while two decoders were alive (about 450 KB each); its limit is the same. The example pack's and the bright scene's cost reports and the sprite scenes draw at one sample, as they did before smooth edges. `SceneSampleTimingTests` times each count a card has once, where it timed 1 and 4 twice on a card without 2 and 8. The capped outlines are a new test with a mark for each case.

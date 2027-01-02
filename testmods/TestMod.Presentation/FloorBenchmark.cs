@@ -171,7 +171,10 @@ public sealed class FloorBenchmark : IDisposable
             new RendererSettings(
                 RendererSettings.DefaultFramesInFlight,
                 SpritesPerFrame: Cells,
-                RendererSettings.DefaultUploadBytesPerFrame),
+                RendererSettings.DefaultUploadBytesPerFrame)
+            {
+                SamplesPerPixel = 1,
+            },
             FrameWidth,
             FrameHeight);
         _host = host;
