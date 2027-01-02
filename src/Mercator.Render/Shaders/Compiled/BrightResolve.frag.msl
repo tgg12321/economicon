@@ -36,29 +36,62 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_Show& Show [[bu
         _95 = float3(0.0);
     }
     uint _97 = uint(Scene.get_num_samples());
-    float4 _99;
-    _99 = float4(0.0);
-    float4 _100;
-    for (uint _102 = 0u; _102 < _97; _99 = _100, _102++)
+    int2 _99 = int2(gl_FragCoord.xy);
+    float4 _101 = Scene.read(uint2(_99), 0);
+    float3 _108 = precise::min(precise::max(_101.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
+    float3 _132;
+    do
     {
-        float4 _111 = Scene.read(uint2(int2(gl_FragCoord.xy)), int(_102));
-        float3 _118 = precise::min(precise::max(_111.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
-        float3 _142;
-        do
+        float _115 = precise::max(_108.x, precise::max(_108.y, _108.z));
+        if (_115 < 0.89999997615814208984375)
         {
-            float _125 = precise::max(_118.x, precise::max(_118.y, _118.z));
-            if (_125 < 0.89999997615814208984375)
-            {
-                _142 = _118;
-                break;
-            }
-            float _131 = 1.0 - (0.010000004433095455169677734375 / (_125 + (-0.7999999523162841796875)));
-            _142 = mix(_118 * (_131 / _125), float3(_131), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_125 - _131)) + 1.0))));
+            _132 = _108;
             break;
-        } while(false);
-        _100 = _99 + float4(_142, _111.w);
+        }
+        float _121 = 1.0 - (0.010000004433095455169677734375 / (_115 + (-0.7999999523162841796875)));
+        _132 = mix(_108 * (_121 / _115), float3(_121), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_115 - _121)) + 1.0))));
+        break;
+    } while(false);
+    float4 _137 = float4(_132, _101.w);
+    float4 _139;
+    float4 _142;
+    float4 _144;
+    _139 = _137;
+    _142 = _101;
+    _144 = _137;
+    float4 _145;
+    float4 _140;
+    float4 _143;
+    for (uint _146 = 1u; _146 < _97; _139 = _140, _142 = _143, _144 = _145, _146++)
+    {
+        float4 _153 = Scene.read(uint2(_99), int(_146));
+        if (any(_153 != _142))
+        {
+            float3 _162 = precise::min(precise::max(_153.xyz * Show.Exposure, float3(0.0)) + _95, float3(65000.0));
+            float3 _186;
+            do
+            {
+                float _169 = precise::max(_162.x, precise::max(_162.y, _162.z));
+                if (_169 < 0.89999997615814208984375)
+                {
+                    _186 = _162;
+                    break;
+                }
+                float _175 = 1.0 - (0.010000004433095455169677734375 / (_169 + (-0.7999999523162841796875)));
+                _186 = mix(_162 * (_175 / _169), float3(_175), float3(1.0 - (1.0 / ((0.1500000059604644775390625 * (_169 - _175)) + 1.0))));
+                break;
+            } while(false);
+            _143 = _153;
+            _140 = float4(_186, _153.w);
+        }
+        else
+        {
+            _143 = _142;
+            _140 = _139;
+        }
+        _145 = _144 + _140;
     }
-    out.out_var_SV_Target0 = _99 / float4(float(_97));
+    out.out_var_SV_Target0 = _144 / float4(float(_97));
     return out;
 }
 

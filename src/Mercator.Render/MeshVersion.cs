@@ -25,11 +25,14 @@ internal sealed unsafe class MeshVersion : BufferUpload, IDisposable
     /// <summary>The highest cell number these vertices carry, or -1 where they carry none.</summary>
     internal int HighestCell { get; }
 
+    internal int ExtraRows { get; }
+
     internal MeshVersion(App app, Mesh owner, MeshGeometry geometry)
     {
         _owner = owner;
         _source = geometry;
         HighestCell = geometry.HighestCell;
+        ExtraRows = geometry.Extra.Length / geometry.Vertices.Length;
         _remaining = ((long)geometry.Vertices.Length * sizeof(MeshVertex)) + ((long)geometry.Indices.Length * sizeof(uint));
         Vertices = new(app, geometry.Vertices.Length, pool: owner.Owner.VertexBuffers);
         try

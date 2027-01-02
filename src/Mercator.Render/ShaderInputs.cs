@@ -9,6 +9,7 @@ internal sealed class ShaderInputs(BoundDef source, ContentLookup lookup, IColle
 {
     internal const int RowsPerType = 8;
     internal const int MaxTextures = 16;
+    internal const int MaxExtraRows = 3;
     internal const int BytesOfValues = RowsPerType * 2 * 16;
     internal const int BytesOfAView = 21 * 16;
     private const int MaxName = 64;

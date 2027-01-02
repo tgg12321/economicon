@@ -8,13 +8,15 @@ using SDL;
 namespace Mercator.Render;
 
 internal sealed class PackShader(
-    ShaderDescription description, ContentLocation source, ShaderValues defaults, bool extra, bool solid,
+    ShaderDescription description, ContentLocation source, ShaderValues defaults, int extraRows, bool solid,
     ShaderCode vertex, ShaderCode fragment) : IDisposable
 {
-    internal bool Extra => extra;
+    internal int ExtraRows => extraRows;
     internal bool IsSolid => solid;
     internal SamplerChoice[] Sampling { get; } = [.. (defaults.Textures ?? []).Select(SamplerChoice.Of)];
     internal Renderer? Owner { get; private set; }
+
+    private static readonly string?[] ExtraStreams = [null, "float4", "float4x2", "float4x3"];
 
     private MeshPipeline?[] _pipelines = [];
     private MeshPipeline?[] _pending = [];
@@ -85,9 +87,10 @@ internal sealed class PackShader(
             return null;
         }
 
-        if (shader.Extra is not (null or "float4"))
+        var extraRows = Array.IndexOf(ExtraStreams, shader.Extra);
+        if (extraRows < 0)
         {
-            inputs.Refuse("extra", "The optional vertex stream must be float4.");
+            inputs.Refuse("extra", "The optional vertex stream must be float4, float4x2 or float4x3.");
             return null;
         }
 
@@ -98,15 +101,14 @@ internal sealed class PackShader(
         }
 
         var parameters = inputs.Check(shader.Defaults);
-        var extra = shader.Extra is not null;
         var vertex = ShaderCode.Read(lookup, form, shader.Vertex, true, inputs.Refuse, out var vertexNeeds);
         var fragment = ShaderCode.Read(lookup, form, shader.Fragment, false, inputs.Refuse, out var fragmentNeeds);
-        vertexNeeds?.CheckVertex(extra, reason => inputs.Refuse("vertex.spv", $"{shader.Vertex.Spv} {reason}"));
+        vertexNeeds?.CheckVertex(extraRows, reason => inputs.Refuse("vertex.spv", $"{shader.Vertex.Spv} {reason}"));
         fragmentNeeds?.CheckFragment(
             shader.Defaults.Textures?.Length ?? 0, vertexNeeds, reason => inputs.Refuse("fragment.spv", $"{shader.Fragment.Spv} {reason}"));
         return vertex is null || fragment is null ? null :
             new PackShader(
-                new ShaderDescription(def.Id, parameters), def.Where, shader.Defaults, extra, shader.Blend is not "translucent",
+                new ShaderDescription(def.Id, parameters), def.Where, shader.Defaults, extraRows, shader.Blend is not "translucent",
                 vertex, fragment);
     }
 
@@ -117,9 +119,9 @@ internal sealed class PackShader(
         json.WriteString("pack", source.Pack);
         json.WriteString("path", source.Path);
         json.WriteNumber("layout", 1);
-        if (extra)
+        if (extraRows > 0)
         {
-            json.WriteString("extra", "float4");
+            json.WriteString("extra", ExtraStreams[extraRows]);
         }
 
         json.WriteString("blend", solid ? "opaque" : "translucent");

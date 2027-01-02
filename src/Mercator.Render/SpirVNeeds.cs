@@ -91,7 +91,7 @@ internal sealed class SpirVNeeds
         }
     }
 
-    internal void CheckVertex(bool extra, Action<string> refuse)
+    internal void CheckVertex(int extraRows, Action<string> refuse)
     {
         CheckBindings(VertexBlocks, refuse);
         foreach (var (place, name) in Places(Input))
@@ -100,11 +100,11 @@ internal sealed class SpirVNeeds
             {
                 refuse($"compiled TEXCOORD{named} to place {place}: write [[vk::location({named})]] before it.");
             }
-            else if (place == ExtraPlace && !extra)
+            else if (ExtraRowAt(place) is { } row && row >= extraRows)
             {
-                refuse("reads TEXCOORD9, which needs \"extra\": \"float4\" on the shader.");
+                refuse($"reads TEXCOORD{place}, which needs \"extra\": \"float4{(row == 0 ? "" : $"x{row + 1}")}\" on the shader.");
             }
-            else if (place >= VertexPlaces)
+            else if (place >= VertexPlaces + ShaderInputs.MaxExtraRows - 1)
             {
                 refuse($"reads TEXCOORD{place}, which the engine does not send.");
             }
@@ -137,6 +137,9 @@ internal sealed class SpirVNeeds
             }
         }
     }
+
+    private static uint? ExtraRowAt(uint place) => place == ExtraPlace ? 0
+        : place >= VertexPlaces && place < VertexPlaces + ShaderInputs.MaxExtraRows - 1 ? place - VertexPlaces + 1 : null;
 
     private void CheckBindings(uint blocks, Action<string> refuse, int textures = 0)
     {

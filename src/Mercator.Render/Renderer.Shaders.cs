@@ -68,7 +68,7 @@ public sealed unsafe partial class Renderer
             throw new InvalidOperationException("Give Scene a camera before drawing a sky.");
         }
 
-        if (material.Parameters is null || material.Parameters.Program.Extra)
+        if (material.Parameters is null || material.Parameters.Program.ExtraRows > 0)
         {
             throw new ArgumentException("A sky requires a pack shader without extra vertex attributes.", nameof(material));
         }
