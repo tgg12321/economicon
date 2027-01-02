@@ -29,13 +29,34 @@ With the new forms, on a desktop (RTX 3090): 635 of 637 renderer tests passed in
 
 The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both PCs. The full check was started on the desktop, built, and was stopped by a time limit after an hour and more in its tests, while other programs used the PC. It has no result.
 
-On a small built-in card with two compute units (AMD, Vulkan, 1920×1200), 4× made whole frames of a busy bright scene about 18 ms dearer than 1×. That is far more than on the Intel card above.
+## Cost on a small built-in card
+
+AMD Radeon Graphics with two compute units, 1920×1200, bright scene, medians from `SceneSampleTimingTests` on a PC in use, so about 0.5 ms of noise. "Layers" is how many times the scene covers the whole screen.
+
+| Driver | Layers | 1 sample | 4 samples | Extra |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 12 | 1 | 3.0 to 3.4 ms | 5.7 to 6.2 ms | 2.7 ms |
+| Direct3D 12 | 6 | 8.1 to 8.4 ms | 9.9 to 10.5 ms | 1.8 to 2.1 ms |
+| Vulkan | 1 | 3.3 to 3.7 ms | 7.0 to 7.8 ms | 3.7 to 4.2 ms |
+| Vulkan | 6 | 8.3 to 8.4 ms | 11.6 to 12.1 ms | 3.3 to 3.7 ms |
+
+A quieter run of the same way before it was committed had Vulkan at 3.2 ms and 2.8 ms extra. Before the change Vulkan paid about 10 ms.
+
+The tone curve per sample was not the cause: it is about 0.15 ms. SDL's Vulkan driver moves a texture read as storage to the general layout, and the card unpacks its compressed samples for that, 8 to 10 ms a frame. Direct3D 12 keeps them packed.
+
+**Decision: how Vulkan shows bright edges.** Options: read every sample (right, 10 ms), resolve the light alone (cheap, edges of very bright things turn jagged), or cap each sample with a smallest-value blend, resolve a second time and rebuild the mean of the curve from the two. Chosen: the third, on Vulkan only. `Outlines_WithCappedSamples_LookAsTheyDoWhenEverySampleIsRead` holds it beside the first. Its marks are 1 of 255 in five cases, 4 in one and 10 in one, where three or more surfaces or dim glows share a pixel.
+
+**Decision: four samples stay the default.** Two cost nearly as much on this card (5.9 against 6.3 ms on Vulkan). The engine never lowers the count by itself: a late frame has many causes, and a change makes new pipelines and alters the picture in play. `docs/modding/bright-scenes.md` shows how a game chooses on its loading screen.
+
+Scenes of upright squares on whole pixels ask for one sample: the sample scene, the idle game and the sprite loads. Both sample pictures still match their references exactly.
 
 ## Left
 
-- The full check.
-- `BrightResolve.frag` runs the tone curve for every sample, also where all of them are equal. Running it once there may bring the cost down on small cards.
+- Vulkan on the small card is a little over the 3 ms aimed for.
+- Blending could be turned off for solid engine meshes: 1.1 to 1.7 ms less at six layers. Lit cells and pack shaders may return less than full alpha, so it needs its own look.
 
 ## For the reviewer
 
 `PublicAPI.Unshipped.txt`: the setting, the count in use, the setter between frames, and the count in each frame's report.
+
+Test changes: the looping-track memory test waits for a full buffer before both readings, because it could read while two decoders were alive (about 450 KB each); its limit is the same. The example pack's cost report and the sprite scenes draw at one sample, as they did before smooth edges. The capped outlines are a new test with a mark for each case.
