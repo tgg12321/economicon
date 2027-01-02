@@ -23,4 +23,20 @@ public class RunningCommandTests
 
         Assert.That(stopped!.Message, Does.Contain("It had printed: got this far"));
     }
+
+    [Test]
+    public async Task WaitAsync_OnOutputHeldByAProgramThatOutlivesTheKill_SaysWhoHoldsItAndThatTheProgramHadEnded()
+    {
+        var (program, arguments, holder) = OperatingSystem.IsWindows()
+            ? ("cmd", new[] { "/c", "echo got this far& start /b cmd /c start /b ping -n 20 127.0.0.1" }, "PING.EXE")
+            : ("perl", ["-e", "$| = 1; print 'got this far'; if (!fork) { setpgrp(0, 0); sleep 20; }"], "");
+        using var running = RunningCommand.Start(TestContext.CurrentContext.WorkDirectory, program, arguments);
+
+        var stopped = await Assert.ThrowsAsync<TimeoutException>(() => running.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        Assert.That(
+            stopped!.Message,
+            Does.Contain("had ended by itself").And.Contain("It had printed: got this far")
+                .And.Contain($"still held by: {holder}"));
+    }
 }

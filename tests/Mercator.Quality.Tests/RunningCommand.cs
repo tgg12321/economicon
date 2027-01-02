@@ -17,8 +17,8 @@ internal sealed class RunningCommand : IDisposable
     private static readonly TimeSpan UntilAKilledProgramIsGone = TimeSpan.FromSeconds(10);
 
     private readonly Process _process;
-    private readonly Task<string> _standardOutput;
-    private readonly Task<string> _standardError;
+    private readonly ProgramOutput _standardOutput;
+    private readonly ProgramOutput _standardError;
     private readonly string _commandLine;
 
     // Whether the program and everything holding its output have ended by themselves. The program having
@@ -29,8 +29,8 @@ internal sealed class RunningCommand : IDisposable
     {
         _process = process;
         _commandLine = commandLine;
-        _standardOutput = process.StandardOutput.ReadToEndAsync();
-        _standardError = process.StandardError.ReadToEndAsync();
+        _standardOutput = new ProgramOutput(process.StandardOutput);
+        _standardError = new ProgramOutput(process.StandardError);
     }
 
     /// <summary>
@@ -65,32 +65,66 @@ internal sealed class RunningCommand : IDisposable
         {
             // Reading ends when the last process holding the output has gone, which can be after the program
             // itself, so the timeout covers both.
-            await Task.WhenAll(_process.WaitForExitAsync(), _standardOutput, _standardError).WaitAsync(timeout);
+            await Task.WhenAll(_process.WaitForExitAsync(), _standardOutput.Whole, _standardError.Whole).WaitAsync(timeout);
             _ended = true;
         }
         catch (TimeoutException stuck)
         {
+            var found = FoundWhenItsTimeWasUp();
             StopWithItsChildren(_process);
             throw new TimeoutException(
-                $"{_commandLine} was stopped after {timeout}. It had printed: {await PrintedBeforeItWasStoppedAsync()}",
+                $"{_commandLine} was stopped after {timeout}, when {found}. "
+                + $"It had printed: {await PrintedBeforeItWasStoppedAsync()}",
                 stuck);
         }
 
-        return new CommandResult(_process.ExitCode, await _standardOutput, await _standardError);
+        return new CommandResult(_process.ExitCode, await _standardOutput.Whole, await _standardError.Whole);
     }
 
-    // What a stopped program got as far as saying is the only trace of where it was stuck. Reading ends once
-    // everything holding the output is gone; whatever outlived the kill is not waited for.
+    private string FoundWhenItsTimeWasUp()
+    {
+        var program = _process.HasExited
+            ? $"it had ended by itself with {_process.ExitCode}"
+            : $"it ({_process.Id}) still ran";
+        return OperatingSystem.IsWindows()
+            ? $"{program} and these ran below the test program: {ProcessTable.Now().StartedBelow(Environment.ProcessId)}"
+            : program;
+    }
+
     private async Task<string> PrintedBeforeItWasStoppedAsync()
     {
         try
         {
-            var printed = await Task.WhenAll(_standardOutput, _standardError).WaitAsync(UntilAKilledProgramIsGone);
-            return string.Join(Environment.NewLine, printed);
+            await Task.WhenAll(_standardOutput.Whole, _standardError.Whole).WaitAsync(UntilAKilledProgramIsGone);
+            return PrintedSoFar;
         }
         catch (TimeoutException)
         {
-            return "nothing that could be read, because a program it started still holds its output.";
+            return $"{PrintedSoFar} (its output is still held by: {await HoldersOfItsOutputAsync()})";
+        }
+    }
+
+    private string PrintedSoFar => string.Join(Environment.NewLine, _standardOutput.SoFar, _standardError.SoFar);
+
+    private async Task<string> HoldersOfItsOutputAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return "a program outside its process group";
+        }
+
+        // Asked on another thread: a read that starts after the cancelled one would keep the question waiting.
+        var holders = Task.Run(() => new[] { _standardOutput, _standardError }
+            .SelectMany(output => ProcessTable.HoldersOfTheOtherEndOf(output.Pipe))
+            .Distinct()
+            .ToArray());
+        try
+        {
+            return ProcessTable.Now().Named(await holders.WaitAsync(UntilAKilledProgramIsGone));
+        }
+        catch (Exception unanswered) when (unanswered is TimeoutException or InvalidOperationException)
+        {
+            return $"a program that could not be named ({unanswered.Message})";
         }
     }
 

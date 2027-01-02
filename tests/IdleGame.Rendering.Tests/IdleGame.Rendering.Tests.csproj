@@ -37,6 +37,8 @@
     <Compile Include="../Mercator.Quality.Tests/Command.cs" Link="Command.cs" />
     <Compile Include="../Mercator.Quality.Tests/CommandResult.cs" Link="CommandResult.cs" />
     <Compile Include="../Mercator.Quality.Tests/RunningCommand.cs" Link="RunningCommand.cs" />
+    <Compile Include="../Mercator.Quality.Tests/ProgramOutput.cs" Link="ProgramOutput.cs" />
+    <Compile Include="../Mercator.Quality.Tests/ProcessTable.cs" Link="ProcessTable.cs" />
     <Compile Include="../Mercator.Quality.Tests/ChildProcessTimeout.cs" Link="ChildProcessTimeout.cs" />
     <Compile Include="../Mercator.Quality.Tests/TempFolder.cs" Link="TempFolder.cs" />
     <Compile Include="../Mercator.Quality.Tests/FolderRemoval.cs" Link="FolderRemoval.cs" />

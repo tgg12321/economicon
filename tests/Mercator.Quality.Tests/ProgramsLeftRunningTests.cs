@@ -30,7 +30,7 @@ public class ProgramsLeftRunningTests
         _folder = ScratchFolder.Create();
         var project = FixtureProject.Write(
             _folder, simTier: null, Source, referencesCore: false, executable: true);
-        foreach (var compiledIn in new[] { "RunningCommand.cs", "ProgramsLeftRunning.cs", "CommandResult.cs", "BuildTurns.cs", "TempFolder.cs" })
+        foreach (var compiledIn in new[] { "RunningCommand.cs", "ProgramOutput.cs", "ProcessTable.cs", "ProgramsLeftRunning.cs", "CommandResult.cs", "BuildTurns.cs", "TempFolder.cs" })
         {
             _folder.Write(
                 compiledIn,
