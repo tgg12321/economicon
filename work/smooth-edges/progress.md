@@ -29,7 +29,7 @@ With the new forms, on a desktop (RTX 3090): 635 of 637 renderer tests passed in
 
 The quick check (`scripts/check.ps1`, 29 of 41 test projects) is green on both PCs. The full check was started on the desktop, built, and was stopped by a time limit after an hour and more in its tests, while other programs used the PC. It has no result.
 
-After the two branches were joined (2 January 2027): the quick check is green (29 of 41 test projects; 50 % of the PC was in use, so its 3 s limit for fast tests was not judged). All 610 fast renderer tests pass on the RTX 3090, on both drivers. On the AMD card 609 of 611 pass on both, the two being the ones under *Left*. With software drawing on Linux: 611 renderer, 41 interface, 314 host and 246 program tests, all passed.
+After the two branches were joined (2 January 2027): the quick check is green (29 of 41 test projects; 50 % of the PC was in use, so its 3 s limit for fast tests was not judged). On the RTX 3090 all 610 fast renderer tests pass on both drivers, and all 30 slow ones but the window tests, which were not run; on Vulkan the slow ones need more than one process (see *Left*). On the AMD card 609 of 611 pass on both, the two being the ones under *Left*. With software drawing on Linux: 611 renderer, 41 interface, 314 host and 246 program tests, all passed.
 
 ## Cost on a small built-in card
 
@@ -88,6 +88,7 @@ Software drawing on four cores (Mesa in WSL, this PC), before and after the last
 - The full check on CI, which the owner has to start.
 - Vulkan on the small card is over the 3 ms aimed for: about 4.4 ms.
 - Two tests are one step of a colour off on the AMD card, on both drivers, with and without this work: `ABrightScene_WithNothingDrawnInIt_StillExposesItsBackground` and `SpritesAndLinesOfABrightScene_AreDrawnWithItsMeshes`.
+- On the RTX 3090 with Vulkan, the slow renderer tests run in one process end in an access violation (c0000005) after 10 to 20 tests. The commit before smooth edges were made cheaper, `3e920822`, does the same; each test passes in a smaller run.
 - SDL could be asked to allow several samples beside a sampler, or to read them in the layout that keeps them packed.
 - Blending could be turned off for solid engine meshes: 1.1 to 1.7 ms less at six layers. Lit cells and pack shaders may return less than full alpha, so it needs its own look.
 
